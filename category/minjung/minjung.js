@@ -102,7 +102,7 @@ const WIN = {
     room:      { title: 'Backgrounds', w: 420 },
     lines:     { title: 'Lines',     w: 360 },
     sion:      { title: '내 여보♡',  tabs: ['Message'], w: 390 },
-    bang:      { title: 'BANG',      tabs: ['Profile', 'Prompt', 'Lore', 'Talk', 'Insta', 'Status', 'etc.', 'AI', 'Memory', 'Log'], w: 430 }
+    bang:      { title: 'BANG',      tabs: ['Profile', 'Prompt', 'Lore', 'Talk', 'Insta', 'Status', 'etc.', 'AI', 'Memory', 'Log', 'Record'], w: 430 }
 };
 /* 아래 메뉴 / 바탕화면 아이콘 5개 — pick이 있으면 누를 때 작은 고르기 팝업이 먼저 뜸 */
 const NAV = [
@@ -430,7 +430,7 @@ export function init() {
     const beautySlots = () => S().beauty_slots.map(x => [x.key, x.label]);
     const beautySubs = () => [['all', 'All']].concat(S().beauty_slots.filter(x => x.tab).map(x => [x.key, x.label]));
     // AI 카테고리: 위 탭(Prompt · Log · Setting)마다 BANG 탭 묶음만 (ai.js 가 window.__bangGroup 으로 고름)
-    const BANG_GROUP = { prompt: ['Profile', 'Prompt', 'Lore', 'Talk', 'Insta', 'Status', 'etc.'], log: ['Memory', 'Log'], setting: ['AI'] };
+    const BANG_GROUP = { prompt: ['Profile', 'Prompt', 'Lore', 'Talk', 'Insta', 'Status', 'etc.'], log: ['Memory', 'Log', 'Record'], setting: ['AI'] };
     let bangGroup = EMBED === 'bang' ? BANG_GROUP[window.__bangGroupInit] || null : null;
     window.__bangGroup = g => {
         if (EMBED !== 'bang') return;
@@ -1503,6 +1503,7 @@ export function init() {
                 case 'sn-retry': sionRun(v, st.ldate); break;
                 case 'bg-save': bangSave(st); break;
                 case 'bg-psave': bangPromptSave(st); break;
+                case 'rec-lv': { const [rk, rl] = String(v).split(':'); if (!REC_LV.some(x => x[0] === rl)) break; st.pd = st.pd || {}; st.pd['%rec_' + rk] = rl; fresh(); break; }
                 case 'bg-pcancel': st.pd = null; st.lore = st.rx = null; fresh(); break;
                 case 'card-in': cardImport(w); break;
                 case 'io-in': if (v === 'Prompt') cardImport(w); else tabImport(w, v); break;
@@ -4427,6 +4428,7 @@ export function init() {
         if (st.tab === 'Insta') return bangInstaView(st) + bangIO('Insta') + saveBar;
         if (st.tab === 'etc.') return bangEtcView(st) + bangIO('etc.') + `<div class="bg-io bg-all"><button type="button" data-act="io-all" aria-label="모든 프롬프트 · 설정 내보내기">ALL 내보내기</button></div>` + saveBar;
         if (st.tab === 'Lore') return bangLoreView(st) + bangIO('Lore') + saveBar;
+        if (st.tab === 'Record') return bangRecordView(st) + saveBar;
         const m = sion.data.memory || {}, every = sion.cfg.memory_every || 3;
         if (st.tab === 'Log') {
             const log = (sion.data.memory_log || []).map((x, i) => Object.assign({ _i: i }, x)).reverse();
@@ -4584,6 +4586,26 @@ export function init() {
                 ${row('이모티콘 후보 수', `<input type="number" inputmode="numeric" min="5" max="80" data-bf="%emo_pick" value="${esc(aval(st, 'emo_pick'))}">`, '개 · 지금 대화 감정으로 찾아서 이만큼만 AI에게 보여 줌 (토큰 절약) · 목록 밖 것도 감정 단어로 찾아 보냄')}
                 ${row('한줄소개 바꿀 기회', `<input type="number" inputmode="numeric" min="0" max="100" data-bf="%bio_chance" value="${esc(aval(st, 'bio_chance'))}">`, '% · 메시지마다 · 바꿀지는 시온 마음')}
             </div>` + promptRows(st, TALK_GROUPS);
+    }
+    // BANG → Record: 시온이 보는 민정의 기록 (커플앱에 올라온 걸 시온이 아는 것처럼) — 항목마다 4단계 · cfg.ai.rec_<키>
+    //   letter.py REC_ITEMS · REC_DEF 와 같게: now 바로 반응 · mem 기억 (나중에 먼저 꺼내도 됨) · know 알고만 · off 비밀 (시온한테 안 감)
+    const REC_LV = [['now', '바로', '올리면 바로 반응'], ['mem', '기억', '나중에 먼저 꺼낼 수도'], ['know', '앎', '내가 꺼내면 받아 줌'], ['off', '비밀', '시온한테 안 감']];
+    const REC_ITEMS = [
+        ['김민정', [['cond', '컨디션 · 식사', '기분 · 증상 · 약 · 식사', 1], ['lines', '혼잣말'], ['diary', '일기'], ['hp', '기력 (HP)'], ['beauty', '스킨케어'], ['outfit', '오늘의 옷'], ['quest', '퀘스트']]],
+        ['Status', [['line', '한 줄 상태', '상태 메시지를 바꿀 때', 1], ['sess', '같이 한 일', '같이 하기 끝난 시간', 1], ['act', '하는 일 기록']]],
+        ['마이홈', [['chore', '집안일', '', 1], ['cook', '요리', '', 1]]],
+        ['다이어리', [['dcell', '다이어리 칸', '하루 칸 · 사진'], ['dday', 'D-day', '2주 안에 다가오는 날']]],
+        ['캘린더', [['cal', '일정', '비밀이면 일정 알림 선톡도 꺼져요'], ['at', 'ATracker', '실제로 한 활동']]],
+        ['할 일 · 메모', [['todo', '할 일'], ['memo', '메모']]]
+    ];
+    const recLv = (st, k, now) => { const v = st.pd && st.pd['%rec_' + k] != null ? st.pd['%rec_' + k] : ((sion.cfg || {}).ai || {})['rec_' + k]; return REC_LV.some(x => x[0] === v) && (v !== 'now' || now) ? v : now ? 'now' : 'mem'; };
+    function bangRecordView(st) {
+        return `<p class="rec-lead">내가 남긴 기록 중 시온이 무엇을 어떻게 알지 골라요. 시온은 커플앱에 올라온 걸 보고 그냥 아는 사람처럼 말해요.</p>
+            <dl class="rec-key">${REC_LV.map(([k, l, d]) => `<div class="rec-k-${k}"><dt>${l}</dt><dd>${d}</dd></div>`).join('')}</dl>
+            ${REC_ITEMS.map(([g, items]) => `<div class="bg-group">${esc(g)}</div><div class="rec-list">${items.map(([k, l, sub, now]) => { const cur = recLv(st, k, !!now);
+                return `<div class="rec-row"><div class="rec-name"><b>${esc(l)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>
+                    <div class="rec-seg" role="radiogroup" aria-label="${esc(l)}">${REC_LV.map(([lv, ll]) => `<button type="button" role="radio" aria-checked="${cur === lv}" class="${cur === lv ? 'on' : ''}" data-act="rec-lv" data-v="${k}:${lv}"${lv === 'now' && !now ? ' disabled title="이 기록은 바로 반응이 없어요"' : ''}>${ll}</button>`).join('')}</div></div>`; }).join('')}</div>`).join('')}
+            <p class="rec-foot">바로 반응은 식사 · 한 줄 상태 · 같이 한 일 · 마이홈 기록에만 있어요.</p>`;
     }
     // BANG → etc.: 기억 정리 · 운세 번역 · 영수증 · 이모티콘 · 번역 · 하루 결산
     function bangEtcView(st) {

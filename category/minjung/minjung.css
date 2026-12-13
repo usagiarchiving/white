@@ -1576,3 +1576,23 @@ button.kk-smile.on { background: rgba(127, 127, 127, .32); color: inherit; }
 .bg-look[open] > summary { margin: 0 -12px; }
 /* 메시지 사진 꾹 → 아이폰 기본 메뉴(공유 · 저장) 말고 우리 메뉴 · 저장은 눌러서 크게 본 뒤 꾹 */
 .sn-img, .sn-img img, .sn-imgi { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
+
+/* BANG → Record: 시온이 보는 민정의 기록 (항목마다 바로 · 기억 · 앎 · 비밀) */
+.rec-lead { margin: 4px 0 12px; font-size: 12px; line-height: 1.6; color: var(--mj-ink); word-break: keep-all; }
+.rec-key { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 0 6px; }
+.rec-key > div { display: flex; align-items: baseline; gap: 6px; min-width: 0; padding: 8px 10px; border-radius: 6px; background: var(--mj-soft); }
+.rec-key dt { flex: none; font-weight: 700; font-size: 12px; color: var(--mj-deep); }
+.rec-key dd { margin: 0; font-size: 11px; color: var(--mj-sub); line-height: 1.4; word-break: keep-all; }
+.rec-list { display: flex; flex-direction: column; }
+.rec-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--mj-line); }
+.rec-row:last-child { border-bottom: 0; }
+.rec-name { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rec-name b { font-size: 13px; font-weight: 600; color: var(--mj-ink); }
+.rec-name small { font-size: 11px; color: var(--mj-sub); line-height: 1.4; word-break: keep-all; }
+.rec-seg { flex: none; display: inline-grid; grid-template-columns: repeat(4, auto); padding: 2px; gap: 2px; border-radius: 999px; background: var(--mj-soft); }
+.rec-seg button { min-width: 40px; height: 28px; padding: 0 9px; border: 0; border-radius: 999px; background: none; color: var(--mj-sub); font: inherit; font-size: 12px; cursor: pointer; transition: background-color .2s ease, color .2s ease, transform .16s ease-out; }
+.rec-seg button.on { background: var(--mj-deep); color: #fff; font-weight: 700; }
+.rec-seg button:disabled { opacity: .3; cursor: default; }
+.rec-seg button:not(:disabled):active { transform: scale(.95); }
+.rec-seg button:focus-visible { outline: 2px solid var(--mj-deep); outline-offset: 1px; }
+.rec-foot { margin: 14px 0 0; font-size: 11px; color: var(--mj-sub); line-height: 1.5; word-break: keep-all; }

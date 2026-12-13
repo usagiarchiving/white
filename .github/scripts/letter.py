@@ -116,24 +116,52 @@ def date_label(day):
     return f'{d.year}년 {d.month}월 {d.day}일 {WEEK[d.weekday()]}요일'
 
 
+# ---------------------------------------------------------------- Record: 시온이 보는 민정의 기록 (AI → Log → Record · minjung.js REC_ITEMS 와 같게)
+# cfg.ai.rec_<키> = now 바로 반응 · mem 기억 (나중에 먼저 꺼내도 됨) · know 알고만 (민정이 꺼내기 전엔 말 안 함) · off 비밀 (안 넘김)
+REC_NOW = ('cond', 'line', 'sess', 'chore', 'cook')   # 바로 반응이 있는 기록 (기본 now) · 나머지 기본 mem
+REC_KNOW = ' (알고만 있기: 민정이 먼저 꺼내기 전엔 이 얘기를 먼저 하지 마)'
+
+
+def rec_levels(cfg=None):
+    ai = ((cfg if cfg is not None else load(CONFIG, {})) or {}).get('ai') or {}
+    def lv(k):
+        v = str(ai.get('rec_' + k) or '')
+        return v if v in ('now', 'mem', 'know', 'off') and (v != 'now' or k in REC_NOW) else ('now' if k in REC_NOW else 'mem')
+    return lv
+
+
+def rec_key(r):
+    """Status 대화 줄 → Record 키 (바로 반응하는 기록만 · 아니면 None)"""
+    if r.get('kind') == 'line':
+        return 'line'
+    if r.get('src') == 'myhome':
+        return 'cook' if (r.get('ref') or {}).get('o') == 'cook' else 'chore'
+    if r.get('src') == 'record':
+        return 'sess' if r.get('prevSess') or r.get('mins') else 'cond'
+    return None
+
+
 # ---------------------------------------------------------------- 민정의 하루 기록 모으기
 def gather(day, upto=None):
-    """day 하루 동안 민정이 남긴 기록을 글로. upto(HH:MM)가 있으면 그 시각까지만"""
+    """day 하루 동안 민정이 남긴 기록을 글로. upto(HH:MM)가 있으면 그 시각까지만 · Record 단계대로 (비밀은 빼고, 알고만은 표시)"""
     out = []
+    lv = rec_levels()
 
     def ok_time(t):
         return not upto or not t or t <= upto
 
-    def add(title, lines):
+    def add(title, lines, key=None):
         lines = [l for l in lines if l]
+        if lines and key and lv(key) == 'off':
+            return
         if lines:
-            out.append(f'## {title}\n' + '\n'.join(lines))
+            out.append(f'## {title}{REC_KNOW if key and lv(key) == "know" else ""}\n' + '\n'.join(lines))
 
     mj = load('minjung/minjung.json', {})
     on = lambda arr: sorted([x for x in (arr or []) if isinstance(x, dict) and x.get('date') == day and ok_time(x.get('time'))],
                             key=lambda x: x.get('time') or '')
-    add('혼잣말', [f"- {x.get('time','')} {clip(x.get('text'), 300)}" for x in on(mj.get('lines'))])
-    add('일기', [f"- {x.get('time','')} {('['+x['title']+'] ') if x.get('title') else ''}{clip(x.get('body'), 1500)}" for x in on(mj.get('diary'))])
+    add('혼잣말', [f"- {x.get('time','')} {clip(x.get('text'), 300)}" for x in on(mj.get('lines'))], 'lines')
+    add('일기', [f"- {x.get('time','')} {('['+x['title']+'] ') if x.get('title') else ''}{clip(x.get('body'), 1500)}" for x in on(mj.get('diary'))], 'diary')
     slot_ko = {'breakfast': '아침', 'lunch': '점심', 'dinner': '저녁', 'snack': '간식', 'night': '야식'}
     type_ko = {'meal': '식사', 'mood': '기분', 'symptom': '증상', 'medicine': '약'}
 
@@ -142,14 +170,14 @@ def gather(day, upto=None):
         head = slot_ko.get(x.get('slot'), '식사') if t == 'meal' else type_ko.get(t, t or '')
         extra = [x.get('mood'), ', '.join(x.get('tags') or []), x.get('name'), clip(x.get('memo'), 200)]
         return f"- {x.get('time','')} {head}: " + ' / '.join(e for e in extra if e)
-    add('컨디션·식사', [cond(x) for x in on(mj.get('condition'))])
-    add('기력(HP, 1~5)', [f"- {x.get('time','')} {x.get('v')}" for x in on(mj.get('hp'))])
-    add('스킨케어', [f"- {x.get('time','')} {', '.join(x.get('steps') or [])}" for x in on(mj.get('beauty'))])
-    add('옷', ['- 오늘의 옷 사진을 남김' for _ in on(mj.get('outfit'))][:1])
+    add('컨디션·식사', [cond(x) for x in on(mj.get('condition'))], 'cond')
+    add('기력(HP, 1~5)', [f"- {x.get('time','')} {x.get('v')}" for x in on(mj.get('hp'))], 'hp')
+    add('스킨케어', [f"- {x.get('time','')} {', '.join(x.get('steps') or [])}" for x in on(mj.get('beauty'))], 'beauty')
+    add('옷', ['- 오늘의 옷 사진을 남김' for _ in on(mj.get('outfit'))][:1], 'outfit')
     qlog = (mj.get('quest_log') or {}).get(day) or {}
     qname = {q.get('id'): q.get('title') for q in mj.get('quests') or []}
     if isinstance(qlog, dict):
-        add('오늘의 퀘스트', [f"- {qname.get(k, k)}: {'완료' if v else '미완'}" for k, v in qlog.items()])
+        add('오늘의 퀘스트', [f"- {qname.get(k, k)}: {'완료' if v else '미완'}" for k, v in qlog.items()], 'quest')
 
     todos = load('data/todos.json', [])
     tl = []
@@ -157,18 +185,19 @@ def gather(day, upto=None):
         if t.get('target_date') == day or t.get('completed_date') == day:
             subs = [s.get('content') for s in t.get('subtasks') or [] if s.get('is_completed')]
             tl.append(f"- [{'x' if t.get('is_completed') else ' '}] {t.get('content')}" + (f" (한 것: {', '.join(subs)})" if subs else ''))
-    add('할 일', tl)
+    add('할 일', tl, 'todo')
 
     cal = load('diary/calendar.json', {})
     ev = [e for e in cal.get('events') or [] if (e.get('date') or '') <= day <= (e.get('endDate') or e.get('date') or '') and ok_time(e.get('start'))]
     ev.sort(key=lambda e: e.get('start') or '')
-    add('일정·활동(ATracker는 실제로 한 활동 기록)', [
-        f"- {(e.get('start','')+'~'+e.get('end','')) if e.get('start') else '종일'} [{e.get('cal')}] {e.get('title')}{'' if str(e.get('cal', '')).startswith('AT') else wtag(e)}"
-        + (f" ({clip(e['note'], 80)})" if e.get('note') and 'Hash ID' not in e['note'] else '') for e in ev])
+    evl = lambda e: (f"- {(e.get('start','')+'~'+e.get('end','')) if e.get('start') else '종일'} [{e.get('cal')}] {e.get('title')}{'' if str(e.get('cal', '')).startswith('AT') else wtag(e)}"
+                     + (f" ({clip(e['note'], 80)})" if e.get('note') and 'Hash ID' not in e['note'] else ''))
+    add('일정', [evl(e) for e in ev if not str(e.get('cal', '')).startswith('AT')], 'cal')
+    add('활동(ATracker: 실제로 한 활동 기록)', [evl(e) for e in ev if str(e.get('cal', '')).startswith('AT')], 'at')
 
     dy = load('diary/diary.json', {})
     d = (dy.get('days') or {}).get(day) or {}
-    dl = []
+    dl, ddl = [], []
     for k, v in d.items():
         if k in ('photo', 'thumb', 'sticker') or (isinstance(v, str) and v.startswith('diary/')):
             continue
@@ -181,22 +210,24 @@ def gather(day, upto=None):
         except (KeyError, ValueError):
             continue
         if 0 <= left <= 14:
-            dl.append(f"- D-{left if left else 'DAY'}: {dd.get('title')} ({dd['date']})")
-    add('다이어리', dl)
+            ddl.append(f"- D-{left if left else 'DAY'}: {dd.get('title')} ({dd['date']})")
+    add('다이어리', dl, 'dcell')
+    add('D-day', ddl, 'dday')
 
     memos = load('diary/memos.json', {})
     add('메모', [f"- {x.get('time','')} {('['+x['title']+'] ') if x.get('title') else ''}{clip(strip_html(x.get('html')), 600)}"
-               for x in memos.get('items') or [] if x.get('date') == day and ok_time(x.get('time'))])
+               for x in memos.get('items') or [] if x.get('date') == day and ok_time(x.get('time'))], 'memo')
 
     mh = load('myhome/myhome.json', {})
     objs = mh.get('objects') or {}
-    hl = []
+    hl, cl = [], []
     for oid, days in (mh.get('log') or {}).items():
         r = (days or {}).get(day)
         if r and r.get('count'):
             o = objs.get(oid) or {}
-            hl.append(f"- {o.get('name', oid)} {o.get('act','')} {r['count']}번" + (f" — {r['memo']}" if r.get('memo') else ''))
-    add('집안일', hl)
+            (cl if oid == 'cook' else hl).append(f"- {o.get('name', oid)} {o.get('act','')} {r['count']}번" + (f" — {r['memo']}" if r.get('memo') else ''))
+    add('집안일', hl, 'chore')
+    add('요리', cl, 'cook')
 
     # Status: 같이 한 일(■ 끝 줄의 시간) · 민정이 직접 남긴 하는 일 기록
     st = (load(STORE, {}) or {}).get('status') or {}
@@ -215,8 +246,8 @@ def gather(day, upto=None):
             sl.append(f"- {t.strftime('%H:%M')}부터 {r.get('name') or r['act']} ({r['act']}) {r['mins']}분 — 시온이랑 같이")
         elif r.get('src') not in ('record', 'myhome'):
             al.append(f"- {t.strftime('%H:%M')} {clip(r.get('text'), 80)}")
-    add('Status 같이 한 일', sl)
-    add('Status 하는 일 기록', al)
+    add('Status 같이 한 일', sl, 'sess')
+    add('Status 하는 일 기록', al, 'act')
     return '\n\n'.join(out)
 
 
@@ -3099,7 +3130,8 @@ def finish_chat(patch, cfg, store=None):
 
 # 민정이 대화에서 나온 이야기를 다른 기록(일기 · 메모 · 할 일 등)에 옮겨 적은 걸 시온이 처음 듣는 것처럼 다시 꺼내지 않게
 REC_RULE = ('(민정이 메시지 · 대화 · 인스타에서 이미 나온 이야기를 기록에 옮겨 적었을 수 있어. 아래 대화에 이미 나온 이야기면 처음 듣는 것처럼 다시 꺼내거나 '
-            '같은 반응 · 같은 질문을 반복하지 말고 이미 아는 걸로 넘어가 (뒷북 금지). 기록에만 있는 새 정보는 자연스럽게 써도 돼)\n')
+            '같은 반응 · 같은 질문을 반복하지 말고 이미 아는 걸로 넘어가 (뒷북 금지). 기록에만 있는 새 정보는 자연스럽게 써도 돼)\n'
+            '(이 기록은 민정이 둘이 같이 쓰는 커플앱에 남긴 거라 시온은 그냥 알고 있어. 앱에서 봤다 · 올라왔더라 · 기록 봤다 같은 말은 먼저 꺼내지 말고 원래 알던 것처럼 말해)\n')
 
 
 def insta_recent(cfg, days=2, n=4):
@@ -3316,7 +3348,10 @@ def make_status(store, cfg):
     log = '\n'.join(f"[{x.get('at', '')[11:16]}] 시온: {x.get('act', '')} ({STATUS_MOODS.get(x.get('mood'), '')}) — {x.get('line', '')}" for x in (st.get('log') or [])[-6:]) or '(없음)'
     ex = P(cfg, 'status')
     talk = st.get('talk') or []
-    says = [r for r in talk if r.get('kind') in (None, 'line') or r.get('src') in ('myhome', 'record')]   # kind 'act' = 하는 일 기록 (말 아님, 마이홈에서 온 건 반응), 'line' = 민정 한 줄 바뀜
+    rlv = rec_levels(cfg)
+    talk = [r for r in talk if not (r.get('from') == 'me' and rec_key(r) and rlv(rec_key(r)) == 'off')]   # Record 비밀 → 시온한테 안 감
+    says = [r for r in talk if (r.get('kind') in (None, 'line') or r.get('src') in ('myhome', 'record'))
+            and not (r.get('from') == 'me' and rec_key(r) and rlv(rec_key(r)) != 'now')]   # Record 바로가 아니면 반응하지 않음 (기억 · 앎은 하루 기록으로만) · kind 'act' = 하는 일 기록 (말 아님, 마이홈에서 온 건 반응), 'line' = 민정 한 줄 바뀜
     lore_see(r.get('text') for r in says[-20:])   # 대화에서 나온 말도 로어북 키워드로
     said = says[-1] if says and says[-1].get('from') == 'me' else None
     short_ooc = [m.strip() for m in OOC_RE.findall(str((said or {}).get('text') or '')) if m.strip()]   # 대화창 *OOC: …* = 이번 답에만
@@ -3344,6 +3379,10 @@ def make_status(store, cfg):
             if later:
                 said = multi_said(later[-1], later)
                 short_ooc = [m.strip() for r in later for m in OOC_RE.findall(str(r.get('text') or '')) if m.strip()]
+    lm = next((r for r in reversed(st.get('talk') or []) if r.get('from') == 'me'), None)   # 방금 남긴 게 바로 반응 안 하는 기록이면 (Record 기억 · 앎 · 비밀) 대답 안 함
+    if not said and not asked and lm and rec_key(lm) and rlv(rec_key(lm)) != 'now' and (lm.get('at') or '') > (last.get('at') or ''):
+        print('Record: 바로 반응하지 않는 기록이라 넘어가요.')
+        return None
     if not said and not asked and last.get('at') and last['at'] >= (t - timedelta(minutes=10)).isoformat():
         print('새로 대답할 게 없어요 (방금 대답함).')
         return None
