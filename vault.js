@@ -238,11 +238,12 @@
     /* 잠금 화면 토끼 원 — 천천히 계속 돎 · 밀면 돌고 · 누르면 그 토끼가 앞으로 · 화면 폭에 맞춰 크기 */
     function bunnyRing(bg) {
         var st = bg.querySelector('.vlk-stage'), ring = bg.querySelector('.vlk-ring'), cards = [].slice.call(ring.children);
-        var N = cards.length, RX = 0, RY = 0, SPEED = 1 / 4.5, pos = 3, vel = SPEED, drag = null, hold = 0, t0 = performance.now();
+        var N = cards.length, RX = 0, RY = 0, SPEED = -1 / 4.5, pos = 3, vel = SPEED, drag = null, hold = 0, t0 = performance.now();
         var calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
         function fit() {
             var k = Math.min(1, (st.clientWidth || 360) / 390), s = Math.round(159 * k);
-            RX = 148.5 * k; RY = 57.4 * k;
+            var m = innerWidth < 600 ? .93 : 1;   // 휴대폰은 간격 조금 좁게
+            RX = 148.5 * k * m; RY = 57.4 * k * m;
             cards.forEach(function (c) { c.style.width = c.style.height = s + 'px'; c.style.left = c.style.top = (-s / 2) + 'px'; });
         }
         function place() {
