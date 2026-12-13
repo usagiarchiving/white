@@ -704,6 +704,7 @@
                 .eq('id', id);
             if (error) { alert("🚨 상태 변경 실패: " + error.message); return; }
             todo.is_completed = newVal;
+            if (newVal && window.sionRecord) window.sionRecord('todo', '☑️ 할 일 끝: ' + todo.content, { date: todo.completed_date });   // Record '바로'
             refreshAllViews();
         }, 300); 
     };
@@ -731,6 +732,7 @@
 
         if (data) {
             todosData.push(data[0]);
+            if (window.sionRecord) window.sionRecord('todo', (isInstant ? '☑️ 할 일 끝: ' : '📝 할 일 추가: ') + content, { date: targetStr });   // Record '바로'
             $('#qa-input').val('');
             $('#qa-instant-complete').prop('checked', false); 
             selectColor('gray', 'qa');
@@ -889,6 +891,7 @@
             const { data, error } = await supabase.from('todos').insert([todoData]).select();
             if(error) { alert("🚨 새로 저장 실패: " + error.message); return; }
             if(data) todosData.push(data[0]);
+            if (window.sionRecord) window.sionRecord('todo', '📝 할 일 추가: ' + todoData.content, { date: todoData.target_date || getFormatDate(new Date()) });   // Record '바로'
         }
 
         closeDetailedModal();

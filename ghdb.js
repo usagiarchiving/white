@@ -657,4 +657,34 @@
         live: live,
         setToken: function (t) { setToken(t); updateKeyIcon(); }
     };
+
+    /* Record (AI → Log → Record): 기록을 남기면 시온한테 바로 알릴지 — cfg.ai.rec_<키> 가 now 일 때만
+       Status 대화에 🐰 줄 { src: 'record', rk } 을 남기고 letter.yml status 를 돌림 (letter.py rec_key · REC_NOW 와 같게) */
+    var REC_NOW = ['cond', 'line', 'sess', 'chore', 'cook'], recCfg = null, recAt = 0;
+    function recLevel(rk) {
+        var r = new Repo(REPO);
+        var p = recCfg && Date.now() - recAt < 30000 ? Promise.resolve(recCfg) : r.readJSON('minjung/sion.json', {}).then(function (c) { recCfg = c || {}; recAt = Date.now(); return recCfg; });
+        return p.then(function (c) {
+            var v = ((c && c.ai) || {})['rec_' + rk];
+            return ['now', 'mem', 'know', 'off'].indexOf(v) > -1 ? v : REC_NOW.indexOf(rk) > -1 ? 'now' : 'mem';
+        }).catch(function () { return REC_NOW.indexOf(rk) > -1 ? 'now' : 'mem'; });
+    }
+    window.sionRecLevel = recLevel;
+    // text: 🐰 줄 글 (짧게) · opts.cid: 지울 때 찾을 id · opts.date: 기록 날짜 (오늘이 아니면 안 알림)
+    window.sionRecord = function (rk, text, opts) {
+        opts = opts || {};
+        text = String(text || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        if (!text || !getToken()) return Promise.resolve(false);
+        if (opts.date) { var d = new Date(), t = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); if (opts.date !== t) return Promise.resolve(false); }
+        return recLevel(rk).then(function (lv) {
+            if (lv !== 'now') return false;
+            var r = new Repo(REPO), at = new Date().toISOString();
+            var row = { id: 'h' + Date.now().toString(36), from: 'me', kind: 'act', src: 'record', rk: rk, text: text.length > 200 ? text.slice(0, 200) + '…' : text, at: at };
+            if (opts.cid) row.cid = opts.cid;
+            var j = {}; j['minjung/letters.json'] = { fallback: {}, mutate: function (cur) { cur = cur || {}; var st = cur.status = cur.status || {}; st.talk = (st.talk || []).concat([row]).slice(-3000); return cur; } };
+            return r.commit('Status 기록 ' + text.slice(0, 40), {}, j).then(function () {
+                return r.api('/actions/workflows/letter.yml/dispatches', { method: 'POST', body: { ref: 'main', inputs: { mode: 'status', date: '' } } });
+            }).then(function () { return true; }, function (e) { console.warn('sionRecord', e); return false; });
+        });
+    };
 })();

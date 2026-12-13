@@ -398,7 +398,19 @@ export function init() {
             load();
         });
     }
+    // Record '바로' (ghdb.js sionRecord): 새 기록이면 시온한테 알림 — 식사는 sionTellRecord 따로
+    const REC_OF = {
+        lines: x => ['lines', '💬 ' + (x.text || '')],
+        diary: x => ['diary', '📖 일기 ' + (x.title ? '[' + x.title + '] ' : '') + String(x.body || '').slice(0, 300)],
+        hp: x => ['hp', '🔋 기력 ' + x.v + '/5'],
+        beauty: x => ['beauty', '🧴 스킨케어 ' + (x.steps || []).join(', ')],
+        outfit: x => ['outfit', '👗 오늘의 옷 사진' + (x.memo ? ' — ' + x.memo : '')],
+        condition: x => x.type === 'meal' ? null : ['cond', '🩺 ' + label(COND_TYPES, x.type) + ' ' + [x.mood, (x.tags || []).join(', '), x.name, x.memo].filter(Boolean).join(' / ')]
+    };
     function upsert(list, item, message, files) {
+        if (REC_OF[list] && !db[list].some(x => x.id === item.id) && window.sionRecord) {
+            const r = REC_OF[list](item); if (r) setTimeout(() => window.sionRecord(r[0], r[1], { date: item.date, cid: item.id }), 1500);   // 저장 커밋 먼저
+        }
         return save(message, d => {
             const a = d[list], i = a.findIndex(x => x.id === item.id);
             if (i >= 0) a[i] = clone(item); else a.push(clone(item));
@@ -756,7 +768,7 @@ export function init() {
         // 불러오는 동안 까맣게 안 보이게: Status 로딩 화면 색 · 대화로 바로면 대화 테마 색
         let th = null; if (talk === true) try { th = JSON.parse(localStorage.getItem('st-talk-theme') || 'null'); } catch (e) {}
         box.style.background = talk === true ? ((th && th.colors && th.colors.bg) || '#fff') : '';
-        box.innerHTML = '<iframe src="category/minjung/status/index.html?v=re55' + (talk === true ? '#talk' : '') + '" title="Status"></iframe>';   // #talk = 대화창 바로
+        box.innerHTML = '<iframe src="category/minjung/status/index.html?v=re56' + (talk === true ? '#talk' : '') + '" title="Status"></iframe>';   // #talk = 대화창 바로
         document.body.appendChild(box);
         document.documentElement.classList.add('mj-status-open');
         // 대화도 메시지처럼: 키보드가 떠 있으면 Status 칸을 키보드 위 보이는 칸에 딱 맞춤 (입력칸이 키보드 뒤로 안 내려가게)
@@ -1019,6 +1031,7 @@ export function init() {
             if (on) d.quest_log[date][id] = time; else delete d.quest_log[date][id];
             if (!Object.keys(d.quest_log[date]).length) delete d.quest_log[date];
         });
+        if (on && window.sionRecord) setTimeout(() => window.sionRecord('quest', '✅ 퀘스트 완료: ' + q.title, { date }), 1500);
     }
     function questView(st) {
         const daily = st.tab === 'Daily';
@@ -4598,14 +4611,14 @@ export function init() {
         ['캘린더', [['cal', '일정', '비밀이면 일정 알림 선톡도 꺼져요'], ['at', 'ATracker', '실제로 한 활동']]],
         ['할 일 · 메모', [['todo', '할 일'], ['memo', '메모']]]
     ];
-    const recLv = (st, k, now) => { const v = st.pd && st.pd['%rec_' + k] != null ? st.pd['%rec_' + k] : ((sion.cfg || {}).ai || {})['rec_' + k]; return REC_LV.some(x => x[0] === v) && (v !== 'now' || now) ? v : now ? 'now' : 'mem'; };
+    const recLv = (st, k, now) => { const v = st.pd && st.pd['%rec_' + k] != null ? st.pd['%rec_' + k] : ((sion.cfg || {}).ai || {})['rec_' + k]; return REC_LV.some(x => x[0] === v) ? v : now ? 'now' : 'mem'; };
     function bangRecordView(st) {
         return `<p class="rec-lead">내가 남긴 기록 중 시온이 무엇을 어떻게 알지 골라요. 시온은 커플앱에 올라온 걸 보고 그냥 아는 사람처럼 말해요.</p>
             <dl class="rec-key">${REC_LV.map(([k, l, d]) => `<div class="rec-k-${k}"><dt>${l}</dt><dd>${d}</dd></div>`).join('')}</dl>
             ${REC_ITEMS.map(([g, items]) => `<div class="bg-group">${esc(g)}</div><div class="rec-list">${items.map(([k, l, sub, now]) => { const cur = recLv(st, k, !!now);
                 return `<div class="rec-row"><div class="rec-name"><b>${esc(l)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>
-                    <div class="rec-seg" role="radiogroup" aria-label="${esc(l)}">${REC_LV.map(([lv, ll]) => `<button type="button" role="radio" aria-checked="${cur === lv}" class="${cur === lv ? 'on' : ''}" data-act="rec-lv" data-v="${k}:${lv}"${lv === 'now' && !now ? ' disabled title="이 기록은 바로 반응이 없어요"' : ''}>${ll}</button>`).join('')}</div></div>`; }).join('')}</div>`).join('')}
-            <p class="rec-foot">바로 반응은 식사 · 한 줄 상태 · 같이 한 일 · 마이홈 기록에만 있어요.</p>`;
+                    <div class="rec-seg" role="radiogroup" aria-label="${esc(l)}">${REC_LV.map(([lv, ll]) => `<button type="button" role="radio" aria-checked="${cur === lv}" class="${cur === lv ? 'on' : ''}" data-act="rec-lv" data-v="${k}:${lv}">${ll}</button>`).join('')}</div></div>`; }).join('')}</div>`).join('')}
+            <p class="rec-foot">바로: 오늘 남긴 기록만 알려요 (일정 · D-day 는 날짜 상관없이). 아이폰 캘린더 · ATracker 는 동기화될 때 (15분마다) 알려요.</p>`;
     }
     // BANG → etc.: 기억 정리 · 운세 번역 · 영수증 · 이모티콘 · 번역 · 하루 결산
     function bangEtcView(st) {

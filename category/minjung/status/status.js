@@ -1464,7 +1464,9 @@
       const what = (memo || doingTxt(now, etc) || '쉬는 중') + (done.length ? ` (${done.join(' · ')} 끝)` : '');
       const row = st => { st.me = me; st.talk = (st.talk || []).concat([withPrev({ id: rid, from: 'me', kind: 'act', text: what, at: new Date().toISOString() }, prev)]).slice(-3000); };
       // '저장': 시온한테 안 알림 (대화 기록엔 남김) · '저장♡': 시온한테 알림
-      if (sm.hasAttribute('data-quiet')) { if (P.ai.hasToken()) P.ai.write('Status: 민정 하는 일', row).catch(er => console.warn(er)); else P.ai.local(row); if (openSheet === 'talk') drawTalk(true); return; }
+      const quiet = () => { if (P.ai.hasToken()) P.ai.write('Status: 민정 하는 일', row).catch(er => console.warn(er)); else P.ai.local(row); if (openSheet === 'talk') drawTalk(true); };
+      // Record (AI → Log → Record) 하는 일 기록이 '바로'면 '저장'도 시온한테 알림
+      if (sm.hasAttribute('data-quiet')) { if (window.sionRecLevel && P.ai.hasToken()) window.sionRecLevel('act').then(lv => lv === 'now' ? tellSion('민정 하는 일', row) : quiet()); else quiet(); return; }
       tellSion('민정 하는 일', row);
       return;
     }

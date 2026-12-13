@@ -118,7 +118,7 @@ def date_label(day):
 
 # ---------------------------------------------------------------- Record: 시온이 보는 민정의 기록 (AI → Log → Record · minjung.js REC_ITEMS 와 같게)
 # cfg.ai.rec_<키> = now 바로 반응 · mem 기억 (나중에 먼저 꺼내도 됨) · know 알고만 (민정이 꺼내기 전엔 말 안 함) · off 비밀 (안 넘김)
-REC_NOW = ('cond', 'line', 'sess', 'chore', 'cook')   # 바로 반응이 있는 기록 (기본 now) · 나머지 기본 mem
+REC_NOW = ('cond', 'line', 'sess', 'chore', 'cook')   # 기본 now (예전부터 바로 반응하던 기록) · 나머지 기본 mem
 REC_KNOW = ' (알고만 있기: 민정이 먼저 꺼내기 전엔 이 얘기를 먼저 하지 마)'
 
 
@@ -126,12 +126,23 @@ def rec_levels(cfg=None):
     ai = ((cfg if cfg is not None else load(CONFIG, {})) or {}).get('ai') or {}
     def lv(k):
         v = str(ai.get('rec_' + k) or '')
-        return v if v in ('now', 'mem', 'know', 'off') and (v != 'now' or k in REC_NOW) else ('now' if k in REC_NOW else 'mem')
+        return v if v in ('now', 'mem', 'know', 'off') else ('now' if k in REC_NOW else 'mem')
     return lv
 
 
+def cal_load():
+    """diary/calendar.json — Record 비밀이면 그 일정은 빼고 (cal: 아이폰·내 일정 → 일정 알림·선톡도 안 함 · at: ATracker)"""
+    cal = load('diary/calendar.json', {}) or {}
+    lv = rec_levels()
+    if lv('cal') == 'off' or lv('at') == 'off':
+        cal = dict(cal, events=[e for e in cal.get('events') or [] if lv('at' if str(e.get('cal', '')).startswith('AT') else 'cal') != 'off'])
+    return cal
+
+
 def rec_key(r):
-    """Status 대화 줄 → Record 키 (바로 반응하는 기록만 · 아니면 None)"""
+    """Status 대화 줄 → Record 키 (기록에서 온 줄만 · 아니면 None) — rk: ghdb.js sionRecord · calendar_sync.py --tell 이 붙임"""
+    if r.get('rk'):
+        return r['rk']
     if r.get('kind') == 'line':
         return 'line'
     if r.get('src') == 'myhome':
@@ -187,7 +198,7 @@ def gather(day, upto=None):
             tl.append(f"- [{'x' if t.get('is_completed') else ' '}] {t.get('content')}" + (f" (한 것: {', '.join(subs)})" if subs else ''))
     add('할 일', tl, 'todo')
 
-    cal = load('diary/calendar.json', {})
+    cal = cal_load()
     ev = [e for e in cal.get('events') or [] if (e.get('date') or '') <= day <= (e.get('endDate') or e.get('date') or '') and ok_time(e.get('start'))]
     ev.sort(key=lambda e: e.get('start') or '')
     evl = lambda e: (f"- {(e.get('start','')+'~'+e.get('end','')) if e.get('start') else '종일'} [{e.get('cal')}] {e.get('title')}{'' if str(e.get('cal', '')).startswith('AT') else wtag(e)}"
@@ -1462,7 +1473,7 @@ def upcoming(day, days=3):
     d0 = datetime.strptime(day, '%Y-%m-%d').date()
     keys = [(d0 + timedelta(days=i)).isoformat() for i in range(1, days + 1)]
     out = []
-    cal = load('diary/calendar.json', {})
+    cal = cal_load()
     for e in sorted(cal.get('events') or [], key=lambda e: (e.get('date') or '', e.get('start') or '')):
         if (e.get('date') in keys) and not str(e.get('cal', '')).startswith('AT'):
             out.append(f"- {e['date'][5:]} {e.get('start') or '종일'} {e.get('title')}{wtag(e)}")
@@ -1491,7 +1502,7 @@ def trip_on(day):
     - 여러 날에 걸친 일정(캠핑 1박 등) → 그 기간
     - 가는 비행기와 돌아오는 비행기(2주 안) → 그 사이
     - 하루짜리 일정 → 그날 (할 일 · 다이어리에 적힌 것도)"""
-    cal = load('diary/calendar.json', {})
+    cal = cal_load()
     evs = [e for e in cal.get('events') or [] if not str(e.get('cal', '')).startswith('AT') and TRIP_KW.search(str(e.get('title', '')))]
     for e in evs:
         if (e.get('date') or '') <= day <= (e.get('endDate') or e.get('date') or ''):
@@ -1586,7 +1597,7 @@ def fortune(day):
 
 
 def schedule_today(day):
-    cal = load('diary/calendar.json', {})
+    cal = cal_load()
     ev = [e for e in cal.get('events') or [] if (e.get('date') or '') <= day <= (e.get('endDate') or e.get('date') or '')
           and not str(e.get('cal', '')).startswith('AT')]
     ev.sort(key=lambda e: e.get('start') or '')
@@ -2031,7 +2042,7 @@ def together():
 
 def mj_at_work(st=None):
     """캘린더에 지금 알바(출근·근무) 일정 — Status 와 같게: 직접 고른 위치가 알바 시작보다 나중이면 그게 먼저"""
-    cal = load('diary/calendar.json', {}) or {}
+    cal = cal_load() or {}
     t, pad = now(), timedelta(minutes=10)
     for e in cal.get('events') or []:
         if e.get('allDay') or not e.get('start') or str(e.get('cal', '')).startswith('AT'):
@@ -2194,7 +2205,7 @@ def due_events(store, t, cfg=None):
     """앞으로 REMIND_AHEAD 분 안에 '5분 전'이 오는 일정 (아직 알리지 않은 것)"""
     day = t.strftime('%Y-%m-%d')
     done = set(store.get('reminded') or [])
-    cal = load('diary/calendar.json', {})
+    cal = cal_load()
     out = []
     soon = lambda f: f > t and (f - t).total_seconds() <= REMIND_AHEAD * 60
     for e in cal.get('events') or []:
@@ -3422,7 +3433,7 @@ def make_status(store, cfg):
               + (f"# 최근 인스타 (참고 · 얘기 나오면 자연스럽게, 이미 말한 건 반복하지 말 것)\n{insta_recent(cfg)}\n\n" if insta_recent(cfg) else '') +
               f"# 시온이 최근에 한 일·말 (같은 행동·같은 말·같은 표현을 반복하지 말 것)\n{log}\n\n"
               f"{('# 옆에서 하는 말 예시 (말투만 참고, 그대로 쓰지 말 것)' + chr(10) + clip(ex, 1200) + chr(10) + chr(10)) if ex else ''}"
-              f"{(('# 민정이 방금 자기 한 줄(상태 메시지)을 바꿨어 (이걸 보고 반응해)' if said.get('kind') == 'line' else ('# 민정이 아까 한 집안일·요리·식사를 몰아서 기록했어 (지금 막 한 게 아니야. 하나하나 말고 한 번에 묶어서 칭찬하거나 챙겨 줘)' if said.get('batch') else '# 민정이 방금 집안일·요리·식사 기록을 남겼어 (이걸 보고 메시지처럼 칭찬하거나 장난치거나 챙겨 줘)') if said.get('src') in ('myhome', 'record') else '# 민정이 방금 옆에서 한 말 (여기에 대답해)') + chr(10) + said_text(said) + chr(10) + chr(10)) if said else ''}"
+              f"{(('# 민정이 방금 자기 한 줄(상태 메시지)을 바꿨어 (이걸 보고 반응해)' if said.get('kind') == 'line' else ('# 민정이 아까 한 일들을 몰아서 기록했어 (지금 막 한 게 아니야. 하나하나 말고 한 번에 묶어서 칭찬하거나 챙기거나 반응해 줘)' if said.get('batch') else '# 민정이 방금 기록을 남겼어 (집안일·식사·일기·일정 등 — 이걸 알게 된 시온이 메시지처럼 칭찬하거나 장난치거나 챙기거나 물어봐 줘. 앱·기록을 봤다는 말은 하지 말고 그냥 아는 것처럼)') if said.get('src') in ('myhome', 'record') else '# 민정이 방금 옆에서 한 말 (여기에 대답해)') + chr(10) + said_text(said) + chr(10) + chr(10)) if said else ''}"
               f"# 말풍선 나누기 (line)\n{P(cfg, 'status_bubble', PROMPT_DEFAULTS['status_bubble'])}\n"
               f"- 줄(말풍선)은 꼭 {status_max(cfg)}개 이하. 넘는 줄은 잘려서 민정에게 안 보여.\n\n"
               "# 할 일\n시온이 지금 뭘 하고 있는지 자연스럽게 정하고, 민정에게 지금 건넬 말을 해. "

@@ -353,6 +353,8 @@ export function init() {
     }
     // fn은 화면용(db)과 저장소 최신본(cur) 양쪽에 똑같이 적용됨 → id는 fn 밖에서 미리 만들어 둘 것
     // more: 같은 커밋으로 함께 고칠 공용 파일 { todos | mj | mh: fn(그 파일 내용) }
+    // Record '바로' (AI → Log → Record · ghdb.js sionRecord): 바로로 둔 기록이면 시온한테 알림 (저장 커밋 먼저)
+    const tellRec = (rk, text, o) => { if (window.sionRecord && window.ghdb.hasToken()) setTimeout(() => window.sionRecord(rk, text, o), 1500); };
     function save(message, fn, files, more) {
         if (!canWrite()) { load(); return; }
         more = more || {};
@@ -1950,6 +1952,7 @@ export function init() {
                 if (!row.title && !memoPlain(row.html) && !/<img/i.test(row.html)) return toast('내용을 적어 주세요');
                 if (it && it.from) row.from = it.from;
                 M.tab = row.tab; M.open[row.id] = 1;
+                if (!it) tellRec('memo', '🗒️ 메모 ' + (row.title ? '[' + row.title + '] ' : '') + memoPlain(row.html).slice(0, 200), { date: row.date });
                 save('메모 ' + (it ? '고치기' : '쓰기'), null, files, { memos: dd => {
                     const i = dd.items.findIndex(x => x.id === row.id);
                     if (i > -1) dd.items[i] = JSON.parse(JSON.stringify(row)); else dd.items.unshift(JSON.parse(JSON.stringify(row)));
@@ -2069,6 +2072,7 @@ export function init() {
                 inp.value = '';
                 const ev = { id: uid(), text: v };
                 if (isUrl(v)) return save(k + ' 링크', d => { d.days[k] = Object.assign({}, d.days[k], { link: v }); });
+                tellRec('cal', '📅 ' + k.slice(5).replace('-', '/') + ' 일정: ' + v);
                 return save(k + ' 일정', d => { const day = d.days[k] = d.days[k] || {}; day.events = (day.events || []).concat([Object.assign({}, ev)]); });
             }
             case 'quick-photo': {
@@ -2096,6 +2100,7 @@ export function init() {
                 const it = { id: uid(), title: title.trim(), date: date.trim() };
                 const all = db.ddays.concat([it]), sorted = all.slice().sort((a, b) => (a.o ?? 1e9) - (b.o ?? 1e9) || (a.date < b.date ? -1 : 1));
                 V.dd = sorted.findIndex(x => x.id === it.id);
+                tellRec('dday', '📌 D-day 추가: ' + it.title + ' (' + it.date + ')');
                 return save('D-day 추가', d => d.ddays.push(Object.assign({}, it)));
             }
             case 'dday-edit': {
@@ -2196,12 +2201,14 @@ export function init() {
                     target_date: V.tDate, parent_id: null, subtasks: [], repeat_type: null, repeat_days: null, sort_order: now, completed_date: null };
                 inp.value = ''; V.tDraft = '';
                 save('할 일 추가', null, null, { todos: L => { L.push(JSON.parse(JSON.stringify(row))); } });
+                tellRec('todo', '📝 할 일 추가: ' + v, { date: V.tDate || todayKey() });
                 setTimeout(() => { const n = document.querySelector('[data-enter="t-add"]'); n && n.focus(); }, 30);
                 return;
             }
             case 't-chk': {
                 const id = rowId(t), x0 = findTodo(ext.todos, id); if (!x0) return;
                 const on = !x0.is_completed, day = V.tDate, at = stamp();
+                if (on) tellRec('todo', '☑️ 할 일 끝: ' + x0.content, { date: day || todayKey() });
                 return save('할 일 ' + (on ? '완료' : '취소'), null, null, { todos: L => {
                     const x = findTodo(L, id); if (!x) return;
                     x.is_completed = on; x.completed_date = on ? day : null;
@@ -2296,6 +2303,7 @@ export function init() {
         const up = await uploadImage('photos', 1000, false, true); if (!up) return;
         const old = db.days[k] || {};
         let fl = dropFile(old.photo, up.files); if (old.thumb && fl[old.photo] === null) fl[old.thumb] = null;
+        tellRec('dcell', '📔 다이어리에 오늘 사진을 붙임', { date: k });
         save(k + ' 사진', d => { d.days[k] = Object.assign({}, d.days[k], { photo: up.path, thumb: up.thumb }); if (!up.thumb) delete d.days[k].thumb; }, fl);
     }
     function cleanDay(d, k) {
@@ -2413,6 +2421,11 @@ export function init() {
             } } : null;
             const dayChanged = JSON.stringify(day) !== JSON.stringify(orig);
             if (!dayChanged && !more) return closeCard(true);
+            keep.filter(e => !origIds.includes(e.id)).forEach(e => tellRec('diary', '📖 일기 ' + (e.title.trim() ? '[' + e.title.trim() + '] ' : '') + e.body.slice(0, 300), { date: k }));
+            const oldEv = new Set((orig.events || []).map(x => x.id));
+            (day.events || []).filter(x => !oldEv.has(x.id)).forEach(x => tellRec('cal', '📅 ' + k.slice(5).replace('-', '/') + ' 일정: ' + x.text));
+            const newPh = day.photo && day.photo !== orig.photo, newMemo = day.memo && day.memo !== orig.memo;
+            if (newPh || newMemo) tellRec('dcell', '📔 다이어리 ' + (newPh ? '사진 붙임 ' : '') + (newMemo ? String(day.memo).slice(0, 200) : ''), { date: k });
             save(k + ' 기록', dayChanged ? (d => { if (empty) delete d.days[k]; else d.days[k] = clone(day); }) : null, fl, more || undefined);
             closeCard(true);
         }

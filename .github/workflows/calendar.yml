@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: write
+  actions: write      # Record '바로': 새 일정 → letter.yml status
 
 concurrency:
   group: calendar
@@ -29,6 +30,7 @@ jobs:
       - name: 캘린더 받기
         env:
           CALENDAR_ICS: ${{ secrets.CALENDAR_ICS }}
+          REC_OUT: ${{ runner.temp }}/rec.json
         run: python .github/scripts/calendar_sync.py diary/calendar.json
       - name: 바뀌었으면 저장
         run: |
@@ -49,6 +51,26 @@ jobs:
             git diff --cached --quiet && { echo '변경 없음'; exit 0; }
             git commit -q -m 'diary: 캘린더 동기화'
             git push -q origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            sleep $((i * 3))
+          done
+          exit 1
+      - name: 시온한테 알리기 (AI → Log → Record 가 '바로'인 일정 · ATracker)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -s "$RUNNER_TEMP/rec.json" ] || exit 0
+          for i in 1 2 3 4 5; do
+            git fetch -q origin "${GITHUB_REF_NAME}"
+            git reset -q --hard FETCH_HEAD
+            python .github/scripts/calendar_sync.py --tell "$RUNNER_TEMP/rec.json" || exit 0
+            python .github/scripts/vault.py assert-sealed minjung/letters.json
+            git add minjung/letters.json
+            git diff --cached --quiet && exit 0
+            git commit -q -m 'Status: 캘린더 기록'
+            if git push -q origin "HEAD:${GITHUB_REF_NAME}"; then
+              gh workflow run letter.yml --ref "${GITHUB_REF_NAME}" -f mode=status -f date=
+              exit 0
+            fi
             sleep $((i * 3))
           done
           exit 1
