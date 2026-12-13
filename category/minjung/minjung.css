@@ -1153,6 +1153,18 @@ html.mj-status-open, html.mj-status-open body { overflow: hidden; }
 .kk-preview { display: flex; flex-direction: column; gap: 2px; padding: 10px 10px 12px; border: 1px solid var(--mj-line); border-radius: 14px; background: var(--kk-bg, var(--mj-paper)); overflow: hidden; pointer-events: none; }
 .kk-preview .sn-when { margin: 0 0 6px; }
 .kk-sec em { font-style: normal; font-size: 11px; color: #e0708f; }
+/* 채팅방 설정 · 공감 이모티콘: 고치기 · 순서 · 지우기 · 넣기 */
+.kk-reacts { gap: 6px; }
+.kk-rx { display: flex; align-items: center; gap: 6px; }
+.kk-rxe { flex: 1; min-width: 0; height: 38px; box-sizing: border-box; padding: 0 12px; border: 0; border-radius: 10px; background: color-mix(in srgb, currentColor 7%, transparent); color: inherit; font-size: 20px; outline: none; -webkit-user-select: text; user-select: text; }
+.kk-rxe:focus { box-shadow: inset 0 0 0 1.5px #e0708f; }
+.kk-rx.add .kk-rxe { font-size: 16px; }
+.kk-rx.add .kk-rxe::placeholder { color: var(--mj-sub); }
+.kk-rx button { flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, currentColor 7%, transparent); color: inherit; font-size: 15px; line-height: 1; cursor: pointer; transition: transform .14s cubic-bezier(.23, 1, .32, 1); }
+.kk-rx button:active { transform: scale(.92); }
+.kk-rx button:disabled { opacity: .28; cursor: default; }
+.kk-rx button.del { color: #e5484d; font-size: 18px; }
+.kk-rx-reset { align-self: flex-end; font-size: 12px; }
 .kk-savebar { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; padding: 10px 12px; border-radius: 12px; background: var(--mj-card); border: 1px solid #e0708f; box-shadow: 0 4px 14px rgba(0,0,0,.08); }
 .kk-savebar span { flex: 1; font-size: 13px; color: #e0708f; font-weight: 600; }
 

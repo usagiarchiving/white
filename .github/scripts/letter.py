@@ -1192,8 +1192,17 @@ def photo_rule(cfg, proactive=False):
 # 민정 반응 = fav(❤️) 또는 rm · 시온 반응 = rs (시온이 가끔 민정 말에 닮)
 REACTS = ['❤️', '👍', '😆', '😮', '😢', '🥺']
 REACT_RULE = ('- 민정의 방금 말이 정말 마음에 닿을 때만, 아주 가끔(답장 네다섯 번에 한 번 이하) 카톡 공감처럼 그 말풍선에 이모티콘 하나를 달 수 있어. '
-              '고를 수 있는 것: ' + ' '.join(REACTS) + ' (❤️ 사랑스러움·고마움 · 👍 잘했어·좋아 · 😆 웃김 · 😮 놀람 · 😢 슬픔·안쓰러움 · 🥺 귀여움·애틋함). '
               '안 달아도 돼. 달아도 답장은 평소처럼 해.')
+REACT_DESC = {'❤️': '사랑스러움·고마움', '👍': '잘했어·좋아', '😆': '웃김', '😮': '놀람', '😢': '슬픔·안쓰러움', '🥺': '귀여움·애틋함'}
+
+
+def reacts_load(cfg):
+    """공감 목록: 메시지 → 채팅방 설정에서 고친 것 (sion.json reacts) · 없으면 기본 6개"""
+    lst = [str(x).strip() for x in ((cfg or {}).get('reacts') or []) if str(x).strip()]
+    if lst:
+        REACTS[:] = list(dict.fromkeys(lst))[:12]
+
+
 REACT_WORDS = {'♥': '❤️', '♡': '❤️', '❤': '❤️', '하트': '❤️', '좋아요': '👍', '웃': '😆', '놀람': '😮', '슬픔': '😢', '애틋': '🥺'}
 
 
@@ -1212,6 +1221,11 @@ def react_ok(rows):
 
 # 답하는 방식 (메시지 · 대화): 평소 답장 / 이모티콘만 / 공감만 / 읽씹 / 안 읽음 — 시온 마음대로
 REPLY_MODES = ('talk', 'emo', 'react', 'seen', 'unread')
+REPLY_FREE = ('- 답하는 방식은 시온 마음대로 골라 (지금 기분 · 상황 · 민정 말에 맞게). 대부분은 평소처럼 말로 답하고, 가끔만 다르게 — 매번 같은 방식은 말고.\n'
+              '- 이모티콘만: 말 대신 그림 하나로 충분할 때 (장난 · 애정 표현 · 대충 대답)\n'
+              '- 공감만: 따로 할 말은 없지만 마음은 표시하고 싶을 때\n'
+              '- 읽씹: 바빠서 · 삐져서 · 할 말이 없어서 · 장난으로\n'
+              '- 안 읽음: 자는 중 · 일하는 중 · 폰을 안 볼 때')
 REPLY_NAMES = {'talk': '말로 답장', 'emo': '이모티콘만', 'react': '공감만', 'seen': '읽고 답 안 함', 'unread': '못 봄(안 읽음)'}
 
 
@@ -1225,7 +1239,7 @@ def reply_rule(cfg, opts, store, where, how):
     last = ((store.get('reply_mode') or {}).get(where) or {}).get('m')
     prev = {'seen': '지난번 민정 말엔 시온이 읽고 답을 안 했어 (읽씹). ', 'unread': '지난번 민정 말은 시온이 못 봤어 (안 읽음 · 지금 몰아서 봄). ',
             'emo': '지난번엔 이모티콘만 보냈어. ', 'react': '지난번엔 공감만 달았어. '}.get(last, '')
-    rule = P(cfg, 'reply_free', '- 답하는 방식은 시온 마음대로 골라 (지금 기분 · 상황 · 민정 말에 맞게). 대부분은 평소처럼 말로 답하고, 가끔만 다르게 — 매번 같은 방식은 말고.')
+    rule = P(cfg, 'reply_free', REPLY_FREE)
     return (f"{rule}\n  {prev}" + ' · '.join(f'{m}={REPLY_NAMES[m]}' for m in opts)
             + f"\n  (emo=말 없이 이모티콘 하나만 · react=말 없이 공감만 (고를 수 있는 것: {' '.join(REACTS)}) · seen=읽음 표시만 남고 답 없음 · unread='1' 그대로)\n  {how}")
 
@@ -1239,8 +1253,9 @@ def reply_mode_of(v, opts):
     return next((m for w, m in ko.items() if w in t and m in opts), 'talk')
 
 
-def react_rule(cfg):
-    return P(cfg, 'react', REACT_RULE)
+def react_rule(cfg):   # 프롬프트(글) + 지금 공감 목록 (채팅방 설정)
+    return (P(cfg, 'react', REACT_RULE) + '\n  고를 수 있는 공감: '
+            + ' · '.join(f'{e} {REACT_DESC[e]}' if e in REACT_DESC else e for e in REACTS))
 
 
 def react_of(v):
@@ -4103,6 +4118,7 @@ def main():
         if not patch:
             print('덧붙일 결과가 없어요.')
             return
+        reacts_load(load(CONFIG, None))   # 공감 목록 (채팅방 설정)
         apply_receipt(patch)
         apply_emotag(patch)
         if set(patch) - {'receipt', 'emo_tag'}:
@@ -4113,6 +4129,7 @@ def main():
     cfg = load(CONFIG, None)
     if not cfg:
         sys.exit(f'{CONFIG}을 읽지 못했어요.')
+    reacts_load(cfg)
     if a.mode == 'vertexcheck':
         vertex_check(cfg)
         return

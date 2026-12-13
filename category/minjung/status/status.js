@@ -1734,7 +1734,8 @@
   let talkQ = null, talkFav = false, talkShow = 80;   // 검색어 (null = 검색 안 함) · 하트 모아 보기 · 화면에 그리는 최근 줄 수 (위 '이전 대화 보기'로 늘림)
   let talkWho = null, talkArrive = false, talkChip = false;   // 찾기 물방울 (fav · si · me) — find-fx.js
   // 공감(반응) 이모티콘: 메시지와 같은 목록 · 민정 = fav(❤️) 또는 rm · 시온 = rs (시온 AI가 가끔 민정 말에)
-  const REACTS = ['❤️', '👍', '😆', '😮', '😢', '🥺'];
+  const REACT_DEF = ['❤️', '👍', '😆', '😮', '😢', '🥺'];
+  const reactsNow = () => { try { const l = P && P.reacts && P.reacts(); if (l && l.length) return l; } catch (e) {} return REACT_DEF; };   // 메시지 → 채팅방 설정의 공감 목록
   // 이모티콘은 어느 기기에서든 아이폰(애플) 그림으로 · 못 불러오면 그 기기 글자 이모티콘
   const EMO_CDN = 'https://cdn.jsdelivr.net/npm/emoji-datasource-apple@15.1.2/img/apple/64/';
   const emoCode = (e, fe) => [...e].map(c => c.codePointAt(0).toString(16)).filter(h => fe || h !== 'fe0f').join('-');
@@ -2282,7 +2283,7 @@
     pickEl.className = 'st-pick-bg';
     const btns = items.map(([l], i) => `<button type="button" data-i="${i}">${l}</button>`).join('');
     pickEl.innerHTML = cur == null ? `<div class="st-pick">${btns}</div>`
-      : `<div class="st-pick re"><div class="st-re-bar">${REACTS.concat(cur && !REACTS.includes(cur) ? [cur] : []).map(e => `<button type="button" data-e="${esc(e)}" aria-pressed="${e === cur}" aria-label="${esc(e)}">${emoImg(e)}</button>`).join('')}<button type="button" class="st-re-plus" data-eplus aria-label="내 이모티콘으로"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
+      : `<div class="st-pick re"><div class="st-re-bar">${reactsNow().concat(cur && !reactsNow().includes(cur) ? [cur] : []).map(e => `<button type="button" data-e="${esc(e)}" aria-pressed="${e === cur}" aria-label="${esc(e)}">${emoImg(e)}</button>`).join('')}<button type="button" class="st-re-plus" data-eplus aria-label="내 이모티콘으로"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
         <form class="st-re-own" hidden><input type="text" inputmode="text" enterkeyhint="done" autocomplete="off" aria-label="이모티콘" placeholder="🙂 키보드에서 이모티콘 골라요"><button type="submit">달기</button></form><div class="st-re-acts">${btns}</div></div>`;
     document.body.appendChild(pickEl);
     talkPickFont(pickEl.querySelector('.st-pick'));
