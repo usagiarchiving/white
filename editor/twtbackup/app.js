@@ -3,7 +3,15 @@ const MAX_THREAD_ITEMS = 40; // 한 번에 불러올 최대 트윗 수
 const GH_IMG_DIR = "data/images/twtbackup/";
 const GH_PUBLIC_PREFIX = "https://hasion.love/" + GH_IMG_DIR;
 const OLD_SUPABASE_PREFIX = "https://dvalxqujceuhfshatilq.supabase.co/storage/v1/object/public/images/"; // 예전에 올린 이미지
-const EXT_BY_TYPE = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif" };
+const EXT_BY_TYPE = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif", "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" };
+const MAX_VIDEO_BYTES = 60 * 1024 * 1024; // 이보다 큰 동영상은 올리지 않고 X 원본 주소 그대로
+const isVideoSrc = (src) => /^data:video\//i.test(src || "") || /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(src || "");
+// 첨부 하나 (사진 또는 동영상)
+function mediaTag(src, alt, attrs = "") {
+  return isVideoSrc(src)
+    ? `<video src="${escHtml(src)}" controls playsinline preload="metadata" ${attrs}></video>`
+    : `<img src="${escHtml(src)}" alt="${alt}" loading="lazy" ${attrs}>`;
+}
 const DEFAULT_MAIN = "#0f1419"; // 기본: 흰 배경 · 검정 글씨
 const OLD_DEFAULT_MAIN = "#9b8f7f";
 const isStoredUrl = (url) => url.startsWith(GH_PUBLIC_PREFIX) || url.startsWith(OLD_SUPABASE_PREFIX);
@@ -36,7 +44,8 @@ async function uploadImageBlob(blob) {
   if (!window.ghdb || !ghdb.hasToken()) throw new Error("GitHub 토큰 없음");
   ghRepo = ghRepo || ghdb.repo();
   const type = blob.type || "image/png";
-  const name = `${await sha256Hex(blob)}.${EXT_BY_TYPE[type] || "png"}`;
+  if (type.startsWith("video/") && blob.size > MAX_VIDEO_BYTES) throw new Error("동영상이 너무 큼");
+  const name = `${await sha256Hex(blob)}.${EXT_BY_TYPE[type] || (type.startsWith("video/") ? "mp4" : "png")}`;
   const url = GH_PUBLIC_PREFIX + name;
   try { if ((await fetch(url, { method: "HEAD", cache: "no-store" })).ok) return url; } catch {}
   const sha = await ghRepo.putBlob(new Uint8Array(await blob.arrayBuffer()), null, true); // 공개 이미지라 암호화 안 함
@@ -211,7 +220,7 @@ function quoteHtml(quote) {
   return `<div class="tweet-quote">
     <div class="quote-head">${quote.avatar ? `<img class="quote-avatar" src="${escHtml(quote.avatar)}" alt="">` : ""}<b>${escHtml(quote.name)}</b><span>${escHtml(quote.handle)}${quote.date ? ` · ${escHtml(quote.date)}` : ""}</span></div>
     ${quote.text ? `<div class="quote-text">${escHtml(quote.text)}</div>` : ""}
-    ${quote.media?.length ? `<div class="quote-media">${quote.media.map((src) => `<img src="${escHtml(src)}" alt="인용 트윗 이미지" loading="lazy">`).join("")}</div>` : ""}
+    ${quote.media?.length ? `<div class="quote-media">${quote.media.map((src) => mediaTag(src, "인용 트윗 이미지")).join("")}</div>` : ""}
   </div>`;
 }
 function render() {
@@ -221,9 +230,9 @@ function render() {
       <div class="tweet-body">
         <div class="tweet-head"><div class="meta"><b class="meta-name">${tweet.name}</b><span class="meta-sub">${tweet.handle}<i>·</i>${tweet.date}</span></div></div>
         <textarea data-i="${index}">${tweet.text}</textarea>
-        ${tweet.media?.length ? `<div class="tweet-media">${tweet.media.map((src) => `<img src="${src}" alt="트윗 첨부 이미지" loading="lazy">`).join("")}</div>` : ""}
+        ${tweet.media?.length ? `<div class="tweet-media">${tweet.media.map((src) => mediaTag(src, "트윗 첨부 이미지")).join("")}</div>` : ""}
         ${quoteHtml(tweet.quote)}
-        <div class="tweet-media-tools"><label>원본 사진 ${tweet.media?.length ? "교체" : "추가"}<input type="file" accept="image/*" multiple data-media-i="${index}"></label>${tweet.media?.length ? `<button type="button" data-clear-media="${index}">사진 모두 지우기</button>` : ""}${tweet.quote ? `<button type="button" data-clear-quote="${index}">인용 지우기</button>` : ""}</div>
+        <div class="tweet-media-tools"><label>원본 사진·동영상 ${tweet.media?.length ? "교체" : "추가"}<input type="file" accept="image/*,video/*" multiple data-media-i="${index}"></label>${tweet.media?.length ? `<button type="button" data-clear-media="${index}">사진 모두 지우기</button>` : ""}${tweet.quote ? `<button type="button" data-clear-quote="${index}">인용 지우기</button>` : ""}</div>
         <div class="tweet-actions"><button type="button" class="insert-toggle" data-open-insert="${index}" aria-label="이 게시글 다음에 트윗 추가">+</button>${index > 0 ? `<button type="button" class="delete-tweet" data-delete-tweet="${index}" aria-label="이 게시글 삭제">×</button>` : ""}</div>
         <div class="thread-insert" data-insert-box="${index}" hidden><input data-insert-url="${index}" placeholder="이 다음에 넣을 트윗 링크 (여기서부터 최대 40개)"><button type="button" data-insert-go="${index}">추가</button></div>
       </div>
@@ -369,7 +378,7 @@ function fxStatusToItem(status, nested = false) {
     handle: "@" + (author.screen_name || "unknown"),
     date: formatTweetDate(status.created_at),
     text: status.text || "",
-    media: [...new Set(media.filter((item) => item.type === "photo" || item.type === "gif").map((item) => item.url).filter(Boolean))]
+    media: [...new Set(media.filter((item) => ["photo", "gif", "video"].includes(item.type)).map((item) => item.url).filter(Boolean))]
   };
   if (nested) item.avatar = author.avatar_url || "";
   else if (status.quote?.author) item.quote = fxStatusToItem(status.quote, true);
@@ -392,6 +401,10 @@ async function imageToLocalData(url) {
     const response = await fetch(url, { mode: "cors", cache: "force-cache" });
     if (!response.ok) return url;
     const blob = await response.blob();
+    if (blob.type.startsWith("video/") || isVideoSrc(url)) {
+      // 동영상은 실패해도 페이지 안에 넣지 않고 X 원본 주소 그대로
+      try { return await uploadImageBlob(blob.type ? blob : new Blob([blob], { type: "video/mp4" })); } catch (error) { console.warn("동영상 업로드 실패, 원본 주소 사용", error); return url; }
+    }
     return await blobToStoredUrl(blob);
   } catch {
     return url;
@@ -589,7 +602,7 @@ function exportHtml(includeEmbeddedAvatar = false) {
   const posts = tweets.map((tweet, index) => {
     const exportAvatar = /^https?:\/\//i.test(avatarRemoteUrl) ? avatarRemoteUrl : (/^https?:\/\//i.test(avatarData) || (includeEmbeddedAvatar && /^data:image\//i.test(avatarData)) ? avatarData : "");
     const avatar = exportAvatar ? `<img src="${safe(exportAvatar)}" width="44" height="44" alt="프로필 사진" referrerpolicy="no-referrer" style="display:inline-block;width:44px;height:44px;margin:0 12px 0 0;border:0;border-radius:50%;object-fit:cover;vertical-align:middle">` : "";
-    const media = (tweet.media || []).map((src) => `<p style="margin:14px 0 0;text-align:center"><img src="${safe(src)}" alt="트윗 첨부 이미지" style="display:block;max-width:100%;height:auto;margin:0 auto;border:1px solid ${line};border-radius:10px"></p>`).join("");
+    const media = (tweet.media || []).map((src) => `<p style="margin:14px 0 0;text-align:center">${isVideoSrc(src) ? `<video src="${safe(src)}" controls playsinline preload="metadata" style="display:block;max-width:100%;height:auto;margin:0 auto;border:1px solid ${line};border-radius:10px"></video>` : `<img src="${safe(src)}" alt="트윗 첨부 이미지" style="display:block;max-width:100%;height:auto;margin:0 auto;border:1px solid ${line};border-radius:10px">`}</p>`).join("");
     return `<tr><td style="padding:24px 26px;border:0;${index < tweets.length - 1 ? `border-bottom:1px solid ${line};` : ""}background-color:#ffffff;vertical-align:top">
       <p style="margin:0 0 16px;padding:0;font-family:${fontStack};line-height:1.4;text-align:left">${avatar}<span style="display:inline-block;vertical-align:middle"><strong style="display:block;color:#0f1419;font-size:${textSize}px;line-height:1.3">${safe(tweet.name)}</strong><span style="display:block;margin-top:3px;color:#536471;font-size:${hintSize}px;line-height:1.4">${safe(tweet.handle)}&nbsp;&nbsp;·&nbsp;&nbsp;${safe(tweet.date)}</span></span></p>
       <div style="margin:0;padding:0;color:#0f1419;font-family:${fontStack};font-size:${textSize}px;line-height:1.75;text-align:left;word-break:break-word">${lineBreaks(tweet.text)}</div>
@@ -597,7 +610,7 @@ function exportHtml(includeEmbeddedAvatar = false) {
       ${tweet.quote ? (() => {
         const q = tweet.quote;
         const qAvatar = /^https?:\/\//i.test(q.avatar || "") ? `<img src="${safe(q.avatar)}" width="20" height="20" alt="" referrerpolicy="no-referrer" style="display:inline-block;width:20px;height:20px;margin:0 6px 0 0;border:0;border-radius:50%;object-fit:cover;vertical-align:middle">` : "";
-        const qMedia = (q.media || []).map((src) => `<img src="${safe(src)}" alt="인용 트윗 이미지" style="display:block;max-width:100%;height:auto;margin:10px 0 0;border:0;border-radius:10px">`).join("");
+        const qMedia = (q.media || []).map((src) => isVideoSrc(src) ? `<video src="${safe(src)}" controls playsinline preload="metadata" style="display:block;max-width:100%;height:auto;margin:10px 0 0;border:0;border-radius:10px"></video>` : `<img src="${safe(src)}" alt="인용 트윗 이미지" style="display:block;max-width:100%;height:auto;margin:10px 0 0;border:0;border-radius:10px">`).join("");
         return `<div style="margin:12px 0 0;padding:12px 14px;border:1px solid #cfd9de;border-radius:14px;font-family:${fontStack};text-align:left">
         <p style="margin:0;padding:0;line-height:1.4;font-size:${hintSize}px">${qAvatar}<strong style="color:#0f1419;vertical-align:middle">${safe(q.name)}</strong> <span style="color:#536471;vertical-align:middle">${safe(q.handle)}${q.date ? ` · ${safe(q.date)}` : ""}</span></p>
         ${q.text ? `<div style="margin:6px 0 0;color:#0f1419;font-size:${hintSize + 1}px;line-height:1.6;word-break:break-word">${lineBreaks(q.text)}</div>` : ""}${qMedia}
@@ -685,6 +698,7 @@ function circleImage(ctx, image, x, y, size) {
 
 function loadMediaImage(source) {
   return new Promise((resolve) => {
+    if (isVideoSrc(source)) return resolve(null);
     const image = new Image();
     if (!source.startsWith("data:")) image.crossOrigin = "anonymous";
     image.onload = () => resolve(image);
@@ -884,6 +898,7 @@ document.querySelectorAll("nav button[data-tab]").forEach((button) => button.onc
   $("#rich").hidden = imageMode;
   $("#plain").hidden = imageMode;
   $("#png").hidden = !imageMode;
+  $("#pngCopy").hidden = !imageMode;
 });
 async function sourceToDataUrl(source) {
   if (!source || source.startsWith("data:") || source.startsWith("blob:")) return source;
@@ -902,6 +917,21 @@ async function sourceToDataUrl(source) {
   }
 }
 
+// 동영상의 한 장면을 그림으로 (PNG에 넣을 용도). 못 그리면 ""
+async function videoFrameDataUrl(video) {
+  try {
+    if (video.readyState < 2) {
+      if (!video.crossOrigin && !video.src.startsWith(location.origin)) { video.crossOrigin = "anonymous"; video.src = video.src; }
+      video.preload = "auto";
+      await new Promise((resolve) => { video.onloadeddata = resolve; video.onerror = resolve; setTimeout(resolve, 4000); video.load(); });
+    }
+    if (!video.videoWidth) return "";
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+    canvas.getContext("2d").drawImage(video, 0, 0);
+    return canvas.toDataURL("image/jpeg", .9);
+  } catch { return ""; }
+}
 async function capturePreviewCanvas(element, scale = 2) {
   const width = Math.ceil(element.scrollWidth);
   const height = Math.ceil(element.scrollHeight);
@@ -920,6 +950,15 @@ async function capturePreviewCanvas(element, scale = 2) {
     const localSource = await sourceToDataUrl(image.currentSrc || image.src);
     if (localSource) clonedImages[index].src = localSource;
     else clonedImages[index].remove();
+  }));
+  const originalVideos = [...element.querySelectorAll("video")];
+  const clonedVideos = [...clone.querySelectorAll("video")];
+  await Promise.all(originalVideos.map(async (video, index) => {
+    const frame = await videoFrameDataUrl(video);
+    const still = document.createElement("img");
+    still.setAttribute("style", clonedVideos[index].getAttribute("style") || "");
+    if (frame) still.src = frame;
+    clonedVideos[index].replaceWith(still);
   }));
   clone.setAttribute("xmlns", "http://www.w3.org/1999/xhtml");
   const markup = new XMLSerializer().serializeToString(clone);
@@ -940,21 +979,40 @@ async function capturePreviewCanvas(element, scale = 2) {
   return canvas;
 }
 
+async function makePngBlob() {
+  await document.fonts.ready;
+  renderImagePreview();
+  await Promise.all([...$("#imageCapture").querySelectorAll("img")].map((image) => image.complete ? Promise.resolve() : new Promise((resolve) => {
+    image.onload = image.onerror = resolve;
+  })));
+  const canvas = await capturePreviewCanvas($("#imagePreviewContent"), 2);
+  const blob = await new Promise((resolve, reject) => {
+    canvas.toBlob((result) => result ? resolve(result) : reject(new Error("PNG 변환에 실패했습니다.")), "image/png");
+  });
+  return blob;
+}
+$("#pngCopy").onclick = async () => {
+  const button = $("#pngCopy");
+  button.disabled = true;
+  button.textContent = "복사 중…";
+  try {
+    if (!navigator.clipboard?.write || !window.ClipboardItem) throw new Error("clipboard unavailable");
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": makePngBlob() })]);
+    button.textContent = "✓ 이미지 복사 완료";
+  } catch (error) {
+    console.error(error);
+    button.textContent = "복사 실패";
+  } finally {
+    setTimeout(() => { button.disabled = false; button.textContent = "복사"; }, 2000);
+  }
+};
 $("#png").onclick = async () => {
   const button = $("#png");
   const originalLabel = button.textContent;
   button.disabled = true;
   button.textContent = "PNG 만드는 중…";
   try {
-    await document.fonts.ready;
-    renderImagePreview();
-    await Promise.all([...$("#imageCapture").querySelectorAll("img")].map((image) => image.complete ? Promise.resolve() : new Promise((resolve) => {
-      image.onload = image.onerror = resolve;
-    })));
-    const canvas = await capturePreviewCanvas($("#imagePreviewContent"), 2);
-    const blob = await new Promise((resolve, reject) => {
-      canvas.toBlob((result) => result ? resolve(result) : reject(new Error("PNG 변환에 실패했습니다.")), "image/png");
-    });
+    const blob = await makePngBlob();
     const objectUrl = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.download = "backup-x-thread.png";

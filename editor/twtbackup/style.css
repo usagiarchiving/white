@@ -211,3 +211,6 @@ header .brand small{display:inline;font:400 7px/1 Arial,sans-serif;letter-spacin
 .quote-media{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:4px;margin-top:9px}
 .quote-media img{display:block;width:100%;max-height:280px;border-radius:10px;object-fit:cover}
 .editor nav #plain{margin-left:0}
+.editor nav #pngCopy{margin-left:0}
+.tweet-media video,.quote-media video{display:block;width:100%;max-height:360px;border-radius:9px;background:#000}
+.tweet-media video:only-child{grid-column:1/-1}
