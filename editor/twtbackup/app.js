@@ -57,11 +57,6 @@ async function uploadImageBlob(blob) {
   });
   return url;
 }
-// 업로드 실패 시 기존처럼 base64로 폴백
-async function blobToStoredUrl(blob) {
-  try { return await uploadImageBlob(blob); }
-  catch (error) { console.warn("GitHub 업로드 실패, 로컬 저장으로 대체합니다.", error); return await blobToDataUrl(blob); }
-}
 // =================================
 
 const tweets = [
@@ -275,8 +270,8 @@ function render() {
       if (!files.length) return;
       const indicator = $("#saveState");
       indicator.className = "saving";
-      indicator.lastChild.textContent = " 이미지 업로드 중…";
-      const images = await Promise.all(files.map((file) => blobToStoredUrl(file)));
+      indicator.lastChild.textContent = " 사진 넣는 중…";
+      const images = await Promise.all(files.map((file) => blobToDataUrl(file))); // GitHub엔 서식 복사할 때 올림
       tweets[Number(event.target.dataset.mediaI)].media = images;
       render(); draw(); scheduleSave();
     };
@@ -425,20 +420,45 @@ async function loadFxThread(url) {
   return { statuses, status: data.status || statuses[0], author: data.author || data.status?.author || statuses[0]?.author };
 }
 
-async function imageToLocalData(url) {
-  if (!url || url.startsWith("data:") || isStoredUrl(url)) return url;
+// GitHub에 올리기 (서식 복사할 때만). 실패하면 원래 주소 그대로
+async function uploadToGithub(url) {
+  if (!url || url.startsWith("blob:") || isStoredUrl(url)) return url;
   try {
-    const response = await fetch(url, { mode: "cors", cache: "force-cache" });
+    const response = await fetch(url, url.startsWith("data:") ? {} : { mode: "cors", cache: "force-cache" });
     if (!response.ok) return url;
-    const blob = await response.blob();
-    if (blob.type.startsWith("video/") || isVideoSrc(url)) {
-      // 동영상은 실패해도 페이지 안에 넣지 않고 X 원본 주소 그대로
-      try { return await uploadImageBlob(blob.type ? blob : new Blob([blob], { type: "video/mp4" })); } catch (error) { console.warn("동영상 업로드 실패, 원본 주소 사용", error); return url; }
-    }
-    return await blobToStoredUrl(blob);
-  } catch {
+    let blob = await response.blob();
+    if (!blob.type && isVideoSrc(url)) blob = new Blob([blob], { type: "video/mp4" });
+    return await uploadImageBlob(blob);
+  } catch (error) {
+    console.warn("GitHub 업로드 실패, 원래 주소 사용", error);
     return url;
   }
+}
+// 서식 복사 전에 아직 안 올린 사진·동영상·프사를 전부 올리고 주소를 바꿔 둠
+async function uploadAllMedia(onProgress) {
+  if (!window.ghdb || !ghdb.hasToken()) return;
+  const sources = new Set();
+  const add = (src) => { if (src && !isStoredUrl(src) && !src.startsWith("blob:")) sources.add(src); };
+  add(avatarData);
+  tweets.forEach((tweet) => {
+    (tweet.media || []).forEach(add);
+    if (tweet.quote) { add(tweet.quote.avatar); (tweet.quote.media || []).forEach(add); }
+  });
+  if (!sources.size) return;
+  const map = new Map();
+  let done = 0;
+  await Promise.all([...sources].map(async (src) => {
+    map.set(src, await uploadToGithub(src));
+    onProgress?.(++done, sources.size);
+  }));
+  const swap = (src) => map.get(src) || src;
+  avatarData = swap(avatarData);
+  tweets.forEach((tweet) => {
+    tweet.media = (tweet.media || []).map(swap);
+    if (tweet.quote) { tweet.quote.avatar = swap(tweet.quote.avatar); tweet.quote.media = (tweet.quote.media || []).map(swap); }
+  });
+  render();
+  scheduleSave();
 }
 
 async function importLinkedTweet(url, insertAfter = null) {
@@ -479,20 +499,11 @@ async function importLinkedTweet(url, insertAfter = null) {
     imported = imported.filter((tweet) => !exists(tweet));
     if (!imported.length) throw new Error("nothing new");
   }
-  imported = await Promise.all(imported.map(async (tweet) => ({
-    ...tweet,
-    media: await Promise.all((tweet.media || []).map(imageToLocalData)),
-    ...(tweet.quote ? { quote: {
-      ...tweet.quote,
-      avatar: await imageToLocalData(tweet.quote.avatar),
-      media: await Promise.all((tweet.quote.media || []).map(imageToLocalData))
-    } } : {})
-  })));
   if (inserting) tweets.splice(insertAfter + 1, 0, ...imported);
   else tweets.splice(0, tweets.length, ...imported);
   if (importedAuthor?.avatar_url) {
     avatarRemoteUrl = importedAuthor.avatar_url;
-    avatarData = await imageToLocalData(importedAuthor.avatar_url);
+    avatarData = importedAuthor.avatar_url;
     avatarImage = new Image();
     if (!avatarData.startsWith("data:") && !avatarData.startsWith("blob:")) avatarImage.crossOrigin = "anonymous";
     avatarImage.onload = draw;
@@ -644,7 +655,12 @@ $("#rich").onclick = async () => {
   button.classList.remove("copied", "copy-error");
   try {
     if (!navigator.clipboard?.writeText) throw new Error("clipboard unavailable");
-    await navigator.clipboard.writeText(exportHtml(true));
+    const html = uploadAllMedia((done, total) => { button.textContent = `이미지 올리는 중… ${done}/${total}`; }).then(() => exportHtml(true));
+    // Safari는 버튼 누른 순간에 복사를 시작해야 해서 ClipboardItem에 약속(Promise)으로 넘김
+    if (window.ClipboardItem && navigator.clipboard.write) {
+      try { await navigator.clipboard.write([new ClipboardItem({ "text/plain": html.then((text) => new Blob([text], { type: "text/plain" })) })]); }
+      catch { await navigator.clipboard.writeText(await html); }
+    } else await navigator.clipboard.writeText(await html);
     button.classList.add("copied");
     button.textContent = "✓ HTML 서식 복사 완료";
   } catch (error) {
