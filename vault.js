@@ -220,7 +220,8 @@
             } catch (x) {
                 await wait(600);
                 btn.disabled = false; form.classList.remove('busy'); void form.offsetWidth; form.classList.add('shake');
-                err.textContent = mode === 'pw' ? '비밀번호가 맞지 않아요.' : '복구 키가 맞지 않아요.';
+                err.textContent = !window.isSecureContext ? '지금은 보안(https) 주소가 아니라서 열 수 없어요. 비밀번호는 맞아요. 주소창이 https:// 로 시작할 때 다시 시도해 주세요.'
+                    : mode === 'pw' ? '비밀번호가 맞지 않아요.' : '복구 키가 맞지 않아요.';
                 inp.select();
                 return;
             }
