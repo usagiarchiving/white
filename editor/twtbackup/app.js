@@ -616,40 +616,25 @@ $("#gradientAngle").oninput = () => {
 };
 $("#bgMode").onchange = () => { updateBackgroundControls(); draw(); scheduleSave(); };
 
+// 서식 복사(티스토리 HTML) — GRAVITY 스킨 본문 디자인에 맞춤. 태그 사이 공백·줄바꿈 없이 한 줄로 (티스토리에서 빈 칸 안 생기게)
+const SKIN = { font: "#534F5E", sub: "#AAB2B9", border: "#EDEFF3", soft: "#F8F8F8", link: "#3190FF", round: "6px", gap: "8px", size: 13, lh: 1.7, family: "'Inter','Pretendard Variable','Pretendard',sans-serif" };
 function exportHtml(includeEmbeddedAvatar = false) {
-  const font = $("#font").value;
-  const textSize = Number($("#textSize").value);
-  const hintSize = Math.max(11, textSize - 2);
   const safe = (value) => String(value ?? "").replace(/[&<>"]/g, (char) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[char]));
-  const lineBreaks = (value) => safe(value).replace(/\r?\n/g, "<br>");
-  const main = $("#mainColor").value;
-  const line = mixColors(main, "#ffffff", .78);
-  const soft = mixColors(main, "#ffffff", .93);
+  // 트윗 안 줄바꿈은 그대로, 빈 줄은 최대 한 줄까지만, 앞뒤 공백 줄은 지움
+  const lineBreaks = (value) => safe(String(value ?? "").replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim()).replace(/\n/g, "<br>");
+  const small = SKIN.size - 2;
   const originalUrl = ($("#url").value || "").split("?")[0];
-  const original = safe(originalUrl);
-  const fontStack = `'${safe(font)}','Pretendard Variable','Pretendard','Noto Sans KR',Arial,sans-serif`;
-
-  const posts = tweets.map((tweet, index) => {
-    const exportAvatar = /^https?:\/\//i.test(avatarRemoteUrl) ? avatarRemoteUrl : (/^https?:\/\//i.test(avatarData) || (includeEmbeddedAvatar && /^data:image\//i.test(avatarData)) ? avatarData : "");
-    const avatar = exportAvatar ? `<img src="${safe(exportAvatar)}" width="44" height="44" alt="프로필 사진" referrerpolicy="no-referrer" style="display:inline-block;width:44px;height:44px;margin:0 12px 0 0;border:0;border-radius:50%;object-fit:cover;vertical-align:middle">` : "";
-    const media = (tweet.media || []).map((src) => `<p style="margin:14px 0 0;text-align:center">${isVideoSrc(src) ? `<video src="${safe(src)}" controls playsinline preload="metadata" style="display:block;max-width:100%;height:auto;margin:0 auto;border:1px solid ${line};border-radius:10px"></video>` : `<img src="${safe(src)}" alt="트윗 첨부 이미지" style="display:block;max-width:100%;height:auto;margin:0 auto;border:1px solid ${line};border-radius:10px">`}</p>`).join("");
-    return `<tr><td style="padding:24px 26px;border:0;${index < tweets.length - 1 ? `border-bottom:1px solid ${line};` : ""}background-color:#ffffff;vertical-align:top">
-      <p style="margin:0 0 16px;padding:0;font-family:${fontStack};line-height:1.4;text-align:left">${avatar}<span style="display:inline-block;vertical-align:middle"><strong style="display:block;color:#0f1419;font-size:${textSize}px;line-height:1.3">${safe(tweet.name)}</strong><span style="display:block;margin-top:3px;color:#536471;font-size:${hintSize}px;line-height:1.4">${safe(tweet.handle)}&nbsp;&nbsp;·&nbsp;&nbsp;${safe(tweet.date)}</span></span></p>
-      <div style="margin:0;padding:0;color:#0f1419;font-family:${fontStack};font-size:${textSize}px;line-height:1.75;text-align:left;word-break:break-word">${lineBreaks(tweet.text)}</div>
-      ${media}
-      ${tweet.quote ? (() => {
-        const q = tweet.quote;
-        const qAvatar = /^https?:\/\//i.test(q.avatar || "") ? `<img src="${safe(q.avatar)}" width="20" height="20" alt="" referrerpolicy="no-referrer" style="display:inline-block;width:20px;height:20px;margin:0 6px 0 0;border:0;border-radius:50%;object-fit:cover;vertical-align:middle">` : "";
-        const qMedia = (q.media || []).map((src) => isVideoSrc(src) ? `<video src="${safe(src)}" controls playsinline preload="metadata" style="display:block;max-width:100%;height:auto;margin:10px 0 0;border:0;border-radius:10px"></video>` : `<img src="${safe(src)}" alt="인용 트윗 이미지" style="display:block;max-width:100%;height:auto;margin:10px 0 0;border:0;border-radius:10px">`).join("");
-        return `<div style="margin:12px 0 0;padding:12px 14px;border:1px solid #cfd9de;border-radius:14px;font-family:${fontStack};text-align:left">
-        <p style="margin:0;padding:0;line-height:1.4;font-size:${hintSize}px">${qAvatar}<strong style="color:#0f1419;vertical-align:middle">${safe(q.name)}</strong> <span style="color:#536471;vertical-align:middle">${safe(q.handle)}${q.date ? ` · ${safe(q.date)}` : ""}</span></p>
-        ${q.text ? `<div style="margin:6px 0 0;color:#0f1419;font-size:${hintSize + 1}px;line-height:1.6;word-break:break-word">${lineBreaks(q.text)}</div>` : ""}${qMedia}
-      </div>`;
-      })() : ""}
-    </td></tr>`;
-  }).join("");
-  const source = original ? `<tr><td style="padding:0 18px 18px;border:0;background-color:#ffffff"><p style="margin:0;padding:10px 14px;background-color:${soft};color:#746e66;font-family:${fontStack};font-size:${hintSize}px;line-height:1.5;text-align:left;word-break:break-all"><a href="${original}" style="color:#746e66;text-decoration:none"><strong>원문 트윗 보기</strong>&nbsp;&nbsp;›&nbsp;&nbsp;${original}</a></p></td></tr>` : "";
-  return `<table data-ke-align="alignCenter" border="0" cellpadding="0" cellspacing="0" style="width:100%;max-width:760px;margin:24px auto;border:1px solid ${line};border-collapse:separate;border-spacing:0;background-color:#ffffff"><tbody>${posts}${source}</tbody></table>`;
+  const httpUrl = (value) => /^https?:\/\//i.test(value || "") ? value : "";
+  const avatarSrc = (isStoredUrl(avatarData || "") && avatarData) || httpUrl(avatarRemoteUrl) || httpUrl(avatarData) || (includeEmbeddedAvatar && /^data:image\//i.test(avatarData) ? avatarData : "");
+  const avatarImg = (src, size) => src ? `<img src="${safe(src)}" width="${size}" height="${size}" alt="" referrerpolicy="no-referrer" style="display:block;flex:none;width:${size}px;height:${size}px;margin:0;border:0;border-radius:50%;object-fit:cover">` : "";
+  const head = (src, size, name, handle, date) => `<div style="display:flex;align-items:center;gap:8px;margin:0;line-height:1.3">${avatarImg(src, size)}<div style="min-width:0;line-height:1.35"><b style="color:${SKIN.font};font-weight:600">${safe(name)}</b> <span style="color:${SKIN.sub};font-size:${small}px">${safe(handle)}${date ? ` · ${safe(date)}` : ""}</span></div></div>`;
+  const mediaBlock = (list) => (list || []).map((src) => isVideoSrc(src)
+    ? `<video src="${safe(src)}" controls playsinline preload="metadata" style="display:block;width:100%;max-width:100%;height:auto;margin:${SKIN.gap} 0 0;border-radius:${SKIN.round};background:#000"></video>`
+    : `<img src="${safe(src)}" alt="" style="display:block;max-width:100%;height:auto;margin:${SKIN.gap} 0 0;border-radius:${SKIN.round}">`).join("");
+  const quoteBlock = (q) => q ? `<div style="margin:${SKIN.gap} 0 0;padding:10px 14px;border:1px solid ${SKIN.border};border-radius:${SKIN.round};background-color:${SKIN.soft}">${head(httpUrl(q.avatar), 18, q.name, q.handle, q.date)}${q.text ? `<div style="margin:4px 0 0">${lineBreaks(q.text)}</div>` : ""}${mediaBlock(q.media)}</div>` : "";
+  const posts = tweets.map((tweet, index) => `<div style="padding:14px 16px;${index ? `border-top:1px solid ${SKIN.border};` : ""}">${head(avatarSrc, 32, tweet.name, tweet.handle, tweet.date)}<div style="margin:8px 0 0">${lineBreaks(tweet.text)}</div>${mediaBlock(tweet.media)}${quoteBlock(tweet.quote)}</div>`).join("");
+  const source = originalUrl ? `<div style="padding:9px 16px;border-top:1px solid ${SKIN.border};background-color:${SKIN.soft};font-size:${small}px;line-height:1.5"><a href="${safe(originalUrl)}" target="_blank" rel="noopener" style="color:${SKIN.link};font-weight:500;text-decoration:none">원문 트윗 보기 ›</a></div>` : "";
+  return `<div style="max-width:100%;margin:12px 0;border:1px solid ${SKIN.border};border-radius:${SKIN.round};overflow:hidden;background-color:#fff;color:${SKIN.font};font-family:${SKIN.family};font-size:${SKIN.size}px;line-height:${SKIN.lh};text-align:left;word-break:break-word;overflow-wrap:anywhere">${posts}${source}</div>`;
 }
 
 $("#rich").onclick = async () => {
