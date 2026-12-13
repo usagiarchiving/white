@@ -2143,7 +2143,7 @@ export function init() {
         const twin = isNew && item.type === 'meal' ? db.condition.find(x => x.type === 'meal' && x.from === 'myhome-cook' && x.date === item.date && x.slot === item.slot) : null;
         if (twin) { item.id = twin.id; item.from = twin.from; if (!item.memo) item.memo = twin.memo; isNew = false; }
         upsert(list, item, msg);
-        if (item.type === 'meal' && isNew && item.date === todayKey() && window.ghdb.hasToken())
+        if (item.type === 'meal' && isNew && item.date === todayKey() && window.ghdb.hasToken() && !(window.sionMealLate && window.sionMealLate(item.slot, item.date, item.time)))   // 늦게 몰아서 적은 끼니는 반응 없이 기억만
             sionTellRecord('🍽️ ' + (label(MEAL_SLOTS, item.slot || '') || '식사') + (item.memo ? ' ' + String(item.memo).replace(/<[^>]+>/g, ' ').trim().slice(0, 80) : ''), item.id);
     }
     async function delItem(id, st) {

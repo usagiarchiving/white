@@ -670,11 +670,24 @@
         }).catch(function () { return REC_NOW.indexOf(rk) > -1 ? 'now' : 'mem'; });
     }
     window.sionRecLevel = recLevel;
+    // 식사를 늦게 몰아서 적었는지: 날짜가 오늘이 아님 · 지금이 그 끼니 시간대 밖 (예: 저녁에 아침·점심) · 적은 먹은 시각이 지금보다 1시간 반 넘게 전
+    //   → 바로 반응 안 함 (하루 기록에만 '먹음'으로 · 시온은 그 끼니를 먹었냐고 안 물음)
+    var MEAL_WIN = { breakfast: [4, 12], lunch: [10, 16], dinner: [16, 24], night: [20, 29] };
+    window.sionMealLate = function (slot, date, time) {
+        var d = new Date(), today = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+        if (date && date !== today) return true;
+        var h = d.getHours() + d.getMinutes() / 60, w = MEAL_WIN[slot];
+        if (w) { var hh = h < 5 && w[1] > 24 ? h + 24 : h; if (hh < w[0] || hh >= w[1]) return true; }
+        var m = /^(\d{1,2}):(\d{2})/.exec(time || '');
+        if (m) { var t = +m[1] + m[2] / 60; if (h - t > 1.5) return true; }
+        return false;
+    };
     // text: 🐰 줄 글 (짧게) · opts.cid: 지울 때 찾을 id · opts.date: 기록 날짜 (오늘이 아니면 안 알림)
     window.sionRecord = function (rk, text, opts) {
         opts = opts || {};
         text = String(text || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
         if (!text || !getToken()) return Promise.resolve(false);
+        if (opts.meal && window.sionMealLate(opts.meal.slot, opts.date, opts.meal.time)) return Promise.resolve(false);
         if (opts.date) { var d = new Date(), t = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); if (opts.date !== t) return Promise.resolve(false); }
         return recLevel(rk).then(function (lv) {
             if (lv !== 'now') return false;

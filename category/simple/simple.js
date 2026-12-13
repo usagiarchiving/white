@@ -1019,7 +1019,7 @@ function openCond() {
                 if (d.memo.trim()) row.memo = d.memo.trim();
                 close();
                 Hub.write('mj', '기록 (' + d.type + ')', dd => { dd.condition.push(row); }).catch(() => {});
-                tellRec('cond', d.type === 'meal' ? '🍽️ ' + (MEAL_KO[row.slot] || '식사') + ' ' + (row.memo || '') : '🩺 ' + ({ mood: '기분', symptom: '증상', medicine: '약' }[row.type] || '') + ' ' + [row.mood, (row.tags || []).join(', '), row.name, row.memo].filter(Boolean).join(' / '), { date: row.date, cid: row.id });
+                tellRec('cond', d.type === 'meal' ? '🍽️ ' + (MEAL_KO[row.slot] || '식사') + ' ' + (row.memo || '') : '🩺 ' + ({ mood: '기분', symptom: '증상', medicine: '약' }[row.type] || '') + ' ' + [row.mood, (row.tags || []).join(', '), row.name, row.memo].filter(Boolean).join(' / '), Object.assign({ date: row.date, cid: row.id }, d.type === 'meal' ? { meal: { slot: row.slot, time: row.time } } : {}));
             }
         });
     }, { label: '기록' });

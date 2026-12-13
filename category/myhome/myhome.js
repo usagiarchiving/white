@@ -1226,7 +1226,8 @@ export function init() {
         const before = (((db.log[id] || {})[k] || {}).meals || {})[slot] || {};
         const after = Object.assign({}, before, patch);
         const mealName = (MEALS.find(m => m[0] === slot) || [, slot])[1];
-        const tellMeal = k === todayKey() && patch.memo && patch.memo !== before.memo ? `🍳 ${mealName} ${patch.memo}` : '';
+        const late = window.sionMealLate && window.sionMealLate(slot, k, after.time);   // 늦게 몰아서 적은 끼니 → 반응 없이 기억만 (먹은 걸로)
+        const tellMeal = k === todayKey() && !late && patch.memo && patch.memo !== before.memo ? `🍳 ${mealName} ${patch.memo}` : '';
         save('myhome: 요리 ' + k + ' ' + mealName, d => {
             d.log[id] = d.log[id] || {};
             const r = Object.assign({}, d.log[id][k] || {});

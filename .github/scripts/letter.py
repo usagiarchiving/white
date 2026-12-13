@@ -176,12 +176,25 @@ def gather(day, upto=None):
     slot_ko = {'breakfast': '아침', 'lunch': '점심', 'dinner': '저녁', 'snack': '간식', 'night': '야식'}
     type_ko = {'meal': '식사', 'mood': '기분', 'symptom': '증상', 'medicine': '약'}
 
+    # 식사: 끼니 시간대에 안 맞는 시각에 적은 건 (저녁에 아침·점심 등) 몰아서 적은 것 → 시각 빼고 '먹음'
+    meal_win = {'breakfast': (4, 12), 'lunch': (10, 16), 'dinner': (16, 24), 'night': (20, 29)}
+
+    def meal_late(x):
+        w, m = meal_win.get(x.get('slot')), re.match(r'(\d{1,2}):(\d{2})', str(x.get('time') or ''))
+        if not w or not m:
+            return False
+        h = int(m.group(1)) + int(m.group(2)) / 60
+        h = h + 24 if h < 5 and w[1] > 24 else h
+        return not (w[0] <= h < w[1])
+
     def cond(x):
         t = x.get('type')
         head = slot_ko.get(x.get('slot'), '식사') if t == 'meal' else type_ko.get(t, t or '')
         extra = [x.get('mood'), ', '.join(x.get('tags') or []), x.get('name'), clip(x.get('memo'), 200)]
+        if t == 'meal':
+            return (f"- {head} (먹음 · 나중에 몰아서 적음): " if meal_late(x) else f"- {x.get('time','')} {head} (먹음): ") + ' / '.join(e for e in extra if e)
         return f"- {x.get('time','')} {head}: " + ' / '.join(e for e in extra if e)
-    add('컨디션·식사', [cond(x) for x in on(mj.get('condition'))], 'cond')
+    add('컨디션·식사 (여기 적힌 끼니는 이미 먹은 거야 — 그 끼니를 먹었냐고 묻지 마)', [cond(x) for x in on(mj.get('condition'))], 'cond')
     add('기력(HP, 1~5)', [f"- {x.get('time','')} {x.get('v')}" for x in on(mj.get('hp'))], 'hp')
     add('스킨케어', [f"- {x.get('time','')} {', '.join(x.get('steps') or [])}" for x in on(mj.get('beauty'))], 'beauty')
     add('옷', ['- 오늘의 옷 사진을 남김' for _ in on(mj.get('outfit'))][:1], 'outfit')
@@ -3142,6 +3155,7 @@ def finish_chat(patch, cfg, store=None):
 # 민정이 대화에서 나온 이야기를 다른 기록(일기 · 메모 · 할 일 등)에 옮겨 적은 걸 시온이 처음 듣는 것처럼 다시 꺼내지 않게
 REC_RULE = ('(민정이 메시지 · 대화 · 인스타에서 이미 나온 이야기를 기록에 옮겨 적었을 수 있어. 아래 대화에 이미 나온 이야기면 처음 듣는 것처럼 다시 꺼내거나 '
             '같은 반응 · 같은 질문을 반복하지 말고 이미 아는 걸로 넘어가 (뒷북 금지). 기록에만 있는 새 정보는 자연스럽게 써도 돼)\n'
+            '(기록에 있는 끼니(식사 · 요리)는 이미 먹은 거야. 늦게 몰아서 적었어도 그 시간대에 먹은 걸로 치고, 그 끼니를 먹었냐 · 밥 먹었어요? 하고 다시 묻지 마)\n'
             '(이 기록은 민정이 둘이 같이 쓰는 커플앱에 남긴 거라 시온은 그냥 알고 있어. 앱에서 봤다 · 올라왔더라 · 기록 봤다 같은 말은 먼저 꺼내지 말고 원래 알던 것처럼 말해)\n')
 
 
