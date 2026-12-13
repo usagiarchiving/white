@@ -185,3 +185,10 @@ html.talk-only .hm-talk :is(.st-talk-find, .st-talk-selbar) .st-btn { height: 32
 .sn-del { display: inline-flex !important; align-items: center; gap: 5px; opacity: .62; font-style: normal; }
 .sn-del svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .sn-ed { font-style: normal; font-size: 9.5px; opacity: .7; margin-right: 3px; }
+/* 검색 결과 누르면: 이 위치로 가기 (메시지 .sn-gopop · 대화 .st-gopop 같은 모양) */
+.sn-picked > *, .st-picked > * { filter: brightness(.93); }
+.sn-gopop, .st-gopop { display: flex; align-items: center; gap: 8px; margin: 4px auto 10px; width: max-content; max-width: calc(100% - 24px); padding: 6px 6px 6px 14px; border-radius: 20px; background: rgba(20, 20, 20, .86); color: #fff; font-family: 'Pretendard Variable', Pretendard, -apple-system, sans-serif; font-size: 12px; box-shadow: 0 6px 20px rgba(0, 0, 0, .18); animation: snGoIn .22s cubic-bezier(.2, .9, .3, 1.2); }
+.sn-gopop span, .st-gopop span { opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sn-gopop button, .st-gopop button { flex: none; height: 28px; padding: 0 12px; border: 0; border-radius: 14px; background: #fff; color: #111; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.sn-gopop button + button, .st-gopop button + button { width: 28px; padding: 0; background: rgba(255, 255, 255, .16); color: #fff; font-weight: 400; }
+@keyframes snGoIn { from { opacity: 0; transform: translateY(-4px) scale(.96); } }

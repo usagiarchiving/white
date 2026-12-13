@@ -1490,6 +1490,11 @@ export function init() {
                 if (first) { el.querySelectorAll('.bg-bar').forEach(bar => { bar.querySelector('.bg-count').textContent = '고친 내용이 있어요'; const sv = bar.querySelector('[data-act=bg-psave]'); if (sv) sv.disabled = false; }); }
             }
         });
+        if (id === 'sion') el.addEventListener('click', e => {   // 검색 결과 말풍선 누르면 → '이 위치로 갈까요?'
+            const st = w.st; if (!st.searching || e.target.closest('.sn-gopop')) return;
+            const row = e.target.closest('.sn-results [data-mid]'); if (!row || !el.contains(row)) return;
+            e.preventDefault(); e.stopPropagation(); sionGoAsk(row);
+        }, true);
         if (id === 'bang') el.addEventListener('change', e => { if (e.target.type === 'checkbox' && e.target.matches('[data-lr], [data-rx]')) e.target.dispatchEvent(new Event('input', { bubbles: true })); });
         el.addEventListener('click', e => {
             if (el.dataset.noclick) return;
@@ -1660,6 +1665,8 @@ export function init() {
                     if (pick && m0.from === 'ai') sionSys(`(시온 투표 '${m0.card.t}'에서 '${(m0.card.o || [])[+v] || ''}' 골랐어)`);   // 시온이 그 결과로 이어서 얘기
                 } break; }
                 case 'sn-qgo': sionQuoteGo(v); break;
+                case 'sn-goto': sionGoTo(v); break;
+                case 'sn-gopop-x': { const g = el.querySelector('.sn-gopop'); if (g) g.remove(); el.querySelectorAll('.sn-picked').forEach(x => x.classList.remove('sn-picked')); break; }
                 case 'sn-with': withMenu(); break;
                 case 'sn-favs': st.favs = !st.favs; st.stick = true; fresh(); break;
                 case 'sn-search': st.searching = !st.searching; st.q = ''; st.who = null; st.ffArrive = st.searching; st.lfavs = false; st.stick = true; fresh(); if (st.searching) { const q = el.querySelector('[data-sn=q]'); if (q) q.focus(); } break;
@@ -3524,6 +3531,22 @@ export function init() {
         if (!el) return toast('원래 메시지가 너무 위에 있어요');
         el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.classList.remove('sn-flash'); void el.offsetWidth; el.classList.add('sn-flash');
     }
+    function sionGoAsk(row) {   // 검색에서 누른 말 밑에 작은 칸: 이 위치로 가기
+        const w = wins.sion; if (!w) return;
+        w.el.querySelectorAll('.sn-gopop').forEach(x => x.remove()); w.el.querySelectorAll('.sn-picked').forEach(x => x.classList.remove('sn-picked'));
+        const id = row.dataset.mid, r = (sion.data.chat || []).find(x => x.id === id); if (!r) return;
+        row.classList.add('sn-picked');
+        row.insertAdjacentHTML('afterend', `<div class="sn-gopop"><span>${(r.at.match(/\d+/g) || []).slice(1, 3).map(Number).join('월 ')}일 ${esc(kkTime(r.at))}</span><button data-act="sn-goto" data-v="${esc(id)}">이 위치로 가기</button><button data-act="sn-gopop-x" aria-label="닫기">✕</button></div>`);
+        const g = row.nextElementSibling; if (g && g.scrollIntoView) g.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+    function sionGoTo(id) {   // 검색 닫고 전체 대화에서 그 말로 (가운데 · 깜빡)
+        const w = wins.sion; if (!w) return;
+        w.el.querySelectorAll('.sn-gopop').forEach(x => x.remove()); w.el.querySelectorAll('.sn-picked').forEach(x => x.classList.remove('sn-picked'));
+        Object.assign(w.st, { searching: false, q: '', who: null, favs: false, stick: false, chatFromBottom: null });
+        renderWin('sion');
+        const go = () => { const el = w.el.querySelector(`.sn-chat [data-mid="${CSS.escape(id)}"]`); if (el) el.scrollIntoView({ block: 'center' }); return el; };
+        requestAnimationFrame(() => { const el = go(); if (!el) return toast('그 메시지를 못 찾았어요'); el.classList.remove('sn-flash'); void el.offsetWidth; el.classList.add('sn-flash'); setTimeout(go, 400); });
+    }
     function sionBubbleMenu(b) {
         if (wins.sion && wins.sion.st.msel) return;
         const m = (sion.data.chat || []).find(x => x.id === b.dataset.id); if (!m) return;
@@ -3875,11 +3898,20 @@ export function init() {
     const kkTime = at => { const [, , , h, mi] = (at.match(/\d+/g) || []).map(Number); return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${pad(mi)}`; };
     const kkDay = at => { const [y, mo, d] = (at.match(/\d+/g) || []).map(Number); return `${y}년 ${mo}월 ${d}일 ${KDOW[new Date(y, mo - 1, d).getDay()]}요일`; };
     const snMark = (s, q) => { const t = esc(s); if (!q) return t; const qq = esc(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return t.replace(new RegExp(qq, 'gi'), x => `<mark>${x}</mark>`); };
+    // 날짜로 찾기: '12/6' · '12.6' · '12월 6일' · '2026-12-06' · '2026년 12월' · '12월' → 그날(그달) 말 전부
+    const snDateQ = q => {
+        let m = /^(?:(\d{4})\s*[-./년]\s*)?(\d{1,2})\s*[-./월]\s*(\d{1,2})\s*일?$/.exec(q), y, mo, d;
+        if (m) { y = +m[1] || 0; mo = +m[2]; d = +m[3]; }
+        else if ((m = /^(?:(\d{4})\s*[-./년]\s*)?(\d{1,2})\s*월$/.exec(q)) || (m = /^(\d{4})\s*[-./]\s*(\d{1,2})$/.exec(q))) { y = +m[1] || 0; mo = +m[2]; d = 0; }
+        else return null;
+        if (mo < 1 || mo > 12 || d > 31) return null;
+        return at => { const [ay, am, ad] = (String(at).match(/\d+/g) || []).map(Number); return (!y || ay === y) && am === mo && (!d || ad === d); };
+    };
     function sionBubbles(st) {
-        const all = sion.data.chat || [], q = (st.q || '').trim().toLowerCase();
+        const all = sion.data.chat || [], q = (st.q || '').trim().toLowerCase(), dq = q && snDateQ(q);
         const who = st.searching && st.who;   // 찾기 물방울: fav · si · me
         const filtered = st.favs || q || who;
-        const c = all.filter(r => !sion.rqHide.has(r.id) && (r.img || r.kind || r.del || noOoc(r.text)) && (!st.favs || r.fav) && (!q || noOoc(r.text).toLowerCase().includes(q))
+        const c = all.filter(r => !sion.rqHide.has(r.id) && (r.img || r.kind || r.del || noOoc(r.text)) && (!st.favs || r.fav) && (!q || (dq ? dq(r.at) : noOoc(r.text).toLowerCase().includes(q)))
             && (!who || (who === 'fav' ? r.fav : who === 'me' ? r.from === 'me' : r.from !== 'me')));
         const t = r => new Date(r.at).getTime();
         // 테마를 쓰면 카톡처럼: 날이 바뀔 때만 '2026년 12월 6일 일요일 >' · 시간은 말풍선 옆 (같은 사람·같은 분이면 마지막에만)
@@ -3934,7 +3966,7 @@ export function init() {
             }
             const shown = sion.rqFlash.has(r.id) ? (r.typo || r.was || '') : noOoc(r.text);   // 오타 · 지운 말은 잠깐 원래 글
             const ph = PHOTO_RE.exec(shown);
-            const inner = ph ? `<span class="ph">${IMG_SVG}</span><span class="cap">${snMark(ph[1], q)}</span>` : snMark(shown, q);
+            const inner = ph ? `<span class="ph">${IMG_SVG}</span><span class="cap">${snMark(ph[1], dq ? "" : q)}</span>` : snMark(shown, dq ? "" : q);
             const first = head || !prev || prev.from !== r.from || prev.kind === 'call';
             const you = r.from !== 'me', prof = you && (KT.opt.showPic || KT.opt.showName);
             html += `<div data-mid="${esc(r.id)}"${st.msel && st.msel.has(r.id) ? ' data-sel="1"' : ''} class="sn-row ${you ? 'you' : 'me'}${tail && !ph ? ' tail' : ''}${first ? ' first' : ''}${ph ? ' photo' : ''}${prof ? ' kk-p' + (KT.opt.showPic ? ' pic' : '') : ''}">
@@ -3998,7 +4030,7 @@ export function init() {
     function sionChatView(st) {
         if (!sion.data) return '<div class="sn-chat">' + empty('불러오는 중…') + '</div>';
         if (sion.push === null) sionPushState();
-        const top = st.searching ? `<div class="kk-search"><input data-sn="q" type="text" enterkeyhint="search" placeholder="대화 내용 검색" value="${esc(st.q || '')}" autocomplete="off"><button data-act="sn-search">취소</button></div>`
+        const top = st.searching ? `<div class="kk-search"><input data-sn="q" type="text" enterkeyhint="search" placeholder="대화 · 날짜 검색 (12/6)" value="${esc(st.q || '')}" autocomplete="off"><button data-act="sn-search">취소</button></div>`
             : st.favs ? `<div class="kk-search kk-fav"><span>♥ 하트 모아 보기</span><button data-act="sn-favs">닫기</button></div>`
             : st.msel ? `<div class="kk-search kk-fav kk-msel"><button data-act="sn-msel-x">취소</button><span>${st.msel.size ? st.msel.size + '개 골랐어요' : '지울 메시지를 눌러요'}</span><button data-act="sn-msel-all">전체</button><button class="del" data-act="sn-msel-del"${st.msel.size ? '' : ' disabled'}>삭제</button></div>` : '';
         return top + `<div class="sn-chat sn-results${st.msel ? ' selecting' : ''}">${sionBubbles(st)}</div>

@@ -1959,18 +1959,47 @@
       setTimeout(() => { talkHide.delete(r.id); flash(r); talkRedraw(); pop(r); }, wait);
     });
   }
+  // 날짜로 찾기: '12/6' · '12.6' · '12월 6일' · '2026-12-06' · '2026년 12월' · '12월' → 그날(그달) 말 전부 (메시지 snDateQ 와 같음)
+  const talkDateQ = q => {
+    let m = /^(?:(\d{4})\s*[-./년]\s*)?(\d{1,2})\s*[-./월]\s*(\d{1,2})\s*일?$/.exec(q), y, mo, d;
+    if (m) { y = +m[1] || 0; mo = +m[2]; d = +m[3]; }
+    else if ((m = /^(?:(\d{4})\s*[-./년]\s*)?(\d{1,2})\s*월$/.exec(q)) || (m = /^(\d{4})\s*[-./]\s*(\d{1,2})$/.exec(q))) { y = +m[1] || 0; mo = +m[2]; d = 0; }
+    else return null;
+    if (mo < 1 || mo > 12 || d > 31) return null;
+    return at => { const t = new Date(at); if (isNaN(t)) return false; return (!y || t.getFullYear() === y) && t.getMonth() + 1 === mo && (!d || t.getDate() === d); };
+  };
+  // 검색 결과 누르면 → 밑에 '이 위치로 가기' → 검색 닫고 전체 대화에서 그 말로 (가운데 · 깜빡)
+  function talkGoAsk(row) {
+    const box = SHEETS.talk; if (!box) return;
+    box.querySelectorAll('.st-gopop').forEach(x => x.remove()); box.querySelectorAll('.st-picked').forEach(x => x.classList.remove('st-picked'));
+    const id = row.dataset.tid, r = (ai().talk || []).find(x => x.id === id); if (!r) return;
+    let last = row; while (last.nextElementSibling && last.nextElementSibling.dataset && last.nextElementSibling.dataset.tid === id) last = last.nextElementSibling;   // 공감 줄까지 지나서
+    row.classList.add('st-picked');
+    const d = new Date(r.at), when = isNaN(d) ? '' : `${d.getMonth() + 1}월 ${d.getDate()}일 ${hm(d)}`;
+    last.insertAdjacentHTML('afterend', `<div class="st-gopop"><span>${esc(when)}</span><button type="button" data-tgo="${esc(id)}">이 위치로 가기</button><button type="button" data-tgo-x aria-label="닫기">✕</button></div>`);
+    const g = last.nextElementSibling; if (g && g.scrollIntoView) g.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  function talkGoTo(id) {
+    const box = SHEETS.talk; if (!box) return;
+    const all = ai().talk || [], i = all.findIndex(x => x.id === id);
+    if (i >= 0) talkShow = Math.max(talkShow, all.length - i + 10);   // 위쪽 옛 말이면 거기까지 그려 둠
+    box.querySelectorAll('.st-gopop').forEach(x => x.remove()); box.querySelectorAll('.st-picked').forEach(x => x.classList.remove('st-picked'));
+    talkQ = null; talkWho = null; talkFav = false; drawTalk();
+    const go = () => { const el = box.querySelector(`.st-talk-list [data-tid="${CSS.escape(id)}"]`); if (el) el.scrollIntoView({ block: 'center' }); return el; };
+    setTimeout(() => { const el = go(); if (!el) return; el.classList.remove('st-flash'); void el.offsetWidth; el.classList.add('st-flash'); setTimeout(go, 400); }, 60);   // 맨 아래 붙잡기(ResizeObserver)가 먼저 끝난 뒤
+  }
   function drawTalk(jump) {
     const box = SHEETS.talk;
     if (!box) return;
     const kb = !box.querySelector('.st-talk-list') && kbHold(box);   // 입력칸을 새로 만들 때만 (평소엔 목록만 다시 그려서 입력칸 · 키보드는 그대로)
-    const q = (talkQ || '').trim().toLowerCase(), who = talkQ != null && talkWho, filtering = !!q || talkFav || !!who;
+    const q = (talkQ || '').trim().toLowerCase(), who = talkQ != null && talkWho, filtering = !!q || talkFav || !!who, dq = q && talkDateQ(q);
     const n = names(), dayKey = r => { const d = new Date(r.at); return isNaN(d) ? '' : d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
     // 대화방은 들어온 순서 그대로 · 날짜는 거슬러 가지 않음: 이미 지나간 날짜로 나중에 추가된 기록은 대화방엔 안 보임 (기록·시온 기억엔 그대로)
     const today = dayKey({ at: new Date().toISOString() });   // 날짜가 잘못돼 '내일'로 된 줄이 있어도 오늘 것까지 숨기지 않게 (오늘 줄은 늘 보임)
     talkStagger(ai().talk || []);
     let maxDay = 0; const all = (ai().talk || []).filter(r => { if (talkHide.has(r.id)) return false; const k = Math.min(dayKey(r) || 0, today); if (k && k < today && k < maxDay) return false; if (k > maxDay) maxDay = k; return true; });
-    const rows = filtering ? all.filter(r => (!talkFav || r.fav) && (!q || noOoc(r.text).toLowerCase().includes(q)) && (!who || (who === 'fav' ? r.fav : who === 'me' ? r.from === 'me' : r.from !== 'me'))) : all.slice(-talkShow);
-    const mark = t => { const h = esc(t); if (!q) return h; const qq = esc(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return h.replace(new RegExp(qq, 'gi'), x => `<mark>${x}</mark>`); };
+    const rows = filtering ? all.filter(r => (!talkFav || r.fav) && (!q || (dq ? dq(r.at) : noOoc(r.text).toLowerCase().includes(q))) && (!who || (who === 'fav' ? r.fav : who === 'me' ? r.from === 'me' : r.from !== 'me'))) : all.slice(-talkShow);
+    const mark = t => { const h = esc(t); if (!q || dq) return h; const qq = esc(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return h.replace(new RegExp(qq, 'gi'), x => `<mark>${x}</mark>`); };
     const list = box.querySelector('.st-talk-list'), keep = list && list.scrollHeight - list.scrollTop - list.clientHeight < 40;
     let lastDay = '', prev = '';   // prev: 바로 앞 말풍선 보낸 사람 (같은 사람이 이어 말하면 02 말풍선)
     const av = avatarHtml(), sname = P && P.sionProfile ? P.sionProfile.get().name : n.si;
@@ -2017,7 +2046,7 @@
     box.innerHTML = `<div class="hm-sheet-h st-khead"><button class="st-kpill st-kback" type="button" data-close aria-label="닫기">${BACK_ICON}</button><b class="st-kname">${esc(P && P.sionProfile ? P.sionProfile.get().name : '대화')}</b>
         <span class="st-kpill st-kr"><button type="button" data-tsearch aria-label="검색">${SEARCH_ICON}</button><button type="button" class="st-talk-menu" aria-label="메뉴">${BARS_ICON}</button></span></div>
       <div class="st-talk-selbar" hidden></div>
-      <div class="st-talk-find" hidden><input type="search" placeholder="대화 검색" enterkeyhint="search" autocomplete="off"><button type="button" class="st-btn ghost" data-find-x>닫기</button></div>
+      <div class="st-talk-find" hidden><input type="search" placeholder="대화 · 날짜 검색 (12/6)" enterkeyhint="search" autocomplete="off"><button type="button" class="st-btn ghost" data-find-x>닫기</button></div>
       <div class="st-talk-list"></div>
       <div class="st-talk-rebar" hidden></div>
       <div class="st-emo-pvw"></div>
@@ -2096,6 +2125,14 @@
     nl.addEventListener('pointermove', e => { if (picHold && Math.hypot(e.clientX - picHold.x, e.clientY - picHold.y) > 8) { clearTimeout(picHold.t); picHold = null; } });
     ['pointerup', 'pointercancel'].forEach(k => nl.addEventListener(k, () => { if (picHold) { clearTimeout(picHold.t); picHold = null; } }));
     nl.addEventListener('contextmenu', e => { if (e.target.closest('.st-talk-pic')) e.preventDefault(); });
+    nl.addEventListener('click', e => {   // 검색 중: 결과 말 누르면 '이 위치로 가기'
+      if (talkQ == null || talkSel) return;
+      const gb = e.target.closest('[data-tgo]'); if (gb) { e.preventDefault(); e.stopPropagation(); talkGoTo(gb.dataset.tgo); return; }
+      if (e.target.closest('[data-tgo-x]')) { e.preventDefault(); e.stopPropagation(); nl.querySelectorAll('.st-gopop').forEach(x => x.remove()); nl.querySelectorAll('.st-picked').forEach(x => x.classList.remove('st-picked')); return; }
+      if (e.target.closest('.st-gopop')) return;
+      const row = e.target.closest('[data-tid]'); if (!row || row.classList.contains('st-rerow')) return;
+      e.preventDefault(); e.stopPropagation(); talkGoAsk(row);
+    }, true);
     nl.addEventListener('click', e => {   // 이전 대화 보기: 위로 더 그리고 보던 자리 그대로
       const pic = !talkSel && e.target.closest('.st-talk-pic:not(.stk) img[src]');
       if (pic) {   // 사진 한 번 누르기 → 크게 (두 번 누르기는 메뉴라 잠깐 기다렸다가) · 대화 사진 전부 넘겨 보기
