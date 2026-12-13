@@ -70,95 +70,79 @@ let avatarRemoteUrl = "";
 let avatarImage = null;
 let saveTimer = null;
 
-function openWorkspaceDb() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open("BackUpXDB", 1);
-    request.onupgradeneeded = () => request.result.createObjectStore("workspace");
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
-  });
-}
-function workspaceState() {
-  return {
-    tweets, avatarData, avatarRemoteUrl, url: $("#url").value, mainColor: $("#mainColor").value,
-    bg: $("#bg").value, bg2: $("#bg2").value, bgMode: $("#bgMode").value, gradientAngle: $("#gradientAngle").value,
-    card: $("#card").value, textSize: $("#textSize").value,
-    font: $("#font").value,
-    recommendColors: $("#recommendColors").checked
-  };
-}
-async function saveWorkspace() {
-  const indicator = $("#saveState");
-  indicator.className = "saving";
-  indicator.lastChild.textContent = " 저장 중…";
+// 자동 저장 없음: 새로고침하면 트윗은 처음부터 (예전에 기기에 쌓아 둔 작업 저장소는 지워서 용량 비움)
+try { indexedDB.deleteDatabase("BackUpXDB"); } catch {}
+// 폰트·글자 크기·색 같은 설정만 기억 (작음)
+const SETTING_IDS = ["mainColor", "bg", "bg2", "bgMode", "gradientAngle", "card", "textSize", "font"];
+function saveSettings() {
   try {
-    const db = await openWorkspaceDb();
-    await new Promise((resolve, reject) => {
-      const request = db.transaction("workspace", "readwrite").objectStore("workspace").put(workspaceState(), "current");
-      request.onsuccess = resolve;
-      request.onerror = () => reject(request.error);
-    });
-    indicator.className = "saved";
-    indicator.lastChild.textContent = " 자동 저장됨";
-  } catch {
-    indicator.className = "";
-    indicator.lastChild.textContent = " 저장 실패";
-  }
+    const data = { recommendColors: $("#recommendColors").checked };
+    SETTING_IDS.forEach((id) => { data[id] = $("#" + id).value; });
+    localStorage.setItem("backupXSettings", JSON.stringify(data));
+  } catch {}
+}
+// 실행 취소: 바뀔 때마다 (타자는 잠깐 멈췄을 때) 그 전 상태를 쌓아 둠
+const undoStack = [];
+const snapshot = () => JSON.stringify({ tweets, avatarData, avatarRemoteUrl });
+let lastSnapshot = "";
+function commitHistory() {
+  const current = snapshot();
+  if (current === lastSnapshot) return;
+  if (lastSnapshot) undoStack.push(lastSnapshot);
+  if (undoStack.length > 40) undoStack.shift();
+  lastSnapshot = current;
+  $("#undo").disabled = !undoStack.length;
 }
 function scheduleSave() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(saveWorkspace, 450);
+  saveTimer = setTimeout(() => { saveTimer = null; commitHistory(); saveSettings(); }, 500);
 }
-async function loadWorkspace() {
-  try {
-    const db = await openWorkspaceDb();
-    const saved = await new Promise((resolve, reject) => {
-      const request = db.transaction("workspace").objectStore("workspace").get("current");
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    if (!saved) { $("#saveState").lastChild.textContent = " 자동 저장 준비"; return; }
-    tweets.splice(0, tweets.length, ...(saved.tweets || tweets));
-    avatarData = saved.avatarData || "";
-    avatarRemoteUrl = saved.avatarRemoteUrl || (!avatarData.startsWith("data:") && !avatarData.startsWith("blob:") ? avatarData : "");
-    for (const id of ["url", "mainColor", "bg", "bg2", "bgMode", "gradientAngle", "card", "textSize", "font"]) if (saved[id] != null) $("#" + id).value = saved[id];
-    if (saved.mainColor === "#9b8f7f" && saved.bg === "#d2c7b8" && saved.card === "#e8dfd3") {
-      $("#bg").value = "#f6f2eb";
-      $("#bg2").value = "#ded4c7";
-      $("#card").value = "#eee8df";
-    }
-    if (String(saved.mainColor || OLD_DEFAULT_MAIN).toLowerCase() === OLD_DEFAULT_MAIN) {
-      $("#mainColor").value = DEFAULT_MAIN;
-      for (const id of ["bg", "bg2", "card"]) $("#" + id).value = "#ffffff";
-    }
-    if (saved.bgMode === "image" || !$("#bgMode").value) $("#bgMode").value = "gradient";
-    if (localStorage.getItem("backupXGradientDefault") !== "1") {
-      $("#bgMode").value = "gradient";
-      localStorage.setItem("backupXGradientDefault", "1");
-    }
-    if (!saved.textSize || saved.textSize === "13") $("#textSize").value = "15";
-    if (saved.font === "KoPub Dotum") $("#font").value = "KoPub Dotum Medium";
-    if (saved.font === "KoPub Batang") $("#font").value = "KoPub Batang Medium";
-    if (saved.font === "Pretendard") $("#font").value = "Pretendard Variable";
-    if (!saved.font || saved.font === "온글잎 박다현체") $("#font").value = "Pretendard Variable";
-    $("#gradientStart").value = $("#bg").value;
-    $("#gradientAngleValue").textContent = $("#gradientAngle").value + "°";
-    updateLoadButton();
+function undo() {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; commitHistory(); saveSettings(); }
+  const previous = undoStack.pop();
+  if (!previous) return;
+  const state = JSON.parse(previous);
+  tweets.splice(0, tweets.length, ...state.tweets);
+  avatarData = state.avatarData || "";
+  avatarRemoteUrl = state.avatarRemoteUrl || "";
+  avatarImage = null;
+  if (avatarData) {
+    avatarImage = new Image();
+    if (!avatarData.startsWith("data:") && !avatarData.startsWith("blob:")) avatarImage.crossOrigin = "anonymous";
+    avatarImage.onload = draw;
+    avatarImage.onerror = () => { avatarImage = null; draw(); };
+    avatarImage.src = avatarData;
+  }
+  lastSnapshot = previous;
+  $("#undo").disabled = !undoStack.length;
+  render(); draw();
+  if (!$("#imageView").hidden) renderImagePreview();
+}
+$("#undo").onclick = undo;
+document.addEventListener("keydown", (event) => {
+  // 글 고치는 칸 안에서는 브라우저 기본 되돌리기
+  if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.key.toLowerCase() !== "z") return;
+  if (event.target.closest?.("textarea,input")) return;
+  event.preventDefault();
+  undo();
+});
+function loadWorkspace() {
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem("backupXSettings") || "null"); } catch {}
+  if (saved) {
+    for (const id of SETTING_IDS) if (saved[id] != null) $("#" + id).value = saved[id];
     if (saved.recommendColors != null) $("#recommendColors").checked = saved.recommendColors;
-    applySiteTheme($("#mainColor").value);
-    $("#textSizeValue").textContent = $("#textSize").value + "px";
-    applyTypography();
-    updateBackgroundControls();
-    if (avatarData) {
-      avatarImage = new Image();
-      if (!avatarData.startsWith("data:") && !avatarData.startsWith("blob:")) avatarImage.crossOrigin = "anonymous";
-      avatarImage.onerror = () => { avatarImage = null; draw(); };
-      avatarImage.src = avatarData;
-    }
-    render();
-    $("#saveState").className = "saved";
-    $("#saveState").lastChild.textContent = " 자동 저장 복원됨";
-  } catch { $("#saveState").lastChild.textContent = " 자동 저장 준비"; }
+  }
+  if (!$("#bgMode").value) $("#bgMode").value = "gradient";
+  $("#gradientStart").value = $("#bg").value;
+  $("#gradientAngleValue").textContent = $("#gradientAngle").value + "°";
+  updateLoadButton();
+  applySiteTheme($("#mainColor").value);
+  $("#textSizeValue").textContent = $("#textSize").value + "px";
+  applyTypography();
+  updateBackgroundControls();
+  render();
+  lastSnapshot = snapshot();
 }
 
 async function ensureFontLoaded(font = $("#font").value) {
@@ -268,9 +252,6 @@ function render() {
     input.onchange = async (event) => {
       const files = [...event.target.files];
       if (!files.length) return;
-      const indicator = $("#saveState");
-      indicator.className = "saving";
-      indicator.lastChild.textContent = " 사진 넣는 중…";
       const images = await Promise.all(files.map((file) => blobToDataUrl(file))); // GitHub엔 서식 복사할 때 올림
       tweets[Number(event.target.dataset.mediaI)].media = images;
       render(); draw(); scheduleSave();

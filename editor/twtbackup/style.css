@@ -215,3 +215,4 @@ header .brand small{display:inline;font:400 7px/1 Arial,sans-serif;letter-spacin
 .tweet-media video,.quote-media video{display:block;width:100%;max-height:360px;border-radius:9px;background:#000}
 .tweet-media video:only-child{grid-column:1/-1}
 #imagePreviewContent.skin-preview{max-width:100%;padding:0;background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+.editor nav .undo-btn:disabled{opacity:.4;cursor:default}

@@ -16,13 +16,12 @@
 <meta name="twitter:image" content="https://unfail-human.github.io/BackUp-X/og-image.png">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="favicon.png">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body data-active-font="Pretendard Variable">
 <header>
 <a class="brand" href="#" aria-label="BackUp-X"><span aria-hidden="true">✦</span><b>BackUp-X</b><small>X ARCHIVE STUDIO</small></a>
 <div class="header-state">
-<span id="saveState"><i></i> 자동 저장 준비</span>
 <span>내 계정 전용 백업 스튜디오</span>
 </div>
 </header>
@@ -75,6 +74,7 @@
 <nav>
 <button data-tab="text" class="on">게시글 편집</button>
 <button data-tab="image">이미지 미리보기</button>
+<button id="undo" class="undo-btn" type="button" disabled title="실행 취소 (Ctrl+Z)">↶ 실행 취소</button>
 <button id="png" class="save-png" type="button" hidden aria-live="polite">PNG 저장</button>
 <button id="pngCopy" class="save-png" type="button" hidden aria-live="polite">복사</button>
 <button id="rich" class="copy-rich" type="button" aria-live="polite">서식 복사</button>
@@ -107,6 +107,6 @@
 </section>
 </div>
 <script src="../../ghdb.js?v=1"></script>
-<script src="app.js?v=9"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>
