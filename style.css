@@ -729,7 +729,8 @@ html.theme-dark #page-veil:not(.pink) .bun-row svg .e { fill: #e8e8e8; }
 .bgm-ed .ename { flex: 1; min-width: 0; height: 32px; padding: 0 8px; border: 0; border-radius: 10px; outline: 0; background: none; color: inherit; font-size: 16px; font-weight: 600; transform: scale(.8125); transform-origin: left center; width: 123%; margin-right: -23%; }
 .bgm-ed .ename:focus { background: var(--gp-fill); }
 .bgm-ed .el { min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px; margin: 0 -4px; padding: 0 4px; }
-.bgm-ed .el.more { flex: 0 1 auto; max-height: 34%; }
+.bgm-ed .el:not(.more) { flex-shrink: 0; max-height: 34vh; }   /* 내 노래 칸은 안 찌그러짐 (많으면 안에서 스크롤) */
+.bgm-ed .el.more { flex: 1 1 auto; min-height: 84px; }   /* 남는 자리는 넣을 수 있는 노래가 (최소 2곡) */
 .bgm-ed .er { display: flex; align-items: center; gap: 4px; }
 .bgm-ed .er .go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 6px 0 10px; border-radius: 14px; background: var(--gp-fill); box-shadow: inset 0 0 0 1px var(--gp-line); text-align: left; }
 .bgm-ed .er .go span { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
