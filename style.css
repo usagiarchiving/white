@@ -644,7 +644,8 @@ html.theme-dark #page-veil:not(.pink) .bun-row svg .e { fill: #e8e8e8; }
 .bgm-pick .lk input::placeholder { color: var(--gp-sub); }
 .bgm-pick .add { width: 30px; height: 30px; padding: 8px; border-radius: 50%; background: none; color: var(--gp-ink); }
 .bgm-pick .add:disabled { opacity: .2; cursor: default; }
-.bgm-pick .lkp { grid-column: 1 / -1; overflow: hidden; min-height: 0; }
+.bgm-pick .lkp { grid-column: 1 / -1; align-self: stretch; overflow: hidden; min-height: 0; }   /* stretch: 접혔을 때 0 높이 (center 면 위로 삐져나와 입력칸을 덮음 → 붙여넣기 안 됨) */
+.bgm-pick .lk:not(.has) .lkp { pointer-events: none; }
 .bgm-pick .lkp .in { display: flex; align-items: center; gap: 9px; padding: 2px 4px 8px 0; opacity: 0; transform: translateY(-4px); transition: opacity .2s ease, transform .3s var(--gp-ease); }
 .bgm-pick .lk.has .lkp .in { opacity: 1; transform: none; transition-delay: .06s; }
 .bgm-pick .lkp .th { flex: none; width: 52px; height: 30px; border-radius: 7px; overflow: hidden; background: var(--gp-line); }
