@@ -632,6 +632,29 @@ $("#rich").onclick = async () => {
   }
 };
 
+// 글 복사: 트윗 본문만. 트윗 안 줄바꿈은 그대로, 트윗과 트윗 사이는 한 줄 띄움
+$("#plain").onclick = async () => {
+  const button = $("#plain");
+  button.disabled = true;
+  button.classList.remove("copied", "copy-error");
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error("clipboard unavailable");
+    await navigator.clipboard.writeText(tweets.map((tweet) => String(tweet.text || "").replace(/\r\n/g, "\n").trim()).filter(Boolean).join("\n\n"));
+    button.classList.add("copied");
+    button.textContent = "✓ 글 복사 완료";
+  } catch (error) {
+    console.warn("글 복사 실패", error);
+    button.classList.add("copy-error");
+    button.textContent = "복사 실패 · 다시 시도";
+  } finally {
+    setTimeout(() => {
+      button.disabled = false;
+      button.classList.remove("copied", "copy-error");
+      button.textContent = "글 복사";
+    }, 2000);
+  }
+};
+
 function wrapText(ctx, text, maxWidth) {
   const lines = [];
   text.split("\n").forEach((paragraph) => {
@@ -859,6 +882,7 @@ document.querySelectorAll("nav button[data-tab]").forEach((button) => button.onc
   view.hidden = imageMode;
   $("#imageView").hidden = !imageMode;
   $("#rich").hidden = imageMode;
+  $("#plain").hidden = imageMode;
   $("#png").hidden = !imageMode;
 });
 async function sourceToDataUrl(source) {

@@ -210,3 +210,4 @@ header .brand small{display:inline;font:400 7px/1 Arial,sans-serif;letter-spacin
 .quote-text{margin-top:5px;font-size:calc(var(--tweet-font-size) - 1px);line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
 .quote-media{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:4px;margin-top:9px}
 .quote-media img{display:block;width:100%;max-height:280px;border-radius:10px;object-fit:cover}
+.editor nav #plain{margin-left:0}
