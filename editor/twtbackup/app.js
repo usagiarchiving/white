@@ -881,23 +881,19 @@ async function draw() {
   }
 }
 
+// 이미지 미리보기(=PNG)도 서식 복사와 똑같은 디자인으로
 function renderImagePreview() {
   const capture = $("#imageCapture");
-  const clone = view.cloneNode(true);
-  clone.id = "imagePreviewContent";
-  clone.hidden = false;
   const measuredWidth = Math.ceil(view.getBoundingClientRect().width);
   if (measuredWidth > 0) view.dataset.previewWidth = String(measuredWidth);
   const previewWidth = measuredWidth || Number(view.dataset.previewWidth) || Math.ceil($(".editor").getBoundingClientRect().width);
-  clone.style.width = previewWidth + "px";
-  clone.querySelectorAll(".tweet-actions,.tweet-media-tools,.thread-insert").forEach((item) => item.remove());
-  clone.querySelectorAll("textarea").forEach((area) => {
-    const text = document.createElement("div");
-    text.className = "preview-text";
-    text.textContent = area.value;
-    area.replaceWith(text);
-  });
-  capture.replaceChildren(clone);
+  const box = document.createElement("div");
+  box.id = "imagePreviewContent";
+  box.className = "skin-preview";
+  box.style.width = Math.min(previewWidth, 680) + "px";
+  box.innerHTML = exportHtml(true);
+  if (box.firstElementChild) box.firstElementChild.style.margin = "0";
+  capture.replaceChildren(box);
   capture.style.setProperty("--capture-angle", $("#gradientAngle").value + "deg");
   capture.style.setProperty("--capture-bg-1", $("#bg").value);
   capture.style.setProperty("--capture-bg-2", $("#bg2").value);
