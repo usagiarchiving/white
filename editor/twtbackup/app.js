@@ -6,11 +6,47 @@ const OLD_SUPABASE_PREFIX = "https://dvalxqujceuhfshatilq.supabase.co/storage/v1
 const EXT_BY_TYPE = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif", "video/mp4": "mp4", "video/webm": "webm", "video/quicktime": "mov" };
 const MAX_VIDEO_BYTES = 60 * 1024 * 1024; // 이보다 큰 동영상은 올리지 않고 X 원본 주소 그대로
 const isVideoSrc = (src) => /^data:video\//i.test(src || "") || /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(src || "");
-// 첨부 하나 (사진 또는 동영상)
+// X 사진은 ?name=orig 를 붙이면 원본 크기
+function fullSrc(src) {
+  if (!/^https:\/\/pbs\.twimg\.com\/media\//i.test(src || "")) return src;
+  try { const url = new URL(src); url.searchParams.set("name", "orig"); return url.href; } catch { return src; }
+}
+// 첨부 하나 (사진 또는 동영상) — 누르면 원본 팝업
 function mediaTag(src, alt, attrs = "") {
   return isVideoSrc(src)
-    ? `<video src="${escHtml(src)}" controls playsinline preload="metadata" ${attrs}></video>`
-    : `<img src="${escHtml(src)}" alt="${alt}" loading="lazy" ${attrs}>`;
+    ? `<video src="${escHtml(src)}" controls playsinline preload="metadata" data-media ${attrs}></video>`
+    : `<img src="${escHtml(src)}" alt="${alt}" loading="lazy" data-media ${attrs}>`;
+}
+// 여러 장이면 옆으로 넘기는 슬라이드 (화살표 · 점 · n/N)
+function mediaHtml(list, alt, cls) {
+  if (!list?.length) return "";
+  if (list.length === 1) return `<div class="${cls}" data-media-group>${mediaTag(list[0], alt)}</div>`;
+  return `<div class="media-slider" data-media-group>
+    <div class="media-track">${list.map((src, n) => `<div class="media-slide">${mediaTag(src, alt)}<span class="media-count">${n + 1}/${list.length}</span></div>`).join("")}</div>
+    <button type="button" class="media-arrow prev" aria-label="이전" hidden>‹</button><button type="button" class="media-arrow next" aria-label="다음">›</button>
+    <div class="media-dots">${list.map((_, n) => `<i${n ? "" : ' class="on"'}></i>`).join("")}</div>
+  </div>`;
+}
+function bindSliders(root) {
+  root.querySelectorAll(".media-slider").forEach((slider) => {
+    const track = slider.querySelector(".media-track");
+    const slides = [...track.children];
+    const dots = [...slider.querySelectorAll(".media-dots i")];
+    const prev = slider.querySelector(".prev"), next = slider.querySelector(".next");
+    const current = () => Math.round(track.scrollLeft / Math.max(1, track.clientWidth));
+    const update = () => {
+      const index = current();
+      dots.forEach((dot, n) => dot.classList.toggle("on", n === index));
+      prev.hidden = index <= 0;
+      next.hidden = index >= slides.length - 1;
+    };
+    const go = (step) => track.scrollTo({ left: (current() + step) * track.clientWidth, behavior: "smooth" });
+    prev.onclick = () => go(-1);
+    next.onclick = () => go(1);
+    dots.forEach((dot, n) => { dot.onclick = () => track.scrollTo({ left: n * track.clientWidth, behavior: "smooth" }); });
+    track.addEventListener("scroll", () => requestAnimationFrame(update), { passive: true });
+    update();
+  });
 }
 const DEFAULT_MAIN = "#0f1419"; // 기본: 흰 배경 · 검정 글씨
 const OLD_DEFAULT_MAIN = "#9b8f7f";
@@ -82,26 +118,31 @@ function saveSettings() {
   } catch {}
 }
 // 실행 취소: 바뀔 때마다 (타자는 잠깐 멈췄을 때) 그 전 상태를 쌓아 둠
-const undoStack = [];
+const undoStack = [], redoStack = [];
 const snapshot = () => JSON.stringify({ tweets, avatarData, avatarRemoteUrl });
 let lastSnapshot = "";
+function updateHistoryButtons() {
+  $("#undo").disabled = !undoStack.length;
+  $("#redo").disabled = !redoStack.length;
+}
 function commitHistory() {
   const current = snapshot();
   if (current === lastSnapshot) return;
   if (lastSnapshot) undoStack.push(lastSnapshot);
   if (undoStack.length > 40) undoStack.shift();
+  redoStack.length = 0; // 새로 고치면 되돌리기 기록은 사라짐
   lastSnapshot = current;
-  $("#undo").disabled = !undoStack.length;
+  updateHistoryButtons();
 }
 function scheduleSave() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => { saveTimer = null; commitHistory(); saveSettings(); }, 500);
 }
-function undo() {
+function flushHistory() {
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; commitHistory(); saveSettings(); }
-  const previous = undoStack.pop();
-  if (!previous) return;
-  const state = JSON.parse(previous);
+}
+function restoreSnapshot(text) {
+  const state = JSON.parse(text);
   tweets.splice(0, tweets.length, ...state.tweets);
   avatarData = state.avatarData || "";
   avatarRemoteUrl = state.avatarRemoteUrl || "";
@@ -113,18 +154,31 @@ function undo() {
     avatarImage.onerror = () => { avatarImage = null; draw(); };
     avatarImage.src = avatarData;
   }
-  lastSnapshot = previous;
-  $("#undo").disabled = !undoStack.length;
+  lastSnapshot = text;
+  updateHistoryButtons();
   render(); draw();
   if (!$("#imageView").hidden) renderImagePreview();
 }
+function undo() {
+  flushHistory();
+  if (!undoStack.length) return;
+  redoStack.push(lastSnapshot);
+  restoreSnapshot(undoStack.pop());
+}
+function redo() {
+  flushHistory();
+  if (!redoStack.length) return;
+  undoStack.push(lastSnapshot);
+  restoreSnapshot(redoStack.pop());
+}
 $("#undo").onclick = undo;
+$("#redo").onclick = redo;
 document.addEventListener("keydown", (event) => {
   // 글 고치는 칸 안에서는 브라우저 기본 되돌리기
-  if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.key.toLowerCase() !== "z") return;
-  if (event.target.closest?.("textarea,input")) return;
-  event.preventDefault();
-  undo();
+  if (!(event.ctrlKey || event.metaKey) || event.target.closest?.("textarea,input")) return;
+  const key = event.key.toLowerCase();
+  if (key === "z" && !event.shiftKey) { event.preventDefault(); undo(); }
+  else if ((key === "z" && event.shiftKey) || key === "y") { event.preventDefault(); redo(); }
 });
 function loadWorkspace() {
   let saved = null;
@@ -199,7 +253,7 @@ function quoteHtml(quote) {
   return `<div class="tweet-quote">
     <div class="quote-head">${quote.avatar ? `<img class="quote-avatar" src="${escHtml(quote.avatar)}" alt="">` : ""}<b>${escHtml(quote.name)}</b><span>${escHtml(quote.handle)}${quote.date ? ` · ${escHtml(quote.date)}` : ""}</span></div>
     ${quote.text ? `<div class="quote-text">${escHtml(quote.text)}</div>` : ""}
-    ${quote.media?.length ? `<div class="quote-media">${quote.media.map((src) => mediaTag(src, "인용 트윗 이미지")).join("")}</div>` : ""}
+    ${mediaHtml(quote.media, "인용 트윗 이미지", "quote-media")}
   </div>`;
 }
 // 동영상 저장: 받아서 파일로 내려받기 (다른 사이트 주소라 막히면 새 창으로 열기 → 길게 눌러/우클릭 저장)
@@ -236,7 +290,7 @@ function render() {
       <div class="tweet-body">
         <div class="tweet-head"><div class="meta"><b class="meta-name">${tweet.name}</b><span class="meta-sub">${tweet.handle}<i>·</i>${tweet.date}</span></div></div>
         <textarea data-i="${index}">${tweet.text}</textarea>
-        ${tweet.media?.length ? `<div class="tweet-media">${tweet.media.map((src) => mediaTag(src, "트윗 첨부 이미지")).join("")}</div>` : ""}
+        ${mediaHtml(tweet.media, "트윗 첨부 이미지", "tweet-media")}
         ${quoteHtml(tweet.quote)}
         <div class="tweet-media-tools"><label>원본 사진·동영상 ${tweet.media?.length ? "교체" : "추가"}<input type="file" accept="image/*,video/*" multiple data-media-i="${index}"></label>${tweet.media?.length ? `<button type="button" data-clear-media="${index}">사진 모두 지우기</button>` : ""}${tweet.quote ? `<button type="button" data-clear-quote="${index}">인용 지우기</button>` : ""}${[...(tweet.media || []), ...(tweet.quote?.media || [])].filter(isVideoSrc).map((src, n, list) => `<button type="button" data-save-video="${escHtml(src)}">동영상 저장${list.length > 1 ? " " + (n + 1) : ""}</button>`).join("")}</div>
         <div class="tweet-actions"><button type="button" class="insert-toggle" data-open-insert="${index}" aria-label="이 게시글 다음에 트윗 추가">+</button>${index > 0 ? `<button type="button" class="delete-tweet" data-delete-tweet="${index}" aria-label="이 게시글 삭제">×</button>` : ""}</div>
@@ -288,10 +342,76 @@ function render() {
       catch (error) { setImportStatus("error", error.message === "different author" ? "첫 트윗과 같은 계정의 링크만 추가할 수 있어요" : error.message === "nothing new" ? "이미 목록에 있는 트윗이에요" : error.message === "invalid url" ? "올바른 누락 트윗 링크를 입력해 주세요" : "트윗을 불러오지 못했습니다"); }
     };
   });
+  bindSliders(view);
   applyTypography();
   settleTweetLayout();
 }
 render();
+
+// 사진·동영상 누르면 원본 팝업 (× · 바깥 · Esc 로 닫기, 여러 장이면 ‹ › · 방향키)
+const lightbox = { list: [], index: 0 };
+function openLightbox(list, index) {
+  lightbox.list = list; lightbox.index = index;
+  let box = $("#lightbox");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "lightbox";
+    box.innerHTML = `<button type="button" class="lb-close" aria-label="닫기">×</button><button type="button" class="lb-nav lb-prev" aria-label="이전">‹</button><div class="lb-stage"></div><button type="button" class="lb-nav lb-next" aria-label="다음">›</button><div class="lb-count"></div>`;
+    document.body.appendChild(box);
+    box.onclick = (event) => {
+      if (event.target.closest(".lb-prev")) return showLightbox(-1);
+      if (event.target.closest(".lb-next")) return showLightbox(1);
+      if (event.target === box || event.target.closest(".lb-close") || event.target.classList.contains("lb-stage")) closeLightbox();
+    };
+  }
+  box.hidden = false;
+  document.body.style.overflow = "hidden";
+  showLightbox(0);
+}
+function showLightbox(step) {
+  const { list } = lightbox;
+  lightbox.index = Math.max(0, Math.min(list.length - 1, lightbox.index + step));
+  const src = list[lightbox.index];
+  const box = $("#lightbox");
+  const stage = box.querySelector(".lb-stage");
+  stage.replaceChildren();
+  if (isVideoSrc(src)) {
+    const video = document.createElement("video");
+    Object.assign(video, { src, controls: true, autoplay: true, playsInline: true });
+    stage.appendChild(video);
+  } else {
+    const image = document.createElement("img");
+    image.alt = "원본 이미지";
+    image.onerror = () => { if (image.src !== src) image.src = src; };
+    image.src = fullSrc(src);
+    stage.appendChild(image);
+  }
+  box.querySelector(".lb-prev").hidden = lightbox.index <= 0;
+  box.querySelector(".lb-next").hidden = lightbox.index >= list.length - 1;
+  box.querySelector(".lb-count").textContent = list.length > 1 ? `${lightbox.index + 1} / ${list.length}` : "";
+}
+function closeLightbox() {
+  const box = $("#lightbox");
+  if (!box || box.hidden) return;
+  box.hidden = true;
+  box.querySelector(".lb-stage").replaceChildren();
+  document.body.style.overflow = "";
+}
+document.addEventListener("click", (event) => {
+  const media = event.target.closest?.("#textView [data-media], #imageCapture [data-media]");
+  if (!media || media.tagName === "VIDEO") return; // 동영상은 재생 버튼 그대로 (팝업은 사진만)
+  event.preventDefault();
+  const group = media.closest("[data-media-group]");
+  const items = group ? [...group.querySelectorAll("[data-media]")] : [media];
+  openLightbox(items.map((item) => item.getAttribute("src")), items.indexOf(media));
+}, true);
+document.addEventListener("keydown", (event) => {
+  const box = $("#lightbox");
+  if (!box || box.hidden) return;
+  if (event.key === "Escape") closeLightbox();
+  else if (event.key === "ArrowLeft") showLightbox(-1);
+  else if (event.key === "ArrowRight") showLightbox(1);
+});
 window.applyImportedThread = (items) => {
   tweets.splice(0, tweets.length, ...items.map((item) => ({
     name: item.name || item.author?.name || "이름 없음",
@@ -610,7 +730,7 @@ $("#bgMode").onchange = () => { updateBackgroundControls(); draw(); scheduleSave
 
 // 서식 복사(티스토리 HTML) — GRAVITY 스킨 본문 디자인에 맞춤. 태그 사이 공백·줄바꿈 없이 한 줄로 (티스토리에서 빈 칸 안 생기게)
 const SKIN = { font: "#534F5E", sub: "#AAB2B9", border: "#EDEFF3", soft: "#F8F8F8", link: "#3190FF", round: "6px", gap: "8px", size: 13, lh: 1.7, family: "'Inter','Pretendard Variable','Pretendard',sans-serif" };
-function exportHtml(includeEmbeddedAvatar = false) {
+function exportHtml(includeEmbeddedAvatar = false, forImage = false) {
   const safe = (value) => String(value ?? "").replace(/[&<>"]/g, (char) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[char]));
   // 트윗 안 줄바꿈은 그대로, 빈 줄은 최대 한 줄까지만, 앞뒤 공백 줄은 지움
   const lineBreaks = (value) => safe(String(value ?? "").replace(/\r\n?/g, "\n").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim()).replace(/\n/g, "<br>");
@@ -620,9 +740,17 @@ function exportHtml(includeEmbeddedAvatar = false) {
   const avatarSrc = (isStoredUrl(avatarData || "") && avatarData) || httpUrl(avatarRemoteUrl) || httpUrl(avatarData) || (includeEmbeddedAvatar && /^data:image\//i.test(avatarData) ? avatarData : "");
   const avatarImg = (src, size) => src ? `<img src="${safe(src)}" width="${size}" height="${size}" alt="" referrerpolicy="no-referrer" style="display:block;flex:none;width:${size}px;height:${size}px;margin:0;border:0;border-radius:50%;object-fit:cover">` : "";
   const head = (src, size, name, handle, date) => `<div style="display:flex;align-items:center;gap:8px;margin:0;line-height:1.3">${avatarImg(src, size)}<div style="min-width:0;line-height:1.35"><b style="color:${SKIN.font};font-weight:600">${safe(name)}</b> <span style="color:${SKIN.sub};font-size:${small}px">${safe(handle)}${date ? ` · ${safe(date)}` : ""}</span></div></div>`;
-  const mediaBlock = (list) => (list || []).map((src) => isVideoSrc(src)
-    ? `<video src="${safe(src)}" controls playsinline preload="metadata" style="display:block;width:100%;max-width:100%;height:auto;margin:${SKIN.gap} 0 0;border-radius:${SKIN.round};background:#000"></video>`
-    : `<img src="${safe(src)}" alt="" style="display:block;max-width:100%;height:auto;margin:${SKIN.gap} 0 0;border-radius:${SKIN.round}">`).join("");
+  // 사진·동영상: 1장은 그대로(누르면 원본) / 여러 장은 옆으로 넘기는 슬라이드 (이미지 저장용은 2칸 격자)
+  const one = (src, style) => isVideoSrc(src)
+    ? `<video src="${safe(src)}" controls playsinline preload="metadata" data-media style="display:block;width:100%;max-width:100%;${style};border-radius:${SKIN.round};background:#000"></video>`
+    : `<a href="${safe(fullSrc(src))}" target="_blank" rel="noopener" style="display:block;line-height:0"><img src="${safe(src)}" alt="" data-media style="display:block;width:100%;max-width:100%;${style};border-radius:${SKIN.round}"></a>`;
+  const mediaBlock = (list) => {
+    list = list || [];
+    if (!list.length) return "";
+    if (list.length === 1) return `<div data-media-group style="margin:${SKIN.gap} 0 0">${one(list[0], "height:auto")}</div>`;
+    if (forImage) return `<div data-media-group style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin:${SKIN.gap} 0 0">${list.map((src) => one(src, "aspect-ratio:1/1;height:auto;object-fit:cover")).join("")}</div>`;
+    return `<div data-media-group style="display:flex;align-items:flex-start;gap:6px;margin:${SKIN.gap} 0 0;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;border-radius:${SKIN.round}">${list.map((src, n) => `<div style="position:relative;flex:0 0 86%;scroll-snap-align:start">${one(src, "height:auto;max-height:480px;object-fit:cover")}<span style="position:absolute;top:8px;right:8px;padding:1px 8px;border-radius:999px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;line-height:1.6">${n + 1}/${list.length}</span></div>`).join("")}</div>`;
+  };
   const quoteBlock = (q) => q ? `<div style="margin:${SKIN.gap} 0 0;padding:10px 14px;border:1px solid ${SKIN.border};border-radius:${SKIN.round};background-color:${SKIN.soft}">${head(httpUrl(q.avatar), 18, q.name, q.handle, q.date)}${q.text ? `<div style="margin:4px 0 0">${lineBreaks(q.text)}</div>` : ""}${mediaBlock(q.media)}</div>` : "";
   const posts = tweets.map((tweet, index) => `<div style="padding:14px 16px;${index ? `border-top:1px solid ${SKIN.border};` : ""}">${head(avatarSrc, 32, tweet.name, tweet.handle, tweet.date)}<div style="margin:8px 0 0">${lineBreaks(tweet.text)}</div>${mediaBlock(tweet.media)}${quoteBlock(tweet.quote)}</div>`).join("");
   const source = originalUrl ? `<div style="padding:9px 16px;border-top:1px solid ${SKIN.border};background-color:${SKIN.soft};font-size:${small}px;line-height:1.5"><a href="${safe(originalUrl)}" target="_blank" rel="noopener" style="color:${SKIN.link};font-weight:500;text-decoration:none">원문 트윗 보기 ›</a></div>` : "";
@@ -888,7 +1016,7 @@ function renderImagePreview() {
   box.id = "imagePreviewContent";
   box.className = "skin-preview";
   box.style.width = Math.min(previewWidth, 680) + "px";
-  box.innerHTML = exportHtml(true);
+  box.innerHTML = exportHtml(true, true);
   if (box.firstElementChild) box.firstElementChild.style.margin = "0";
   capture.replaceChildren(box);
   capture.style.setProperty("--capture-angle", $("#gradientAngle").value + "deg");
