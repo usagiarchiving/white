@@ -1651,6 +1651,7 @@ export function init() {
                 case 'call-accept': acceptCall(v); break;
                 case 'call-decline': missCall(v, true); break;
                 case 'call-end': endCall(); break;
+                case 'call-min': callAwayOn(); embedClose(); break;   // 통화는 그대로 · 들어오기 전 화면으로 (맨 위 배너)
                 case 'call-send': callSendTyped(); break;
                 case 'sn-callback': startCall(); break;
                 case 'sn-xl': xlShow(b.dataset.xl); break;
@@ -2776,6 +2777,7 @@ export function init() {
     // 알림을 눌러서 들어왔으면 그 탭으로 열기
     function sionOpenFromNotice() {
         let tab = null;
+        if (!root.isConnected) return;   // 떠나 있는 옛 화면이 대신 꺼내 가지 않게
         try { tab = sessionStorage.getItem('sion_open'); sessionStorage.removeItem('sion_open'); } catch (e) {}
         if (tab) window.__openSion(tab);
     }
@@ -2789,7 +2791,7 @@ export function init() {
         const before = sionSig();
         for (let i = 0; i < (tries || 6); i++) {
             if (i) await new Promise(r => setTimeout(r, 2500));
-            if (!root.isConnected) return;
+            if (!root.isConnected && !sion.away) return;
             await loadSion(false, true);
             if (sionSig() !== before) return true;
         }
@@ -2797,11 +2799,13 @@ export function init() {
     }
     window.__sionPush = () => { if (root.isConnected) sionFresh(8); };
     // 알림 · 띠 · 버튼에서 여는 곳: 메시지 · 전화 → #message, 대화 → #talk, 편지 · 오늘 알림 → 이 방 (Diary · 알림판)
+    window.__sionResumeHere = () => { if (!root.isConnected || EMBED !== 'sion' || !sion.data) return false; callResume(); return true; };
     window.__openSion = tab => {
         if (!root.isConnected) return;
         if (tab === 'Status') goTalk();
         else if (tab === 'Notice') notiOpen(todayKey());
         else if (tab === 'Letter') openArchive('Letter');
+        else if (tab === 'CallResume') { if (EMBED === 'sion') callResume(); else goMessage(); }
         else if (tab === 'Call') { if (EMBED === 'sion') loadSion(true, true).then(() => callCheckRing(true)); else goMessage('Call'); }
         else goMessage();
     };
@@ -5497,17 +5501,136 @@ export function init() {
         const st = wins.sion.st;
         st.view = 'call'; st.callId = id;
         clearInterval(sion.callTimer);
-        sion.callRing = !!ring; sion.callStart = Date.now();
+        sion.callRing = !!ring; sion.callStart = Date.now(); sion.callHash = location.hash; sion.away = false;
         if (ring) ringbackStart(); else ringbackStop();
         sfxLoad('end'); sfxLoad('love'); bgKeepOn();
         sion.callTimer = setInterval(() => {
-            if (!wins.sion || wins.sion.st.view !== 'call') { clearInterval(sion.callTimer); ringbackStop(); bgKeepOff(); return; }
+            if (!wins.sion || wins.sion.st.view !== 'call') { clearInterval(sion.callTimer); ringbackStop(); bgKeepOff(); callBannerOff(); return; }
             if (!sion.callRing) ringbackStop();
+            if (!root.isConnected) callAwayOn();   // 다른 화면으로 감 → 맨 위 통화 배너
+            if (sion.away) callBannerDraw();
             const t = wins.sion.el.querySelector('.kk-tmr');
             if (t) t.textContent = sion.callRing ? '연결 중…' : mmss(Math.floor((Date.now() - sion.callStart) / 1000));
         }, 1000);
         renderWin('sion');
     }
+    // ── 통화 배너 (아이폰처럼): 통화 중에 다른 화면으로 가도 통화는 그대로 · 맨 위에 흰 블러 알약 ──
+    //   프사 · 이름 · 시온 마지막 말(길면 …) · 빨강 = 끊기 · 초록/몸통 누르기 = 통화 전체화면 (메시지 화면으로 돌아가 이어받음)
+    //   몸통을 위로 쓸어 올리면 숨고 작은 초록 알약만 · 화면 맨 위를 끌어내리거나 알약 누르면 다시
+    const CB = { el: null, pill: null, hidden: false, av: '' };
+    const callLive = () => { const st = wins.sion && wins.sion.st; return !!(st && st.view === 'call' && callOf(st.callId)); };
+    const CB_PHONE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1z"/></svg>';
+    function callAwayOn() {
+        if (sion.away || !callLive()) return;
+        sion.away = true;
+        const a = document.activeElement; if (a && a.blur && wins.sion && wins.sion.el.contains(a)) a.blur();
+        if (sion.callKeypad) sion.callKeypad = false;
+        callBannerShow();
+    }
+    function callBannerMake() {
+        const b = CB.el = document.createElement('div'); b.className = 'cbn';
+        b.innerHTML = `<div class="cbn-card" role="group" aria-label="통화 중"><span class="cbn-av"></span><span class="cbn-mid"><b class="cbn-nm"></b><small class="cbn-sub"></small></span>`
+            + `<button type="button" class="cbn-btn end" aria-label="통화 끊기">${CB_PHONE}</button><button type="button" class="cbn-btn go" aria-label="통화 화면 열기">${CB_PHONE}</button></div>`;
+        const pill = CB.pill = document.createElement('button'); pill.type = 'button'; pill.className = 'cbn-pill'; pill.setAttribute('aria-label', '통화 배너 다시 보기');
+        pill.innerHTML = CB_PHONE + '<span class="cbn-tm"></span>';
+        document.body.append(b, pill);
+        const card = b.firstChild;
+        b.querySelector('.end').addEventListener('click', () => { callBannerOff(); endCall(); });
+        b.querySelector('.go').addEventListener('click', callBannerOpen);
+        pill.addEventListener('click', () => callBannerShow());
+        // 몸통 끌기: 위로 = 숨기 (빠르게 튕겨도) · 아래로는 살짝만 늘어남 · 그냥 누르면 전체화면
+        let drag = null;
+        card.addEventListener('pointerdown', e => {
+            if (drag || e.target.closest('.cbn-btn')) return;
+            drag = { id: e.pointerId, y: e.clientY, t: Date.now(), dy: 0, moved: false };
+            try { card.setPointerCapture(e.pointerId); } catch (er) {}
+            b.classList.add('drag');
+        });
+        card.addEventListener('pointermove', e => {
+            if (!drag || e.pointerId !== drag.id) return;
+            const raw = e.clientY - drag.y; if (Math.abs(raw) > 6) drag.moved = true;
+            drag.dy = raw > 0 ? 7 * Math.sqrt(raw) : raw;   // 아래로는 고무줄처럼
+            b.style.transform = `translate3d(0, ${drag.dy}px, 0)`;
+        });
+        const up = e => {
+            if (!drag || e.pointerId !== drag.id) return;
+            const d = drag; drag = null; b.classList.remove('drag'); b.style.transform = '';
+            if (e.type === 'pointercancel') return;
+            if (!d.moved) return callBannerOpen();
+            const v = -d.dy / Math.max(1, Date.now() - d.t);
+            if (d.dy < -30 || v > 0.11) callBannerHide();
+        };
+        card.addEventListener('pointerup', up); card.addEventListener('pointercancel', up);
+        // 숨겨 둔 동안: 화면 맨 위에서 아래로 끌면 다시
+        let pull = null;
+        document.addEventListener('touchstart', e => { const t = e.touches[0]; pull = CB.hidden && sion.away && t && t.clientY < 44 ? t.clientY : null; }, { passive: true });
+        document.addEventListener('touchmove', e => { const t = e.touches[0]; if (pull != null && t && t.clientY - pull > 34) { pull = null; callBannerShow(); } }, { passive: true });
+    }
+    function callBannerShow() {
+        if (!sion.away) return;
+        if (!CB.el) callBannerMake();
+        CB.hidden = false; CB.pill.classList.remove('on');
+        CB.el.classList.remove('up'); CB.el.hidden = false;
+        callBannerDraw();
+        requestAnimationFrame(() => requestAnimationFrame(() => CB.el && CB.el.classList.add('on')));
+    }
+    function callBannerHide() {
+        if (!CB.el) return;
+        CB.hidden = true; CB.el.classList.add('up'); CB.pill.classList.add('on');
+    }
+    function callBannerOff() {
+        sion.away = false;
+        const b = CB.el, p = CB.pill; CB.el = CB.pill = null; CB.hidden = false; CB.av = '';
+        if (b) { b.classList.add('up'); b.classList.remove('on'); setTimeout(() => b.remove(), 300); }
+        if (p) { p.classList.remove('on'); setTimeout(() => p.remove(), 300); }
+    }
+    function callBannerDraw() {
+        if (!CB.el) return;
+        const st = wins.sion && wins.sion.st, c = st && callOf(st.callId); if (!c) return;
+        const last = (c.lines || []).filter(l => l.from === 'ai').pop();
+        const sub = sion.callRing ? '연결 중…' : last ? String(last.text || '').replace(/\s+/g, ' ').trim() : '보이스톡';
+        const av = kkAvatar(); if (av !== CB.av) { CB.av = av; CB.el.querySelector('.cbn-av').innerHTML = av; }
+        CB.el.querySelector('.cbn-nm').textContent = contact();
+        const sb = CB.el.querySelector('.cbn-sub'); if (sb.textContent !== sub) sb.textContent = sub;
+        CB.pill.querySelector('.cbn-tm').textContent = sion.callRing ? '' : mmss(Math.floor((Date.now() - (sion.callStart || Date.now())) / 1000));
+    }
+    // 초록 · 몸통: 메시지 화면에서 이 통화를 이어받음 (이 창은 통화만 넘기고 조용히 빠짐 · 통화는 끊기지 않음)
+    function callBannerOpen() {
+        const st = wins.sion && wins.sion.st, c = st && callOf(st.callId); if (!c) return callBannerOff();
+        window.__sionCallHand = { id: c.id, take: () => {
+            const pay = { c: JSON.parse(JSON.stringify(c)), start: sion.callStart, ring: !!sion.callRing, waiting: !!sion.wait.call, speaker: !!sion.callSpeaker, spoken: [...sion.spoken] };
+            callBannerOff(); clearInterval(sion.callTimer); callStopListen(true); ringbackStop(); bgKeepOff();
+            st.view = 'chat'; sion.wait.call = false;
+            return pay;
+        } };
+        if (window.__sionResumeHere && window.__sionResumeHere()) return;
+        try { sessionStorage.setItem('sion_open', 'CallResume'); } catch (e) {}
+        if (window.loadPageByHash) window.loadPageByHash('message');
+    }
+    function callResume() {
+        const h = window.__sionCallHand; window.__sionCallHand = null;
+        if (!h || !sion.data) return openSion('Message');
+        const p = h.take(), cs = sion.data.calls = calls().slice(), i = cs.findIndex(x => x.id === p.c.id);
+        if (i >= 0 && /^(done|missed|cancelled|noanswer)$/.test(cs[i].status || '')) return openSion('Message');   // 그 사이 끝난 통화
+        if (i < 0) cs.push(p.c); else if ((cs[i].lines || []).length < (p.c.lines || []).length) cs[i] = p.c;
+        p.spoken.forEach(x => sion.spoken.add(x)); sion.callSpeaker = p.speaker;
+        enterCall(p.c.id, p.ring); sion.callStart = p.start;
+        if (p.waiting) callWaitResume(p.c.id);
+    }
+    async function callWaitResume(id) {   // 넘겨받을 때 시온 대답을 기다리던 중이었으면 여기서 이어서 기다림
+        sion.wait.call = true; sionRefresh();
+        const n0 = ((callOf(id) || {}).lines || []).length;
+        for (let i = 0; i < 45; i++) {
+            await new Promise(r => setTimeout(r, 2000));
+            const st = wins.sion && wins.sion.st;
+            if (!sion.wait.call || !st || st.view !== 'call' || st.callId !== id || (!root.isConnected && !sion.away)) break;
+            await loadSion(true, true);
+            const c = callOf(id), ls = (c && c.lines) || [];
+            if (ls.length > n0 && ls[ls.length - 1].from === 'ai') break;
+        }
+        sion.wait.call = false; sionRefresh();
+    }
+    window.addEventListener('hashchange', () => { if (sion.callHash != null && location.hash !== sion.callHash && callLive()) callAwayOn(); });
     const callRinging = () => !!sion.callRing;
     // 연결음: 받을 때까지 끊김 없이 반복 (6초 주기 × 4 를 Web Audio 로 이어 붙임 · 첫 '뚜—' 위치는 파일에서 찾아서 맞춤)
     const RB = { url: new URL('./sound/ringback.mp3?v=2', import.meta.url).href, ctx: null, buf: null, src: null, gain: null, on: false };
@@ -5603,7 +5726,7 @@ export function init() {
         if (!sion.callRing) return toast('시온 목소리가 끊겼어요 · 다시 말해 줘요');
         if (!c.retried) { c.retried = true; return sionRun('call', '', '', c.id); }
         clearInterval(sion.callTimer); sion.callRing = false; ringbackStop(); sfxPlay('end'); setTimeout(bgKeepOff, 1500);
-        c.status = 'noanswer';
+        c.status = 'noanswer'; callBannerOff();
         const m = callChat(c, 'noanswer');
         sion.data.chat.push(m);
         callCommit('시온 전화 응답 없음', d => { const x = d.calls.find(y => y.id === c.id); if (x) x.status = 'noanswer'; if (!d.chat.some(y => y.call === c.id)) d.chat.push(m); });
@@ -5645,7 +5768,7 @@ export function init() {
     function callRemoteEnd(c) {
         const st = wins.sion && wins.sion.st;
         if (!st || st.view !== 'call' || st.callId !== c.id || sion.remoteEnded === c.id) return;
-        sion.remoteEnded = c.id;
+        sion.remoteEnded = c.id; callBannerOff();
         clearInterval(sion.callTimer); callStopListen(true); ringbackStop(); sfxPlay('end'); setTimeout(bgKeepOff, 1500);
         st.view = 'chat'; st.stick = true;
         sionRefresh(); drawSionBtn();
@@ -5653,6 +5776,7 @@ export function init() {
         sionRun('aftercall', '', '', c.id);
     }
     function endCall() {
+        callBannerOff();
         const st = wins.sion && wins.sion.st, c = st && callOf(st.callId);
         clearInterval(sion.callTimer); callStopListen(true); ringbackStop(); setTimeout(bgKeepOff, 1500);   // 끊김 소리 다 나고
         if (st && st.view === 'call') sfxPlay('end');   // 뚜 뚜 뚜 (통화 끊김)
@@ -5850,6 +5974,7 @@ export function init() {
         const waiting = !ringing && (sion.wait.call || !lines.length || lines[lines.length - 1].from === 'me');
         const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
         return `<div class="kk-call">
+                ${EMBED === 'sion' ? '<button class="kk-cmin" data-act="call-min" aria-label="통화 화면 내리기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' : ''}
                 <div class="kk-ctop"><div class="kk-cav">${callAvatar('kk-avimg')}</div><b>${esc(contact())}</b>
                     <span class="kk-tmr">${ringing ? '연결 중…' : mmss(Math.floor((Date.now() - (sion.callStart || Date.now())) / 1000))}</span></div>
                 <div class="kk-lines">${lines.map(l => `<p class="${l.from === 'me' ? 'me' : 'you'}">${esc(l.text)}</p>`).join('')}
@@ -6223,7 +6348,7 @@ export function init() {
             const gap = mode === 'call' ? 1500 : 4000;   // 통화는 1.5초마다 (대답이 오자마자) · 나머지는 4초마다 (6분까지)
             for (let i = 0; i < 360000 / gap; i++) {
                 await new Promise(r => setTimeout(r, gap));
-                if (!root.isConnected) return;
+                if (!root.isConnected && !sion.away) return;   // 통화 배너로 떠 있으면 계속
                 let run = null;
                 try { const j = await repo.api(SION_WF + '/runs?event=workflow_dispatch&per_page=5'); run = (j.workflow_runs || []).find(x => new Date(x.created_at).getTime() >= since); } catch (e) {}
                 if (!run || run.status !== 'completed') continue;

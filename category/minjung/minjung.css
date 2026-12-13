@@ -970,6 +970,9 @@ html.sn-lock, html.sn-lock body { height: 100%; overflow: hidden; overscroll-beh
 .mj-win-sion .kk-callbody { padding: 0 !important; overflow: hidden; position: relative; }
 .kk-call { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; padding: calc(28px + env(safe-area-inset-top)) 20px calc(26px + env(safe-area-inset-bottom));
     background: radial-gradient(ellipse at 50% 28%, #4a2a36 0%, #2e282c 62%); color: #f7e9ee; }
+.kk-cmin { position: absolute; left: 14px; top: calc(14px + env(safe-area-inset-top)); width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .12); color: inherit; cursor: pointer; transition: transform .16s cubic-bezier(.23, 1, .32, 1), background-color .2s ease; }
+.kk-cmin svg { width: 22px; height: 22px; }
+.kk-cmin:active { transform: scale(.94); background: rgba(255, 255, 255, .2); }
 .kk-ctop { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .kk-cav { width: 84px; height: 84px; border-radius: 50%; overflow: hidden; background: #3d3539; display: flex; align-items: center; justify-content: center; }
 .kk-ctop b { margin-top: 6px; font-size: 22px; font-weight: 600; }
