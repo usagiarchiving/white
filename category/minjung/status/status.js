@@ -2008,7 +2008,7 @@
     const nextOf = []; { let nx = null; for (let i = rows.length - 1; i >= 0; i--) { nextOf[i] = nx; if (r0(rows[i])) nx = rows[i]; } }
     function r0(r) { return r.kind === 'act' || r.kind === 'line' || !!r.img || !!noOoc(r.text); }
     // 읽음 = 시온이 대화로 답했을 때만 (답 안 하면 '1' 그대로)
-    const lastSi = (ai().talk || []).reduce((m, r) => r.from !== 'me' ? Math.max(m, Date.parse(r.at) || 0) : m, 0);
+    const lastSi = (ai().talk || []).reduce((m, r) => r.from !== 'me' ? Math.max(m, Date.parse(r.at) || 0) : m, Date.parse(ai().seen || '') || 0);   // seen: 읽씹 · 공감만
     const unread = r => !filtering && !thinking && r.from === 'me' && r.kind !== 'act' && Date.parse(r.at) > lastSi;
     const tmOf = (r, i, d) => {
       if (r.from === 'me' && talkFail.has(r.id) && P && P.failHtml) return P.failHtml(r.id);   // 못 보냄: ↻ ×

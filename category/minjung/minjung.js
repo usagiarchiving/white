@@ -3924,7 +3924,7 @@ export function init() {
         const reRow = (r, you, pic) => { const p = reactPill(r); return p ? `<div class="sn-rerow ${you ? 'you' : 'me'}${pic ? ' pic' : ''}">${p}</div>` : ''; };
         // 카톡처럼 안 읽음 '1': 시온이 마지막으로 말한 뒤 내가 보낸 것 — 1분 모아 보내는 동안은 그대로, 시온이 읽고 ••• 하면 사라짐
         const waiting = !!(sion.wait.chat || sion.wait.aftercall || sion.rqHide.size);   // 시온 말풍선이 하나씩 오는 중에도 •••
-        const lastYou = all.reduce((m, r) => r.from !== 'me' ? Math.max(m, t(r)) : m, 0);
+        const lastYou = all.reduce((m, r) => r.from !== 'me' ? Math.max(m, t(r)) : m, Date.parse(sion.data.seen || '') || 0);   // seen: 읽씹 · 공감만 (말 없이 읽음)
         const unread = r => kk && !waiting && r.from === 'me' && t(r) > lastYou;
         c.forEach((r, i) => {
             const prev = c[i - 1], next = c[i + 1];

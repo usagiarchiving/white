@@ -1210,6 +1210,35 @@ def react_ok(rows):
     return random.random() < REACT_CHANCE
 
 
+# 답하는 방식 (메시지 · 대화): 평소 답장 / 이모티콘만 / 공감만 / 읽씹 / 안 읽음 — 시온 마음대로
+REPLY_MODES = ('talk', 'emo', 'react', 'seen', 'unread')
+REPLY_NAMES = {'talk': '말로 답장', 'emo': '이모티콘만', 'react': '공감만', 'seen': '읽고 답 안 함', 'unread': '못 봄(안 읽음)'}
+
+
+def reply_opts(store, cfg, where):
+    """이번에 고를 수 있는 방식: 이모티콘이 없으면 emo 빼고 · 바로 전에 읽씹/안 읽음 했으면 또 하지 않게"""
+    last = ((store.get('reply_mode') or {}).get(where) or {}).get('m')
+    return [m for m in REPLY_MODES if not (m == 'emo' and not emoticons(cfg)) and not (m in ('seen', 'unread') and last in ('seen', 'unread'))]
+
+
+def reply_rule(cfg, opts, store, where, how):
+    last = ((store.get('reply_mode') or {}).get(where) or {}).get('m')
+    prev = {'seen': '지난번 민정 말엔 시온이 읽고 답을 안 했어 (읽씹). ', 'unread': '지난번 민정 말은 시온이 못 봤어 (안 읽음 · 지금 몰아서 봄). ',
+            'emo': '지난번엔 이모티콘만 보냈어. ', 'react': '지난번엔 공감만 달았어. '}.get(last, '')
+    rule = P(cfg, 'reply_free', '- 답하는 방식은 시온 마음대로 골라 (지금 기분 · 상황 · 민정 말에 맞게). 대부분은 평소처럼 말로 답하고, 가끔만 다르게 — 매번 같은 방식은 말고.')
+    return (f"{rule}\n  {prev}" + ' · '.join(f'{m}={REPLY_NAMES[m]}' for m in opts)
+            + f"\n  (emo=말 없이 이모티콘 하나만 · react=말 없이 공감만 (고를 수 있는 것: {' '.join(REACTS)}) · seen=읽음 표시만 남고 답 없음 · unread='1' 그대로)\n  {how}")
+
+
+def reply_mode_of(v, opts):
+    t = str(v or '').strip().lower()
+    for m in REPLY_MODES:
+        if m in t and m in opts:
+            return m
+    ko = {'읽씹': 'seen', '안읽': 'unread', '안 읽': 'unread', '못 봄': 'unread', '공감': 'react', '이모티콘': 'emo'}
+    return next((m for w, m in ko.items() if w in t and m in opts), 'talk')
+
+
 def react_rule(cfg):
     return P(cfg, 'react', REACT_RULE)
 
@@ -2984,6 +3013,7 @@ def make_chat(store, cfg):
     can_react = react_ok(store.get('chat_all') or chat)   # 공감은 가끔만 (이번엔 안 되면 프롬프트에도 안 넣음)
     imgs = new_photos(chat)   # 먼저 표시해 둬야 대화 기록에 '아래 첨부'가 붙음
     ringing = call_busy(store)
+    ropts = reply_opts(store, cfg, 'chat')
     prompt = (f"지금은 {date_label(day)} {t.strftime('%H:%M')}. 민정이 메시지를 보냈어. 이어서 답장해.\n\n"
               f"{together_note()}"
               f"{trip_note(cfg, day)}"
@@ -2995,7 +3025,8 @@ def make_chat(store, cfg):
               + f"# 대화 (마지막이 방금 온 메시지)\n{chat_history(store, 16)}\n\n"
               f"# 쓰는 법\n{P(cfg, 'chat', '짧은 말풍선 1~4개.')}\n- 말풍선마다 줄을 바꿔. 메시지 본문만.\n{photo_rule(cfg)}\n{QUOTE_RULE}\n"
               + ('' if ringing else f"{P(cfg, 'callmsg', CALL_RULE)}\n")
-              + (f"{react_rule(cfg)}\n- 공감을 달 때만 맨 첫 줄에 /공감 ❤️ 처럼 그 줄 하나만 따로 써 (민정의 마지막 메시지에 달림). 안 달면 쓰지 마.\n" if can_react else ''))
+              + (f"{react_rule(cfg)}\n- 공감을 달 때만 맨 첫 줄에 /공감 ❤️ 처럼 그 줄 하나만 따로 써 (민정의 마지막 메시지에 달림). 안 달면 쓰지 마.\n" if can_react else '')
+              + reply_rule(cfg, ropts, store, 'chat', '맨 첫 줄에 /방식 talk 처럼 고른 걸 따로 한 줄 써. emo 면 그다음 줄에 /이모티콘 이름 하나만, react 면 /공감 이모티콘 한 줄만, seen · unread 면 다른 줄은 아무것도 쓰지 마.') + '\n')
     if imgs:
         prompt += '\n- 민정이 사진을 보냈어 (첨부). 사진을 직접 보고 그 내용에 맞게 반응해.'
     lk, lpics = new_links(chat)
@@ -3018,8 +3049,33 @@ def make_chat(store, cfg):
         prompt += (f"\n- 민정이 투표를 올렸어: {c.get('t')} — " + ' / '.join(f'{i + 1}) {o}' for i, o in enumerate(c.get('o') or []))
                    + "\n  시온도 하나 골라. 맨 첫 줄에 /표 번호 만 따로 쓰고, 그다음 말풍선에서 평소 말투로 왜 골랐는지.")
     text, model = gemini_yt(cfg['models']['light'], system_prompt(cfg), prompt, max_tokens=4096, think=TH(cfg, 'chat'), images=imgs, cat='chat', cfg=cfg, videos=[u for u, _ in yts])
+    rmode = 'talk'
+    mm = re.search(r'^\s*[/／]\s*방식\s*[:：]?\s*(\S+)\s*$', text, re.M)
+    if mm:
+        rmode = reply_mode_of(mm.group(1), ropts)
+        text = (text[:mm.start()] + text[mm.end():]).strip()
     text = slash_tags(text)   # / 명령 → 예전 꼴
     at = stamp(t)
+    mine0 = next((r for r in reversed(chat) if r['from'] == 'me' and r.get('kind') != 'call'), None)
+    print(f'[답 방식] {rmode}')
+    if rmode in ('seen', 'unread'):   # 읽씹 · 안 읽음: 말 없이 (읽씹은 읽음 표시만)
+        out = {'reply_mode': {'chat': {'m': rmode, 'at': at}}}
+        if rmode == 'seen':
+            out['seen'] = {'chat': at}
+        return out
+    if rmode == 'react':   # 공감만: 말풍선 없이 공감 하나
+        rm0 = REACT_RE.search(text)
+        e0 = react_of(rm0.group(1) if rm0 else text) or '❤️'
+        out = {'reply_mode': {'chat': {'m': 'react', 'at': at}}, 'seen': {'chat': at}}
+        if mine0:
+            out['react'] = [{'in': 'chat', 'id': mine0['id'], 'e': e0}]
+        return out
+    if rmode == 'emo':   # 이모티콘만: 이모티콘 줄 하나만 남김
+        em0 = EMO.search(text)
+        if em0:
+            text = em0.group(0)
+        else:
+            rmode = 'talk'
     ring = bool(re.search(r'\[\s*전화\s*\]', text)) and not ringing
     rm = REACT_RE.search(text)
     react = react_of(rm.group(1)) if rm and can_react else ''
@@ -3044,6 +3100,7 @@ def make_chat(store, cfg):
         print(f'[공감] {react}')
     if ring:
         patch['call_new'] = {'id': new_id('k'), 'dir': 'in', 'status': 'ringing', 'at': stamp(), 'lines': []}
+    patch['reply_mode'] = {'chat': {'m': rmode, 'at': at}}
     return patch
 
 
@@ -3429,8 +3486,9 @@ def make_status(store, cfg):
             said = None   # 대화창에서 민정이 방금 한 말 (아직 대답 안 함)
     can_react = bool(said and said.get('id') and said.get('kind') in (None, 'line') and not said.get('src')) and react_ok(talk)   # 민정이 대화창에서 한 말·한 줄에만 공감
     typed = bool(said and said.get('kind') is None and not said.get('src'))   # 민정이 대화창에 직접 말 걸었으면 그 자리에서 대답
-    emo_on = bool(emoticons(cfg)) and emo_go(cfg)   # 이번 답에 이모티콘 기회 (BANG → AI 이모티콘 보내기 %)
+    emo_on = bool(emoticons(cfg)) and (emo_go(cfg) or typed)   # 이번 답에 이모티콘 기회 (BANG → AI 이모티콘 보내기 %) · 직접 말 걸면 '이모티콘만' 답도 있어서 목록 줌
     by_msg = apart and not typed   # 떨어져 있을 때 (기록·상태 바뀜 등) 시온이 먼저 하는 말은 메시지로
+    ropts = reply_opts(store, cfg, 'talk') if typed else ['talk']   # 대화창에 직접 말 걸었을 때만 답 방식 고르기
     prompt = (f"지금은 {date_label(day)} {t.strftime('%H:%M')}. " + (('시온과 민정은 장거리 부부야. ' if apart else '시온과 민정은 장거리 부부야 (지금은 만나서 같이 있는 시간). ') if is_au(cfg) else '시온과 민정은 부부로 같이 살고 있어. ')
               + ("지금은 둘이 떨어져 있어. 시온이 할 말은 민정에게 보내는 문자(메시지)야.\n\n" if by_msg else "지금은 둘의 평범한 생활 속 한 장면이고, 시온이 할 말은 옆에서 실제로 하는 말이야 (문자가 아님).\n\n")
               + f"# 지금 상황\n- 장소: {STATUS_PLACE.get(ctx.get('mode'), '집')} · 방: {ctx.get('bg') or '-'} · 시간대: {({'dawn': '해 뜰 무렵(새벽)', 'day': '낮', 'eve': '저녁', 'dusk': '해 질 무렵(저녁)', 'night': '밤'}).get(ctx.get('ph'), '-')} · 날씨: {ctx.get('weather') or '-'}\n"
@@ -3458,11 +3516,13 @@ def make_status(store, cfg):
                  '그리고 시온이 지금 있는 곳을 "spot"에 하나: barracks=숙소(생활관·쉬기·자기·씻기·식사), field=훈련장(훈련·체력단련·작업), office=사무실(서류·회의·당직).\n' if au and ctx.get('si', 'home') != 'home' and ctx.get('mode') != 'together' else '')
               + '둘이 집에 같이 있으면 지금 있을 방도 하나 골라 (민정·시온이 하는 일, 메모, 방금 한 말을 보고 판단): living=거실(기본·쉬기·놀기), kitchen=부엌(요리·밥·저녁 준비·간식), study=서재(공부·작업·독서·과제), bedroom=침실(잘 자·자러 감·누워 쉬기·숙면). 애매하면 living.\n'
               + (f"{react_rule(cfg)} 달 거면 \"react\"에 이모티콘 하나, 아니면 빈 글자.\n" if can_react else '')
+              + (reply_rule(cfg, ropts, store, 'talk', '"reply"에 고른 방식 하나. emo 면 "emo"에 이름 · react 면 "react"에 이모티콘 · seen · unread 면 "line"은 빈 글자 (하는 일 act · 기분은 그대로).') + '\n' if len(ropts) > 1 else '')
               + ((emo_use(cfg) + ' 보낼 거면 "emo"에 이름 하나를 써 (말 뒤에 그림 하나가 같이 감). 아니면 빈 글자. 지금 어울릴 만한 것 (이름: 키워드 / 모양):\n'
                   + emo_list(cfg) + '\n') if emo_on else '')
               + '아래 JSON만 출력: {"act": "시온이 지금 하는 일 (20자 안팎, 예: 소파에서 책 읽는 중)", "line": "민정에게 하는 말 (괄호·행동 묘사 없이, 위 말풍선 나누기대로 줄바꿈으로 나눠서)", "mood": "기분 이름 하나", "mj_kao": "민정 카오모지", "room": "living|kitchen|study|bedroom 중 하나"'
               + (', "spot": "barracks|field|office 중 하나"' if au else '')
-              + (', "react": "민정의 방금 말에 달 공감 이모티콘 (안 달면 빈 글자)"' if can_react else '')
+              + (', "react": "민정의 방금 말에 달 공감 이모티콘 (안 달면 빈 글자)"' if can_react or 'react' in ropts else '')
+              + (', "reply": "' + '|'.join(ropts) + ' 중 하나"' if len(ropts) > 1 else '')
               + (', "emo": "보낼 이모티콘 이름 (안 보내면 빈 글자)"' if emo_on else '')
               + ((', "xlock": "X 비번 쪽지를 줄 때만 그 계정 @아이디 (아니면 빈 글자)"' if len(xlock_accs(store)) > 1 else ', "xlock": "X 비번 쪽지를 줄 때만 true (아니면 false)"') if xlock_on(store) else '')
               + ', "card": "카톡 + 카드를 보내고 싶을 때만 아래 형식 하나 (안 보내면 빈 글자)"}\n' + CARD_RULE)
@@ -3497,10 +3557,18 @@ def make_status(store, cfg):
     rec = bool(said and said.get('src') in ('myhome', 'record'))
     raw = re.sub(r'[(（][^)）]*[)）]', lambda m: m.group(0) if CARD_RE.fullmatch(m.group(0)) or EMO.fullmatch(m.group(0)) else '', clean(slash_tags(str(j.get('line') or '').replace('\\n', '\n'))))   # 행동 괄호만 빼고 카톡 기능은 남김
     nmax = status_max(cfg)   # BANG에 적은 말풍선 최대 개수를 코드로도 지킴
+    rmode = reply_mode_of(j.get('reply'), ropts) if len(ropts) > 1 else 'talk'
+    print(f'[답 방식] {rmode}')
+    if rmode != 'talk':   # 이모티콘만 · 공감만 · 읽씹 · 안 읽음: 말 없이
+        raw = ''
+    if rmode in ('seen', 'unread'):
+        j['emo'] = ''; j['card'] = ''
+    if rmode == 'react' and not react_of(j.get('react')):
+        j['react'] = '❤️'
     parts = status_bubbles(raw, nmax)   # 시온이 줄 바꾼 대로 말풍선 (한 칸에 최대 두 문장)
     print(f'[말풍선] 최대 {nmax}개 → {len(parts)}개')
     line = re.sub(r'\s{2,}', ' ', raw.replace('\n', ' ')).strip()
-    if not act and not line:
+    if not act and not line and rmode == 'talk':
         print('비어 있는 답이에요.')
         return None
     out = {'act': act, 'line': line or '…', 'mood': j.get('mood') if j.get('mood') in STATUS_MOODS else 'calm', 'at': stamp(t), 'model': model}
@@ -3529,7 +3597,7 @@ def make_status(store, cfg):
     en = str(j.get('emo') or '').strip()
     fe = emo_find(cfg, en) if en else None   # 이름이 조금 달라도 찾아서 (사라지지 않게)
     en, eimg = fe if fe else (en, None)
-    if eimg and (parts or chat):   # 시온이 쓰고 싶을 때 보낸 이모티콘 (말 뒤에 그림 하나)
+    if eimg and (parts or chat or rmode == 'emo'):   # 시온이 쓰고 싶을 때 보낸 이모티콘 (말 뒤에 그림 하나) · 이모티콘만
         er = {'from': 'ai', 'text': f'(이모티콘: {en})', 'img': eimg, 'stk': en, 'at': out['at'], 'model': model}
         if chat:
             chat.append(dict(er, id=new_id('s'), slot='status'))
@@ -3561,10 +3629,14 @@ def make_status(store, cfg):
     res.update(take)
     if chat:
         res['chat'] = chat
-    react = react_of(j.get('react')) if can_react else ''
-    if react:   # 민정이 방금 한 말에 시온 공감
+    react = react_of(j.get('react')) if can_react or rmode == 'react' else ''
+    if react and said and said.get('id'):   # 민정이 방금 한 말에 시온 공감
         res['react'] = [{'in': 'talk', 'id': said['id'], 'e': react}]
         print(f'[공감] {react}')
+    if typed:
+        res['reply_mode'] = {'talk': {'m': rmode, 'at': out['at']}}
+        if rmode in ('seen', 'react', 'emo'):   # 말은 없어도 읽음 ('1' 사라짐)
+            res['seen'] = {'talk': out['at']}
     return res
 
 
@@ -3752,6 +3824,13 @@ def apply(store, patch):
         st = store.setdefault('status', {})
         ids = {r.get('id') for r in st.get('talk') or []}
         st['talk'] = ((st.get('talk') or []) + [r for r in patch['status_talk'] if r['id'] not in ids])[-3000:]   # 들어온 순서 그대로 (날짜 거슬러가기 없음)
+    for k, v in (patch.get('reply_mode') or {}).items():   # 시온이 고른 답 방식 (다음 답에 참고 · 읽씹 연달아 안 하게)
+        store.setdefault('reply_mode', {})[k] = v
+    sn = patch.get('seen') or {}   # 읽음 표시만 (읽씹 · 공감만): 화면의 '1' 지움
+    if sn.get('chat'):
+        store['seen'] = sn['chat']
+    if sn.get('talk'):
+        store.setdefault('status', {})['seen'] = sn['talk']
     for rc in patch.get('react') or []:   # 시온 공감 (말풍선에 이모티콘)
         rows = store['chat'] if rc.get('in') == 'chat' else (store.get('status') or {}).get('talk') or []
         for r in rows:
