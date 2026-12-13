@@ -608,8 +608,12 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
             e.preventDefault();   // 입력칸에서 포커스 안 빠지게 (키보드 그대로)
             const ta = W.ta; if (!ta) return;
             ta.value = '/' + b.dataset.sl + ' '; ta.dispatchEvent(new Event('input', { bubbles: true })); shut();
-            const t2 = doc.querySelector(W.sel) || ta; try { t2.focus(); t2.setSelectionRange(t2.value.length, t2.value.length); } catch (er) {}
+            refocus(ta); setTimeout(() => refocus(ta), 0);   // 다시 그려져서 칸이 바뀌어도 이어서
         }, true);
+        // 아이폰: pointerdown 만 막으면 손 뗄 때 입력칸이 blur → 키보드 내려감. touch·mouse 도 막고 손 뗄 때 한 번 더 포커스
+        const refocus = ta => { const t2 = doc.querySelector(W.sel) || ta; if (!t2) return; try { if (doc.activeElement !== t2) t2.focus({ preventScroll: true }); t2.setSelectionRange(t2.value.length, t2.value.length); } catch (er) {} };
+        const keep = e => { if (e.target.closest && e.target.closest('.ps-slash')) { e.preventDefault(); if (e.type === 'touchend' && W.ta) refocus(W.ta); } };
+        ['touchstart', 'touchend', 'mousedown'].forEach(t => doc.addEventListener(t, keep, { capture: true, passive: false }));
     }
     window.PlusSheet = { open, card, of, text, css, play, ICON, slash, quick, slashWatch, config: o => Object.assign(CFG, o || {}) };
 })();
