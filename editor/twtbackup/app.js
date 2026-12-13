@@ -223,6 +223,33 @@ function quoteHtml(quote) {
     ${quote.media?.length ? `<div class="quote-media">${quote.media.map((src) => mediaTag(src, "인용 트윗 이미지")).join("")}</div>` : ""}
   </div>`;
 }
+// 동영상 저장: 받아서 파일로 내려받기 (다른 사이트 주소라 막히면 새 창으로 열기 → 길게 눌러/우클릭 저장)
+async function saveVideo(src, button) {
+  const label = button.textContent;
+  button.disabled = true;
+  button.textContent = "받는 중…";
+  try {
+    const response = await fetch(src, { mode: "cors" });
+    if (!response.ok) throw new Error(response.status);
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    const handle = String(tweets[0]?.handle || "").replace(/^@/, "");
+    anchor.download = `${handle ? handle + "-" : ""}${Date.now()}.${EXT_BY_TYPE[blob.type] || "mp4"}`;
+    anchor.href = objectUrl;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 2000);
+    button.textContent = "✓ 저장됨";
+  } catch (error) {
+    console.warn("동영상 받기 실패, 새 창으로 엽니다", error);
+    window.open(src, "_blank", "noopener");
+    button.textContent = label;
+  } finally {
+    setTimeout(() => { button.disabled = false; button.textContent = label; }, 1500);
+  }
+}
 function render() {
   view.innerHTML = tweets.map((tweet, index) => `
     <article class="tweet">
@@ -232,7 +259,7 @@ function render() {
         <textarea data-i="${index}">${tweet.text}</textarea>
         ${tweet.media?.length ? `<div class="tweet-media">${tweet.media.map((src) => mediaTag(src, "트윗 첨부 이미지")).join("")}</div>` : ""}
         ${quoteHtml(tweet.quote)}
-        <div class="tweet-media-tools"><label>원본 사진·동영상 ${tweet.media?.length ? "교체" : "추가"}<input type="file" accept="image/*,video/*" multiple data-media-i="${index}"></label>${tweet.media?.length ? `<button type="button" data-clear-media="${index}">사진 모두 지우기</button>` : ""}${tweet.quote ? `<button type="button" data-clear-quote="${index}">인용 지우기</button>` : ""}</div>
+        <div class="tweet-media-tools"><label>원본 사진·동영상 ${tweet.media?.length ? "교체" : "추가"}<input type="file" accept="image/*,video/*" multiple data-media-i="${index}"></label>${tweet.media?.length ? `<button type="button" data-clear-media="${index}">사진 모두 지우기</button>` : ""}${tweet.quote ? `<button type="button" data-clear-quote="${index}">인용 지우기</button>` : ""}${[...(tweet.media || []), ...(tweet.quote?.media || [])].filter(isVideoSrc).map((src, n, list) => `<button type="button" data-save-video="${escHtml(src)}">동영상 저장${list.length > 1 ? " " + (n + 1) : ""}</button>`).join("")}</div>
         <div class="tweet-actions"><button type="button" class="insert-toggle" data-open-insert="${index}" aria-label="이 게시글 다음에 트윗 추가">+</button>${index > 0 ? `<button type="button" class="delete-tweet" data-delete-tweet="${index}" aria-label="이 게시글 삭제">×</button>` : ""}</div>
         <div class="thread-insert" data-insert-box="${index}" hidden><input data-insert-url="${index}" placeholder="이 다음에 넣을 트윗 링크 (여기서부터 최대 40개)"><button type="button" data-insert-go="${index}">추가</button></div>
       </div>
@@ -253,6 +280,9 @@ function render() {
       tweets[Number(event.target.dataset.mediaI)].media = images;
       render(); draw(); scheduleSave();
     };
+  });
+  view.querySelectorAll("[data-save-video]").forEach((button) => {
+    button.onclick = () => saveVideo(button.dataset.saveVideo, button);
   });
   view.querySelectorAll("[data-clear-quote]").forEach((button) => {
     button.onclick = () => { delete tweets[Number(button.dataset.clearQuote)].quote; render(); draw(); scheduleSave(); };
