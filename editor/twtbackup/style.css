@@ -3,7 +3,7 @@
 @font-face{font-family:"Noto Sans KR";src:url("./webfonts/NotoSansKR-VariableFont_wght.woff2?v=39") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
 @font-face{font-family:"KoPub Dotum Medium";src:url("https://raw.githubusercontent.com/unfail-human/DearLog/main/KoPubWorld%20Dotum%20Medium.ttf") format("truetype");font-weight:500;font-style:normal;font-display:swap}
 @font-face{font-family:"KoPub Batang Medium";src:url("https://raw.githubusercontent.com/unfail-human/DearLog/main/KoPubWorld%20Batang%20Medium.ttf") format("truetype");font-weight:500;font-style:normal;font-display:swap}
-:root{--line:#e6e2db;--line-strong:#d7d2ca;--text:#2e2c29;--muted:#918d86;--panel:#fbfaf8;--work:#dedbd4;--white:#fff;--soft:#f3f0eb;--hover:#efede8;--theme:#9b8f7f;--theme-soft:#d8cec2;--theme-text:#2e2c29;--active-font:"Pretendard Variable",sans-serif;--tweet-font-size:15px;--shadow:0 16px 52px rgba(40,35,30,.09)}
+:root{--line:#eff3f4;--line-strong:#cfd9de;--text:#0f1419;--muted:#536471;--panel:#fff;--work:#fff;--white:#fff;--soft:#f3f0eb;--hover:#efede8;--theme:#9b8f7f;--theme-soft:#d8cec2;--theme-text:#2e2c29;--active-font:"Pretendard Variable",sans-serif;--tweet-font-size:15px;--shadow:0 16px 52px rgba(40,35,30,.09)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{margin:0;min-height:100%}
@@ -98,7 +98,7 @@ hr{margin:18px 0}
 .editor nav{gap:6px;padding:10px 14px}
 nav button{min-height:35px;padding:8px 12px;font-size:12px}
 #textView{padding:22px 28px 28px;background:color-mix(in srgb,var(--panel) 22%,#fff)}
-.tweet{grid-template-columns:46px minmax(0,1fr);gap:13px;padding:18px 15px 16px;background:var(--image-card,#eee8df)}
+.tweet{grid-template-columns:46px minmax(0,1fr);gap:13px;padding:18px 15px 16px;background:var(--image-card,#fff)}
 .tweet:first-child{border-radius:18px 18px 0 0}.tweet:last-child{border-radius:0 0 18px 18px}.tweet:only-child{border-radius:18px}
 .avatar{width:42px;height:42px;font-size:12px}
 .tweet-actions button{width:30px;height:30px;flex-basis:30px;font-size:15px}
@@ -142,7 +142,7 @@ header .brand small{display:inline;font:400 7px/1 Arial,sans-serif;letter-spacin
 
 /* 2026-08-19 · 게시글 편집과 동일한 DOM 기반 이미지 미리보기 */
 #imageView{padding:28px;overflow:auto;background:#e3dfd8}
-#imageCapture{width:max-content;min-width:100%;padding:28px;background:linear-gradient(var(--capture-angle,135deg),var(--capture-bg-1,#f6f2eb),var(--capture-bg-2,#ded4c7));box-sizing:border-box}
+#imageCapture{width:max-content;min-width:100%;padding:28px;background:linear-gradient(var(--capture-angle,135deg),var(--capture-bg-1,#fff),var(--capture-bg-2,#fff));box-sizing:border-box}
 #imagePreviewContent{margin:auto;box-sizing:border-box}
 #imagePreviewContent .preview-text{display:block;width:100%;min-height:44px;margin-top:7px;padding:6px 7px;border:1px solid transparent;border-radius:7px;background:transparent;color:var(--text);font-family:var(--active-font);font-size:var(--tweet-font-size);line-height:1.65;letter-spacing:-.015em;white-space:pre-wrap;overflow-wrap:anywhere}
 #imagePreviewContent .tweet-media img{pointer-events:none}
@@ -176,15 +176,15 @@ header .brand small{display:inline;font:400 7px/1 Arial,sans-serif;letter-spacin
 .tweet-body{position:relative;min-width:0;padding-bottom:18px;border-bottom:1px solid color-mix(in srgb,var(--theme) 16%,var(--line))}
 .tweet:last-child .tweet-body{border-bottom:0}
 .tweet:not(:last-child):before{left:36px;top:57px;bottom:-1px;width:2px;background:color-mix(in srgb,var(--theme) 42%,var(--line));z-index:0}
-.avatar{z-index:2;align-self:start;box-shadow:0 0 0 4px var(--image-card,#eee8df)}
+.avatar{z-index:2;align-self:start;box-shadow:0 0 0 4px var(--image-card,#fff)}
 .tweet textarea{height:auto;max-height:none;overflow:hidden;overflow-wrap:anywhere;word-break:break-word}
-#imagePreviewContent{background:var(--image-card,#eee8df)}
+#imagePreviewContent{background:var(--image-card,#fff)}
 #imagePreviewContent .tweet{background:transparent}
 #imagePreviewContent .tweet-body{padding-bottom:20px}
 #imagePreviewContent .tweet:not(:first-child){padding-top:16px}
 #imagePreviewContent .tweet:not(:last-child):before{top:55px;bottom:-1px}
 #imagePreviewContent .preview-text{height:auto;min-height:0;margin-top:8px;padding:0;border:0;line-height:1.72;overflow-wrap:anywhere;word-break:break-word}
-#imagePreviewContent .avatar{box-shadow:0 0 0 4px var(--image-card,#eee8df)}
+#imagePreviewContent .avatar{box-shadow:0 0 0 4px var(--image-card,#fff)}
 
 /* 2026-08-25 · 저장 타래 외곽선 — 캔버스 가장자리에서 잘리지 않도록 안쪽에 표시 */
 #imagePreviewContent{border:0;box-shadow:inset 0 0 0 1px var(--line-strong),0 8px 24px rgba(45,40,35,.10)}
@@ -200,3 +200,13 @@ header .brand small{display:inline;font:400 7px/1 Arial,sans-serif;letter-spacin
 .copy-help-modal .notice-content li+li{margin-top:7px}
 .copy-help-modal .notice-content p{margin:14px 0 0;color:var(--muted)}
 @media(max-width:760px){.editor nav .copy-help{margin-left:0}}
+
+/* 인용 트윗 (X 화면처럼) */
+.tweet-quote{margin:10px 0 4px;padding:11px 13px;border:1px solid var(--line-strong);border-radius:14px;background:#fff;color:var(--text);font-family:var(--active-font)}
+.quote-head{display:flex;align-items:center;gap:5px;min-width:0;font-size:calc(var(--tweet-font-size) - 2px);line-height:1.3;white-space:nowrap}
+.quote-head b{overflow:hidden;text-overflow:ellipsis;font-weight:750}
+.quote-head span{overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+.quote-avatar{flex:none;width:20px;height:20px;border-radius:50%;object-fit:cover}
+.quote-text{margin-top:5px;font-size:calc(var(--tweet-font-size) - 1px);line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.quote-media{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:4px;margin-top:9px}
+.quote-media img{display:block;width:100%;max-height:280px;border-radius:10px;object-fit:cover}

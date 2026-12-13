@@ -4,6 +4,8 @@ const GH_IMG_DIR = "data/images/twtbackup/";
 const GH_PUBLIC_PREFIX = "https://hasion.love/" + GH_IMG_DIR;
 const OLD_SUPABASE_PREFIX = "https://dvalxqujceuhfshatilq.supabase.co/storage/v1/object/public/images/"; // 예전에 올린 이미지
 const EXT_BY_TYPE = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif" };
+const DEFAULT_MAIN = "#0f1419"; // 기본: 흰 배경 · 검정 글씨
+const OLD_DEFAULT_MAIN = "#9b8f7f";
 const isStoredUrl = (url) => url.startsWith(GH_PUBLIC_PREFIX) || url.startsWith(OLD_SUPABASE_PREFIX);
 
 async function sha256Hex(blob) {
@@ -59,7 +61,6 @@ const tweets = [
 ];
 const $ = (selector) => document.querySelector(selector);
 const view = $("#textView");
-const NOTICE_VERSION = "2.3";
 let avatarData = "";
 let avatarRemoteUrl = "";
 let avatarImage = null;
@@ -121,6 +122,10 @@ async function loadWorkspace() {
       $("#bg").value = "#f6f2eb";
       $("#bg2").value = "#ded4c7";
       $("#card").value = "#eee8df";
+    }
+    if (String(saved.mainColor || OLD_DEFAULT_MAIN).toLowerCase() === OLD_DEFAULT_MAIN) {
+      $("#mainColor").value = DEFAULT_MAIN;
+      for (const id of ["bg", "bg2", "card"]) $("#" + id).value = "#ffffff";
     }
     if (saved.bgMode === "image" || !$("#bgMode").value) $("#bgMode").value = "gradient";
     if (localStorage.getItem("backupXGradientDefault") !== "1") {
@@ -199,6 +204,16 @@ function settleTweetLayout() {
   document.fonts.ready.then(resizeAllTweetAreas);
 }
 window.addEventListener("resize", settleTweetLayout);
+const escHtml = (value) => String(value ?? "").replace(/[&<>"]/g, (char) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[char]));
+// 인용 트윗 카드 (X 화면처럼: 작은 프사 · 이름 · @아이디 · 날짜 / 본문 / 사진)
+function quoteHtml(quote) {
+  if (!quote) return "";
+  return `<div class="tweet-quote">
+    <div class="quote-head">${quote.avatar ? `<img class="quote-avatar" src="${escHtml(quote.avatar)}" alt="">` : ""}<b>${escHtml(quote.name)}</b><span>${escHtml(quote.handle)}${quote.date ? ` · ${escHtml(quote.date)}` : ""}</span></div>
+    ${quote.text ? `<div class="quote-text">${escHtml(quote.text)}</div>` : ""}
+    ${quote.media?.length ? `<div class="quote-media">${quote.media.map((src) => `<img src="${escHtml(src)}" alt="인용 트윗 이미지" loading="lazy">`).join("")}</div>` : ""}
+  </div>`;
+}
 function render() {
   view.innerHTML = tweets.map((tweet, index) => `
     <article class="tweet">
@@ -207,7 +222,8 @@ function render() {
         <div class="tweet-head"><div class="meta"><b class="meta-name">${tweet.name}</b><span class="meta-sub">${tweet.handle}<i>·</i>${tweet.date}</span></div></div>
         <textarea data-i="${index}">${tweet.text}</textarea>
         ${tweet.media?.length ? `<div class="tweet-media">${tweet.media.map((src) => `<img src="${src}" alt="트윗 첨부 이미지" loading="lazy">`).join("")}</div>` : ""}
-        <div class="tweet-media-tools"><label>원본 사진 ${tweet.media?.length ? "교체" : "추가"}<input type="file" accept="image/*" multiple data-media-i="${index}"></label>${tweet.media?.length ? `<button type="button" data-clear-media="${index}">사진 모두 지우기</button>` : ""}</div>
+        ${quoteHtml(tweet.quote)}
+        <div class="tweet-media-tools"><label>원본 사진 ${tweet.media?.length ? "교체" : "추가"}<input type="file" accept="image/*" multiple data-media-i="${index}"></label>${tweet.media?.length ? `<button type="button" data-clear-media="${index}">사진 모두 지우기</button>` : ""}${tweet.quote ? `<button type="button" data-clear-quote="${index}">인용 지우기</button>` : ""}</div>
         <div class="tweet-actions"><button type="button" class="insert-toggle" data-open-insert="${index}" aria-label="이 게시글 다음에 트윗 추가">+</button>${index > 0 ? `<button type="button" class="delete-tweet" data-delete-tweet="${index}" aria-label="이 게시글 삭제">×</button>` : ""}</div>
         <div class="thread-insert" data-insert-box="${index}" hidden><input data-insert-url="${index}" placeholder="이 다음에 넣을 트윗 링크 (여기서부터 최대 40개)"><button type="button" data-insert-go="${index}">추가</button></div>
       </div>
@@ -228,6 +244,9 @@ function render() {
       tweets[Number(event.target.dataset.mediaI)].media = images;
       render(); draw(); scheduleSave();
     };
+  });
+  view.querySelectorAll("[data-clear-quote]").forEach((button) => {
+    button.onclick = () => { delete tweets[Number(button.dataset.clearQuote)].quote; render(); draw(); scheduleSave(); };
   });
   view.querySelectorAll("[data-clear-media]").forEach((button) => {
     button.onclick = () => { tweets[Number(button.dataset.clearMedia)].media = []; render(); draw(); scheduleSave(); };
@@ -280,12 +299,6 @@ window.applyImportedThread = (items) => {
   setImportStatus("done", "불러오기 완료", 100);
   scheduleSave();
 };
-if (localStorage.getItem("backupXNoticeVersion") !== NOTICE_VERSION) $("#noticeBackdrop").hidden = false;
-$("#noticeClose").onclick = () => {
-  if ($("#noticeDismiss").checked) localStorage.setItem("backupXNoticeVersion", NOTICE_VERSION);
-  $("#noticeBackdrop").hidden = true;
-};
-
 const helpBackdrop = $("#copyHelpBackdrop");
 $("#copyHelp").onclick = () => { helpBackdrop.hidden = false; };
 $("#copyHelpClose").onclick = () => { helpBackdrop.hidden = true; };
@@ -348,16 +361,19 @@ function formatTweetDate(value) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value || "" : new Intl.DateTimeFormat("ko-KR", { dateStyle: "medium", timeStyle: "short" }).format(date);
 }
-function fxStatusToItem(status) {
+function fxStatusToItem(status, nested = false) {
   const author = status.author || {};
   const media = status.media?.all || status.media?.photos || [];
-  return {
+  const item = {
     name: author.name || author.screen_name || "이름 없음",
     handle: "@" + (author.screen_name || "unknown"),
     date: formatTweetDate(status.created_at),
     text: status.text || "",
     media: [...new Set(media.filter((item) => item.type === "photo" || item.type === "gif").map((item) => item.url).filter(Boolean))]
   };
+  if (nested) item.avatar = author.avatar_url || "";
+  else if (status.quote?.author) item.quote = fxStatusToItem(status.quote, true);
+  return item;
 }
 async function loadFxThread(url) {
   const id = tweetIdFromUrl(url);
@@ -422,7 +438,12 @@ async function importLinkedTweet(url, insertAfter = null) {
   }
   imported = await Promise.all(imported.map(async (tweet) => ({
     ...tweet,
-    media: await Promise.all((tweet.media || []).map(imageToLocalData))
+    media: await Promise.all((tweet.media || []).map(imageToLocalData)),
+    ...(tweet.quote ? { quote: {
+      ...tweet.quote,
+      avatar: await imageToLocalData(tweet.quote.avatar),
+      media: await Promise.all((tweet.quote.media || []).map(imageToLocalData))
+    } } : {})
   })));
   if (inserting) tweets.splice(insertAfter + 1, 0, ...imported);
   else tweets.splice(0, tweets.length, ...imported);
@@ -463,7 +484,7 @@ function luminance(hex) {
   return .2126 * values[0] + .7152 * values[1] + .0722 * values[2];
 }
 function recommendedPalette(main) {
-  if (main.toLowerCase() === "#9b8f7f") return { background: "#f6f2eb", card: "#eee8df" };
+  if (main.toLowerCase() === DEFAULT_MAIN) return { background: "#ffffff", card: "#ffffff" };
   const lightness = luminance(main);
   return {
     background: mixColors(main, "#ffffff", lightness < .3 ? .68 : .56),
@@ -471,7 +492,7 @@ function recommendedPalette(main) {
   };
 }
 function sitePalette(main) {
-  if (main.toLowerCase() === "#9b8f7f") return { background: "#eeeae3", panel: "#fbfaf8", soft: "#f3eee7", line: "#ded7cd", hover: "#f0ebe4" };
+  if (main.toLowerCase() === DEFAULT_MAIN) return { background: "#ffffff", panel: "#ffffff", soft: "#f7f9f9", line: "#eff3f4", hover: "#f7f9f9", strong: "#cfd9de" };
   return {
     background: mixColors(main, "#ffffff", .91),
     panel: mixColors(main, "#ffffff", .975),
@@ -485,13 +506,13 @@ function applySiteTheme(main) {
   const root = document.documentElement;
   root.style.setProperty("--theme", main);
   root.style.setProperty("--theme-soft", site.soft);
-  root.style.setProperty("--theme-text", luminance(main) < .38 ? "#ffffff" : "#2e2c29");
+  root.style.setProperty("--theme-text", luminance(main) < .38 ? "#ffffff" : "#0f1419");
   root.style.setProperty("--work", site.background);
   root.style.setProperty("--panel", site.panel);
   root.style.setProperty("--soft", site.soft);
   root.style.setProperty("--hover", site.hover);
   root.style.setProperty("--line", site.line);
-  root.style.setProperty("--line-strong", mixColors(main, "#ffffff", .61));
+  root.style.setProperty("--line-strong", site.strong || mixColors(main, "#ffffff", .61));
   document.body.style.background = site.background;
 }
 function applyRecommendedColors() {
@@ -499,7 +520,7 @@ function applyRecommendedColors() {
   const palette = recommendedPalette(main);
   $("#bg").value = palette.background;
   $("#gradientStart").value = palette.background;
-  $("#bg2").value = main.toLowerCase() === "#9b8f7f" ? "#ded4c7" : mixColors(main, "#ffffff", .68);
+  $("#bg2").value = main.toLowerCase() === DEFAULT_MAIN ? "#ffffff" : mixColors(main, "#ffffff", .68);
   $("#card").value = palette.card;
   applySiteTheme(main);
   updateGradientPreview();
@@ -511,17 +532,17 @@ $("#recommendColors").onchange = () => {
   else scheduleSave();
 };
 $("#resetColors").onclick = () => {
-  $("#mainColor").value = "#9b8f7f";
-  $("#bg").value = "#f6f2eb";
-  $("#bg2").value = "#ded4c7";
-  $("#gradientStart").value = "#f6f2eb";
+  $("#mainColor").value = DEFAULT_MAIN;
+  $("#bg").value = "#ffffff";
+  $("#bg2").value = "#ffffff";
+  $("#gradientStart").value = "#ffffff";
   $("#gradientAngle").value = "135";
   $("#gradientAngleValue").textContent = "135°";
-  $("#card").value = "#eee8df";
+  $("#card").value = "#ffffff";
   $("#bgMode").value = "gradient";
   $("#recommendColors").checked = true;
   updateBackgroundControls();
-  applySiteTheme("#9b8f7f");
+  applySiteTheme(DEFAULT_MAIN);
   draw();
   scheduleSave();
 };
@@ -570,9 +591,18 @@ function exportHtml(includeEmbeddedAvatar = false) {
     const avatar = exportAvatar ? `<img src="${safe(exportAvatar)}" width="44" height="44" alt="프로필 사진" referrerpolicy="no-referrer" style="display:inline-block;width:44px;height:44px;margin:0 12px 0 0;border:0;border-radius:50%;object-fit:cover;vertical-align:middle">` : "";
     const media = (tweet.media || []).map((src) => `<p style="margin:14px 0 0;text-align:center"><img src="${safe(src)}" alt="트윗 첨부 이미지" style="display:block;max-width:100%;height:auto;margin:0 auto;border:1px solid ${line};border-radius:10px"></p>`).join("");
     return `<tr><td style="padding:24px 26px;border:0;${index < tweets.length - 1 ? `border-bottom:1px solid ${line};` : ""}background-color:#ffffff;vertical-align:top">
-      <p style="margin:0 0 16px;padding:0;font-family:${fontStack};line-height:1.4;text-align:left">${avatar}<span style="display:inline-block;vertical-align:middle"><strong style="display:block;color:#2e2c29;font-size:${textSize}px;line-height:1.3">${safe(tweet.name)}</strong><span style="display:block;margin-top:3px;color:#918d86;font-size:${hintSize}px;line-height:1.4">${safe(tweet.handle)}&nbsp;&nbsp;·&nbsp;&nbsp;${safe(tweet.date)}</span></span></p>
-      <div style="margin:0;padding:0;color:#2e2c29;font-family:${fontStack};font-size:${textSize}px;line-height:1.75;text-align:left;word-break:break-word">${lineBreaks(tweet.text)}</div>
+      <p style="margin:0 0 16px;padding:0;font-family:${fontStack};line-height:1.4;text-align:left">${avatar}<span style="display:inline-block;vertical-align:middle"><strong style="display:block;color:#0f1419;font-size:${textSize}px;line-height:1.3">${safe(tweet.name)}</strong><span style="display:block;margin-top:3px;color:#536471;font-size:${hintSize}px;line-height:1.4">${safe(tweet.handle)}&nbsp;&nbsp;·&nbsp;&nbsp;${safe(tweet.date)}</span></span></p>
+      <div style="margin:0;padding:0;color:#0f1419;font-family:${fontStack};font-size:${textSize}px;line-height:1.75;text-align:left;word-break:break-word">${lineBreaks(tweet.text)}</div>
       ${media}
+      ${tweet.quote ? (() => {
+        const q = tweet.quote;
+        const qAvatar = /^https?:\/\//i.test(q.avatar || "") ? `<img src="${safe(q.avatar)}" width="20" height="20" alt="" referrerpolicy="no-referrer" style="display:inline-block;width:20px;height:20px;margin:0 6px 0 0;border:0;border-radius:50%;object-fit:cover;vertical-align:middle">` : "";
+        const qMedia = (q.media || []).map((src) => `<img src="${safe(src)}" alt="인용 트윗 이미지" style="display:block;max-width:100%;height:auto;margin:10px 0 0;border:0;border-radius:10px">`).join("");
+        return `<div style="margin:12px 0 0;padding:12px 14px;border:1px solid #cfd9de;border-radius:14px;font-family:${fontStack};text-align:left">
+        <p style="margin:0;padding:0;line-height:1.4;font-size:${hintSize}px">${qAvatar}<strong style="color:#0f1419;vertical-align:middle">${safe(q.name)}</strong> <span style="color:#536471;vertical-align:middle">${safe(q.handle)}${q.date ? ` · ${safe(q.date)}` : ""}</span></p>
+        ${q.text ? `<div style="margin:6px 0 0;color:#0f1419;font-size:${hintSize + 1}px;line-height:1.6;word-break:break-word">${lineBreaks(q.text)}</div>` : ""}${qMedia}
+      </div>`;
+      })() : ""}
     </td></tr>`;
   }).join("");
   const source = original ? `<tr><td style="padding:0 18px 18px;border:0;background-color:#ffffff"><p style="margin:0;padding:10px 14px;background-color:${soft};color:#746e66;font-family:${fontStack};font-size:${hintSize}px;line-height:1.5;text-align:left;word-break:break-all"><a href="${original}" style="color:#746e66;text-decoration:none"><strong>원문 트윗 보기</strong>&nbsp;&nbsp;›&nbsp;&nbsp;${original}</a></p></td></tr>` : "";
@@ -749,16 +779,16 @@ async function draw() {
         ctx.beginPath();
         ctx.arc(cardX + cardPadding + avatarSize / 2, y + avatarSize / 2, avatarSize / 2, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = luminance($("#mainColor").value) < .45 ? "#ffffff" : "#2e2c29";
+        ctx.fillStyle = luminance($("#mainColor").value) < .45 ? "#ffffff" : "#0f1419";
         ctx.font = `700 12px ${canvasFont}`;
         ctx.textAlign = "center";
         ctx.fillText("BU", cardX + cardPadding + avatarSize / 2, y + 27);
         ctx.textAlign = "left";
       }
-      ctx.fillStyle = "#2e2c29";
+      ctx.fillStyle = "#0f1419";
       ctx.font = `700 ${fontSize}px ${canvasFont}`;
       ctx.fillText(tweet.name, contentX, y + 16);
-      ctx.fillStyle = "#918d86";
+      ctx.fillStyle = "#536471";
       ctx.font = `${Math.max(10, fontSize - 2)}px ${canvasFont}`;
       const meta = tweet.handle + (showDate ? "  ·  " + tweet.date : "");
       ctx.fillText(meta, contentX, y + 36);
@@ -766,7 +796,7 @@ async function draw() {
     } else {
       y += layout.headerHeight;
     }
-    ctx.fillStyle = "#2e2c29";
+    ctx.fillStyle = "#0f1419";
     ctx.font = `${fontSize}px ${canvasFont}`;
     wrapped[index].forEach((line) => {
       y += lineHeight;
@@ -938,4 +968,6 @@ $("#png").onclick = async () => {
   };
 });
 $("#url").addEventListener("input", () => { updateLoadButton(); scheduleSave(); });
+applySiteTheme($("#mainColor").value);
+updateGradientPreview();
 loadWorkspace();
