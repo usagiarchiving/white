@@ -1,10 +1,10 @@
-// ===== Supabase Storage 설정 =====
+// ===== 이미지 저장: GitHub 저장소 data/images/twtbackup/ (ghdb.js · 이 기기의 GitHub 토큰) =====
 const MAX_THREAD_ITEMS = 40; // 한 번에 불러올 최대 트윗 수
-const SUPABASE_URL = "https://dvalxqujceuhfshatilq.supabase.co";
-const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR2YWx4cXVqY2V1aGZzaGF0aWxxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE2Mzg3MTksImV4cCI6MjA5NzIxNDcxOX0.6ZabNquhVkOnboWyQPSybP6S5S5iGjjYcpspcLM0vr0";
-const SUPABASE_BUCKET = "images"; // Supabase 버킷 이름
-const SUPABASE_PUBLIC_PREFIX = `${SUPABASE_URL}/storage/v1/object/public/${SUPABASE_BUCKET}/`;
+const GH_IMG_DIR = "data/images/twtbackup/";
+const GH_PUBLIC_PREFIX = "https://hasion.love/" + GH_IMG_DIR;
+const OLD_SUPABASE_PREFIX = "https://dvalxqujceuhfshatilq.supabase.co/storage/v1/object/public/images/"; // 예전에 올린 이미지
 const EXT_BY_TYPE = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif", "image/avif": "avif" };
+const isStoredUrl = (url) => url.startsWith(GH_PUBLIC_PREFIX) || url.startsWith(OLD_SUPABASE_PREFIX);
 
 async function sha256Hex(blob) {
   try {
@@ -22,25 +22,34 @@ function blobToDataUrl(blob) {
     reader.readAsDataURL(blob);
   });
 }
-// 같은 이미지는 해시가 같아서 중복 업로드되지 않음
+// 같은 이미지는 해시가 같아서 중복 업로드되지 않음. 잠깐 사이 여러 장은 커밋 하나로 묶어서 올림
+let ghRepo = null, ghPending = {}, ghWaiters = [], ghTimer = null;
+function flushGhImages() {
+  const files = ghPending, waiters = ghWaiters;
+  ghPending = {}; ghWaiters = []; ghTimer = null;
+  ghRepo.commit("twtbackup: 이미지 " + Object.keys(files).length + "장", files)
+    .then(() => waiters.forEach((w) => w.resolve()), (e) => waiters.forEach((w) => w.reject(e)));
+}
 async function uploadImageBlob(blob) {
+  if (!window.ghdb || !ghdb.hasToken()) throw new Error("GitHub 토큰 없음");
+  ghRepo = ghRepo || ghdb.repo();
   const type = blob.type || "image/png";
-  const path = `img/${await sha256Hex(blob)}.${EXT_BY_TYPE[type] || "png"}`;
-  const response = await fetch(`${SUPABASE_URL}/storage/v1/object/${SUPABASE_BUCKET}/${path}`, {
-    method: "POST",
-    headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, "Content-Type": type, "cache-control": "max-age=31536000" },
-    body: blob
+  const name = `${await sha256Hex(blob)}.${EXT_BY_TYPE[type] || "png"}`;
+  const url = GH_PUBLIC_PREFIX + name;
+  try { if ((await fetch(url, { method: "HEAD", cache: "no-store" })).ok) return url; } catch {}
+  const sha = await ghRepo.putBlob(new Uint8Array(await blob.arrayBuffer()), null, true); // 공개 이미지라 암호화 안 함
+  await new Promise((resolve, reject) => {
+    ghPending[GH_IMG_DIR + name] = sha;
+    ghWaiters.push({ resolve, reject });
+    clearTimeout(ghTimer);
+    ghTimer = setTimeout(flushGhImages, 600);
   });
-  if (!response.ok) {
-    const text = await response.text();
-    if (!(response.status === 409 || /duplicate|already exists/i.test(text))) throw new Error(text || response.statusText);
-  }
-  return SUPABASE_PUBLIC_PREFIX + path;
+  return url;
 }
 // 업로드 실패 시 기존처럼 base64로 폴백
 async function blobToStoredUrl(blob) {
   try { return await uploadImageBlob(blob); }
-  catch (error) { console.warn("Supabase 업로드 실패, 로컬 저장으로 대체합니다.", error); return await blobToDataUrl(blob); }
+  catch (error) { console.warn("GitHub 업로드 실패, 로컬 저장으로 대체합니다.", error); return await blobToDataUrl(blob); }
 }
 // =================================
 
@@ -362,7 +371,7 @@ async function loadFxThread(url) {
 }
 
 async function imageToLocalData(url) {
-  if (!url || url.startsWith("data:") || url.startsWith(SUPABASE_PUBLIC_PREFIX)) return url;
+  if (!url || url.startsWith("data:") || isStoredUrl(url)) return url;
   try {
     const response = await fetch(url, { mode: "cors", cache: "force-cache" });
     if (!response.ok) return url;
