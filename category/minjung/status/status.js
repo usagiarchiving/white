@@ -2156,7 +2156,7 @@
         const id = (pv.closest('[data-tid]') || {}).dataset?.tid, i = +pv.dataset.v; if (!id) return;
         const v0 = (ai().talk || []).find(r => r.id === id), pick = v0 && v0.card && v0.card.me !== i;
         talkFix(st => { (st.talk || []).forEach(r => { if (r.id !== id || !r.card) return; r.card = Object.assign({}, r.card); if (r.card.me === i) delete r.card.me; else r.card.me = i; r.edited = new Date().toISOString(); }); }, 'Status: 투표');
-        if (pick && v0.from === 'ai') talkSys(`(시온 투표 '${v0.card.t}'에서 '${(v0.card.o || [])[i] || ''}' 골랐어)`);
+        if (pick && v0.from === 'ai') talkSys(`(${names().si} 님의 투표 '${v0.card.t}'에서 '${(v0.card.o || [])[i] || ''}'을(를) 골랐습니다.)`);
         return;
       }
       const qg = e.target.closest('[data-qgo]');
@@ -2404,7 +2404,7 @@
     const row = (ai().talk || []).find(r => r.id === id); if (!row || !row.card) return;
     const c = row.card, what = (c.k === 'money' ? '송금 ' : '선물 ') + c.t;
     talkFix(st => { (st.talk || []).forEach(r => { if (r.id === id) { r.card = Object.assign({}, r.card, { st: take, stAt: new Date().toISOString() }); r.edited = new Date().toISOString(); } }); }, 'Status: ' + what + (take === 'ok' ? ' 받음' : ' 거절'));
-    talkSys(take === 'ok' ? `(시온이 보낸 ${what} 받았어)` : `(시온이 보낸 ${what} 거절했어)`);
+    talkSys(`(${names().si} 님이 보낸 ${what}${(w => { const c = String(w).trim().slice(-1).charCodeAt(0); return c >= 0xAC00 && c <= 0xD7A3 ? ((c - 0xAC00) % 28 ? '을' : '를') : '을(를)'; })(what)} ${take === 'ok' ? '받았습니다' : '거절했습니다'}.)`);
   }
   const talkPend = new Set(), talkFail = new Set();
   function talkSend(msg, fn, files, ids) {

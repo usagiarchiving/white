@@ -1666,7 +1666,7 @@ export function init() {
                 case 'ps-vote': { const row = b.closest('[data-mid]'); if (row && !sionNeedToken()) {
                     const m0 = (sion.data.chat || []).find(x => x.id === row.dataset.mid), pick = m0 && m0.card && m0.card.me !== +v;
                     sionEditMsg(row.dataset.mid, x => { if (!x.card) return; x.card = Object.assign({}, x.card); if (x.card.me === +v) delete x.card.me; else x.card.me = +v; }, '투표');
-                    if (pick && m0.from === 'ai') sionSys(`(시온 투표 '${m0.card.t}'에서 '${(m0.card.o || [])[+v] || ''}' 골랐어)`);   // 시온이 그 결과로 이어서 얘기
+                    if (pick && m0.from === 'ai') sionSys(`(${((sion.cfg && sion.cfg.name) || '하시온')} 님의 투표 '${m0.card.t}'에서 '${(m0.card.o || [])[+v] || ''}'을(를) 골랐습니다.)`);   // 시온이 그 결과로 이어서 얘기
                 } break; }
                 case 'sn-qgo': sionQuoteGo(v); break;
                 case 'sn-goto': sionGoTo(v); break;
@@ -6158,7 +6158,7 @@ export function init() {
         const m = (sion.data.chat || []).find(x => x.id === mid); if (!m || !m.card || sionNeedToken()) return;
         const c = m.card, what = (c.k === 'money' ? '송금 ' : '선물 ') + c.t;
         sionEditMsg(mid, x => { x.card = Object.assign({}, x.card, { st: take, stAt: stamp() }); }, take === 'ok' ? what + ' 받음' : what + ' 거절');
-        sionSys(take === 'ok' ? `(시온이 보낸 ${what} 받았어)` : `(시온이 보낸 ${what} 거절했어)`);
+        sionSys(`(${((sion.cfg && sion.cfg.name) || '하시온')} 님이 보낸 ${what}${(w => { const c = String(w).trim().slice(-1).charCodeAt(0); return c >= 0xAC00 && c <= 0xD7A3 ? ((c - 0xAC00) % 28 ? '을' : '를') : '을(를)'; })(what)} ${take === 'ok' ? '받았습니다' : '거절했습니다'}.)`);
     }
     function sionSys(text) {   // 화면엔 작은 한 줄 · 시온은 읽고 반응
         const m = { id: uid('m'), from: 'me', text, sys: 1, at: stamp() };
