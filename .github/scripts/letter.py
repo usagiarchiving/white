@@ -2412,6 +2412,38 @@ def nudge_plan(store, cfg, t, wx):
     return None
 
 
+def unanswered_reply(store, cfg, t):
+    """민정이 보낸 말에 답이 안 온 채로 남아 있으면 (사이트가 답장을 부르기 전에 앱을 닫음) 서버가 대신 답장"""
+    def age(r):
+        try:
+            return (t - datetime.fromisoformat(str(r.get('at'))).astimezone(KST)).total_seconds() / 60
+        except ValueError:
+            return -1
+    out = {}
+    chat = [r for r in store.get('chat') or [] if r.get('kind') != 'call']
+    if chat and chat[-1].get('from') == 'me' and 3 <= age(chat[-1]) <= 6 * 60:
+        print('[못 간 답장] 메시지')
+        try:
+            out = make_chat(store, cfg) or {}   # 사진 · 이모티콘 마무리는 main 의 finish_chat 이 한 번
+        except SystemExit as e:
+            print(f'[못 간 답장 실패] {e}')
+    st = store.get('status') or {}
+    talk = [r for r in st.get('talk') or [] if r.get('kind') != 'act']
+    last = talk[-1] if talk else None
+    if (last and last.get('from') == 'me' and last.get('kind') is None and not last.get('src') and 3 <= age(last) <= 6 * 60
+            and (st.get('sion') or {}).get('re') != last.get('id') and (st.get('sion') or {}).get('at', '') < str(last.get('at'))):
+        print('[못 간 답장] 대화')
+        try:
+            for k, v in (make_status(store, cfg) or {}).items():
+                if isinstance(v, list):
+                    out.setdefault(k, []).extend(v)
+                else:
+                    out[k] = v
+        except SystemExit as e:
+            print(f'[못 간 대화 답 실패] {e}')
+    return out
+
+
 def make_tick(store, cfg):
     """30분마다: 날씨 확인 + (오늘 알림이 없으면 8시 이후 만들기) + 시간 창 안에서 랜덤하게 선톡 하나"""
     import random
@@ -2426,6 +2458,12 @@ def make_tick(store, cfg):
     w = make_weather(store, cfg)
     if w:
         patch.update(w)
+    # 웹앱을 닫아서 답장 부르기가 못 간 말: 3분 넘게 답 없는 메시지 · 대화가 있으면 여기서 대신 답함
+    for k, v in (unanswered_reply(store, cfg, t) or {}).items():
+        if isinstance(v, list):
+            patch.setdefault(k, []).extend(v)
+        else:
+            patch[k] = v
     # 밤 11시~새벽 5시: 그날 다이어리 영수증 한 줄 코멘트가 아직 없으면 남김
     if h >= 23 or h < 5:
         try:
