@@ -1140,3 +1140,5 @@ textarea.dy-in { font-size: 11px; }
 .dy-memo2 .mi-act { color: var(--dy-sub, #b5b5b5); opacity: .6; width: 22px; height: 22px; }
 .dy-memo2 .mi-act svg.ic { width: 12px; height: 12px; }
 .dy-memo2 .mi-act:active { opacity: 1; }
+.dy-memo2 .mi .mf .tm { order: -1; }   /* 시간은 왼쪽 */
+.dy-memo2 .mi .mf .tm ~ .mi-act:first-of-type, .dy-memo2 .mi .mf [data-a="mi-copy"] { margin-left: auto; }   /* 아이콘은 오른쪽 */
