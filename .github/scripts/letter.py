@@ -2412,27 +2412,43 @@ def nudge_plan(store, cfg, t, wx):
     return None
 
 
-def unanswered_reply(store, cfg, t):
-    """민정이 보낸 말에 답이 안 온 채로 남아 있으면 (사이트가 답장을 부르기 전에 앱을 닫음) 서버가 대신 답장"""
+def pending_reply(store, cfg, t, lo=3, hi=6 * 60):
+    """민정이 보낸 말 중 아직 답 안 온 것 → {'chat', 'status'} (마지막 내 말이 lo~hi 분 전일 때만)"""
     def age(r):
         try:
             return (t - datetime.fromisoformat(str(r.get('at'))).astimezone(KST)).total_seconds() / 60
         except ValueError:
             return -1
-    out = {}
+    out = set()
     chat = [r for r in store.get('chat') or [] if r.get('kind') != 'call']
-    if chat and chat[-1].get('from') == 'me' and 3 <= age(chat[-1]) <= 6 * 60:
+    rm = (store.get('reply_mode') or {}).get('chat') or {}
+    chose = chat and str(rm.get('at') or '') >= str(chat[-1].get('at')) and (
+        rm.get('m') in ('seen', 'react') or (rm.get('m') == 'unread' and 0 <= age(rm) < 30))   # 시온이 일부러 읽씹 · 공감만 · (잠깐) 안 읽음 고른 것
+    if chat and chat[-1].get('from') == 'me' and lo <= age(chat[-1]) <= hi and not chose:
+        out.add('chat')
+    st = store.get('status') or {}
+    rlv = rec_levels(cfg)
+    says = [r for r in st.get('talk') or [] if (r.get('kind') in (None, 'line') or r.get('src') in ('myhome', 'record'))
+            and not (r.get('from') == 'me' and rec_key(r) and rlv(rec_key(r)) != 'now')]   # make_status 가 반응하는 것과 같게
+    last, si = (says[-1] if says else None), (st.get('sion') or {})
+    if (last and last.get('from') == 'me' and lo <= age(last) <= hi
+            and si.get('re') != last.get('id') and str(si.get('at') or '') < str(last.get('at'))):
+        out.add('status')
+    return out
+
+
+def unanswered_reply(store, cfg, t):
+    """민정이 보낸 말에 답이 안 온 채로 남아 있으면 (사이트가 답장을 부르기 전에 앱을 닫음) 서버가 대신 답장"""
+    out = {}
+    need = pending_reply(store, cfg, t)
+    if 'chat' in need:
         print('[못 간 답장] 메시지')
         try:
             out = make_chat(store, cfg) or {}   # 사진 · 이모티콘 마무리는 main 의 finish_chat 이 한 번
         except SystemExit as e:
             print(f'[못 간 답장 실패] {e}')
-    st = store.get('status') or {}
-    talk = [r for r in st.get('talk') or [] if r.get('kind') != 'act']
-    last = talk[-1] if talk else None
-    if (last and last.get('from') == 'me' and last.get('kind') is None and not last.get('src') and 3 <= age(last) <= 6 * 60
-            and (st.get('sion') or {}).get('re') != last.get('id') and (st.get('sion') or {}).get('at', '') < str(last.get('at'))):
-        print('[못 간 답장] 대화')
+    if 'status' in need:
+        print('[못 간 답장] 대화 · Status')
         try:
             for k, v in (make_status(store, cfg) or {}).items():
                 if isinstance(v, list):
@@ -4168,13 +4184,14 @@ def vertex_check(cfg):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('mode', choices=['digest', 'letter', 'message', 'chat', 'reply', 'weather', 'tick', 'remind', 'call', 'aftercall', 'receipt', 'status', 'apply', 'notify', 'preview', 'vertexcheck', 'msgimg', 'emotag'])
+    ap.add_argument('mode', choices=['digest', 'letter', 'message', 'chat', 'reply', 'weather', 'tick', 'remind', 'call', 'aftercall', 'receipt', 'status', 'apply', 'notify', 'preview', 'vertexcheck', 'check', 'msgimg', 'emotag'])
     ap.add_argument('patch', nargs='?')
     ap.add_argument('--date')
     ap.add_argument('--slot', choices=list(SLOTS) + [''], default='')
     ap.add_argument('--force', action='store_true')
     ap.add_argument('--out')
     ap.add_argument('--id', default='')
+    ap.add_argument('--min', dest='slot_min', default='')
     a = ap.parse_args()
 
     if a.mode == 'preview':
@@ -4197,6 +4214,13 @@ def main():
     if not cfg:
         sys.exit(f'{CONFIG}을 읽지 못했어요.')
     reacts_load(cfg)
+    if a.mode == 'check':   # reply.yml: 앱을 닫아도 답장 오게 — 답 안 온 말이 있으면 어느 쪽인지 출력
+        need = sorted(pending_reply(load_store(), cfg, now(), lo=float(a.slot_min or 1), hi=6 * 60))
+        print('답 필요:', ' '.join(need) or '없음')
+        if os.environ.get('GITHUB_OUTPUT'):
+            with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+                f.write(f"need={' '.join(need)}\n")
+        return
     if a.mode == 'vertexcheck':
         vertex_check(cfg)
         return
