@@ -89,6 +89,7 @@
 
     function screen(html, modal) {
         var old = $('vault-ui'); if (old) old.remove();
+        var pv = $('page-veil'); if (pv) { pv.classList.add('out'); pv.classList.remove('on', 'now'); }   // 로딩막 걷고 잠금 화면
         var bg = document.createElement('div');
         bg.id = 'vault-ui';
         bg.className = 'vl-bg' + (modal ? ' vl-modal' : '');

@@ -247,7 +247,7 @@ function loadPage(url) {
     if (first && !game) { const sd = document.getElementById('side'); if (sd) { sd.classList.add('intro'); setTimeout(() => sd.classList.remove('intro'), 900); } }
     // 화면 전환 (Gravity 스킨의 '부드러운 화면 전환'처럼): 하얀 막이 살짝 덮였다가 → 새 화면을 그린 뒤 천천히 걷힘
     // 불러오기는 막이 덮이는 동안 같이 시작 (기다림이 안 늘게)
-    const veil = pageVeil(PINK_PAGES.test(url));
+    const veil = pageVeil(first || PINK_PAGES.test(url));   // 처음 열 때는 늘 핑크 토끼 (index.html 에 미리 깔아 둔 막 그대로)
     const covered = veil.cover(first);
     const shown = Date.now();   // 처음 열 때는 하얗게 시작해서 천천히 드러남
     const got = $.ajax({ url: url, dataType: 'html', cache: false });
