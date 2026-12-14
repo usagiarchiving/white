@@ -1795,7 +1795,7 @@ export function init() {
         return '<a class="emb-link" href="' + esc(u) + '" target="_blank" rel="noopener"><b>' + esc(host) + '</b><span>' + esc(u) + '</span></a>';
     }
     // 제목 없을 때 이름 = 글 첫 줄 (줄바꿈 · 문단 기준)
-    const memoFirst = h => { const t = document.createElement('div'); t.innerHTML = String(h || '').replace(/```[\s\S]*?```/g, '\n').replace(/<br\s*\/?>|<\/(p|div|li|h\d|blockquote)>/gi, '\n'); return ((t.textContent || '').split('\n').map(x => x.replace(/\s+/g, ' ').trim()).find(Boolean) || '').slice(0, 60); };
+    const memoFirst = h => { const t = document.createElement('div'); t.innerHTML = String(h || '').replace(/```[\s\S]*?```/g, '\n').replace(/<br\s*\/?>|<\/?(p|div|li|ul|ol|h\d|blockquote)\b[^>]*>/gi, '\n'); return ((t.textContent || '').split('\n').map(x => x.replace(/\s+/g, ' ').trim()).find(Boolean) || '').slice(0, 200); };
     const memoPlain = h => { const t = document.createElement('div'); t.innerHTML = String(h || '').replace(/```[\s\S]*?```/g, ' '); return (t.textContent || '').replace(/\s+/g, ' ').trim(); };
 
     RENDER.memo = (body, tools) => {
