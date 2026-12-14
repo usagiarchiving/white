@@ -2294,6 +2294,32 @@ def due_events(store, t, cfg=None):
     return sorted(out, key=lambda x: x[0])
 
 
+END_SAID_RE = re.compile(r'끝났|끝남|끝냈|끝내고|마쳤|마치고|마침|퇴근|하교|끝[!~.ㅎ]|탈출|해방|다\s?했|나왔어|나와요|일찍\s?끝')
+
+
+def end_known(store, group, day):
+    """일정 '끝났어요?' 보낼 필요 없는지: 민정이 일정 시작 뒤로 끝났다고 이미 말함 · 아니면 방금(20분 안) 대화 중이라 그 흐름에서 이미 얘기함"""
+    def at_of(v):
+        try:
+            return datetime.fromisoformat(str(v)).astimezone(KST)
+        except ValueError:
+            return None
+    starts = []
+    for _, _, _, e in group:
+        try:
+            starts.append(datetime.strptime(day + ' ' + str(e.get('start') or '')[:5], '%Y-%m-%d %H:%M').replace(tzinfo=KST))
+        except ValueError:
+            pass
+    since = min(starts) if starts else now() - timedelta(hours=3)
+    mine = [r for r in list(store.get('chat') or []) + list((store.get('status') or {}).get('talk') or [])
+            if r.get('from') == 'me' and not r.get('src') and r.get('kind') in (None,) and at_of(r.get('at')) and at_of(r.get('at')) >= since]
+    if any(END_SAID_RE.search(str(r.get('text') or '')) for r in mine):
+        return '민정이 이미 끝났다고 말함'
+    if any(at_of(r.get('at')) >= now() - timedelta(minutes=20) for r in mine):
+        return '방금 대화 중 (그 흐름에서 얘기함)'
+    return ''
+
+
 def make_remind(store, cfg):
     """정해진 시각까지 기다렸다가 딱 맞춰 메시지: 일정 n분 전 · 일정 끝나고 "끝났어요?" · 기념일 자정 (15분 안에 이어지는 건 한 번에)"""
     due = due_events(store, now(), cfg)
@@ -2311,9 +2337,12 @@ def make_remind(store, cfg):
         head = (f"지금은 {date_label(day)} 00:00 — 자정이 막 지났어. 오늘은 {sp}. 날짜가 바뀌자마자 누구보다 먼저 보내는 메시지야.\n"
                 f"{P(cfg, 'midnight', '자정 땡 하자마자 보내는 진심. 생일이면 제일 먼저 축하하고 싶었던 마음, 기념일이면 둘이 지나온 날. 기억에 있는 둘만의 일을 하나 꺼내도 좋아. 말풍선 2~4개.')}\n")
         rule, nb, slot = photo_rule(cfg, True), 4, 'midnight'
+    elif kind == 'end' and end_known(store, group, day):   # 이미 끝난 걸 아는데 또 '끝났어요?' 묻지 않게
+        print(f"일정 끝 메시지 생략: {end_known(store, group, day)}")
+        return {'reminded': [k for _, k, _, _ in group]}
     elif kind == 'end':
         lines = '\n'.join(f"- {e.get('start', '')[:5]}~{e.get('end', '')[:5]} {e.get('title')}{note(e)}" for _, _, _, e in group)
-        head = (f"민정의 일정이 방금 끝났어. 끝나는 시각에 맞춰 먼저 연락하는 거야.\n# 방금 끝난 일정\n{lines}\n\n"
+        head = (f"민정의 일정이 방금 끝났어. 끝나는 시각에 맞춰 먼저 연락하는 거야. (아래 최근 메시지에 민정이 이미 끝났다거나 그 일 얘기를 했으면 처음 듣는 것처럼 끝났냐고 묻지 말고 이어서 말해)\n# 방금 끝난 일정\n{lines}\n\n"
                 f"{P(cfg, 'after', '끝났어요? 하고 먼저 묻는 말. 시험·면접·발표처럼 힘든 일이면 수고했다는 마음과 어땠는지 궁금함, 평범한 일이면 가볍게. 결과를 단정하지 말고.')}\n")
         rule, nb, slot = '- 말풍선 1~3개. 말풍선마다 줄을 바꿔. 메시지 본문만.\n' + CARD_RULE, 3, 'after'
     else:
