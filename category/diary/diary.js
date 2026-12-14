@@ -1794,6 +1794,8 @@ export function init() {
         let host = ''; try { host = new URL(u).hostname.replace(/^www\./, ''); } catch (e) {}
         return '<a class="emb-link" href="' + esc(u) + '" target="_blank" rel="noopener"><b>' + esc(host) + '</b><span>' + esc(u) + '</span></a>';
     }
+    // 제목 없을 때 이름 = 글 첫 줄 (줄바꿈 · 문단 기준)
+    const memoFirst = h => { const t = document.createElement('div'); t.innerHTML = String(h || '').replace(/```[\s\S]*?```/g, '\n').replace(/<br\s*\/?>|<\/(p|div|li|h\d|blockquote)>/gi, '\n'); return ((t.textContent || '').split('\n').map(x => x.replace(/\s+/g, ' ').trim()).find(Boolean) || '').slice(0, 60); };
     const memoPlain = h => { const t = document.createElement('div'); t.innerHTML = String(h || '').replace(/```[\s\S]*?```/g, ' '); return (t.textContent || '').replace(/\s+/g, ' ').trim(); };
 
     RENDER.memo = (body, tools) => {
@@ -1837,7 +1839,7 @@ export function init() {
                 '<div class="mlist">' + list.map(x => {
                     const open = !!M.open[x.id];
                     return '<div class="mi' + (open ? ' open' : '') + '" data-id="' + esc(x.id) + '">' +
-                        '<button class="mh" data-a="mi-tog"><span class="t">' + esc(x.title || memoPlain(x.html).slice(0, 40) || '무제') + '</span><span class="d">' + x.date.slice(2).replace(/-/g, '.') + '</span></button>' +
+                        '<button class="mh" data-a="mi-tog"><span class="t">' + esc(x.title || memoFirst(x.html) || '무제') + '</span><span class="d">' + x.date.slice(2).replace(/-/g, '.') + '</span></button>' +
                         (open ? '<div class="mb"><div class="mm-body">' + memoHtml(x.html) + '</div>' +
                             '<div class="mf">' + ((x.tags || []).length ? '<span class="tg">' + x.tags.map(g => '#' + esc(g)).join(' ') + '</span>' : '<span></span>') +
                             '<span class="tm">' + esc((x.time || '')) + '</span>' +
@@ -2260,7 +2262,7 @@ export function init() {
             case 'mi-edit': { const it = ext.memos.items.find(x => x.id === rowId(t)); return it && openMemoEditor(it); }
             case 'mi-del': {
                 const id = rowId(t), it = ext.memos.items.find(x => x.id === id); if (!it) return;
-                if (!(await ask('"' + (it.title || memoPlain(it.html).slice(0, 20) || '무제') + '" 메모를 지울까요?', '지우기', true))) return;
+                if (!(await ask('"' + (it.title || memoFirst(it.html).slice(0, 20) || '무제') + '" 메모를 지울까요?', '지우기', true))) return;
                 return save('메모 지우기', null, null, { memos: d => { d.items = d.items.filter(x => x.id !== id); } });
             }
         }
