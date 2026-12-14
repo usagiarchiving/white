@@ -1798,8 +1798,7 @@ export function init() {
 
     RENDER.memo = (body, tools) => {
         const font = ext.memos.font === 'pretendard' ? 'pretendard' : 'default';
-        tools.innerHTML = '<button class="dy-rb" data-tool="mfont" title="글꼴 바꾸기">' + (font === 'pretendard' ? 'Pretendard' : '기본') + '</button>' +
-            '<button class="dy-rb round" data-tool="mnew" title="새 메모">' + ic('plus') + '</button>';
+        tools.innerHTML = '<button class="dy-rb" data-tool="mfont" title="글꼴 바꾸기">' + (font === 'pretendard' ? 'Pretendard' : '기본') + '</button>';   // 새 메모 + 는 탭 줄 맨 오른쪽 (연필 옆)
         tools.onclick = e => {
             const t = e.target.closest('[data-tool]'); if (!t) return;
             if (t.dataset.tool === 'mnew') openMemoEditor(null);
@@ -1809,7 +1808,7 @@ export function init() {
         const onBase = M.tab === 'base';
         const tabBar = '<div class="mtabs"><button class="' + (onBase ? 'on' : '') + '" data-a="mt-go" data-k="base">메모</button>' +
             mtabs().map(t => '<button class="' + (!onBase && t.id === curTab() ? 'on' : '') + '" data-a="mt-go" data-k="' + esc(t.id) + '">' + esc(t.name) + '</button>').join('') +
-            '<span class="sp"></span><button class="dy-ibtn" data-a="mt-edit" title="탭 편집">' + ic('pen') + '</button></div>';
+            '<span class="sp"></span><button class="dy-ibtn" data-a="mt-edit" title="탭 편집">' + ic('pen') + '</button><button class="dy-ibtn" data-a="m-new" title="새 메모">' + ic('plus') + '</button></div>';
         if (onBase) {
             body.innerHTML = '<div class="dy-memo2 f-' + font + '">' + tabBar +
                 '<div class="mbase open base-only"><textarea id="dy-memo-ta">' + esc(db.memo) + '</textarea><span class="st" id="dy-memo-st"></span></div></div>';
@@ -2254,6 +2253,7 @@ export function init() {
             /* 메모 */
             case 'mt-go': M.tab = t.dataset.k; M.tag = ''; return render('memo');
             case 'mt-edit': return openTabEditor();
+            case 'm-new': return openMemoEditor(null);
             case 'mt-tag': M.tag = M.tag === t.dataset.k ? '' : t.dataset.k; return render('memo');
             case 'mb-tog': { const ta = document.getElementById('dy-memo-ta'); if (ta && ta.value !== db.memo) { clearTimeout(memoTimer); saveMemo(ta.value); } M.base = !M.base; try { localStorage.setItem('dy-memo-base', M.base ? '1' : '0'); } catch (e) {} return render('memo'); }
             case 'mi-tog': { const id = rowId(t); if (M.open[id]) delete M.open[id]; else M.open[id] = 1; return render('memo'); }
