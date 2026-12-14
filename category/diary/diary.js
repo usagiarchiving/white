@@ -1843,7 +1843,7 @@ export function init() {
                         (open ? '<div class="mb"><div class="mm-body">' + memoHtml(x.html) + '</div>' +
                             '<div class="mf">' + ((x.tags || []).length ? '<span class="tg">' + x.tags.map(g => '#' + esc(g)).join(' ') + '</span>' : '<span></span>') +
                             '<span class="tm">' + esc((x.time || '')) + '</span>' +
-                            '<button class="dy-del" data-a="mi-edit" title="고치기">' + ic('pen') + '</button><button class="dy-del" data-a="mi-del" title="지우기">' + ic('x') + '</button></div></div>' : '') +
+                            '<button class="dy-del mi-act" data-a="mi-copy" title="전체 복사">' + ic('copy') + '</button><button class="dy-del mi-act" data-a="mi-edit" title="고치기">' + ic('pen') + '</button><button class="dy-del mi-act" data-a="mi-del" title="지우기">' + ic('x') + '</button></div></div>' : '') +
                         '</div>';
                 }).join('') + '</div>' +
             '</div>';
@@ -2259,6 +2259,11 @@ export function init() {
             case 'mt-tag': M.tag = M.tag === t.dataset.k ? '' : t.dataset.k; return render('memo');
             case 'mb-tog': { const ta = document.getElementById('dy-memo-ta'); if (ta && ta.value !== db.memo) { clearTimeout(memoTimer); saveMemo(ta.value); } M.base = !M.base; try { localStorage.setItem('dy-memo-base', M.base ? '1' : '0'); } catch (e) {} return render('memo'); }
             case 'mi-tog': { const id = rowId(t); if (M.open[id]) delete M.open[id]; else M.open[id] = 1; return render('memo'); }
+            case 'mi-copy': {   // 메모 글 전체 복사 (줄바꿈 그대로)
+                const box = t.closest('.mb'), b = box && box.querySelector('.mm-body'); if (!b) return;
+                const txt = (b.innerText || b.textContent || '').trim();
+                return navigator.clipboard.writeText(txt).then(() => toast('복사했어요'), () => toast('복사하지 못했어요'));
+            }
             case 'mi-edit': { const it = ext.memos.items.find(x => x.id === rowId(t)); return it && openMemoEditor(it); }
             case 'mi-del': {
                 const id = rowId(t), it = ext.memos.items.find(x => x.id === id); if (!it) return;
