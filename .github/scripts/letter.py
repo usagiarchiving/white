@@ -2412,6 +2412,20 @@ def nudge_plan(store, cfg, t, wx):
     return None
 
 
+def ai_paused(cfg, t=None):
+    """AI 카테고리 → AI 탭 맨 아래 '멈추기': sion.json ai_pause {on, from, until} (ISO · 비면 끝 없음)"""
+    p = (cfg or {}).get('ai_pause') or {}
+    if not p.get('on'):
+        return False
+    t = (t or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    try:
+        f = datetime.fromisoformat(str(p['from']).replace('Z', '+00:00')) if p.get('from') else None
+        u = datetime.fromisoformat(str(p['until']).replace('Z', '+00:00')) if p.get('until') else None
+    except ValueError:
+        return True
+    return (not f or f <= t) and (not u or t < u)
+
+
 def pending_reply(store, cfg, t, lo=3, hi=6 * 60):
     """민정이 보낸 말 중 아직 답 안 온 것 → {'chat', 'status'} (마지막 내 말이 lo~hi 분 전일 때만)"""
     def age(r):
@@ -4214,6 +4228,9 @@ def main():
     if not cfg:
         sys.exit(f'{CONFIG}을 읽지 못했어요.')
     reacts_load(cfg)
+    if a.mode not in ('vertexcheck', 'notify') and ai_paused(cfg):
+        print('AI 멈춤 중 (AI 설정 맨 아래) → 아무것도 안 함')
+        return
     if a.mode == 'check':   # reply.yml: 앱을 닫아도 답장 오게 — 답 안 온 말이 있으면 어느 쪽인지 출력
         need = sorted(pending_reply(load_store(), cfg, now(), lo=float(a.slot_min or 1), hi=6 * 60))
         print('답 필요:', ' '.join(need) or '없음')

@@ -1529,6 +1529,13 @@ export function init() {
                 case 'card-in': cardImport(w); break;
                 case 'io-in': if (v === 'Prompt') cardImport(w); else tabImport(w, v); break;
                 case 'io-all': allExport(); break;
+                case 'pz-stop': {   // AI 멈추기: 기간 안 넣으면 지금부터 '시작' 누를 때까지
+                    const box = b.closest('.bg-pause'), val = k => { const i = box && box.querySelector(`[data-pz="${k}"]`); const d = i && i.value ? new Date(i.value) : null; return d && !isNaN(d) ? d.toISOString() : ''; };
+                    const from = val('from'), until = val('until');
+                    if (until && until <= (from || new Date().toISOString())) { mjAlert('끝나는 때가 시작보다 뒤여야 해요.'); break; }
+                    pauseSave({ on: true, from, until, at: new Date().toISOString() }, from > new Date().toISOString() ? '멈춤을 예약했어요' : 'AI를 멈췄어요'); fresh(); break;
+                }
+                case 'pz-go': pauseSave({ on: false, at: new Date().toISOString() }, 'AI를 다시 시작했어요'); fresh(); break;
                 case 'io-out': if (v === 'Prompt') cardExport('json').catch(e => mjAlert('내보내지 못했어요.\n' + (e.message || e))); else tabExport(w, v); break;
                 case 'bg-world': {   // 한 번 = 그 세계 내용 보기·고치기 (Save) · 보고 있는 걸 한 번 더 = 그 세계로 바꾸기 (바로 저장)
                     const wv = v || '';
@@ -2592,6 +2599,30 @@ export function init() {
     const REACT_DEF = ['❤️', '👍', '😆', '😮', '😢', '🥺'];
     const reactsOf = () => { const l = sion.cfg && Array.isArray(sion.cfg.reacts) ? sion.cfg.reacts.filter(x => typeof x === 'string' && x.trim()) : []; return l.length ? l : REACT_DEF; };
     let rxT = 0;
+    // AI 구동 멈춤 (AI 카테고리 → AI 탭 맨 아래): sion.json ai_pause {on, from, until} — letter.py · insta.py 도 같은 규칙으로 쉼
+    function pauseOf() { return (sion.cfg && sion.cfg.ai_pause) || {}; }
+    function aiPaused(t) {
+        const p = pauseOf(); t = t || new Date().toISOString();
+        return !!p.on && (!p.from || p.from <= t) && (!p.until || t < p.until);
+    }
+    function pauseSave(p, msg) {
+        if (sionNeedToken()) return;
+        sion.cfg = sion.cfg || {}; sion.cfg.ai_pause = p;
+        repo.commit('김민정: AI ' + (p.on ? '멈춤' : '시작'), {}, { [SION_CFG]: { fallback: {}, mutate: c => { c = c || {}; c.ai_pause = p; return c; } } })
+            .then(() => toast(msg), e => mjAlert('저장하지 못했어요.\n' + (e.message || e)));
+    }
+    function pauseView() {
+        const p = pauseOf(), now = new Date().toISOString(), off = aiPaused(now), wait = p.on && p.from && p.from > now && !(p.until && p.until <= now);
+        const fmt = iso => { const d = new Date(iso); return `${d.getMonth() + 1}.${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+        const loc = iso => { if (!iso) return ''; const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+        const st = off ? `멈춤 · ${p.until ? fmt(p.until) + '까지' : '시작 누를 때까지'}` : wait ? `${fmt(p.from)}부터 멈춤 예정${p.until ? ' · ' + fmt(p.until) + '까지' : ''}` : '구동 중';
+        return `<div class="bg-pause${off ? ' off' : wait ? ' wait' : ''}">
+            <div class="pz-st"><i></i><b>AI ${st}</b></div>
+            ${off || wait ? '' : `<div class="pz-when"><label><span>부터</span><input type="datetime-local" data-pz="from" value="${loc(p.on ? p.from : '')}"></label><label><span>까지</span><input type="datetime-local" data-pz="until" value=""></label></div>
+            <em class="pz-note">기간은 비워도 돼요 · 비우면 지금부터 시작 누를 때까지</em>`}
+            <div class="pz-b">${off || wait ? '<button type="button" data-act="pz-go">시작하기</button>' : '<button type="button" data-act="pz-stop">멈추기</button>'}</div>
+        </div>`;
+    }
     function reactsSave(l) {
         l = [...new Set(l.map(x => String(x || '').trim()).filter(Boolean))].slice(0, 12); if (!l.length) l = REACT_DEF.slice();
         sion.cfg = sion.cfg || {}; sion.cfg.reacts = l; renderWin('sion');
@@ -4494,7 +4525,7 @@ export function init() {
         if (st.tab === 'Prompt') {
             return promptRows(st, PROMPT_GROUPS) + bangIO('Prompt') + saveBar;
         }
-        if (st.tab === 'AI') return bangAiView(st) + bangIO('AI') + saveBar;
+        if (st.tab === 'AI') return bangAiView(st) + bangIO('AI') + pauseView() + saveBar;
         if (st.tab === 'Talk') return bangTalkView(st) + bangIO('Talk') + saveBar;
         if (st.tab === 'Status') return bangStatusView(st) + bangIO('Status') + saveBar;
         if (st.tab === 'Insta') return bangInstaView(st) + bangIO('Insta') + saveBar;
@@ -6368,6 +6399,7 @@ export function init() {
     // GitHub Actions 실행 → 끝날 때까지 기다렸다가 새로 불러옴 (토큰에 Actions 읽기·쓰기 권한 필요)
     async function sionRun(mode, date, slot, id, force) {
         if (sionNeedToken()) return;
+        if (aiPaused() && !['vertexcheck', 'emotag'].includes(mode)) { toast('AI가 멈춰 있어요 · AI 설정 맨 아래에서 시작'); return; }
         sion.wait[mode] = true; sionRefresh();
         const done = msg => { sion.wait[mode] = false; sionRefresh(); if (msg) toast(msg); };
         try {

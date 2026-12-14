@@ -862,6 +862,9 @@ def main():
     cfg = L.load(L.CONFIG, None)
     if not cfg:
         sys.exit(f'{L.CONFIG}을 읽지 못했어요.')
+    if L.ai_paused(cfg):   # AI 설정 맨 아래 '멈추기'
+        print('AI 멈춤 중 → 아무것도 안 함')
+        sys.exit(1 if a.mode == 'due' else 0)
     if a.mode == 'due':   # letter.yml tick: 지금 인스타 확인을 깨울까 (0 = 깨움)
         feed = load_feed()
         due = tick_due(feed, cfg)
