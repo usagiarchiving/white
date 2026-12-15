@@ -1843,7 +1843,7 @@ def day_talk(store, day, start=None, end=None):
         for x in c.get('lines') or []:
             t = kst_of(x.get('at') or c.get('at'))
             if _in(t) and x.get('text'):
-                rows.append((t, f"(통화) {who(x)}: {clip(x['text'], 300)}"))
+                rows.append((t, f"(통화) {who(x)}: {tone_of(x)}{clip(x['text'], 300)}"))
     rows.sort(key=lambda x: x[0])
     return '\n'.join(f"[{t.strftime('%H:%M')}] {line}" for t, line in rows)
 
@@ -2410,6 +2410,12 @@ def nudge_plan(store, cfg, t, wx):
         if not re.search(r'잘\s*자|굿\s*나잇|굿밤|자러|잘게|잘래|꿈\s*꿔|good\s*night', recent, re.I):
             return ('sleep', "한참 말이 없어. 혹시 잠들었나 싶어서 조심스럽게 '자요?' 하고 물어봐. 안 자고 있으면 대답하라고 할 필요는 없고, 자면 잘 자라는 마음.", {})
     return None
+
+
+def tone_of(r):
+    """통화 내 말 톤 (통화 화면 톤 칩): '(속삭이며) '"""
+    t = str(r.get('tone') or '').strip() if r.get('from') == 'me' else ''
+    return f'({t[:20]}) ' if t else ''
 
 
 def ai_paused(cfg, t=None):
@@ -3457,7 +3463,7 @@ def make_call(store, cfg, call_id):
     t = now()
     day = t.strftime('%Y-%m-%d')
     who = lambda r: '시온' if r['from'] == 'ai' else '민정'
-    talk = '\n'.join(f"{who(r)}: {r['text']}" for r in lines[-20:])
+    talk = '\n'.join(f"{who(r)}: {tone_of(r)}{r['text']}" for r in lines[-20:])
     lore_see(r.get('text') for r in lines[-20:])   # 통화에서 나온 말도 로어북 키워드로
     if not lines:
         start = '시온이 전화를 걸었고 민정이 방금 받았어. 먼저 말해.' if c.get('dir') == 'in' else '민정이 전화를 걸었고 시온이 방금 받았어. 받으면서 먼저 말해.'
@@ -3469,7 +3475,9 @@ def make_call(store, cfg, call_id):
               f"# 오늘의 알림·다가오는 일정\n{brief_text((store.get('briefs') or {}).get(day) or {})}\n{upcoming(day)}\n\n"
               f"# 오늘 민정의 기록 (참고)\n{REC_RULE}{clip(gather(day, upto=t.strftime('%H:%M')), 1500) or '(아직 없음)'}\n\n"
               f"# 최근 메시지\n{chat_history(store, 8, days=1) or '(없음)'}\n\n"
-              f"# 지금까지 통화\n{talk or '(방금 연결됨)'}\n\n"
+              f"# 지금까지 통화\n{talk or '(방금 연결됨)'}\n"
+              + ("(민정 말 앞 괄호는 민정 목소리 톤 · 전화로 그렇게 들렸다는 뜻. 톤에 맞게 반응해. 너는 괄호 쓰지 마)\n" if any(r.get('tone') for r in lines[-20:]) else '')
+              + "\n"
               f"# 말하는 법\n{P(cfg, 'call', '전화로 말하는 대사만. 숨소리나 행동 묘사, 괄호 금지.')}\n"
               f"# 길이 (위보다 이걸 따라)\n{P(cfg, 'call_len', CALL_LEN)}\n"
               + (f"# 먼저 끊기\n{P(cfg, 'call_hangup', CALL_HANGUP)}\n" if lines else '')
@@ -3764,7 +3772,7 @@ def make_aftercall(store, cfg, call_id):
     t = now()
     day = t.strftime('%Y-%m-%d')
     who = lambda r: '시온' if r['from'] == 'ai' else '민정'
-    talk = '\n'.join(f"{who(r)}: {r['text']}" for r in (c.get('lines') or [])[-30:])
+    talk = '\n'.join(f"{who(r)}: {tone_of(r)}{r['text']}" for r in (c.get('lines') or [])[-30:])
     lore_see(r.get('text') for r in (c.get('lines') or [])[-30:])
     caller = '시온이 건' if c.get('dir') == 'in' else '민정이 건'
     prompt = (f"지금은 {date_label(day)} {t.strftime('%H:%M')}. 방금 민정과의 통화({caller} 전화, {c.get('dur', 0) // 60}분 {c.get('dur', 0) % 60}초)를 끊었어. "

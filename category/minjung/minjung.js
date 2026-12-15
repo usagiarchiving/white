@@ -1491,7 +1491,7 @@ export function init() {
                 if (first) { el.querySelectorAll('.bg-bar').forEach(bar => { bar.querySelector('.bg-count').textContent = '고친 내용이 있어요'; const sv = bar.querySelector('[data-act=bg-psave]'); if (sv) sv.disabled = false; }); }
             }
         });
-        if (id === 'sion') el.addEventListener('change', e => { const t = e.target; if (t.matches && t.matches('.kk-rxe')) reactsEdit(t.dataset.rx, t.value); });   // 공감 목록 고치기
+        if (id === 'sion') el.addEventListener('change', e => { const t = e.target; if (t.matches && t.matches('.kk-tne')) tonesEdit(t.dataset.tn, t.value); else if (t.matches && t.matches('.kk-rxe')) reactsEdit(t.dataset.rx, t.value); });   // 공감 목록 고치기
         if (id === 'sion') el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches && e.target.matches('.kk-rxe')) { e.preventDefault(); e.target.blur(); } });
         if (id === 'sion') el.addEventListener('click', e => {   // 검색 결과 말풍선 누르면 → '이 위치로 갈까요?'
             const st = w.st; if (!st.searching || e.target.closest('.sn-gopop')) return;
@@ -1680,6 +1680,10 @@ export function init() {
                 case 'kk-rx-mv': { const [i, d] = v.split(':').map(Number), l = reactsOf().slice(); if (l[i + d] == null) break; [l[i], l[i + d]] = [l[i + d], l[i]]; reactsSave(l); break; }
                 case 'kk-rx-del': { const l = reactsOf().slice(); l.splice(+v, 1); if (l.length) reactsSave(l); break; }
                 case 'kk-rx-add': { const n = el.querySelector('.kk-rxe[data-rx="new"]'); if (n) reactsEdit('new', n.value); break; }
+                case 'kk-tn-mv': { const [i, d] = v.split(':').map(Number), l = tonesOf().slice(); if (l[i + d] == null) break; [l[i], l[i + d]] = [l[i + d], l[i]]; tonesSave(l); break; }
+                case 'kk-tn-del': { const l = tonesOf().slice(); l.splice(+v, 1); if (l.length) tonesSave(l); break; }
+                case 'kk-tn-add': { const n = el.querySelector('.kk-tne[data-tn="new"]'); if (n) tonesEdit('new', n.value); break; }
+                case 'kk-tn-reset': if (confirm('톤 목록을 기본으로 돌릴까요?')) tonesSave(TONE_DEF.slice()); break;
                 case 'kk-rx-reset': if (confirm('공감 목록을 기본(❤️ 👍 😆 😮 😢 🥺)으로 돌릴까요?')) reactsSave(REACT_DEF.slice()); break;
                 case 'sn-gopop-x': { const g = el.querySelector('.sn-gopop'); if (g) g.remove(); el.querySelectorAll('.sn-picked').forEach(x => x.classList.remove('sn-picked')); break; }
                 case 'sn-with': withMenu(); break;
@@ -2623,6 +2627,39 @@ export function init() {
             <div class="pz-b">${off || wait ? '<button type="button" data-act="pz-go">시작하기</button>' : '<button type="button" data-act="pz-stop">멈추기</button>'}</div>
         </div>`;
     }
+// 통화 톤 칩 (내 말에만): 누르면 이번 말에만 · 꾹 누르면 고정 · 다시 누르면 끔 — 목록은 채팅방 설정에서
+    const TONE_DEF = ['속삭이며', '웃으며', '울먹이며', '졸린 목소리로', '작게', '떨리며', '애교 섞어', '퉁명스럽게'];
+    function tonesOf() { const l = sion.cfg && sion.cfg.tones; return Array.isArray(l) && l.length ? l : TONE_DEF; }
+    let tnT = 0;
+    function tonesSave(l) {
+        l = [...new Set(l.map(x => String(x || '').trim()).filter(Boolean))].slice(0, 24); if (!l.length) l = TONE_DEF.slice();
+        sion.cfg = sion.cfg || {}; sion.cfg.tones = l; renderWin('sion');
+        clearTimeout(tnT);
+        tnT = setTimeout(() => repo.commit('김민정: 통화 톤', {}, { [SION_CFG]: { fallback: {}, mutate: c => { c = c || {}; c.tones = l; return c; } } })
+            .then(() => toast('톤 목록을 저장했어요'), e => mjAlert('저장하지 못했어요.\n' + (e.message || e))), 700);
+    }
+    function tonesEdit(i, v) {
+        const l = tonesOf().slice(); v = String(v || '').trim().slice(0, 20);
+        if (i === 'new') { if (!v || l.includes(v)) return; l.push(v); }
+        else { i = +i; if (v === l[i]) return; if (v) l[i] = v; else l.splice(i, 1); }
+        tonesSave(l);
+    }
+    function toneChips() {
+        const cur = sion.callTone;
+        return `<div class="kk-tones" role="group" aria-label="내 목소리 톤">${tonesOf().map(t => `<button type="button" data-tone="${esc(t)}" class="${cur && cur.t === t ? 'on' + (cur.lock ? ' lock' : '') : ''}">${esc(t)}</button>`).join('')}<button type="button" data-tone="+" class="add" aria-label="직접 쓰기">＋</button></div>`;
+    }
+    function toneTap(t, lock) {
+        if (t === '+') {   // 직접 쓰기: 듣는 중이면 잠깐 멈춤 (키보드 · 마이크 같이 안 쓰게) → 다 쓰면 다시 들음
+            const held = sion.rec && !sion.rec.__hold; if (held) { sion.rec.__hold = true; sion.rec.__base = sion.rec.__len; }
+            const v = (prompt('내 목소리 톤 (예: 숨 고르며)', '') || '').trim().slice(0, 20);
+            if (held && sion.rec) sion.rec.__hold = false;
+            if (v) sion.callTone = { t: v, lock: false };
+        } else {
+            const cur = sion.callTone;
+            sion.callTone = cur && cur.t === t && (lock ? cur.lock : true) ? null : { t, lock: !!lock };
+        }
+        renderWin('sion');
+    }
     function reactsSave(l) {
         l = [...new Set(l.map(x => String(x || '').trim()).filter(Boolean))].slice(0, 12); if (!l.length) l = REACT_DEF.slice();
         sion.cfg = sion.cfg || {}; sion.cfg.reacts = l; renderWin('sion');
@@ -3019,6 +3056,18 @@ export function init() {
     }
     function sionBind(w) {
         w.el.addEventListener('pointerdown', e => { const b = e.target.closest('[data-ctl]'); if (!b) return; e.preventDefault(); callCtl(b.dataset.ctl); });
+        // 톤 칩: 누르면 이번 말만 · 꾹(0.45초) 누르면 고정 — 키보드 · 마이크는 그대로 (포커스 안 뺏음) · 옆으로 밀면 스크롤
+        w.el.addEventListener('pointerdown', e => {
+            const b = e.target.closest('[data-tone]'); if (!b) return;
+            if (e.pointerType === 'mouse') e.preventDefault();
+            const x0 = e.clientX, y0 = e.clientY; let long = false, moved = false;
+            const lt = setTimeout(() => { long = true; if (navigator.vibrate) navigator.vibrate(12); toneTap(b.dataset.tone, true); }, 450);
+            const mv = ev => { if (Math.abs(ev.clientX - x0) > 8 || Math.abs(ev.clientY - y0) > 8) { moved = true; clearTimeout(lt); } };
+            const up = () => { clearTimeout(lt); window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); if (!long && !moved) toneTap(b.dataset.tone, false); };
+            window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+        });
+        w.el.addEventListener('mousedown', e => { if (e.target.closest('[data-tone]')) e.preventDefault(); });   // 키패드 입력칸 포커스 유지
+        w.el.addEventListener('contextmenu', e => { if (e.target.closest('[data-tone]')) e.preventDefault(); });
         const el = w.el;
         // 보내기 버튼: 누르는 순간 입력칸 커서가 빠지지 않게 (키보드·입력칸 그대로 · 대화 창과 같게)
         el.addEventListener('mousedown', e => { if (e.target.closest('.sn-send, .sn-emo-btn, [data-act=emo-pv-send]')) e.preventDefault(); });
@@ -5501,6 +5550,12 @@ export function init() {
                 + `<button class="del" data-act="kk-rx-del" data-v="${i}" aria-label="지우기"${l.length > 1 ? '' : ' disabled'}>−</button></div>`).join(''))(reactsOf())}
                 <div class="kk-rx add"><input class="kk-rxe" data-rx="new" placeholder="새 공감 (이모지 하나)" maxlength="8" autocomplete="off" enterkeyhint="done" aria-label="새 공감"><button data-act="kk-rx-add" aria-label="넣기">＋</button></div>
                 <button class="mj-link kk-rx-reset" data-act="kk-rx-reset">기본으로</button></div>
+            <div class="kk-sec">통화 톤 <em>· 통화 중 톤 버튼 → 칩 · 내 말 앞에 붙어 시온한테 감</em></div>
+            <div class="kk-card kk-reacts kk-tonesed">${(l => l.map((e, i) => `<div class="kk-rx"><input class="kk-rxe kk-tne" data-tn="${i}" value="${esc(e)}" maxlength="20" autocomplete="off" aria-label="톤 ${i + 1}">`
+                + `<button data-act="kk-tn-mv" data-v="${i}:-1" aria-label="위로"${i ? '' : ' disabled'}>↑</button><button data-act="kk-tn-mv" data-v="${i}:1" aria-label="아래로"${i < l.length - 1 ? '' : ' disabled'}>↓</button>`
+                + `<button class="del" data-act="kk-tn-del" data-v="${i}" aria-label="지우기"${l.length > 1 ? '' : ' disabled'}>−</button></div>`).join(''))(tonesOf())}
+                <div class="kk-rx add"><input class="kk-rxe kk-tne" data-tn="new" placeholder="새 톤 (예: 숨 고르며)" maxlength="20" autocomplete="off" enterkeyhint="done" aria-label="새 톤"><button data-act="kk-tn-add" aria-label="넣기">＋</button></div>
+                <button class="mj-link kk-rx-reset" data-act="kk-tn-reset">기본으로</button></div>
             <div class="kk-sec">X 비번 맡기기</div>
             <div class="kk-card"><label class="kk-opt"><span>${xlOn() ? `시온이 맡고 있어요 🔒 · ${xlAccs(xlState()).length}개` : '시온한테 맡기기'}</span><button class="mj-link" data-act="kk-xlock">열기</button></label></div>
             <p class="kk-hint">${KT.saved ? '미리보기예요 · 저장을 눌러야 바뀌어요' : '카톡 테마 파일(.ktheme · .apk)도 넣을 수 있어요'}</p>
@@ -5550,7 +5605,7 @@ export function init() {
     const callOf = id => calls().find(c => c.id === id);
     const callAvatar = () => kkAvatar();
     const mmss = sec => pad(Math.floor(sec / 60)) + ':' + pad(sec % 60);
-    sion.callSpeaker = false; sion.callKeypad = false; sion.spoken = new Set(); sion.missing = new Set();
+    sion.callSpeaker = false; sion.callKeypad = false; sion.callTone = null; sion.spoken = new Set(); sion.missing = new Set();
     function callCommit(msg, fn) { return sionCommit(msg, d => { d.calls = d.calls || []; d.chat = d.chat || []; fn(d); }); }
     function callChat(c, status, dur) {   // 대화창에 남는 통화 기록
         return { id: uid('m'), from: c.dir === 'out' ? 'me' : 'ai', kind: 'call', status, call: c.id, text: dur != null ? mmss(dur) : '', at: stamp() };
@@ -5561,7 +5616,7 @@ export function init() {
         const st = wins.sion.st;
         st.view = 'call'; st.callId = id;
         clearInterval(sion.callTimer);
-        sion.callRing = !!ring; sion.callStart = Date.now(); sion.callHash = location.hash; sion.away = false;
+        sion.callRing = !!ring; sion.callStart = Date.now(); sion.callHash = location.hash; sion.away = false; sion.callTone = null;
         if (ring) ringbackStart(); else ringbackStop();
         sfxLoad('end'); sfxLoad('love'); bgKeepOn();
         sion.callTimer = setInterval(() => {
@@ -5862,7 +5917,8 @@ export function init() {
     function callSay(text) {
         const st = wins.sion && wins.sion.st, c = st && callOf(st.callId);
         text = (text || '').trim(); if (!text || !c) return;
-        const line = { id: uid('l'), from: 'me', text, at: stamp() };
+        const line = Object.assign({ id: uid('l'), from: 'me', text, at: stamp() }, sion.callTone ? { tone: sion.callTone.t } : {});
+        if (sion.callTone && !sion.callTone.lock) sion.callTone = null;   // 한 번만 (꾹 누른 고정은 계속)
         (c.lines = c.lines || []).push(line);
         renderWin('sion');
         callCommit('시온과 통화', d => { const x = d.calls.find(y => y.id === c.id); if (x) { x.lines = x.lines || []; if (!x.lines.some(y => y.id === line.id)) x.lines.push(line); } });
@@ -5911,7 +5967,7 @@ export function init() {
             let fin = '', interim = '';
             for (let i = r.__base; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) fin += t; else interim += t; }
             heard = sion.heard = fin + interim;
-            const b = box(); if (b) { b.textContent = heard || '듣고 있어요…'; const kl = b.parentNode; if (kl && kl.scrollHeight - kl.scrollTop - kl.clientHeight < 80) kl.scrollTop = kl.scrollHeight; }
+            const b = box(); if (b) { (b.querySelector('span') || b).textContent = heard || '듣고 있어요…'; const kl = b.parentNode; if (kl && kl.scrollHeight - kl.scrollTop - kl.clientHeight < 80) kl.scrollTop = kl.scrollHeight; }
             clearTimeout(quiet); if (heard.trim()) quiet = setTimeout(() => { if (sion.rec === r && !r.__hold) flush(); }, quietMs);
         };
         r.onerror = e => { if (e && /not-allowed|service-not-allowed/.test(e.error || '')) { sion.micOn = false; if (sion.rec === r) { sion.rec = null; renderWin('sion'); } toast('마이크를 쓸 수 없어요'); } };
@@ -5961,7 +6017,7 @@ export function init() {
             const i = wins.sion && wins.sion.el.querySelector('[data-call=in]'); if (i) i.focus();
             return;
         }
-        if (k === 'speaker') { sion.callSpeaker = !sion.callSpeaker; if (!sion.callSpeaker && window.speechSynthesis) speechSynthesis.cancel(); renderWin('sion'); }
+        if (k === 'speaker') { sion.callChips = !sion.callChips; renderWin('sion'); }   // 스피커 자리 = 톤 칩 열고 닫기 (폰 목소리 읽기는 안 씀)
     }
     // 시온 새 대사: 스피커가 켜져 있으면 폰 목소리로 읽음
     function callSpeakNew(c) {
@@ -6037,13 +6093,14 @@ export function init() {
                 ${EMBED === 'sion' ? '<button class="kk-cmin" data-act="call-min" aria-label="통화 화면 내리기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' : ''}
                 <div class="kk-ctop"><div class="kk-cav">${callAvatar('kk-avimg')}</div><b>${esc(contact())}</b>
                     <span class="kk-tmr">${ringing ? '연결 중…' : mmss(Math.floor((Date.now() - (sion.callStart || Date.now())) / 1000))}</span></div>
-                <div class="kk-lines">${lines.map(l => `<p class="${l.from === 'me' ? 'me' : 'you'}">${esc(l.text)}</p>`).join('')}
-                    ${waiting ? '<p class="you kk-dots"><i></i><i></i><i></i></p>' : ''}${sion.rec && !callHeld() ? `<p class="me kk-hear">${esc(sion.heard || '듣고 있어요…')}</p>` : ''}</div>
+                <div class="kk-lines">${lines.map(l => `<p class="${l.from === 'me' ? 'me' : 'you'}">${l.from === 'me' && l.tone ? `<i class="kk-tn">${esc(l.tone)}</i>` : ''}${esc(l.text)}</p>`).join('')}
+                    ${waiting ? '<p class="you kk-dots"><i></i><i></i><i></i></p>' : ''}${sion.rec && !callHeld() ? `<p class="me kk-hear">${sion.callTone ? `<i class="kk-tn">${esc(sion.callTone.t)}</i>` : ''}<span>${esc(sion.heard || '듣고 있어요…')}</span></p>` : ''}</div>
+                ${sion.callChips ? toneChips() : ''}
                 ${sion.callKeypad ? `<div class="kk-type"><input data-call="in" type="text" enterkeyhint="send" autocomplete="off" aria-label="할 말"><button data-act="call-send" aria-label="보내기">${KK.up}</button></div>` : ''}
                 <div class="kk-ctl">
                     <button class="${sion.rec || sion.micOn ? 'on' : ''}${SR ? '' : ' off'}" data-ctl="mic">${KK.mic}<span>${sion.rec && !callHeld() ? '듣는 중' : sion.micOn && sion.micIdle ? '눌러서 말하기' : sion.micOn ? '대기 중' : '말하기'}</span></button>
                     <button class="${sion.callKeypad ? 'on' : ''}" data-ctl="keypad">${KK.keypad}<span>키패드</span></button>
-                    <button class="${sion.callSpeaker ? 'on' : ''}" data-ctl="speaker">${KK.speaker}<span>스피커</span></button>
+                    <button class="${sion.callChips ? 'on' : ''}" data-ctl="speaker">${KK.speaker}<span>톤</span></button>
                 </div>
                 <button class="kk-end" data-act="call-end" aria-label="통화 종료">${KK.hang}</button>
             </div>`;
@@ -6074,7 +6131,7 @@ export function init() {
         const miss = c.status === 'missed';
         return `<div class="kk-logh"><b>${kDate(c.at.slice(0, 10))} ${kTime(c.at)}</b><span>${miss ? '부재중' : c.status === 'noanswer' ? '응답 없음' : c.status === 'cancelled' ? '취소' : (c.dir === 'out' ? '발신' : '수신') + (c.dur ? ' · ' + mmss(c.dur) : '')}</span></div>
             <div class="kk-logbtn"><button class="mj-btn" data-act="call-start">다시 걸기</button><button class="mj-btn kk-del" data-act="call-del" data-v="${c.id}">삭제</button></div>
-            <div class="sn-chat kk-log">${(c.lines || []).map((l, i, a) => `<div class="sn-row ${l.from === 'me' ? 'me' : 'you'}${!a[i + 1] || a[i + 1].from !== l.from ? ' tail' : ''}"><div class="sn-b">${esc(l.text)}</div></div>`).join('') || empty('주고받은 말이 없어요')}</div>`;
+            <div class="sn-chat kk-log">${(c.lines || []).map((l, i, a) => `<div class="sn-row ${l.from === 'me' ? 'me' : 'you'}${!a[i + 1] || a[i + 1].from !== l.from ? ' tail' : ''}"><div class="sn-b">${l.from === 'me' && l.tone ? `<i class="kk-tn">${esc(l.tone)}</i>` : ''}${esc(l.text)}</div></div>`).join('') || empty('주고받은 말이 없어요')}</div>`;
     }
 
     // 통화 기록 지우기 (대화창의 통화 말풍선도 같이)

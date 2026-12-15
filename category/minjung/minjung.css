@@ -1626,3 +1626,16 @@ button.kk-smile.on { background: rgba(127, 127, 127, .32); color: inherit; }
 .bg-pause .pz-note { align-self: stretch; font-size: 10.5px; font-style: normal; opacity: .55; text-align: right; }
 .bg-pause .pz-b button { height: 32px; padding: 0 16px; border: 1px solid var(--mj-line); border-radius: 2px; background: var(--mj-ink); color: var(--mj-card); font: inherit; font-size: 12px; letter-spacing: .04em; cursor: pointer; transition: transform .16s cubic-bezier(.23, 1, .32, 1); }
 .bg-pause .pz-b button:active { transform: scale(.97); }
+
+/* 통화 톤 칩 (톤 버튼으로 열고 닫음 · 내 말에만 붙음) */
+.kk-tones { display: flex; gap: 6px; width: calc(100% + 40px); margin: 0 -20px 14px; padding: 2px 20px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; animation: kkTnIn .22s cubic-bezier(.23, 1, .32, 1); }
+.kk-tones::-webkit-scrollbar { display: none; }
+.kk-tones button { flex-shrink: 0; height: 32px; padding: 0 13px; border: 1px solid rgba(255, 255, 255, .16); border-radius: 16px; background: rgba(255, 255, 255, .08); color: rgba(255, 255, 255, .86); font: inherit; font-size: 13px; white-space: nowrap; touch-action: pan-x; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: transform .16s cubic-bezier(.23, 1, .32, 1), background .16s, color .16s; }
+.kk-tones button:active { transform: scale(.96); }
+.kk-tones button.on { background: #f3b3c5; border-color: #f3b3c5; color: #2e282c; font-weight: 600; }
+.kk-tones button.on.lock::before { content: '📌'; margin-right: 4px; font-size: 11px; }
+.kk-tones button.add { width: 32px; padding: 0; font-size: 16px; }
+@keyframes kkTnIn { from { opacity: 0; transform: translateY(6px); } }
+.kk-tn { display: block; font-style: normal; font-size: 11px; opacity: .7; margin-bottom: 1px; }
+.kk-tn::before { content: '('; } .kk-tn::after { content: ')'; }
+.kk-log .sn-b .kk-tn { opacity: .6; }
