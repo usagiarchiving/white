@@ -5957,20 +5957,29 @@ export function init() {
             clearTimeout(quiet);
             const t = heard.trim(); heard = sion.heard = '';
             if (!t) return false;
-            r.__hold = true; r.__base = r.__len;
+            r.__hold = true; r.__base = r.__len; r.__cut = 0;
             callSay(t);   // 다시 그림 → 버튼 '대기 중'
             return true;
         };
         r.__flush = flush;
-        r.__resume = () => { r.__hold = false; r.__base = r.__len; heard = sion.heard = ''; renderWin('sion'); };
+        r.__resume = () => { r.__hold = false; r.__base = r.__len; r.__cut = 0; heard = sion.heard = ''; renderWin('sion'); };
+        // 지우기 (말 잘못했을 때): 지금까지 들은 말만 버리고 계속 들음 — 아직 받아 적는 중인 줄은 지운 데까지 잘라 냄
+        r.__clear = () => {
+            clearTimeout(quiet);
+            const R = r.__res, last = r.__len - 1;
+            if (R && last >= r.__base && R[last] && !R[last].isFinal) { r.__base = last; r.__cut = R[last][0].transcript.length; }
+            else { r.__base = r.__len; r.__cut = 0; }
+            heard = sion.heard = '';
+            const b = box(); if (b) { (b.querySelector('span') || b).textContent = '듣고 있어요…'; b.classList.remove('has'); }
+        };
         r.onresult = e => {
-            r.__len = e.results.length;
-            if (r.__hold) { r.__base = e.results.length; return; }   // 시온 차례 (내 말 · 시온 목소리) → 버림
-            if (e.results.length < r.__base) r.__base = 0;   // 아이폰이 결과 목록을 새로 시작함
+            r.__len = e.results.length; r.__res = e.results;
+            if (r.__hold) { r.__base = e.results.length; r.__cut = 0; return; }   // 시온 차례 (내 말 · 시온 목소리) → 버림
+            if (e.results.length < r.__base) { r.__base = 0; r.__cut = 0; }   // 아이폰이 결과 목록을 새로 시작함
             let fin = '', interim = '';
-            for (let i = r.__base; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) fin += t; else interim += t; }
+            for (let i = r.__base; i < e.results.length; i++) { const t = i === r.__base && r.__cut ? e.results[i][0].transcript.slice(r.__cut) : e.results[i][0].transcript; if (e.results[i].isFinal) fin += t; else interim += t; }
             heard = sion.heard = fin + interim;
-            const b = box(); if (b) { (b.querySelector('span') || b).textContent = heard || '듣고 있어요…'; const kl = b.parentNode; if (kl && kl.scrollHeight - kl.scrollTop - kl.clientHeight < 80) kl.scrollTop = kl.scrollHeight; }
+            const b = box(); if (b) { (b.querySelector('span') || b).textContent = heard || '듣고 있어요…'; b.classList.toggle('has', !!heard.trim()); const kl = b.parentNode; if (kl && kl.scrollHeight - kl.scrollTop - kl.clientHeight < 80) kl.scrollTop = kl.scrollHeight; }
             clearTimeout(quiet); if (heard.trim()) quiet = setTimeout(() => { if (sion.rec === r && !r.__hold) flush(); }, quietMs);
         };
         r.onerror = e => { if (e && /not-allowed|service-not-allowed/.test(e.error || '')) { sion.micOn = false; if (sion.rec === r) { sion.rec = null; renderWin('sion'); } toast('마이크를 쓸 수 없어요'); } };
@@ -6006,6 +6015,7 @@ export function init() {
     }
     // 통화 버튼(말하기·키패드·스피커): 누르는 순간 처리 — 키보드가 내려가며 화면이 움직여 눌림이 사라지는 일 없게
     function callCtl(k) {
+        if (k === 'hear-x') { if (sion.rec && sion.rec.__clear && !sion.rec.__hold) sion.rec.__clear(); return; }   // 마이크는 그대로 → 바로 이어 말하면 됨
         sfxPrime();
         if (k === 'mic') {
             if (sion.micIdle && sion.micOn && !sion.rec) { const SR = window.SpeechRecognition || window.webkitSpeechRecognition; return SR && callRecStart(SR); }   // 쉬는 중 → 누르면 다시 듣기
@@ -6097,7 +6107,7 @@ export function init() {
                 <div class="kk-ctop"><div class="kk-cav">${callAvatar('kk-avimg')}</div><b>${esc(contact())}</b>
                     <span class="kk-tmr">${ringing ? '연결 중…' : mmss(Math.floor((Date.now() - (sion.callStart || Date.now())) / 1000))}</span></div>
                 <div class="kk-lines">${lines.map(l => `<p class="${l.from === 'me' ? 'me' : 'you'}">${l.from === 'me' && l.tone ? `<i class="kk-tn">${esc(l.tone)}</i>` : ''}${esc(l.text)}</p>`).join('')}
-                    ${waiting ? '<p class="you kk-dots"><i></i><i></i><i></i></p>' : ''}${sion.rec && !callHeld() ? `<p class="me kk-hear">${sion.callTone ? `<i class="kk-tn">${esc(sion.callTone.t)}</i>` : ''}<span>${esc(sion.heard || '듣고 있어요…')}</span></p>` : ''}</div>
+                    ${waiting ? '<p class="you kk-dots"><i></i><i></i><i></i></p>' : ''}${sion.rec && !callHeld() ? `<p class="me kk-hear${sion.heard && sion.heard.trim() ? ' has' : ''}">${sion.callTone ? `<i class="kk-tn">${esc(sion.callTone.t)}</i>` : ''}<span>${esc(sion.heard || '듣고 있어요…')}</span><button type="button" class="kk-hear-x" data-ctl="hear-x" aria-label="들은 말 지우기">지우기</button></p>` : ''}</div>
                 ${sion.callChips ? toneChips() : ''}
                 ${sion.callKeypad ? `<div class="kk-type"><input data-call="in" type="text" enterkeyhint="send" autocomplete="off" aria-label="할 말"><button data-act="call-send" aria-label="보내기">${KK.up}</button></div>` : ''}
                 <div class="kk-ctl">
