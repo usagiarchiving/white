@@ -374,7 +374,7 @@ export async function init() {
         sc.onload = () => { window.PlusSheet.css(document); window.dispatchEvent(new Event('plussheet')); render(); };
         document.head.appendChild(sc);
     } else if (window.PlusSheet) window.PlusSheet.css(document);
-    root.querySelector('.sl-seg').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab); });
+    root.querySelector('.sl-tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab); });
     setTab(st.tab);
     main.addEventListener('click', e => {
         const m = e.target.closest('[data-mon]');
