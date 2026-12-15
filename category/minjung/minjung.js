@@ -5553,7 +5553,7 @@ export function init() {
                 + `<button class="del" data-act="kk-rx-del" data-v="${i}" aria-label="지우기"${l.length > 1 ? '' : ' disabled'}>−</button></div>`).join(''))(reactsOf())}
                 <div class="kk-rx add"><input class="kk-rxe" data-rx="new" placeholder="새 공감 (이모지 하나)" maxlength="8" autocomplete="off" enterkeyhint="done" aria-label="새 공감"><button data-act="kk-rx-add" aria-label="넣기">＋</button></div>
                 <button class="mj-link kk-rx-reset" data-act="kk-rx-reset">기본으로</button></div>
-            <div class="kk-sec">통화 톤 <em>· 통화 중 톤 버튼 → 칩 · 내 말 앞에 붙어 시온한테 감</em></div>
+            <div class="kk-sec">통화 톤 <em>· 통화 중 스피커 버튼 → 칩 · 내 말 앞에 붙어 시온한테 감</em></div>
             <div class="kk-card kk-reacts kk-tonesed">${(l => l.map((e, i) => `<div class="kk-rx"><input class="kk-rxe kk-tne" data-tn="${i}" value="${esc(e)}" maxlength="20" autocomplete="off" aria-label="톤 ${i + 1}">`
                 + `<button data-act="kk-tn-mv" data-v="${i}:-1" aria-label="위로"${i ? '' : ' disabled'}>↑</button><button data-act="kk-tn-mv" data-v="${i}:1" aria-label="아래로"${i < l.length - 1 ? '' : ' disabled'}>↓</button>`
                 + `<button class="del" data-act="kk-tn-del" data-v="${i}" aria-label="지우기"${l.length > 1 ? '' : ' disabled'}>−</button></div>`).join(''))(tonesOf())}
@@ -6103,7 +6103,7 @@ export function init() {
                 <div class="kk-ctl">
                     <button class="${sion.rec || sion.micOn ? 'on' : ''}${SR ? '' : ' off'}" data-ctl="mic">${KK.mic}<span>${sion.rec && !callHeld() ? '듣는 중' : sion.micOn && sion.micIdle ? '눌러서 말하기' : sion.micOn ? '대기 중' : '말하기'}</span></button>
                     <button class="${sion.callKeypad ? 'on' : ''}" data-ctl="keypad">${KK.keypad}<span>키패드</span></button>
-                    <button class="${sion.callChips ? 'on' : ''}" data-ctl="speaker">${KK.speaker}<span>톤</span></button>
+                    <button class="${sion.callChips ? 'on' : ''}" data-ctl="speaker">${KK.speaker}<span>스피커</span></button>
                 </div>
                 <button class="kk-end" data-act="call-end" aria-label="통화 종료">${KK.hang}</button>
             </div>`;
