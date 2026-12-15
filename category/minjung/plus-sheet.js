@@ -124,6 +124,7 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
 .ps-take button[data-v=ok] { background: #fee500; color: #3a1d1d; }
 .ps-card.mine { background: #1d1d1f; color: #fff; border-color: #1d1d1f; }
 .ps-card.mine .ps-card-top .ps-ic { background: #fff; color: #1d1d1f; }
+.ps-card.money .ps-card-top .ps-ic, .ps-card.money.mine .ps-card-top .ps-ic { background: #ffd84d; color: #3a2e00; }   /* 송금은 노란 동전 */
 .ps-card.mine .ps-card-foot { border-color: #333; }
 /* 글 (다른 사람이 쓴 글): 몇 줄까지만 · 더보기 */
 .ps-card.text { width: 230px; padding: 12px 14px 10px; font-size: 12.5px; line-height: 1.55; }
