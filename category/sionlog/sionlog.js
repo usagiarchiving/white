@@ -370,7 +370,7 @@ export async function init() {
     root = document.getElementById('sl'); main = document.getElementById('sl-main');
     if (!root) return;
     if (!window.PlusSheet && !document.getElementById('ps-js')) {   // 카드 말풍선 모양 (메시지 · 대화와 같은 것)
-        const sc = document.createElement('script'); sc.id = 'ps-js'; sc.src = 'category/minjung/plus-sheet.js?v=14';
+        const sc = document.createElement('script'); sc.id = 'ps-js'; sc.src = 'category/minjung/plus-sheet.js?v=15';
         sc.onload = () => { window.PlusSheet.css(document); window.dispatchEvent(new Event('plussheet')); render(); };
         document.head.appendChild(sc);
     } else if (window.PlusSheet) window.PlusSheet.css(document);
