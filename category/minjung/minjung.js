@@ -3108,7 +3108,7 @@ export function init() {
         }, true);
         // 채팅방 설정의 AI 칸: 고르면 바로 저장
         el.addEventListener('focusin', e => { if (e.target.matches('[data-qm]')) e.target.dataset.was = e.target.value; });
-        el.addEventListener('change', e => { const t = e.target; if (t.matches('.kk-model, [data-qai]')) aiQuickChange(t).then(ok => { if (ok && t.matches('.kk-model')) toast('메시지 모델: ' + (GEMINI_MODELS.find(m => m[0] === t.value) || [0, t.value])[1]); }); });
+        el.addEventListener('change', e => { const t = e.target; if (t.matches('.kk-model, [data-qai]')) aiQuickChange(t).then(ok => { if (ok && t.matches('.kk-model')) toast((t.dataset.qm === 'by_call' ? '통화' : '메시지') + ' 모델: ' + (GEMINI_MODELS.find(m => m[0] === t.value) || [0, t.value])[1]); }); });
         // 말풍선 두 번 누르기 → 수정 · 하트 · 삭제 (꾹 누르면 글자 선택해서 복사)
         onDoubleTap(el, '.sn-b[data-id], .sn-cardb[data-id], .sn-stk[data-id]', sionBubbleMenu);   // 이모티콘도 두 번 누르기 → 수정 · 삭제 (크게 보기 없음)
         onLongPress(el, '.sn-img[data-id]', sionImgMenu);
@@ -3712,7 +3712,7 @@ export function init() {
     }
     const xlDev = async () => (await xlIdb(st => st.get('dev'))) || xlNewDev();
     const xlState = () => (sion.data && sion.data.xlock) || {};
-    const xlAccs = x => { x = x || {}; const l = Array.isArray(x.accs) ? x.accs.filter(a => a && a.ct) : []; return !l.length && x.ct ? [{ id: 'a0', handle: '', ct: x.ct, cond: x.cond || '', at: x.at, last: x.last, old: x.old }] : l; };
+    const xlAccs = x => { x = x || {}; const l = Array.isArray(x.accs) ? x.accs.filter(a => a && a.ct) : []; return !l.length && x.ct ? [{ id: 'a0', handle: '', ct: x.ct, cond: x.cond || '', at: x.at, last: x.last, seen: x.seen, old: x.old }] : l; };
     const xlOn = () => !!(xlState().pub && xlAccs(xlState()).length);
     // 잠겨 있으면 이 기기도 쪽지를 받을 수 있게 등록 (메시지 · 대화를 열 때)
     async function xlRegister() {
@@ -3781,6 +3781,7 @@ export function init() {
     // 계정 여러 개: xlock.accs [{ id, handle(@아이디), ct, cond, at, last, old }] (예전 한 개짜리 xlock.ct 는 첫 계정으로 읽음)
     const xlHandle = h => { h = String(h || '').trim().replace(/^@+/, ''); return h ? '@' + h : ''; };
     const xlName = a => (a && a.handle) || 'X 계정';
+    const xlSeen = a => { const l = Array.isArray(a.seen) ? a.seen.slice() : []; if (a.last && !l.includes(a.last)) l.push(a.last); return l.sort(); };   // 본 날 전부 (예전엔 마지막 하나만 last)
     const xlWhen = t => t ? String(t).slice(0, 16).replace('T', ' ') : '';
     function xlPut(fn) {   // accs 고치기 (지금 화면 + 저장소 둘 다 같은 함수로)
         const ap = x => {
@@ -3827,7 +3828,7 @@ export function init() {
         const accs = xlAccs(xl), rv = xl.rv && xl.rv.ct ? xl.rv : null;
         xlBox(doc, `<div class="xl-t">X 비번 맡기기</div>
             ${rv ? `<p class="xl-s">안 열어 본 쪽지가 있어요 · ${esc(xlName(accs.find(a => a.id === rv.acc) || accs[0]))}</p>` : ''}
-            <div>${accs.map(a => `<div class="xl-acc"><div class="h"><b>${esc(xlName(a))}</b><small>맡긴 날 ${esc(xlWhen(a.at))}${a.last ? ' · 본 날 ' + esc(xlWhen(a.last)) : ''}</small></div>
+            <div>${accs.map(a => `<div class="xl-acc"><div class="h"><b>${esc(xlName(a))}</b><small>맡긴 날 ${esc(xlWhen(a.at))}${xlSeen(a).length ? ' · 본 날 ' + xlSeen(a).map(x => esc(xlWhen(x))).join(', ') : ''}</small></div>
                 <button data-ghost data-cond="${esc(a.id)}">조건</button><button data-ghost data-re="${esc(a.id)}">다시 맡기기</button></div>`).join('') || '<p class="xl-s">아직 맡긴 계정이 없어요</p>'}</div>
             <div class="xl-b"><button data-x="add">계정 추가</button><button data-ghost data-x="no">닫기</button></div>`, (bg, close) => {
             bg.querySelector('[data-x=no]').addEventListener('click', close);
@@ -3928,7 +3929,7 @@ export function init() {
         const aid = acc && acc.id;
         xlPut((accs, x) => {
             delete x.rv; x.last = at; x.devs = Object.assign({}, x.devs, nd ? { [nd.id]: nd.pub } : {});
-            const a = accs.find(y => y.id === aid); if (a) { a.last = at; if (Object.keys(old).length) a.old = old; }
+            const a = accs.find(y => y.id === aid); if (a) { a.seen = xlSeen(a).concat([at]).slice(-60); a.last = at; if (Object.keys(old).length) a.old = old; }
         }).catch(e => console.warn('xlock seen', e));
         sionRefresh();
         xlBox(doc, `<div class="xl-t">${esc(xlName(acc))} · 시온이 한 번만 보여 주는 쪽지 🔑</div>
@@ -5520,6 +5521,8 @@ export function init() {
         return `<div class="kk-set">
             <div class="kk-sec">메시지 모델</div>
             <div class="kk-modelrow">${(m => modelSel('by_chat', m, m ? null : [['', '모델 고르기']], 'kk-model'))(effModel({}, 'chat'))}</div>
+            <div class="kk-sec">통화 모델</div>
+            <div class="kk-modelrow">${(m => modelSel('by_call', m, m ? null : [['', '모델 고르기']], 'kk-model'))(effModel({}, 'call'))}</div>
             <div class="kk-sec">미리보기${KT.saved ? ' <em>· 아직 저장 안 됨</em>' : ''}</div>
             <div class="kk-preview"${bg}><div class="sn-when"><b>오늘</b> 오후 8:41</div>
                 ${row(false, true, false, '여보, 뭐 해요?')}${row(false, false, true, '…보고 싶어서.')}

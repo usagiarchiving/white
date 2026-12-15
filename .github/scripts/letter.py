@@ -2974,8 +2974,16 @@ def xlock_accs(store):
     xl = store.get('xlock') or {}
     accs = [a for a in xl.get('accs') or [] if isinstance(a, dict) and a.get('ct')]
     if not accs and xl.get('ct'):
-        accs = [{'id': 'a0', 'handle': '', 'ct': xl['ct'], 'cond': xl.get('cond') or '', 'at': xl.get('at'), 'last': xl.get('last')}]
+        accs = [{'id': 'a0', 'handle': '', 'ct': xl['ct'], 'cond': xl.get('cond') or '', 'at': xl.get('at'), 'last': xl.get('last'), 'seen': xl.get('seen')}]
     return accs
+
+
+def xl_seen(a):
+    """그 계정 비번 쪽지를 민정이 열어 본 때 전부 (예전엔 last 하나만)"""
+    l = [x for x in a.get('seen') or [] if x]
+    if a.get('last') and a['last'] not in l:
+        l.append(a['last'])
+    return sorted(l)
 
 
 def xlock_on(store):
@@ -3001,7 +3009,7 @@ def xlock_note(store, json_key=False):
     accs = xlock_accs(store)
     nocond = '(정해 둔 것 없음 — 시온이 보기에 정말 기특한 일을 해냈을 때)'
     cond = '\n'.join(f"  · {a.get('handle') or 'X 계정'}: {str(a.get('cond') or '').strip() or nocond}"
-                     + (f" (마지막으로 보여 준 때 {str(a['last'])[:16].replace('T', ' ')})" if a.get('last') else '') for a in accs)
+                     + (f" (보여 준 날 {', '.join(str(x)[5:16].replace('T', ' ') for x in xl_seen(a)[-6:])} · 모두 {len(xl_seen(a))}번)" if xl_seen(a) else '') for a in accs)
     pend = bool((xl.get('rv') or {}).get('ct'))
     many = len(accs) > 1
     how = (('줄 때는 JSON "xlock" 에 그 계정 @아이디.' if many else '줄 때는 JSON "xlock" 을 true 로.') if json_key
@@ -3018,7 +3026,8 @@ def xlock_note(store, json_key=False):
             '- 그렇게 정말 해냈을 때만, 기특해서 "딱 한 번만" 보여 줘 (쪽지로 감, 한 번 보면 사라짐). '
             f'{how} 비번 글자는 절대 직접 쓰지 마 (시온도 글자로는 몰라, 쪽지로만 건넴).\n'
             + ('- 지금 민정이 아직 안 열어 본 쪽지가 있어. 새로 주지 말고, 이미 줬다고 해.\n' if pend else '')
-            + '- X 얘기가 안 나오면 굳이 꺼내지 마.\n\n')
+            + '- 민정이 먼저 달라고 할 때만 줘. 시온이 먼저 X · 비번 얘기를 꺼내거나 \"줄까?\" 하고 권하지 마 (조건을 해낸 걸 봤어도 먼저 말 안 함).\n'
+            + '- 조건에 때(시간)가 있으면 지금 시각으로 꼭 지켜 (예: 일과 끝난 뒤만이면 아침·낮엔 안 줌).\n\n')
 
 
 def xlock_reveal(store, want=None):
