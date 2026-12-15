@@ -125,10 +125,9 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
 .ps-card.mine { background: #1d1d1f; color: #fff; border-color: #1d1d1f; }
 .ps-card.mine .ps-card-top .ps-ic { background: #fff; color: #1d1d1f; }
 .ps-card.money .ps-card-top .ps-ic, .ps-card.money.mine .ps-card-top .ps-ic { background: #ffd84d; color: #3a2e00; }   /* 송금은 노란 동전 */
-/* 카드마다 어울리는 색 (투표는 검정 그대로): 선물 핑크 리본 · 위치 초록 · 노래 빨강 · 일정 파랑 */
+/* 카드마다 어울리는 색 (투표는 검정 그대로): 선물 핑크 리본 · 위치 초록 · 일정 파랑 · 노래는 원래대로 */
 .ps-card.gift .ps-card-top .ps-ic, .ps-card.gift.mine .ps-card-top .ps-ic { background: #ff9fb8; color: #fff; }
 .ps-card.map .ps-card-top .ps-ic, .ps-card.map.mine .ps-card-top .ps-ic, .ps-card.place .ps-place .ps-ic, .ps-card.place.mine .ps-place .ps-ic { background: #34c759; color: #fff; }
-.ps-card.music .ps-card-top .ps-ic, .ps-card.music.mine .ps-card-top .ps-ic, .ps-card.song .ps-art.none { background: #fa2d48; color: #fff; }
 .ps-card.cal .ps-card-top .ps-ic, .ps-card.cal.mine .ps-card-top .ps-ic { background: #4f8ef7; color: #fff; }
 .ps-card.mine .ps-card-foot { border-color: #333; }
 /* 글 (다른 사람이 쓴 글): 몇 줄까지만 · 더보기 */
