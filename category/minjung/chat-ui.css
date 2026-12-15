@@ -215,3 +215,7 @@ html.talk-only .hm-talk :is(.st-talk-find, .st-talk-selbar) .st-btn { height: 32
 .ch-ooc-it p { margin: 0; font-size: 13px; white-space: pre-line; overflow-wrap: anywhere; }
 .ch-ooc-none { margin: 22px 0 18px; text-align: center; font-size: 13px; color: var(--ch-sub); }
 .ch-ooc-none small { font-size: 11px; opacity: .8; }
+.ch-ooc-ask { z-index: 200002; }
+.ch-ooc-ask .ch-ed { width: min(300px, 100%); }
+.ch-ooc-q { margin: 4px 2px 2px; text-align: center; font-size: 14px; font-family: 'Pretendard Variable', Pretendard, -apple-system, sans-serif; }
+.ch-ooc-bg ~ .ch-ed-bg { z-index: 200001; }   /* OOC 창 위에 뜨는 수정 카드 */

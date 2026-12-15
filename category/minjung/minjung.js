@@ -3995,6 +3995,18 @@ export function init() {
     function oocWhen(at) { const d = new Date(at); if (isNaN(d)) return ''; const h = d.getHours(); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${pad(d.getMinutes())}`; }
     const OOC_PEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19h3.5L18.2 9.3a2 2 0 0 0 0-2.8l-.7-.7a2 2 0 0 0-2.8 0L5 15.5z M13.5 7l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     const OOC_BIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    // 지울까요? — OOC 창 바로 위에 (다른 확인창은 창 뒤에 깔려서 못 누름)
+    function oocAsk(D) {
+        return new Promise(res => {
+            const bg = D.createElement('div');
+            bg.className = 'ch-ed-bg ch-ooc-ask';
+            bg.innerHTML = '<div class="ch-ed" role="alertdialog" aria-modal="true"><p class="ch-ooc-q">이 OOC를 지울까요?</p><div class="ch-ed-btns"><button type="button" class="no">취소</button><button type="button" class="main">삭제</button></div></div>';
+            D.body.appendChild(bg);
+            const done = v => { bg.classList.add('out'); setTimeout(() => bg.remove(), 160); res(v); };
+            bg.addEventListener('click', e => { if (e.target === bg || e.target.closest('.no')) done(false); else if (e.target.closest('.main')) done(true); });
+            setTimeout(() => { const m = bg.querySelector('.main'); if (m) m.focus(); }, 50);
+        });
+    }
     function oocSheet({ doc, get, save, ask }) {
         const D = doc || document;
         const bg = D.createElement('div');
@@ -4020,7 +4032,7 @@ export function init() {
                 if (!r || r.text == null || !r.text.trim()) return;
                 save(id, oocReplace(row.text, i, `*OOC: ${r.text.trim()}*`));
             } else {
-                if (!await (ask || mjConfirm)('이 OOC를 지울까요?', '삭제')) return;
+                if (!await oocAsk(D)) return;
                 save(id, oocReplace(row.text, i, ''));
             }
             setTimeout(draw, 60);
