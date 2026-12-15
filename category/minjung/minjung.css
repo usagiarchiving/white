@@ -1698,3 +1698,11 @@ button.kk-smile.on { background: rgba(127, 127, 127, .32); color: inherit; }
 .kk-cl-act button.del { color: var(--cl-sub); }
 .kk-cl-act button:active { transform: scale(.92); }
 .kk-cl-act svg { width: 18px; height: 18px; }
+/* 통화 기록: 대화 부분은 칸 없이 · 내 말은 오른쪽 정렬 (핑크 줄도 오른쪽) */
+.kk-cl-t { padding: 0 4px; border: 0; border-radius: 0; background: none; }
+.kk-cl-t li { border-bottom-color: color-mix(in srgb, var(--cl-line) 70%, transparent); }
+.kk-cl-t li.me { align-items: flex-end; text-align: right; }
+.kk-cl-t li.me p { padding: 0 10px 0 0; border-left: 0; border-right: 2px solid var(--cl-pink); }
+.kk-cl-none { border: 0; background: none; }
+.kk-cl-t, .kk-cl-none { color: var(--mj-ink, inherit); }   /* 칸이 없으니 글자색은 채팅방 색 따라 (어두운 테마에서도 또렷하게) */
+.kk-cl-t li { border-bottom-color: var(--mj-line, var(--cl-line)); }
