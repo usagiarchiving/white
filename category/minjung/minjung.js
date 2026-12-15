@@ -6200,9 +6200,14 @@ export function init() {
     function callLogView(st) {
         const c = callOf(st.logId); if (!c) return empty('기록이 없어요');
         const miss = c.status === 'missed';
-        return `<div class="kk-logh"><b>${kDate(c.at.slice(0, 10))} ${kTime(c.at)}</b><span>${miss ? '부재중' : c.status === 'noanswer' ? '응답 없음' : c.status === 'cancelled' ? '취소' : (c.dir === 'out' ? '발신' : '수신') + (c.dur ? ' · ' + mmss(c.dur) : '')}</span></div>
-            <div class="kk-logbtn"><button class="mj-btn" data-act="call-start">다시 걸기</button><button class="mj-btn kk-del" data-act="call-del" data-v="${c.id}">삭제</button></div>
-            <div class="sn-chat kk-log">${(c.lines || []).map((l, i, a) => `<div class="sn-row ${l.from === 'me' ? 'me' : 'you'}${!a[i + 1] || a[i + 1].from !== l.from ? ' tail' : ''}"><div class="sn-b">${l.from === 'me' && l.tone ? `<i class="kk-tn">${esc(l.tone)}</i>` : ''}${esc(l.text)}</div></div>`).join('') || empty('주고받은 말이 없어요')}</div>`;
+        const st2 = miss ? '부재중' : c.status === 'noanswer' ? '응답 없음' : c.status === 'cancelled' ? '취소' : (c.dir === 'out' ? '발신' : '수신') + (c.dur ? ' · ' + mmss(c.dur) : '');
+        const lines = (c.lines || []).filter(l => l.text);
+        // 통화 기록 (그레비티: 흰 칸 · 얇은 선 · 또렷한 글자 · 내 말은 핑크 줄) — 다시 걸기 · 삭제는 오른쪽 아래 작은 아이콘
+        return `<div class="kk-cl">
+            <header class="kk-cl-h"><span class="ic${miss ? ' miss' : ''}">${KK.phone}</span><div><b>보이스톡</b><small>${kDate(c.at.slice(0, 10))} ${kTime(c.at)}</small></div><em>${esc(st2)}</em></header>
+            ${lines.length ? `<ol class="kk-cl-t">${lines.map(l => `<li class="${l.from === 'me' ? 'me' : 'you'}"><span class="who">${l.from === 'me' ? '나' : esc(contact())}</span><p>${l.from === 'me' && l.tone ? `<i class="kk-tn">${esc(l.tone)}</i>` : ''}${esc(l.text)}</p></li>`).join('')}</ol>` : '<p class="kk-cl-none">주고받은 말이 없어요</p>'}
+            <div class="kk-cl-act"><button type="button" data-act="call-start" aria-label="다시 걸기" title="다시 걸기">${KK.phone}</button><button type="button" class="del" data-act="call-del" data-v="${c.id}" aria-label="삭제" title="삭제"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+        </div>`;
     }
 
     // 통화 기록 지우기 (대화창의 통화 말풍선도 같이)
