@@ -13,7 +13,8 @@ const KIND = { chat: '메시지', talk: '옆에서', call: '통화', letter: '�
 const D = { days: {}, keys: [], notes: {}, tags: [], calls: {}, ready: false };
 const PHONE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 4h3l1.5 4-2 1.3a11 11 0 0 0 6.7 6.7l1.3-2 4 1.5v3a2 2 0 0 1-2.2 2A17 17 0 0 1 3.5 6.2 2 2 0 0 1 5.5 4z"/></svg>';
 const TAGS_DEF = ['❤️', '👍', '😆', '😮', '😢', '🥺'];
-let st = { day: null, q: '', tag: '', fold: new Set(), y: 0 };
+let st = { day: null, q: '', tag: '', fold: new Set(), y: 0, tab: 'log' };
+try { st.tab = sessionStorage.getItem('sl_tab') === 'mj' ? 'mj' : 'log'; } catch (e) {}
 try { st.day = sessionStorage.getItem('sl_day') || null; } catch (e) {}   // 새로고침해도 보던 날 그대로
 try { st.fold = new Set(JSON.parse(localStorage.getItem('sl_fold') || '[]')); } catch (e) {}
 let root, main;
@@ -38,6 +39,7 @@ async function load() {
         repo.readJSON('minjung/archive/index.json', { months: [] }).catch(() => ({ months: [] })),
         repo.readJSON('minjung/sion.json', {}).catch(() => ({}))
     ]);
+    D.view = (L && L.view) || {};
     D.tags = Array.isArray(S && S.log_tags) && S.log_tags.length ? S.log_tags : TAGS_DEF.slice();
     let months = (idx && idx.months) || [];
     if (!months.length) months = ['2026-11'];   // index.json 생기기 전 (예전 기록)
@@ -293,8 +295,46 @@ function searchView() {
         <span class="pv">${hits.slice(0, 3).map(([l, t]) => `<span><i>${l}</i>${hl(cut(t))}</span>`).join('')}${hits.length > 3 ? `<span class="more">+${hits.length - 3}</span>` : ''}</span></button>`).join('')}</div>`;
 }
 
+/* ---------------- 시온의 민정: 지금 한 단어 + 시온이 하루 끝에 쓴 일기 (letter.py make_view) ---------------- */
+let vWait = 0;
+function mjView() {
+    if (!D.ready) return '<p class="sl-empty">불러오는 중…</p>';
+    const v = D.view || {}, days = v.days || {}, ks = Object.keys(days).sort().reverse();
+    const top = v.word ? `<section class="sl-vw"><small>시온에게 민정은</small><b>${esc(v.word)}</b>${v.why ? `<p>${esc(v.why)}</p>` : ''}${ks[0] ? `<span>${short(ks[0])} 일기에서</span>` : ''}</section>`
+        : '<section class="sl-vw empty"><small>시온에게 민정은</small><b>…</b><p>하루 결산이 끝나면 시온이 일기를 쓰고 한 단어를 골라요</p></section>';
+    const list = ks.map(k => { const x = days[k]; return `<article class="sl-vd"><header><b>${short(k)}</b><small>${dow(k)}</small>${x.word ? `<i>${esc(x.word)}</i>` : ''}</header><p>${esc(x.text || '')}</p></article>`; }).join('');
+    const can = window.ghdb && window.ghdb.hasToken && window.ghdb.hasToken();
+    return top + (list ? `<div class="sl-vlist">${list}</div>` : '')
+        + (can ? `<button type="button" class="sl-vnew" data-act="vnew"${vWait ? ' disabled' : ''}>${vWait ? '시온이 쓰는 중…' : '오늘 일기 지금 써 달라고 하기'}</button>` : '');
+}
+async function viewNow() {
+    if (vWait) return;
+    const before = ((D.view || {}).days || {})[new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)] || null, was = before && before.at;
+    vWait = 1; render();
+    try {
+        await window.ghdb.repo().api('/actions/workflows/letter.yml/dispatches', { method: 'POST', body: { ref: 'main', inputs: { mode: 'view', date: '' } } });
+        for (let i = 0; i < 20 && main.isConnected; i++) {
+            await new Promise(r => setTimeout(r, 15000));
+            try { await load(); } catch (e) {}
+            const t = ((D.view || {}).days || {})[new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)];
+            if (t && t.at !== was) break;
+        }
+    } catch (e) { alert('부르지 못했어요\n' + (e.message || e)); }
+    vWait = 0; render();
+}
+function setTab(t) {
+    st.tab = t === 'mj' ? 'mj' : 'log';
+    try { sessionStorage.setItem('sl_tab', st.tab); } catch (e) {}
+    if (root) {
+        root.classList.toggle('mj', st.tab === 'mj');
+        root.querySelectorAll('[data-tab]').forEach(b => { const on = b.dataset.tab === st.tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    }
+    render();
+}
+
 function render() {
     if (!main || !main.isConnected) return;
+    if (st.tab === 'mj') { main.innerHTML = mjView(); return; }
     if (st.day && D.ready && !D.days[st.day]) st.day = null;
     main.innerHTML = st.day ? dayView(st.day) : st.tag ? tagView() : st.q ? searchView() : listView();
 }
@@ -320,7 +360,8 @@ function back() {
 export async function init() {
     root = document.getElementById('sl'); main = document.getElementById('sl-main');
     if (!root) return;
-    render();
+    root.querySelector('.sl-seg').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab); });
+    setTab(st.tab);
     main.addEventListener('click', e => {
         const m = e.target.closest('[data-mon]');
         if (m) {
@@ -333,6 +374,7 @@ export async function init() {
         const a = e.target.closest('[data-k]');
         if (a) { openDay(a.dataset.k); return; }
         if (e.target.closest('[data-act="back"]')) { back(); return; }
+        if (e.target.closest('[data-act="vnew"]')) { viewNow(); return; }
         if (e.target.closest('[data-act="untag"]')) { st.tag = ''; render(); return; }
         const tg = e.target.closest('[data-tg]');   // 묶음 머리 · 하루 결산: 그 자리에서 접었다 펴기
         if (tg) { const f = tg.closest('.sl-fold'); const shut = f.classList.toggle('shut'); tg.setAttribute('aria-expanded', !shut); }

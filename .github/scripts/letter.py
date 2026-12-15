@@ -493,7 +493,7 @@ def usage_reason(code, msg):
 
 
 # BANG → AI 칸에서 고치는 설정 (minjung/sion.json 의 ai)
-THINK_DEFAULT = {'chat': 'high', 'proactive': 'high', 'letter': 'high', 'reply': 'high', 'call': 'medium', 'status': 'medium', 'etc': 'medium', 'insta': 'medium', 'emo': 'low', 'tr': 'low', 'digest': 'medium'}
+THINK_DEFAULT = {'chat': 'high', 'proactive': 'high', 'letter': 'high', 'reply': 'high', 'call': 'medium', 'status': 'medium', 'etc': 'medium', 'insta': 'medium', 'emo': 'low', 'tr': 'low', 'digest': 'medium', 'view': 'medium'}
 THINK_LEVELS = ('low', 'medium', 'high')
 THINK_BUDGET = {'low': 1024, 'medium': 8192, 'high': 24576}   # gemini-2.x 용
 
@@ -535,7 +535,8 @@ def slot_on(cfg, slot):
 # 카테고리별 메인 키·모델 (BANG → AI → 카테고리별). 사이트 minjung.js 의 AI_CATS 와 같은 이름
 #   chat 메시지 답장·전화 뒤 메시지 · proactive 선톡·아침 알림·일정 알림 · letter 편지 · reply 편지 답글
 #   call 전화 · status Status(같이 있을 때 말 걸기 포함) · etc 기억 정리·운세 번역·영수증 · insta 인스타(insta.py)
-AI_CATS = ['chat', 'proactive', 'letter', 'reply', 'call', 'status', 'etc', 'insta', 'emo', 'tr', 'digest']   # digest 하루 결산 (기본: 무료 키만)   # tr 인스타 번역 (기본: 무료 키만)
+AI_CATS = ['chat', 'proactive', 'letter', 'reply', 'call', 'status', 'etc', 'insta', 'emo', 'tr', 'digest', 'view']   # view 시온의 민정 (한 단어 · 시온 일기)
+#   # digest 하루 결산 (기본: 무료 키만)   # tr 인스타 번역 (기본: 무료 키만)
 # emo 이모티콘 키워드 (기본: 무료 키만)
 LEGACY_KEY = {'call': ('call_key', '4'), 'status': ('status_key', '3')}   # 예전 '몇 번 키부터' 설정
 
@@ -1903,6 +1904,49 @@ def src_marks(convo, rec):
     return sorted({hashlib.md5(l.strip().encode()).hexdigest()[:5] for l in f'{convo}\n{rec}'.split('\n') if l.strip() and not l.startswith('## ')})
 
 
+VIEW_DEF = ('- 하시온이 하루를 마치고 혼자 쓰는 비밀 일기. 주인공은 민정 — 오늘 민정을 보며 느낀 것, 알게 된 것, 귀여웠던 것, 걱정되는 것, 서운했던 것까지 솔직하게.\n'
+            '- 민정한테 보내는 글이 아니야 (민정이 볼 줄 모르고 씀). 그래서 평소보다 속마음이 더 드러나도 돼. 시온 말투 그대로 1인칭.\n'
+            '- 있었던 일을 나열하지 말고, 한두 장면을 골라 그때 민정이 어땠는지 · 시온 마음이 어땠는지 위주로. 6~12문장.\n'
+            '- 한 단어: 지금 시온에게 민정은 어떤 존재인지 딱 한 단어 (명사 · 별명 · 비유 다 됨, 예: 햇볕, 고양이, 숙제, 내 전부). 오늘 일로 조금씩 바뀌어도 됨.')
+
+
+def make_view(store, cfg, day, force=False):
+    """시온의 민정: 그날 시온이 민정을 보고 쓴 일기 + 지금 민정은 한 단어 (Log → 시온의 민정)"""
+    v = store.get('view') or {}
+    if day in (v.get('days') or {}) and not force:
+        print(f'{day} 시온 일기는 이미 있어요.')
+        return None
+    dg = ((store.get('days') or {}).get(day) or {}).get('text') or ''
+    if not dg:
+        start, end, _ = day_span(store, cfg, day)
+        dg = clip(day_talk(store, day, start, end), 6000)
+    rec = clip(gather(day), 2000)
+    if not dg.strip() and not rec.strip():
+        print(f'{day} 은 기록이 없어서 시온 일기 안 씀')
+        return None
+    past = [(k, x) for k, x in sorted((v.get('days') or {}).items()) if k < day][-7:]
+    prev = '\n'.join(f"- {k}: {x.get('word', '')}" for k, x in past) or '(처음)'
+    last_txt = clip(past[-1][1].get('text', ''), 600) if past else ''
+    prompt = (f"{date_label(day)} 하루가 끝났어.\n\n"
+              f"# 쓰는 법\n{P(cfg, 'view', VIEW_DEF)}\n\n"
+              f"# 기억\n{memory(store)}\n\n"
+              f"# 오늘 민정과 있었던 일 (메시지 · 대화 · 통화)\n{dg or '(오늘은 거의 말 못 함)'}\n\n"
+              f"# 오늘 민정의 기록\n{rec or '(없음)'}\n\n"
+              f"# 지난 한 단어 (최근 순서대로)\n{prev}\n"
+              + (f"\n# 어제 쓴 일기 (같은 말 되풀이 금지)\n{last_txt}\n" if last_txt else '')
+              + '\nJSON 으로만: {"word": "한 단어", "why": "왜 그 단어인지 한 줄 (시온 말투)", "text": "일기 본문"}')
+    out, model = gemini(cfg['models']['letter'], system_prompt(cfg), prompt, max_tokens=4096, json_mode=True, cat='view', cfg=cfg)
+    try:
+        j = json.loads(re.sub(r'^```(?:json)?|```$', '', out.strip()).strip())
+    except ValueError:
+        print('[시온 일기] JSON 아님')
+        return None
+    word, text = str(j.get('word') or '').strip()[:20], str(j.get('text') or '').strip()
+    if not word or not text:
+        return None
+    return {'view': {'date': day, 'word': word, 'why': clip(str(j.get('why') or '').strip(), 120), 'text': text, 'at': stamp(), 'model': model}}
+
+
 def make_digest(store, cfg, day, force):
     days = store.get('days') or {}
     if day in days and not force:
@@ -2518,6 +2562,16 @@ def make_tick(store, cfg):
                     patch.update(dg)
             except SystemExit as e:
                 print(f'[하루 결산 실패] {e}')
+        # 결산이 생긴 날: 시온의 민정 (한 단어 · 시온 일기)
+        if (yday in (store.get('days') or {}) or (patch.get('digest') or {}).get('date') == yday) and yday not in ((store.get('view') or {}).get('days') or {}):
+            if patch.get('digest'):
+                store.setdefault('days', {})[yday] = patch['digest']
+            try:
+                vw = make_view(store, cfg, yday)
+                if vw:
+                    patch.update(vw)
+            except SystemExit as e:
+                print(f'[시온 일기 실패] {e}')
     # 지운 건 기억 안 함: 지우거나 고친 메시지 · 대화 · 기록이 있으면 그날 결산 · 기억 · 연표에서도 빼기
     if 'digest' not in patch and 'memory' not in patch:
         try:
@@ -4005,6 +4059,14 @@ def apply(store, patch):
         old = store['letters'].get(lt['date'])
         if not old or patch.get('force'):
             store['letters'][lt['date']] = lt
+    if patch.get('view'):   # 시온의 민정
+        vw = patch['view']
+        v = store.setdefault('view', {})
+        days = v.setdefault('days', {})
+        days[vw['date']] = {k: vw[k] for k in ('word', 'why', 'text', 'at', 'model') if vw.get(k)}
+        v['days'] = {k: days[k] for k in sorted(days)[-400:]}
+        last = max(v['days'])
+        v['word'], v['why'], v['at'] = v['days'][last].get('word'), v['days'][last].get('why', ''), v['days'][last].get('at')
     if patch.get('digest'):
         dg = patch['digest']
         days = store.setdefault('days', {})
@@ -4215,7 +4277,7 @@ def vertex_check(cfg):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('mode', choices=['digest', 'letter', 'message', 'chat', 'reply', 'weather', 'tick', 'remind', 'call', 'aftercall', 'receipt', 'status', 'apply', 'notify', 'preview', 'vertexcheck', 'check', 'msgimg', 'emotag'])
+    ap.add_argument('mode', choices=['digest', 'letter', 'message', 'chat', 'reply', 'weather', 'tick', 'remind', 'call', 'aftercall', 'receipt', 'status', 'apply', 'notify', 'preview', 'vertexcheck', 'check', 'view', 'msgimg', 'emotag'])
     ap.add_argument('patch', nargs='?')
     ap.add_argument('--date')
     ap.add_argument('--slot', choices=list(SLOTS) + [''], default='')
@@ -4271,6 +4333,8 @@ def main():
         print(f'[이모티콘 검색 준비 못 함] {er}')
     if a.mode == 'digest':   # 하루 결산: 날짜를 안 주면 어제
         patch = make_digest(store, cfg, a.date or (now() - timedelta(days=1)).strftime('%Y-%m-%d'), a.force)
+    elif a.mode == 'view':   # 시온의 민정: 날짜를 안 주면 오늘 (지금까지)
+        patch = make_view(store, cfg, a.date or now().strftime('%Y-%m-%d'), True)
     elif a.mode == 'letter':
         patch = make_letter(store, cfg, a.date or letter_day(), a.force)
     elif a.mode == 'message':
