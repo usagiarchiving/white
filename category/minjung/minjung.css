@@ -1159,6 +1159,7 @@ html.mj-status-open, html.mj-status-open body { overflow: hidden; }
 .kk-rxe { flex: 1; min-width: 0; height: 38px; box-sizing: border-box; padding: 0 12px; border: 0; border-radius: 10px; background: color-mix(in srgb, currentColor 7%, transparent); color: inherit; font-size: 20px; outline: none; -webkit-user-select: text; user-select: text; }
 .kk-rxe:focus { box-shadow: inset 0 0 0 1.5px #e0708f; }
 .kk-rx.add .kk-rxe { font-size: 16px; }
+.kk-rxe.kk-tne, .kk-rx.add .kk-rxe.kk-tne { font-size: 14px; height: 34px; }   /* 통화 톤: 글자라서 이모지보다 작게 */
 .kk-rx.add .kk-rxe::placeholder { color: var(--mj-sub); }
 .kk-rx button { flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, currentColor 7%, transparent); color: inherit; font-size: 15px; line-height: 1; cursor: pointer; transition: transform .14s cubic-bezier(.23, 1, .32, 1); }
 .kk-rx button:active { transform: scale(.92); }
