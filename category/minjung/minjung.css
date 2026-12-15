@@ -1646,3 +1646,28 @@ button.kk-smile.on { background: rgba(127, 127, 127, .32); color: inherit; }
 .kk-hear .kk-hear-x svg { width: 17px; height: 17px; }
 .kk-hear:not(.has) .kk-hear-x { opacity: .16; pointer-events: none; }
 .kk-hear .kk-hear-x:active { opacity: .8; transform: scale(.9); }
+
+/* 통화 화면: 아이폰 통화처럼 (핑크 빼고 · 어두운 회색 · 흰 글자 · 반투명 동그라미 버튼 + 아래 글자 · 빨간 끊기) */
+.kk-call { background: radial-gradient(120% 70% at 50% 18%, #48484a 0%, #2c2c2e 45%, #161618 100%); color: #fff; font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Pretendard Variable', Pretendard, sans-serif; }
+.kk-cmin { background: rgba(255, 255, 255, .14); }
+.kk-cav { width: 92px; height: 92px; background: rgba(255, 255, 255, .14); }
+.kk-ctop b { margin-top: 10px; font-size: 30px; font-weight: 400; letter-spacing: -.01em; }
+.kk-tmr { font-size: 16px; color: rgba(235, 235, 245, .6); }
+.kk-lines p.you { color: #fff; }
+.kk-lines p.me { color: rgba(235, 235, 245, .62); }
+.kk-dots i { background: rgba(235, 235, 245, .5); }
+.kk-type input { background: rgba(118, 118, 128, .32); }
+.kk-type button { background: #fff; color: #000; }
+.kk-ctl { grid-template-columns: repeat(3, 76px); gap: 18px 26px; }
+.kk-ctl button { width: 76px; height: auto; padding: 0; border-radius: 0; background: none; color: #fff; gap: 7px; font-size: 12px; letter-spacing: .01em; -webkit-tap-highlight-color: transparent; }
+.kk-ctl button svg { box-sizing: border-box; width: 76px; height: 76px; padding: 25px; border-radius: 50%; background: rgba(255, 255, 255, .18); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); transition: background-color .2s, color .2s, transform .14s cubic-bezier(.23, 1, .32, 1); }
+.kk-ctl button:active svg { transform: scale(.95); background: rgba(255, 255, 255, .3); }
+.kk-ctl button.on { background: none; color: #fff; }
+.kk-ctl button.on svg { background: #fff; color: #000; }
+.kk-ctl button.off { opacity: .35; }
+.kk-end { width: 76px; height: 76px; margin-top: 28px; background: #ff3b30; transition: transform .14s cubic-bezier(.23, 1, .32, 1); }
+.kk-end:active { transform: scale(.95); filter: brightness(.9); }
+.kk-tones button { border-color: transparent; background: rgba(118, 118, 128, .32); color: #fff; }
+.kk-tones button.on { background: #fff; border-color: #fff; color: #000; }
+.kk-tn { color: rgba(235, 235, 245, .6); opacity: 1; }
+.kk-hear .kk-hear-x { color: rgba(235, 235, 245, .8); }

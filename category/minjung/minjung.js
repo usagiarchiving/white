@@ -2594,7 +2594,7 @@ export function init() {
         if (o.del) it.push({ icon: CM_ICON.del(), label: o.del[0] ? '삭제 그만' : '메시지 삭제', run: o.del[1] });
         if (o.push) it.push({ icon: CM_ICON.push(o.push[0]), label: o.push[0] ? '알림 끄기' : '알림 켜기', run: o.push[1] });
         if (o.ai) it.push({ icon: CM_ICON.ai(), label: 'AI 설정', run: o.ai });
-        if (o.ooc) it.push({ icon: CM_ICON.ooc(), label: 'OOC 모아 보기', run: o.ooc });
+        if (o.ooc) it.push({ icon: CM_ICON.ooc(), label: 'OOC', run: o.ooc });
         if (o.set) it.push({ icon: CM_ICON.set(), label: '채팅방 설정', run: o.set });
         if (o.go) it.push({ icon: CM_ICON.go(), label: here === 'message' ? '대화로 가기' : '메시지로 가기', run: o.go, cls: 'go' });
         if (CAT && window.openSide) it.push({ icon: CM_ICON.cat(), label: '카테고리', run: () => window.openSide(), cls: 'go' });   // 사이트 다른 화면으로
@@ -3999,7 +3999,7 @@ export function init() {
         const D = doc || document;
         const bg = D.createElement('div');
         bg.className = 'ch-ed-bg ch-ooc-bg';
-        bg.innerHTML = '<section class="ch-ooc" role="dialog" aria-modal="true" aria-label="OOC 모아 보기"><div class="ch-ooc-h"><b>OOC</b><span>이번 답에만 · 보낸 지시</span><button type="button" class="x" aria-label="닫기">✕</button></div><div class="ch-ooc-l"></div></section>';
+        bg.innerHTML = '<section class="ch-ooc" role="dialog" aria-modal="true" aria-label="OOC"><div class="ch-ooc-h"><b>OOC</b><span>이번 답에만 · 보낸 지시</span><button type="button" class="x" aria-label="닫기">✕</button></div><div class="ch-ooc-l"></div></section>';
         D.body.appendChild(bg);
         const list = bg.querySelector('.ch-ooc-l');
         const draw = () => {
