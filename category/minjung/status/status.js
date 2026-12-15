@@ -1879,6 +1879,7 @@
     ai: () => CM_SVG('<path d="M12 4.5 13.6 9l4.4 1.6-4.4 1.6L12 16.7l-1.6-4.5L6 10.6 10.4 9z"/><path d="M18 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>'),
     set: () => CM_SVG('<path d="M5 7h9M18 7h1M5 12h3M12 12h7M5 17h11M20 17h-1"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="17" r="2"/>'),
     cat: () => CM_SVG('<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'),
+    ooc: () => CM_SVG('<path d="M7 5.5h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-5l-4 3v-3H7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z"/><path d="M9 10.5h.01M12 10.5h.01M15 10.5h.01"/>'),
     go: () => CM_SVG('<path d="M12 4.5c-4.7 0-8.5 2.9-8.5 6.5 0 2.1 1.3 4 3.4 5.2L6.3 19.5l3.8-2.1c.6.1 1.2.2 1.9.2 4.7 0 8.5-2.9 8.5-6.6s-3.8-6.5-8.5-6.5z"/>')
   };
   function talkHeadMenu(btn) {
@@ -1887,6 +1888,7 @@
       [CM_ICON.del(), talkSel ? '삭제 그만' : '메시지 삭제', () => { talkSel = talkSel ? null : new Set(); talkQ = null; talkFav = false; drawTalk(); }],
       [CM_ICON.act(talkOpt().act), '<b class="st-cm-emo">🐱🐰</b>', () => { setCfg({ talk: Object.assign({}, cfg.talk || {}, { act: !talkOpt().act }) }, 'Status: 행동 줄 ' + (talkOpt().act ? '숨기기' : '보이기')); talkLook(); drawTalk(); }],
       [CM_ICON.ai(), 'AI 설정', () => openExtra('ai')],
+      [CM_ICON.ooc(), 'OOC 모아 보기', talkOocOpen],
       [CM_ICON.set(), '채팅방 설정', () => openExtra('tset')]];
     if (P && P.goMessage) items.push([CM_ICON.go(), '메시지로 가기', () => P.goMessage(), 'go']);
     let topW = null; try { topW = window.top !== window && window.top.openSide ? window.top : null; } catch (e) {}
@@ -2228,6 +2230,19 @@
       if (u.me !== undefined) st.me = u.me;
     }, msg);
     if (u.me !== undefined || u.sess !== undefined) { apply(); drawSess(); }
+  }
+  // OOC 모아 보기 (메시지와 같은 창 · minjung.js oocSheet): 내 대화 말 속 *OOC: …* 보낸 때 · 수정 · 삭제
+  function talkOocOpen() {
+    const pw = (() => { try { return parent !== window ? parent : null; } catch (e) { return null; } })();
+    if (!pw || !pw.__oocSheet) return;
+    pw.__oocSheet({
+      doc: document, ask: (m, ok) => stConfirm(m, ok, true),
+      get: () => (ai().talk || []).filter(r => r.from === 'me' && r.kind !== 'act' && /\*\s*OOC\s*[:：]/i.test(r.text || '')),
+      save: (id, text) => {
+        if (!text.trim()) return talkDelete([id], 'Status: 대화 OOC 지움');
+        talkFix(st => { const x = (st.talk || []).find(y => y.id === id); if (x) { x.text = text; x.edited = new Date().toISOString(); } }, 'Status: 대화 OOC 고침');
+      }
+    });
   }
   function talkFix(fn, msg) {
     if (!P || !P.ai) return;

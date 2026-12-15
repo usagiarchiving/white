@@ -62,9 +62,10 @@ async function load() {
     };
     const chatRow = r => {
         if (r.kind === 'call') { if (r.call) { linked.add(r.call); if (r.text) dur[r.call] = r.text; } return add('call', r, { call: r.call || '', pill: true, missed: r.status === 'missed', text: r.status === 'missed' ? '부재중 전화' : '통화' + (r.text ? ' ' + r.text : '') }); }
+        if (r.card) return add('chat', r, { card: r.card, text: '' });   // 선물 · 송금 · 투표 … 카드 (글자 카드는 그릴 때 PlusSheet.of)
         say('chat', r, noOoc(r.text), { img: r.img || '', stk: !!r.stk });
     };
-    const talkRow = r => r.kind === 'act' ? add('talk', r, { text: noOoc(r.text).replace(/^\*+|\*+$/g, ''), act: true }) : say('talk', r, noOoc(r.text), { line: r.kind === 'line', img: r.img || '', stk: !!r.stk });
+    const talkRow = r => r.kind === 'act' ? add('talk', r, { text: noOoc(r.text).replace(/^\*+|\*+$/g, ''), act: true }) : r.card ? add('talk', r, { card: r.card, text: '' }) : say('talk', r, noOoc(r.text), { line: r.kind === 'line', img: r.img || '', stk: !!r.stk });
     // 통화: 메시지 칸의 통화 기록 = 연초록 알약 (누르면 녹취록) · 메시지 칸에 없는 통화도 알약 하나로
     const calls = {}, linked = new Set(), dur = {};
     const callRows = c => { if (c && c.id && !calls[c.id]) calls[c.id] = c; };
@@ -142,7 +143,15 @@ function dailyHtml(b, k) {
 const rawOf = r => r.ref ? r.ref.raw : r;
 const reOf = r => { const x = rawOf(r); return [x.fav ? '❤️' : '', x.rm, x.rs].filter(Boolean); };   // 카톡 반응
 const tgOf = r => { const t = rawOf(r).tg; return Array.isArray(t) ? t : []; };                     // Log 태그
+// 카드 (메시지 · 대화와 같은 plus-sheet.js 모양): 저장된 card 또는 '(송금: 5만원)' 같은 글자
+function cardOf(r) {
+    const P = window.PlusSheet; if (!P) return '';
+    const c = r.card || (r.text && !r.act ? P.of(r.text) : null);
+    return c ? P.card(c, r.from !== 'ai') : '';
+}
 function bubble(r, me, last, ri) {
+    const ch = cardOf(r);
+    if (ch) return `<div class="sl-b sl-cardb ${me ? 'me' : 'ai'}${last ? ' last' : ''}"><div class="sl-bw"${ri != null && r.ref ? ` data-ri="${ri}"` : ''}>${ch}</div></div>`;
     const text = r.text, re = reOf(r), tg = tgOf(r);
     const pic = r.img ? `<img class="sl-pic${r.stk ? ' stk' : ''}" src="${esc(r.img)}" alt="" loading="lazy">` : '';
     const body = text || r.post ? `<p>${r.post ? '<i>게시물</i>' : ''}${hl(text)}</p>` : '';
@@ -360,6 +369,11 @@ function back() {
 export async function init() {
     root = document.getElementById('sl'); main = document.getElementById('sl-main');
     if (!root) return;
+    if (!window.PlusSheet && !document.getElementById('ps-js')) {   // 카드 말풍선 모양 (메시지 · 대화와 같은 것)
+        const sc = document.createElement('script'); sc.id = 'ps-js'; sc.src = 'category/minjung/plus-sheet.js?v=13';
+        sc.onload = () => { window.PlusSheet.css(document); window.dispatchEvent(new Event('plussheet')); render(); };
+        document.head.appendChild(sc);
+    } else if (window.PlusSheet) window.PlusSheet.css(document);
     root.querySelector('.sl-seg').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab); });
     setTab(st.tab);
     main.addEventListener('click', e => {

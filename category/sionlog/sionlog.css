@@ -214,3 +214,7 @@ body:has(.sl) { touch-action: pan-y; }
 .sl .sl-vnew { display: block; margin: 18px auto 0; padding: 8px 16px; border: 1px solid var(--line); border-radius: var(--round-pill); font-size: var(--fs-xs); color: var(--ink-2); text-align: center; transition: transform .16s var(--ease-out); }
 .sl .sl-vnew:active { transform: scale(.97); }
 .sl .sl-vnew:disabled { opacity: .55; cursor: default; }
+
+/* 선물 · 송금 · 투표 … 카드 (메시지 · 대화와 같은 plus-sheet.js 모양) */
+.sl-b.sl-cardb .sl-bw { max-width: min(74vw, 300px); }
+.sl-b.sl-cardb + .sl-b { margin-top: 4px; }

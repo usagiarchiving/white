@@ -1606,6 +1606,7 @@ export function init() {
                         fav: [st.favs, () => { st.favs = !st.favs; st.searching = false; st.q = ''; st.msel = null; st.stick = true; fresh(); }],
                         del: [!!st.msel, () => { st.msel = st.msel ? null : new Set(); st.searching = false; st.favs = false; fresh(); }],
                         push: [sion.push === true, sionPushToggle],
+                        ooc: sionOocOpen,
                         set: () => { st.view = 'kset'; fresh(); },
                         go: () => goTalk()
                     }, 'message')); break;
@@ -2584,6 +2585,7 @@ export function init() {
         ai: () => CM_SVG('<path d="M12 4.5 13.6 9l4.4 1.6-4.4 1.6L12 16.7l-1.6-4.5L6 10.6 10.4 9z"/><path d="M18 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>'),
         set: () => CM_SVG('<path d="M5 7h9M18 7h1M5 12h3M12 12h7M5 17h11M20 17h-1"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="17" r="2"/>'),
         cat: () => CM_SVG('<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'),
+        ooc: () => CM_SVG('<path d="M7 5.5h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-5l-4 3v-3H7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z"/><path d="M9 10.5h.01M12 10.5h.01M15 10.5h.01"/>'),
         go: () => CM_SVG('<path d="M12 4.5c-4.7 0-8.5 2.9-8.5 6.5 0 2.1 1.3 4 3.4 5.2L6.3 19.5l3.8-2.1c.6.1 1.2.2 1.9.2 4.7 0 8.5-2.9 8.5-6.6s-3.8-6.5-8.5-6.5z"/>')
     };
     function chatMenu(o, here) {
@@ -2592,6 +2594,7 @@ export function init() {
         if (o.del) it.push({ icon: CM_ICON.del(), label: o.del[0] ? '삭제 그만' : '메시지 삭제', run: o.del[1] });
         if (o.push) it.push({ icon: CM_ICON.push(o.push[0]), label: o.push[0] ? '알림 끄기' : '알림 켜기', run: o.push[1] });
         if (o.ai) it.push({ icon: CM_ICON.ai(), label: 'AI 설정', run: o.ai });
+        if (o.ooc) it.push({ icon: CM_ICON.ooc(), label: 'OOC 모아 보기', run: o.ooc });
         if (o.set) it.push({ icon: CM_ICON.set(), label: '채팅방 설정', run: o.set });
         if (o.go) it.push({ icon: CM_ICON.go(), label: here === 'message' ? '대화로 가기' : '메시지로 가기', run: o.go, cls: 'go' });
         if (CAT && window.openSide) it.push({ icon: CM_ICON.cat(), label: '카테고리', run: () => window.openSide(), cls: 'go' });   // 사이트 다른 화면으로
@@ -3978,6 +3981,60 @@ export function init() {
                 done(r.text != null || r.at ? r : null);
             });
             setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 60);
+        });
+    }
+    /* OOC 모아 보기 (채팅방 메뉴 · 메시지 · 대화 같은 창): 내가 보낸 *OOC: …* 마다 보낸 때 · 수정 · 삭제
+       get() → [{ id, at, text }] (내 말 전체 글) · save(id, newText) — newText 가 비면 그 말 지우기 */
+    const OOC_ONE = /\*\s*OOC\s*[:：]\s*([\s\S]*?)\s*\*/gi;
+    function oocItems(rows) {
+        const out = [];
+        rows.forEach(r => { let i = 0; String(r.text || '').replace(OOC_ONE, (m, t) => { out.push({ id: r.id, at: r.at, i: i++, t: t.trim() }); return m; }); });
+        return out.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    }
+    function oocReplace(text, i, rep) { let n = 0; return String(text || '').replace(OOC_ONE, m => n++ === i ? rep : m).replace(/[ \t]{2,}/g, ' ').trim(); }
+    function oocWhen(at) { const d = new Date(at); if (isNaN(d)) return ''; const h = d.getHours(); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${pad(d.getMinutes())}`; }
+    const OOC_PEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19h3.5L18.2 9.3a2 2 0 0 0 0-2.8l-.7-.7a2 2 0 0 0-2.8 0L5 15.5z M13.5 7l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    const OOC_BIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    function oocSheet({ doc, get, save, ask }) {
+        const D = doc || document;
+        const bg = D.createElement('div');
+        bg.className = 'ch-ed-bg ch-ooc-bg';
+        bg.innerHTML = '<section class="ch-ooc" role="dialog" aria-modal="true" aria-label="OOC 모아 보기"><div class="ch-ooc-h"><b>OOC</b><span>이번 답에만 · 보낸 지시</span><button type="button" class="x" aria-label="닫기">✕</button></div><div class="ch-ooc-l"></div></section>';
+        D.body.appendChild(bg);
+        const list = bg.querySelector('.ch-ooc-l');
+        const draw = () => {
+            const its = oocItems(get());
+            list.innerHTML = its.length ? its.map(x => `<div class="ch-ooc-it" data-id="${esc(x.id)}" data-i="${x.i}"><div class="m"><time>${esc(oocWhen(x.at))}</time><button type="button" data-o="ed" aria-label="수정">${OOC_PEN}</button><button type="button" data-o="del" aria-label="삭제">${OOC_BIN}</button></div><p>${esc(x.t)}</p></div>`).join('')
+                : '<p class="ch-ooc-none">보낸 OOC가 없어요<br><small>*OOC: 지시* 로 보내면 여기 모여요</small></p>';
+        };
+        const close = () => { D.removeEventListener('keydown', key, true); bg.classList.add('out'); setTimeout(() => bg.remove(), 160); };
+        const key = e => { if (e.key === 'Escape' && D.querySelectorAll('.ch-ed-bg').length < 2) { e.preventDefault(); close(); } };
+        D.addEventListener('keydown', key, true);
+        bg.addEventListener('click', async e => {
+            if (e.target === bg || e.target.closest('.x')) return close();
+            const b = e.target.closest('[data-o]'); if (!b) return;
+            const it = b.closest('.ch-ooc-it'), id = it.dataset.id, i = +it.dataset.i, row = get().find(r => r.id === id); if (!row) return;
+            const cur = oocItems([row]).find(x => x.i === i); if (!cur) return;
+            if (b.dataset.o === 'ed') {
+                const r = await editMsgCard({ doc: D, who: oocWhen(row.at), text: cur.t, max: 600 });
+                if (!r || r.text == null || !r.text.trim()) return;
+                save(id, oocReplace(row.text, i, `*OOC: ${r.text.trim()}*`));
+            } else {
+                if (!await (ask || mjConfirm)('이 OOC를 지울까요?', '삭제')) return;
+                save(id, oocReplace(row.text, i, ''));
+            }
+            setTimeout(draw, 60);
+        });
+        draw();
+    }
+    window.__oocSheet = oocSheet;
+    function sionOocOpen() {
+        oocSheet({
+            get: () => ((sion.data && sion.data.chat) || []).filter(r => r.from === 'me' && !r.del && /\*\s*OOC\s*[:：]/i.test(r.text || '')),
+            save: (id, text) => {
+                if (!text.trim()) return sionEditMsg(id, null, '메시지 OOC 지움');   // OOC 만 있던 말 → 통째로
+                sionEditMsg(id, x => { x.text = text; x.edited = stamp(); }, '메시지 OOC 고침');
+            }
         });
     }
     window.__chEdit = editMsgCard; window.__chCopy = copyText;   // 대화(Status)도 같은 카드 · 복사

@@ -192,3 +192,26 @@ html.talk-only .hm-talk :is(.st-talk-find, .st-talk-selbar) .st-btn { height: 32
 .sn-gopop button, .st-gopop button { flex: none; height: 28px; padding: 0 12px; border: 0; border-radius: 14px; background: #fff; color: #111; font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .sn-gopop button + button, .st-gopop button + button { width: 28px; padding: 0; background: rgba(255, 255, 255, .16); color: #fff; font-weight: 400; }
 @keyframes snGoIn { from { opacity: 0; transform: translateY(-4px) scale(.96); } }
+
+/* OOC 모아 보기 (메시지 · 대화 같은 창): 작은 글씨 · Pretendard · 보낸 때 왼쪽 / 수정 · 삭제 옅은 아이콘 오른쪽 */
+.ch-ooc {
+    display: flex; flex-direction: column; width: min(380px, 100%); max-height: min(72vh, 620px); box-sizing: border-box; padding: 16px 0 6px; border-radius: 20px;
+    background: #fff; color: var(--ch-ink); font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif; font-size: 13px; line-height: 1.55;
+    box-shadow: 0 18px 50px rgba(60, 30, 40, .18), 0 0 0 .5px rgba(60, 30, 40, .1); animation: chIn .2s var(--ch-ease);
+}
+.ch-ooc * { font-family: inherit; }
+.ch-ooc-h { display: flex; align-items: baseline; gap: 7px; padding: 0 16px 10px; border-bottom: .5px solid var(--ch-line); }
+.ch-ooc-h b { font-size: 14px; font-weight: 600; letter-spacing: .02em; }
+.ch-ooc-h span { font-size: 11px; color: var(--ch-sub); }
+.ch-ooc-h .x { margin-left: auto; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ch-sub); font-size: 12px; cursor: pointer; }
+.ch-ooc-l { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 2px 16px; }
+.ch-ooc-it { padding: 10px 0 11px; border-bottom: .5px solid var(--ch-line); }
+.ch-ooc-it:last-child { border-bottom: 0; }
+.ch-ooc-it .m { display: flex; align-items: center; gap: 2px; margin-bottom: 3px; }
+.ch-ooc-it time { margin-right: auto; font-size: 11px; color: var(--ch-sub); font-variant-numeric: tabular-nums; }
+.ch-ooc-it .m button { display: grid; place-items: center; width: 26px; height: 24px; padding: 0; border: 0; background: none; color: var(--ch-sub); opacity: .55; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: opacity .15s, transform .14s var(--ch-ease); }
+.ch-ooc-it .m button:active { opacity: 1; transform: scale(.9); }
+.ch-ooc-it .m svg { width: 15px; height: 15px; }
+.ch-ooc-it p { margin: 0; font-size: 13px; white-space: pre-line; overflow-wrap: anywhere; }
+.ch-ooc-none { margin: 22px 0 18px; text-align: center; font-size: 13px; color: var(--ch-sub); }
+.ch-ooc-none small { font-size: 11px; opacity: .8; }
