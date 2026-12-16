@@ -3059,7 +3059,9 @@ def xlock_reveal_many(store, wants):
         ws = [str(w) for w in wants]
     else:
         t = str(wants or '').strip()
-        ws = re.findall(r'@[\w.]+', t) or [w.strip() for w in re.split(r'[,，·/]+', t) if w.strip()] or ['']
+        ws = [w.strip() for w in re.split(r'[,，·/]+', t) if w.strip()] or ['']
+        if len(ws) == 1 and len(re.findall(r'@[\w.]+', t)) > 1:   # "@a @b" 처럼 띄어쓰기로만
+            ws = re.findall(r'@[\w.]+', t)
     out, seen = [], set()
     for w in ws:
         rv = xlock_reveal(store, w, skip=seen)
@@ -3069,14 +3071,30 @@ def xlock_reveal_many(store, wants):
     return out
 
 
+def xlock_label(accs, a):
+    """프롬프트에 보이는 계정 이름 — @아이디, 없으면 'X 계정 2' 처럼 번호 (시온이 그대로 쓰면 찾을 수 있게)"""
+    h = str(a.get('handle') or '').strip()
+    if h:
+        return h
+    return 'X 계정' if len(accs) == 1 else f'X 계정 {accs.index(a) + 1}'
+
+
 def xlock_pick(store, want):
-    """시온이 고른 계정 (@아이디 · 없으면 하나뿐일 때 그것)"""
+    """시온이 고른 계정 (@아이디 · 'X 계정 2' · 번호 · 없으면 하나뿐일 때 그것)"""
     accs = xlock_accs(store)
-    w = str(want or '').strip().lstrip('@').lower()
+    norm = lambda x: re.sub(r'[\s@]+', '', str(x or '')).lower()
+    w = norm(want)
     if w and w not in ('true', '1', 'yes'):
-        for a in accs:
-            if str(a.get('handle') or '').lstrip('@').lower() == w:
+        for a in accs:   # @아이디 · 보이는 이름 그대로
+            if w in (norm(a.get('handle')), norm(xlock_label(accs, a))):
                 return a
+        for a in accs:   # 아이디가 섞여 들어간 경우
+            h = norm(a.get('handle'))
+            if h and h in w:
+                return a
+        m = re.fullmatch(r'(?:x)?(?:계정)?(\d+)(?:번)?(?:계정)?', w)
+        if m and 1 <= int(m.group(1)) <= len(accs):
+            return accs[int(m.group(1)) - 1]
     return accs[0] if len(accs) == 1 else None
 
 
@@ -3087,13 +3105,13 @@ def xlock_note(store, json_key=False):
     xl = store['xlock']
     accs = xlock_accs(store)
     nocond = '(정해 둔 것 없음 — 시온이 보기에 정말 기특한 일을 해냈을 때)'
-    cond = '\n'.join(f"  · {a.get('handle') or 'X 계정'}: {str(a.get('cond') or '').strip() or nocond}"
+    cond = '\n'.join(f"  · {xlock_label(accs, a)}: {str(a.get('cond') or '').strip() or nocond}"
                      + (f" (보여 준 날 {', '.join(str(x)[5:16].replace('T', ' ') for x in xl_seen(a)[-6:])} · 모두 {len(xl_seen(a))}번)" if xl_seen(a) else '') for a in accs)
     pend_acc = {r.get('acc') for r in xlock_pend(store)}
-    pend = ', '.join(a.get('handle') or 'X 계정' for a in accs if a.get('id') in pend_acc)
+    pend = ', '.join(xlock_label(accs, a) for a in accs if a.get('id') in pend_acc)
     many = len(accs) > 1
-    how = (('줄 때는 JSON "xlock" 에 그 계정 @아이디 (여러 계정이면 "@a, @b").' if many else '줄 때는 JSON "xlock" 을 true 로.') if json_key
-           else ('줄 때는 맨 첫 줄에 [비번: @아이디] 만 따로 써 (여러 계정을 같이 주면 [비번: @a, @b]).' if many else '줄 때는 맨 첫 줄에 [비번] 만 따로 써.'))
+    how = (('줄 때는 JSON "xlock" 에 위 목록의 계정 이름 그대로 (여러 계정이면 쉼표로: "@a, X 계정 2").' if many else '줄 때는 JSON "xlock" 을 true 로.') if json_key
+           else ('줄 때는 맨 첫 줄에 [비번: 위 목록의 계정 이름 그대로] 만 따로 써 (여러 계정을 같이 주면 쉼표로: [비번: @a, X 계정 2]).' if many else '줄 때는 맨 첫 줄에 [비번] 만 따로 써.'))
     return ('# 민정의 X(트위터) 비번 — 시온이 맡아 둔 것\n'
             '민정은 X 때문에 스트레스를 너무 받고 끊지를 못해서, 스스로 X 비번을 아무도 모르는 걸로 바꾸고 시온에게 맡겼어. 민정은 비번을 몰라.\n'
             f"- 맡긴 계정과 보상 조건 (민정이 정함){' — 계정마다 따로, 조건을 해낸 그 계정만' if many else ''}:\n{cond}\n"

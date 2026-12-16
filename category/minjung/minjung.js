@@ -3783,7 +3783,11 @@ export function init() {
     }
     // 계정 여러 개: xlock.accs [{ id, handle(@아이디), ct, cond, at, last, old }] (예전 한 개짜리 xlock.ct 는 첫 계정으로 읽음)
     const xlHandle = h => { h = String(h || '').trim().replace(/^@+/, ''); return h ? '@' + h : ''; };
-    const xlName = a => (a && a.handle) || 'X 계정';
+    const xlName = a => {   // 아이디 없으면 'X 계정 2' 처럼 번호 (시온이 보는 이름과 같게)
+        if (a && a.handle) return a.handle;
+        const l = xlAccs(xlState()), i = a ? l.findIndex(x => x.id === a.id) : -1;
+        return l.length > 1 && i >= 0 ? `X 계정 ${i + 1}` : 'X 계정';
+    };
     const xlSeen = a => { const l = Array.isArray(a.seen) ? a.seen.slice() : []; if (a.last && !l.includes(a.last)) l.push(a.last); return l.sort(); };   // 본 날 전부 (예전엔 마지막 하나만 last)
     const xlWhen = t => t ? String(t).slice(0, 16).replace('T', ' ') : '';
     function xlPut(fn) {   // accs 고치기 (지금 화면 + 저장소 둘 다 같은 함수로)
