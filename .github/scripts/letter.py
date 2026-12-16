@@ -3058,7 +3058,8 @@ def xlock_reveal_many(store, wants):
     if isinstance(wants, (list, tuple)):
         ws = [str(w) for w in wants]
     else:
-        ws = [w for w in re.split(r'[\s,，·/]+', str(wants or '')) if w] or ['']
+        t = str(wants or '').strip()
+        ws = re.findall(r'@[\w.]+', t) or [w.strip() for w in re.split(r'[,，·/]+', t) if w.strip()] or ['']
     out, seen = [], set()
     for w in ws:
         rv = xlock_reveal(store, w, skip=seen)
