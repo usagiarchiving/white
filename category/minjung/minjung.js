@@ -3835,8 +3835,8 @@ export function init() {
         const accs = xlAccs(xl), pend = xlPends(xl);
         xlBox(doc, `<div class="xl-t">X 비번 맡기기</div>
             ${pend.length ? `<p class="xl-s">안 열어 본 쪽지가 있어요 · ${pend.map(rv => esc(xlName(accs.find(a => a.id === rv.acc) || accs[0]))).join(', ')}</p>` : ''}
-            <div>${accs.map(a => `<div class="xl-acc"><div class="h"><b>${esc(xlName(a))}</b><small>맡긴 날 ${esc(xlWhen(a.at))}${xlSeen(a).length ? ' · 본 날 ' + xlSeen(a).map(x => esc(xlWhen(x))).join(', ') : ''}</small></div>
-                <button data-ghost data-cond="${esc(a.id)}">조건</button><button data-ghost data-re="${esc(a.id)}">다시 맡기기</button></div>`).join('') || '<p class="xl-s">아직 맡긴 계정이 없어요</p>'}</div>
+            <div>${accs.map(a => `<div class="xl-acc"><div class="h" data-cond="${esc(a.id)}" style="cursor:pointer"><b>${esc(xlName(a))}${a.handle ? '' : ' <small style="color:#e0607e">· @아이디 넣기</small>'}</b><small>맡긴 날 ${esc(xlWhen(a.at))}${xlSeen(a).length ? ' · 본 날 ' + xlSeen(a).map(x => esc(xlWhen(x))).join(', ') : ''}</small></div>
+                <button data-ghost data-cond="${esc(a.id)}">수정</button><button data-ghost data-re="${esc(a.id)}">다시 맡기기</button></div>`).join('') || '<p class="xl-s">아직 맡긴 계정이 없어요</p>'}</div>
             <div class="xl-b"><button data-x="add">계정 추가</button><button data-ghost data-x="no">닫기</button></div>`, (bg, close) => {
             bg.querySelector('[data-x=no]').addEventListener('click', close);
             bg.querySelector('[data-x=add]').addEventListener('click', () => { close(); xlAdd(doc); });
@@ -3846,11 +3846,12 @@ export function init() {
     }
     function xlCond(doc, id) {
         const a = xlAccs(xlState()).find(x => x.id === id); if (!a) return;
-        xlBox(doc, `<div class="xl-t">${esc(xlName(a))} · 보상 조건</div>
-            <div class="xl-lb">계정</div><input data-x="h" value="${esc(a.handle || '')}" placeholder="@아이디" autocapitalize="off" autocomplete="off" spellcheck="false">
+        xlBox(doc, `<div class="xl-t">${esc(xlName(a))} · 수정</div>
+            <div class="xl-lb">계정 @아이디</div><input data-x="h" value="${esc(a.handle || '')}" placeholder="@아이디" autocapitalize="off" autocomplete="off" spellcheck="false">
             <div class="xl-lb">보상 조건</div><textarea data-x="cond" rows="3" placeholder="예: 오늘 할 일 다 하기 · 3시간 공부하기">${esc(a.cond || '')}</textarea>
             <div class="xl-b"><button data-x="save">저장</button><button data-ghost data-x="no">닫기</button></div>`, (bg, close) => {
             const q = k => bg.querySelector(`[data-x=${k}]`);
+            if (!a.handle) setTimeout(() => q('h').focus(), 50);
             q('no').addEventListener('click', () => { close(); xlOpen(doc); });
             q('save').addEventListener('click', () => {
                 xlEdit(id, { cond: q('cond').value.trim(), handle: xlHandle(q('h').value) }).then(() => { toast('저장했어요'); close(); xlOpen(doc); })
