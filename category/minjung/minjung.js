@@ -3828,9 +3828,9 @@ export function init() {
             });
             return;
         }
-        const accs = xlAccs(xl), rv = xl.rv && xl.rv.ct ? xl.rv : null;
+        const accs = xlAccs(xl), pend = xlPends(xl);
         xlBox(doc, `<div class="xl-t">X 비번 맡기기</div>
-            ${rv ? `<p class="xl-s">안 열어 본 쪽지가 있어요 · ${esc(xlName(accs.find(a => a.id === rv.acc) || accs[0]))}</p>` : ''}
+            ${pend.length ? `<p class="xl-s">안 열어 본 쪽지가 있어요 · ${pend.map(rv => esc(xlName(accs.find(a => a.id === rv.acc) || accs[0]))).join(', ')}</p>` : ''}
             <div>${accs.map(a => `<div class="xl-acc"><div class="h"><b>${esc(xlName(a))}</b><small>맡긴 날 ${esc(xlWhen(a.at))}${xlSeen(a).length ? ' · 본 날 ' + xlSeen(a).map(x => esc(xlWhen(x))).join(', ') : ''}</small></div>
                 <button data-ghost data-cond="${esc(a.id)}">조건</button><button data-ghost data-re="${esc(a.id)}">다시 맡기기</button></div>`).join('') || '<p class="xl-s">아직 맡긴 계정이 없어요</p>'}</div>
             <div class="xl-b"><button data-x="add">계정 추가</button><button data-ghost data-x="no">닫기</button></div>`, (bg, close) => {
@@ -3915,8 +3915,11 @@ export function init() {
         });
     }
     // 시온이 준 쪽지 열기: 이 기기 열쇠로 풀어서 딱 한 번 (열자마자 쪽지 지우고 기기 열쇠도 새로)
+    // 안 열어 본 쪽지들 (계정마다 한 장 · 예전 rv 하나짜리도)
+    const xlPends = xl => Object.values(xl.rvs || {}).concat(xl.rv ? [xl.rv] : []).filter(r => r && r.ct);
+    const xlRv = (xl, id) => xlPends(xl).find(r => r.id === id) || null;
     async function xlShow(rid, doc) {
-        const xl = xlState(), rv = xl.rv;
+        const xl = xlState(), rv = xlRv(xl, rid);
         if (!rv || rv.id !== rid || !rv.ct) { xlBox(doc, `<div class="xl-t">이미 본 쪽지예요 🔒</div><p>시온이 딱 한 번만 보여 준댔어요.</p><div class="xl-b"><button data-x="no">알겠어</button></div>`, (bg, close) => bg.querySelector('[data-x=no]').addEventListener('click', close)); return; }
         if (sionNeedToken()) return;
         let d = null; try { d = await xlIdb(st => st.get('dev')); } catch (e) {}
@@ -3926,12 +3929,13 @@ export function init() {
         let pw = '';
         try { pw = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'RSA-OAEP' }, d.priv, xlUnB64(rv.ct[d.id]))); }
         catch (e) { xlAsk(doc, '쪽지를 풀지 못했어요.\n' + (e.message || e), 'OK', false); return; }
-        const nd = await xlNewDev().catch(() => null), at = stamp();   // 기기 열쇠 새로 (지난 쪽지는 이제 이 기기로도 못 풂)
+        const more = xlPends(xl).some(r => r.id !== rid && r.ct[d.id]);   // 이 기기로 열 쪽지가 더 남았으면 열쇠는 그대로
+        const nd = more ? null : await xlNewDev().catch(() => null), at = stamp();   // 기기 열쇠 새로 (지난 쪽지는 이제 이 기기로도 못 풂)
         const devs = Object.assign({}, xl.devs, nd ? { [nd.id]: nd.pub } : {}), old = {};   // 다시 맡길 때 '지금 비번'으로 보여 줄 것 (기기마다 잠가 둠)
         await Promise.all(Object.entries(devs).map(([k, pub]) => xlEncrypt(pub, pw).then(c => { old[k] = c; }).catch(() => {})));
         const aid = acc && acc.id;
         xlPut((accs, x) => {
-            delete x.rv; x.last = at; x.devs = Object.assign({}, x.devs, nd ? { [nd.id]: nd.pub } : {});
+            if (x.rvs) delete x.rvs[rid]; if (x.rv && x.rv.id === rid) delete x.rv; x.last = at; x.devs = Object.assign({}, x.devs, nd ? { [nd.id]: nd.pub } : {});
             const a = accs.find(y => y.id === aid); if (a) { a.seen = xlSeen(a).concat([at]).slice(-60); a.last = at; if (Object.keys(old).length) a.old = old; }
         }).catch(e => console.warn('xlock seen', e));
         sionRefresh();
@@ -3943,7 +3947,7 @@ export function init() {
         });
     }
     // 메시지 · 대화 줄: 시온이 준 쪽지 (안 열었으면 열기 버튼)
-    const xlRowHtml = r => { const rv = xlState().rv || {}, live = rv.id === r.xl, acc = xlAccs(xlState()).find(a => a.id === rv.acc); return `<button class="sn-b sn-xlb" data-act="sn-xl" data-xl="${esc(r.xl)}" style="cursor:pointer;text-align:left">${live ? `🔑 ${esc(acc && acc.handle ? acc.handle + ' ' : 'X ')}비번 쪽지<br><small style="opacity:.7">한 번만 볼 수 있어요 · 누르면 열기</small>` : '🔒 이미 본 비번 쪽지'}</button>`; };
+    const xlRowHtml = r => { const rv = xlRv(xlState(), r.xl) || {}, live = !!rv.id, acc = xlAccs(xlState()).find(a => a.id === rv.acc); return `<button class="sn-b sn-xlb" data-act="sn-xl" data-xl="${esc(r.xl)}" style="cursor:pointer;text-align:left">${live ? `🔑 ${esc(acc && acc.handle ? acc.handle + ' ' : 'X ')}비번 쪽지<br><small style="opacity:.7">한 번만 볼 수 있어요 · 누르면 열기</small>` : '🔒 이미 본 비번 쪽지'}</button>`; };
     /* 말 고치기 카드 (메시지 · 대화 같은 모양 — chat-ui.css .ch-ed): 글 + 보낸 날짜 · 시각
        at: 기록된 시각 · kst: 메시지처럼 '적힌 시각 그대로'(+09:00 등 붙은 그대로) · 아니면 ISO(기기 시간으로 보여 줌)
        → { text?(바뀐 때만), at?(바뀐 때만) } 또는 null */

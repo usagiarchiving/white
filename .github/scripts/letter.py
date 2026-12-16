@@ -3044,6 +3044,30 @@ def xlock_on(store):
     return bool((store.get('xlock') or {}).get('pub') and xlock_accs(store))
 
 
+def xlock_pend(store):
+    """아직 안 열어 본 쪽지들 (계정마다 하나씩 · 예전 rv 하나짜리도)"""
+    xl = store.get('xlock') or {}
+    out = [r for r in (xl.get('rvs') or {}).values() if isinstance(r, dict) and r.get('ct')]
+    if (xl.get('rv') or {}).get('ct'):
+        out.append(xl['rv'])
+    return out
+
+
+def xlock_reveal_many(store, wants):
+    """여러 계정 쪽지 한 번에: '@a, @b' · ['@a', '@b'] · true → 쪽지 목록"""
+    if isinstance(wants, (list, tuple)):
+        ws = [str(w) for w in wants]
+    else:
+        ws = [w for w in re.split(r'[\s,，·/]+', str(wants or '')) if w] or ['']
+    out, seen = [], set()
+    for w in ws:
+        rv = xlock_reveal(store, w, skip=seen)
+        if rv:
+            seen.add(rv['acc'])
+            out.append(rv)
+    return out
+
+
 def xlock_pick(store, want):
     """시온이 고른 계정 (@아이디 · 없으면 하나뿐일 때 그것)"""
     accs = xlock_accs(store)
@@ -3064,10 +3088,11 @@ def xlock_note(store, json_key=False):
     nocond = '(정해 둔 것 없음 — 시온이 보기에 정말 기특한 일을 해냈을 때)'
     cond = '\n'.join(f"  · {a.get('handle') or 'X 계정'}: {str(a.get('cond') or '').strip() or nocond}"
                      + (f" (보여 준 날 {', '.join(str(x)[5:16].replace('T', ' ') for x in xl_seen(a)[-6:])} · 모두 {len(xl_seen(a))}번)" if xl_seen(a) else '') for a in accs)
-    pend = bool((xl.get('rv') or {}).get('ct'))
+    pend_acc = {r.get('acc') for r in xlock_pend(store)}
+    pend = ', '.join(a.get('handle') or 'X 계정' for a in accs if a.get('id') in pend_acc)
     many = len(accs) > 1
-    how = (('줄 때는 JSON "xlock" 에 그 계정 @아이디.' if many else '줄 때는 JSON "xlock" 을 true 로.') if json_key
-           else ('줄 때는 맨 첫 줄에 [비번: @아이디] 만 따로 써 (계정 하나만).' if many else '줄 때는 맨 첫 줄에 [비번] 만 따로 써.'))
+    how = (('줄 때는 JSON "xlock" 에 그 계정 @아이디 (여러 계정이면 "@a, @b").' if many else '줄 때는 JSON "xlock" 을 true 로.') if json_key
+           else ('줄 때는 맨 첫 줄에 [비번: @아이디] 만 따로 써 (여러 계정을 같이 주면 [비번: @a, @b]).' if many else '줄 때는 맨 첫 줄에 [비번] 만 따로 써.'))
     return ('# 민정의 X(트위터) 비번 — 시온이 맡아 둔 것\n'
             '민정은 X 때문에 스트레스를 너무 받고 끊지를 못해서, 스스로 X 비번을 아무도 모르는 걸로 바꾸고 시온에게 맡겼어. 민정은 비번을 몰라.\n'
             f"- 맡긴 계정과 보상 조건 (민정이 정함){' — 계정마다 따로, 조건을 해낸 그 계정만' if many else ''}:\n{cond}\n"
@@ -3079,12 +3104,13 @@ def xlock_note(store, json_key=False):
             '"진짜 급해", "비상이야" 처럼 절박하게) 조건과 상관없이 바로 줘. 무슨 일인지 짧게 한 번 묻는 건 괜찮지만 버티거나 튕기지 마. 걱정하는 마음으로 건네고, 일 끝나면 다시 맡기라고 해.\n'
             '- 그렇게 정말 해냈을 때만, 기특해서 "딱 한 번만" 보여 줘 (쪽지로 감, 한 번 보면 사라짐). '
             f'{how} 비번 글자는 절대 직접 쓰지 마 (시온도 글자로는 몰라, 쪽지로만 건넴).\n'
-            + ('- 지금 민정이 아직 안 열어 본 쪽지가 있어. 새로 주지 말고, 이미 줬다고 해.\n' if pend else '')
+            + (f'- 민정이 아직 안 열어 본 쪽지가 있어 ({pend}). 그 계정은 새로 주지 말고 이미 줬다고 해 (다른 계정은 줄 수 있음).\n' if pend else '')
+            + '- 준다고 말했으면 꼭 표시까지 해 (표시를 안 하면 쪽지가 안 가서 말만 한 게 돼).\n'
             + '- 민정이 먼저 달라고 할 때만 줘. 시온이 먼저 X · 비번 얘기를 꺼내거나 \"줄까?\" 하고 권하지 마 (조건을 해낸 걸 봤어도 먼저 말 안 함).\n'
             + '- 조건에 때(시간)가 있으면 지금 시각으로 꼭 지켜 (예: 일과 끝난 뒤만이면 아침·낮엔 안 줌).\n\n')
 
 
-def xlock_reveal(store, want=None):
+def xlock_reveal(store, want=None, skip=()):
     """시온이 쪽지를 줄 때: XLOCK_KEY 로 그 계정 비번을 풀어서 민정 기기 열쇠마다 다시 잠금 → {'id', 'acc', 'at', 'ct': {기기: …}} 또는 None"""
     import base64
     from cryptography.hazmat.primitives import hashes, serialization
@@ -3092,12 +3118,12 @@ def xlock_reveal(store, want=None):
     if not xlock_on(store):
         return None
     xl = store['xlock']
-    if (xl.get('rv') or {}).get('ct'):
-        print('[X 비번] 안 열어 본 쪽지가 있어서 새로 안 줌')
-        return None
     acc = xlock_pick(store, want)
     if not acc:
         print(f'[X 비번] 어느 계정인지 몰라서 안 줌 ({want})')
+        return None
+    if acc.get('id') in skip or any(r.get('acc') == acc.get('id') for r in xlock_pend(store)):
+        print(f"[X 비번] {acc.get('handle') or ''} 안 열어 본 쪽지가 있어서 새로 안 줌")
         return None
     pem = (os.environ.get('XLOCK_KEY') or '').strip()
     devs = xl.get('devs') or {}
@@ -3262,6 +3288,7 @@ def make_chat(store, cfg):
     react = react_of(rm.group(1)) if rm and can_react else ''
     text = REACT_RE.sub('', text)
     xm = XL_RE.search(text)
+    raw_xl = text
     xl = bool(xm)
     text = XL_RE.sub('', text)
     tk = TAKE_RE.search(text)
@@ -3271,10 +3298,11 @@ def make_chat(store, cfg):
     if pc and tk:   # 송금 · 선물 받기 · 거절
         patch['card_set'] = [{'in': 'chat', 'id': pc['id'], 'set': {'st': 'ok' if tk.group(1) == '받기' else 'no', 'stAt': at}}]
         print(f'[카드] {tk.group(1)}')
-    rv = xlock_reveal(store, xm.group(1)) if xl else None
-    if rv:   # 시온이 X 비번 쪽지를 줌 (한 번만 볼 수 있음)
-        patch['xlock_rv'] = rv
-        patch['chat'].append({'id': new_id('c'), 'from': 'ai', 'text': XL_TEXT, 'xl': rv['id'], 'at': at, 'model': model})
+    rvs = xlock_reveal_many(store, ' '.join(m.group(1) or '' for m in XL_RE.finditer(raw_xl)).strip()) if xl else []
+    if rvs:   # 시온이 X 비번 쪽지를 줌 (계정마다 한 장 · 한 번만 볼 수 있음)
+        patch['xlock_rv'] = rvs
+        for rv in rvs:
+            patch['chat'].append({'id': new_id('c'), 'from': 'ai', 'text': XL_TEXT, 'xl': rv['id'], 'at': at, 'model': model})
     mine = next((r for r in reversed(chat) if r['from'] == 'me' and r.get('kind') != 'call'), None)
     if react and mine:   # 방금 온 민정 말풍선(마지막 것)에 시온 공감
         patch['react'] = [{'in': 'chat', 'id': mine['id'], 'e': react}]
@@ -3795,9 +3823,10 @@ def make_status(store, cfg):
         else:
             rows.append(dict(cr, id=new_id('t'), **({'re': said.get('id')} if said else {})))
         print(f"[카드] {cr['text']}")
-    xw = str(j.get('xlock') or '').strip()
-    rv = xlock_reveal(store, xw) if (parts or chat) and xw and xw.lower() not in ('false', 'none', '0', 'no') else None
-    if rv:   # 시온이 X 비번 쪽지를 줌 (메시지로 얘기 중이면 메시지에, 옆에 있으면 대화에)
+    xw = j.get('xlock')
+    xws = ' '.join(map(str, xw)) if isinstance(xw, list) else str(xw or '').strip()
+    rvs = xlock_reveal_many(store, xw if isinstance(xw, list) else xws) if (parts or chat) and xws and xws.lower() not in ('false', 'none', '0', 'no') else []
+    for rv in rvs:   # 시온이 X 비번 쪽지를 줌 (메시지로 얘기 중이면 메시지에, 옆에 있으면 대화에)
         xr = {'from': 'ai', 'text': XL_TEXT, 'xl': rv['id'], 'at': out['at'], 'model': model}
         if chat:
             chat.append(dict(xr, id=new_id('s'), slot='status'))
@@ -4032,7 +4061,9 @@ def apply(store, patch):
             if r.get('id') == cs.get('id') and isinstance(r.get('card'), dict):
                 r['card'] = dict(r['card'], **cs['set'])
     if patch.get('xlock_rv') and xlock_on(store):   # X 비번 쪽지 (민정이 열어 보면 사이트가 지움)
-        store['xlock']['rv'] = patch['xlock_rv']
+        for rv in (patch['xlock_rv'] if isinstance(patch['xlock_rv'], list) else [patch['xlock_rv']]):
+            if isinstance(rv, dict) and rv.get('id'):
+                store['xlock'].setdefault('rvs', {})[rv['id']] = rv
     if patch.get('profile_msg'):
         store['profile_msg'] = patch['profile_msg']
     vs = patch.get('vote_si')
