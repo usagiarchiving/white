@@ -1,6 +1,6 @@
 <!-- 케덕 백업 — 케이브덕 대화를 북마클릿(grab.js)으로 받아 날짜별로 보관 (원본 그대로 · 중복은 id 로 합침)
      데이터: minjung/caveduck/index.json (방 목록) · minjung/caveduck/<세션UUID>.json (턴들) · 형식은 minjung/caveduck/README.md -->
-<link rel="stylesheet" href="category/caveduck/caveduck.css?v=13">
+<link rel="stylesheet" href="category/caveduck/caveduck.css?v=14">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 
 <div class="cv" id="cv">
@@ -18,12 +18,12 @@
     <!-- 케덕 메모리 글을 드래그하면 뜨는 버튼 · 턴 골라 넣기 막대 -->
     <div class="cv-pop" id="cv-pop" hidden>
         <div data-ctx="mem"><button type="button" data-act="selmem">고른 글 시온 기억에 넣기</button></div>
-        <div data-ctx="turn"><button type="button" data-act="clip" data-v="mem">기억 상자</button><button type="button" data-act="clip" data-v="ex">대사 예시</button><i></i><button type="button" data-act="hlm" class="mi">민트 형광</button><button type="button" data-act="hlp" class="pk">핑크 형광</button></div>
+        <div data-ctx="turn"><button type="button" data-act="clip" data-v="mem">기억 상자</button><button type="button" data-act="clip" data-v="ex">대사 예시</button><i></i><button type="button" data-act="hlm" class="mi">민트 형광</button><button type="button" data-act="hlp" class="pk">핑크 형광</button><i></i><button type="button" data-act="theart" class="hh">♥ 이 턴</button></div>
     </div>
     <div class="cv-selbar" id="cv-selbar" hidden><span>넣을 턴을 눌러요</span><button type="button" class="sub" data-act="msel-off">취소</button><button type="button" data-act="msel-put">시온 기억에 넣기</button></div>
     <!-- ✎ 누르면 뜨는 메뉴 -->
     <div class="cv-menu" id="cv-menu" hidden>
-        <button type="button" data-mode="style"><b>꾸미기</b><span>드래그해서 색·형광 · 줄 눌러 민트/핑크 (키보드 없이)</span></button>
+        <button type="button" data-mode="style"><b>꾸미기</b><span>드래그 → 색·형광 · 줄 → 민트/핑크</span></button>
         <button type="button" data-mode="edit"><b>글 고치기</b><span>키보드로 직접</span></button>
         <button type="button" data-mode="msel"><b>턴 골라 시온 기억</b><span>제목만 늘 · 얘기 나오면 원문</span></button>
         <button type="button" data-mode="ep"><b>에피소드 만들기</b><span>시작 턴 → 끝 턴</span></button>
@@ -67,6 +67,6 @@
 </div>
 
 <script type="module">
-    import { init } from './category/caveduck/caveduck.js?v=17';
+    import { init } from './category/caveduck/caveduck.js?v=18';
     init();
 </script>

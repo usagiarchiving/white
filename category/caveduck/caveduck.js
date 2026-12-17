@@ -1515,6 +1515,20 @@ function eachLine(raw, fn) {   // 줄마다 (뒤에서부터 · 위치 안 꼬�
     for (let j = ls.length - 1; j >= 0; j--) raw = fn(raw, ls[j][0], ls[j][1]);
     return raw;
 }
+// 마지막에 고른 서식만 남김 (겹겹이 안 쌓이게): 안쪽 같은 종류는 풀고, 바로 바깥 같은 종류는 새 것으로 바꿈 · 똑같은 걸 또 누르면 풂
+function wrapOnce(raw, ls, x, y, w) {
+    const span = w[0].startsWith('<span'), loop = (s, re) => { let o; do { o = s; s = s.replace(re, '$1'); } while (o !== s); return s; };
+    let inner = raw.slice(x, y);
+    if (span) inner = loop(inner, /<span\b[^>]*>((?:(?!<\/?span\b)[\s\S])*?)<\/span\s*>/gi);
+    else if (w[0] === w[1]) { const ps = inner.split(w[0]); if (ps.length % 2) inner = ps.join(''); }
+    else inner = loop(inner, /<i>((?:(?!<\/?i>)[\s\S])*?)<\/i>/gi);
+    let X = x, Y = y, same = false, m, c;
+    for (;;) {
+        if (span) { m = /<span\b[^>]*>$/i.exec(raw.slice(ls, X)); c = /^<\/span\s*>/i.exec(raw.slice(Y)); if (!m || !c) break; if (m[0] === w[0]) same = true; X -= m[0].length; Y += c[0].length; }
+        else { if (raw.slice(X - w[0].length, X) !== w[0] || raw.slice(Y, Y + w[1].length) !== w[1] || X - w[0].length < ls) break; same = true; X -= w[0].length; Y += w[1].length; }
+    }
+    return raw.slice(0, X) + (same ? inner : w[0] + inner + w[1]) + raw.slice(Y);
+}
 function styleOp(k, val) {
     if (k === 'undo') {
         const h = st.hist.pop(); if (!h) return note('되돌릴 게 없어요');
@@ -1533,8 +1547,7 @@ function styleOp(k, val) {
             while (y > x && /\s/.test(raw[y - 1])) y--;
             if (x >= y) return raw;
             if (k === 'clear') { const L = lineParts(raw, ls, le); return raw.slice(0, L.i) + raw.slice(L.i, L.e).replace(MARKUP, '') + raw.slice(L.e); }
-            if (raw.slice(x - w[0].length, x) === w[0] && raw.slice(y, y + w[1].length) === w[1]) return raw.slice(0, x - w[0].length) + raw.slice(x, y) + raw.slice(y + w[1].length);   // 이미 그 서식이면 풂
-            return raw.slice(0, x) + w[0] + raw.slice(x, y) + w[1] + raw.slice(y);
+            return wrapOnce(raw, ls, x, y, w);
         });
         setRaw(key, raw);
         st.sr = null; try { getSelection().removeAllRanges(); } catch (e) {}
@@ -1654,6 +1667,7 @@ export function init() {
         if (a === 'msel-off') { st.msel = null; markSel(); redrawMem(); return note(''); }
         if (a === 'selmem') return work(b, '시온 기억 저장 중…', memSelPut);
         if (a === 'clip') return work(b, '상자에 넣는 중…', () => addClip(b.dataset.v));
+        if (a === 'theart') { const x = st.tsel; if (!x) return; const tid = x.key.split('|')[0]; return work(b, '저장 중…', async () => { await toggleHeart(tid); popDone(); note((st.data.hearts || {})[tid] ? '이 턴에 ♥ · 위 ♥ 칸에 모여요' : '♥ 뺐어요'); }); }
         if (a === 'hlm' || a === 'hlp') return work(b, '형광펜 칠하는 중…', () => addHl(a === 'hlm' ? 'm' : 'p'));
         if (['hlf', 'hl-go', 'clip-go', 'hl-del', 'hl-swap', 'clip-del', 'clip-swap', 'clip-ai'].includes(a)) return homeAct(a, b);
         if (a === 'tmem') return work(b, '시온 기억 저장 중…', async () => {
