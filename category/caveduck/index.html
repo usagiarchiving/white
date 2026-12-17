@@ -27,6 +27,8 @@
         <button type="button" data-mode="edit"><b>글 고치기</b><span>키보드로 직접</span></button>
         <button type="button" data-mode="msel"><b>턴 골라 시온 기억</b><span>제목만 늘 · 얘기 나오면 원문</span></button>
         <button type="button" data-mode="ep"><b>에피소드 만들기</b><span>시작 턴 → 끝 턴</span></button>
+        <button type="button" data-mode="dmap"><b>날짜 범위 맞추기</b><span>첫날 · 마지막 날 → 사이 날짜 비율대로</span></button>
+        <button type="button" data-mode="dup"><b>중복 턴 정리</b><span>글이 똑같은 턴 하나만 남기기</span></button>
     </div>
     <!-- 꾸미기: 화면 아래 툴바 (키보드 안 뜸) · 드래그하면 글자 서식, 줄을 누르면 줄 종류 -->
     <div class="cv-sb" id="cv-sb" hidden>
@@ -68,6 +70,6 @@
 </div>
 
 <script type="module">
-    import { init } from './category/caveduck/caveduck.js?v=24';
+    import { init } from './category/caveduck/caveduck.js?v=25';
     init();
 </script>

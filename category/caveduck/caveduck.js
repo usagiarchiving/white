@@ -46,10 +46,16 @@ function pickDate(x) {
     const m = /(\d{4})\s*[-.\/년]\s*(\d{1,2})\s*[-.\/월]\s*(\d{1,2})/.exec(String(x || ''));
     return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : '';
 }
-function storyDate(t) {
-    if (t.edit && t.edit.d) return t.edit.d;   // 내가 고친 날짜 (날짜 미상 · 잘못 잡힌 날)
+// 방 전체 날짜 맞추기 (방 파일 dayMap: 원래 이야기 날짜 → 바꾼 날짜 · 글 · 원본은 그대로)
+let DAYMAP = {};
+function rawDate(t) {
     const d = t.data || {}, w = Object.assign({}, d.player_widget_template_value || {}, (t.edit && t.edit.st) || {});
     return pickDate(w['날짜'] || w.date) || pickDate((d.inline_scene_context || {}).date) || pickDate((d.environment_state || {}).time) || pickDate(emoDate(t));
+}
+function storyDate(t) {
+    if (t.edit && t.edit.d) return t.edit.d;   // 내가 고친 날짜 (날짜 미상 · 잘못 잡힌 날)
+    const r = rawDate(t);
+    return (r && DAYMAP[r]) || r;
 }
 // 턴 수 · 날짜 범위 · 이야기 달별 턴 수 (홈에서 달 버튼으로 바로 가기)
 function sumOf(turns) {
@@ -85,7 +91,7 @@ function storyDays(turns) {
     const first = out.find(Boolean) || '';
     return out.map((d, i) => d || first || dayOf(turns[i].at));
 }
-const storyTime = t => { const w = (t.data && t.data.player_widget_template_value) || {}; const m = /(\d{1,2}):(\d{2})/.exec(String(w['시간'] || (t.data && t.data.inline_scene_context || {}).time || emoDate(t))); return m ? m[1].padStart(2, '0') + ':' + m[2] : ''; };
+const storyTime = t => { const w = (t.data && t.data.player_widget_template_value) || {}; const m = /(\d{1,2}):(\d{2})/.exec(String(w['시간'] || (t.data && t.data.inline_scene_context || {}).time || emoDate(t) || (t.data && t.data.environment_state || {}).time || '')); return m ? m[1].padStart(2, '0') + ':' + m[2] : ''; };
 const tKey = t => { const s = kst(t.at); return (s || '9999') + '|' + String(t.id).padStart(16, '0'); };
 
 /* ---------------- 저장 (합치기) ----------------
@@ -151,12 +157,18 @@ function mergeInto(cur, list, now, res) {
     return cur;
 }
 async function save(pk, onProg) {
+    const keep = DAYMAP;
+    try { return await saveIn(pk, onProg); } finally { DAYMAP = keep; }
+}
+// 글이 똑같은 턴 (이어하기 방에 예전 대화가 또 들어온 것 등) → 하나만
+const sigOf = t => { const x = textOf(t.data || {}), s = ((x.q || '') + '\u0001' + (x.a || '')).replace(/\s+/g, ' ').trim(); return s.length >= 20 ? s : ''; };
+async function saveIn(pk, onProg) {
     if (!pk || pk.type !== 'cvd-data' || !UUID.test(pk.uuid || '') || !Array.isArray(pk.turns)) throw new Error('케덕 백업 내용이 아니에요');
     if (!window.ghdb || !window.ghdb.hasToken()) throw new Error('이 기기에 GitHub 토큰이 없어요');
     const repo = (await R()), now = new Date().toISOString(), uuid = pk.uuid;
     const resM = {};   // 달별로 따로 셈 (커밋이 다시 시도돼도 두 번 안 셈)
     // 받은 턴 다듬기 (상태창 틀은 방에 하나만)
-    const inc = [];
+    const inc = []; let dupN = 0;
     for (const n of pk.turns) {
         if (n == null || n.id == null || !n.data) continue;
         if (n.data.player_widget_template && !pk.widget) pk.widget = { template: n.data.player_widget_template, labels: n.data.player_widget_template_labels || null };
@@ -164,6 +176,10 @@ async function save(pk, onProg) {
     }
     // 예전 형식(방 파일 하나에 턴 전부)이면 이번에 달별로 옮김
     const old = await repo.readJSON(roomPath(uuid), null).catch(() => null);
+    DAYMAP = (old && old.dayMap) || {};
+    // 받은 것 안에서 글이 똑같은 턴은 먼저 하나만 (오래된 것 남김)
+    { const seen = new Set(), keep = []; inc.sort((a, b) => tKey(a) < tKey(b) ? -1 : 1).forEach(t => { const g = sigOf(t); if (g && seen.has(g)) { dupN++; return; } if (g) seen.add(g); keep.push(t); }); inc.length = 0; inc.push(...keep); }
+    const mSig = {}, mDup = {};   // 달 파일 사이 중복 (오래된 달 것 남김 · 커밋 다시 해도 같게 달마다 따로 셈)
     const legacy = old && Array.isArray(old.turns) ? old.turns : [];
     const byMonth = {};
     const add = (m, k, t) => { (byMonth[m] = byMonth[m] || { legacy: [], inc: [] })[k].push(t); };
@@ -184,6 +200,10 @@ async function save(pk, onProg) {
             cur = cur && Array.isArray(cur.turns) ? cur : { turns: [] };
             if (byMonth[m].legacy.length) mergeInto(cur, byMonth[m].legacy, now, null);
             mergeInto(cur, byMonth[m].inc, now, resM[m] = { added: 0, changed: 0, same: 0 });
+            const prior = new Set(); Object.keys(mSig).forEach(k => { if (k < m) mSig[k].forEach(g => prior.add(g)); });
+            const mine = new Set(); mDup[m] = 0;
+            cur.turns = cur.turns.filter(t => { const g = sigOf(t); if (!g) return true; if ((prior.has(g) || mine.has(g)) && !t.edit) { mDup[m]++; return false; } mine.add(g); return true; });
+            mSig[m] = mine;
             sums[m] = sumOf(cur.turns);
             return cur;
         } };
@@ -217,7 +237,25 @@ async function save(pk, onProg) {
     await repo.commit('케덕 백업 ' + (pk.charName || uuid.slice(0, 8)) + ' · 방 정보', {}, j);
     const res = { added: 0, changed: 0, same: 0 };
     Object.values(resM).forEach(r => { res.added += r.added; res.changed += r.changed; res.same += r.same; });
+    res.dup = dupN + Object.values(mDup).reduce((a, n) => a + n, 0);
     return res;
+}
+
+/* ---------------- 분기 (케덕에서 갈래를 판 방들) ----------------
+   처음 보는 방이면 기존 방에 합칠지 물어봄 → 색인 alias {갈래 uuid: 합칠 방} · 같은 글은 저장할 때 하나로 */
+async function branchOf(pk) {
+    const idx = await (await R()).readJSON(IDX, { rooms: {} }).catch(() => ({ rooms: {} }));
+    const rooms = idx.rooms || {};
+    let to = (idx.alias || {})[pk.uuid];
+    if (!to && !rooms[pk.uuid]) {
+        const list = Object.entries(rooms).sort((a, b) => (b[1].at || '') < (a[1].at || '') ? -1 : 1);
+        const same = list.filter(([, r]) => r.char && pk.charName && r.char === pk.charName), cand = (same.length ? same : list)[0];
+        if (cand && await ask({ title: '처음 보는 방 (분기?)', msg: `케덕에서 처음 받는 방이에요 · ${pk.turns.length}턴\n기존 '${cand[1].char || '이름 없음'}' 방(${cand[1].count || 0}턴)에 합칠까요?\n같은 글은 하나로 합쳐지고, 다음부터 이 방은 자동으로 거기에 들어가요.`, ok: '합치기', no: '새 방으로' })) {
+            to = cand[0];
+            await saveIdx(cur => { cur.alias = Object.assign({}, cur.alias || {}, { [pk.uuid]: to }); return cur; }, '케덕 백업: 분기 방 합침');
+        }
+    }
+    return to && to !== pk.uuid ? Object.assign({}, pk, { uuid: to, from: pk.uuid }) : pk;
 }
 
 /* ---------------- 북마클릿에서 받기 ---------------- */
@@ -233,10 +271,11 @@ function listen() {
         note('케덕에서 ' + e.data.turns.length + '턴 받는 중…');
         const ld = root.querySelector('#cv-load'); ld.querySelector('span').textContent = '케덕 백업 저장 중…'; ld.hidden = false;
         try {
-            const r = await save(e.data, msg => { reply({ type: 'cvd-progress', msg }); note(msg); ld.querySelector('span').textContent = msg; });
+            const pk = await branchOf(e.data);
+            const r = await save(pk, msg => { reply({ type: 'cvd-progress', msg }); note(msg); ld.querySelector('span').textContent = msg; });
             reply(Object.assign({ type: 'cvd-saved' }, r));
-            note(`저장했어요 · 새로 ${r.added}턴${r.changed ? ` · 바뀐 ${r.changed}턴` : ''} · 중복 ${r.same}턴`);
-            st.room = e.data.uuid; st.data = null; render();
+            note(`저장했어요 · 새로 ${r.added}턴${r.changed ? ` · 바뀐 ${r.changed}턴` : ''} · 중복 ${r.same}턴${r.dup ? ` · 글이 같은 ${r.dup}턴은 하나로` : ''}`);
+            st.room = pk.uuid; st.data = null; render();
         } catch (er) {
             reply({ type: 'cvd-error', msg: er.message || String(er) });
             note('저장 실패: ' + (er.message || er));
@@ -335,7 +374,7 @@ async function render() {
         const want = st.room;
         const d = await (await R()).readJSON(roomPath(want), null).catch(() => null);
         if (st.room !== want) return;
-        st.data = d || {};
+        st.data = d || {}; DAYMAP = st.data.dayMap || {};
         st.mt = {};   // 불러온 달 → 턴들
         if (Array.isArray(st.data.turns)) st.legacy = true;   // 예전 형식 (다음 백업 때 달별로 옮겨짐)
         else { st.legacy = false; st.data.turns = []; await loadMonth(); if (st.room !== want) return; }   // 최근 달 파일은 늘 (케덕 메모리 최신본이 맨 끝 턴에 있어서) · 고른 달은 아래에서
@@ -1448,6 +1487,55 @@ async function setDays(ts, d) {
         st.idx = null; if (st.data.months) Object.assign(st.data.months, sums);
     }
 }
+// 달별 턴 수 다시 (날짜 바꾼 뒤 · 첫 화면 달 카드)
+async function resum(ms) {
+    if (st.legacy) return;
+    const sums = {}; ms.forEach(m => { if (st.mt[m]) sums[m] = sumOf(st.mt[m]); });
+    if (!Object.keys(sums).length) return;
+    const uuid = st.room; let total = {};
+    await (await R()).commit('케덕 백업: 달 정보', {}, {
+        [roomPath(uuid)]: { fallback: null, mutate: cur => { cur = cur || { uuid }; cur.months = Object.assign({}, cur.months || {}, sums); total = totOf(cur.months); return cur; } },
+        [IDX]: { fallback: { rooms: {} }, mutate: cur => { cur = cur || { rooms: {} }; if (cur.rooms && cur.rooms[uuid]) Object.assign(cur.rooms[uuid], total); return cur; } } });
+    st.idx = null; if (st.data.months) Object.assign(st.data.months, sums);
+}
+// 날짜 범위 맞추기: 원래 이야기 날짜들을 첫날~마지막 날 사이로 비율대로 (순서 · 간격 유지 · 방 파일 dayMap · 비우면 원래대로)
+async function dayRange() {
+    await work(null, '전부 불러오는 중…', async () => { if (moreMonths().length) await loadAll(); });
+    const raws = [...new Set(st.data.turns.map(rawDate).filter(Boolean))].sort();
+    if (!raws.length) return note('날짜가 있는 턴이 없어요 · 날 묶음 ✎ 로 고쳐 주세요');
+    const cur = st.data.dayMap || {}, lo = raws[0], hi = raws[raws.length - 1];
+    const r = await ask({ title: '날짜 범위 맞추기', msg: `지금 이야기 날짜: ${lo} ~ ${hi} (${raws.length}일)\n첫날 · 마지막 날을 정하면 사이 날짜는 비율대로 맞춰요. 글 · 원본은 그대로 · 둘 다 비우면 원래대로.`,
+        fields: [{ label: '첫날', value: cur[lo] || lo, ph: '2026-01-02' }, { label: '마지막 날', value: cur[hi] || hi, ph: '2026-01-10' }], ok: '맞추기' });
+    if (!r) return;
+    const fx = v => v.trim().replace(/[./]/g, '-').replace(/^(\d{4})-(\d{1,2})-(\d{1,2})$/, (m, y, mo, d) => `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`);
+    const a = fx(r[0]), b = fx(r[1]);
+    let map = null;
+    if (a || b) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(a) || !/^\d{4}-\d{2}-\d{2}$/.test(b) || a > b) return note('날짜는 2026-01-02 처럼 · 첫날이 마지막 날보다 앞이어야 해요');
+        const ms = v => Date.parse(v + 'T00:00:00Z'), D = 864e5, span = ms(hi) - ms(lo), to = ms(b) - ms(a);
+        map = {}; raws.forEach(x => { const n = span ? Math.round((ms(x) - ms(lo)) / span * to / D) : 0; map[x] = new Date(ms(a) + n * D).toISOString().slice(0, 10); });
+    }
+    await work(null, '날짜 맞추는 중…', async () => {
+        const before = Object.keys(st.mt || {});
+        await saveRoom(c => { if (map) c.dayMap = map; else delete c.dayMap; }, `케덕 백업: 날짜 범위 ${map ? a + ' ~ ' + b : '원래대로'}`);
+        st.data.dayMap = map || undefined; DAYMAP = map || {};
+        await resum(before);
+        st.onlyM = null; st.openFor = null; await render();
+        note(map ? `${lo} ~ ${hi} → ${a} ~ ${b} 로 맞췄어요` : '원래 날짜로 돌렸어요');
+    });
+}
+// 중복 턴 정리: 글이 똑같은 턴 → 오래된 것 하나만 (고친 글 · 하트 있는 건 남김)
+async function dupClean() {
+    await work(null, '전부 불러오는 중…', async () => { if (moreMonths().length) await loadAll(); });
+    const hearts = st.data.hearts || {}, seen = new Map(), drop = [];
+    st.data.turns.slice().sort((a, b) => tKey(a) < tKey(b) ? -1 : 1).forEach(t => {
+        const g = sigOf(t); if (!g) return;
+        if (seen.has(g) && !t.edit && !hearts[t.id]) drop.push(String(t.id)); else if (!seen.has(g)) seen.set(g, t);
+    });
+    if (!drop.length) return note('글이 똑같은 턴이 없어요');
+    if (!await ask({ title: '중복 턴 정리', msg: `글이 똑같은 턴 ${drop.length}개를 지우고 오래된 것 하나씩만 남겨요.\n(내가 고친 턴 · 하트 턴은 그대로)`, ok: `${drop.length}턴 지우기`, danger: true })) return;
+    await work(null, `중복 ${drop.length}턴 지우는 중…`, async () => { endEdit(true); await delTurns(drop); st.onlyM = null; st.openFor = null; await render(); });
+}
 async function saveEdit() {
     if (!st.editing && !st.styling) return;
     const ch = [];
@@ -1803,6 +1891,8 @@ function sbInit() {
         if (m === 'style') return startStyle();
         if (m === 'edit') return startEdit();
         if (m === 'msel') { root.querySelector('.cv-mems') && (root.querySelector('.cv-mems').open = true); if (st.pick) { st.pick = null; markPick(); } st.msel = new Set(); markSel(); redrawMem(); return note('넣을 턴을 하나씩 눌러요 (여러 개 가능 · 날짜 펼쳐서)'); }
+        if (m === 'dmap') return dayRange();
+        if (m === 'dup') return dupClean();
         if (m === 'ep') { if (st.msel) { st.msel = null; markSel(); } st.pane = 'ep'; st.pick = {}; markPick(); redrawTools(); return note('에피소드 시작 턴을 눌러요'); }
     });
     document.addEventListener('click', e => { if (!menu.hidden && !e.target.closest('#cv-menu, #cv-fab')) menu.hidden = true; }, true);
@@ -1971,7 +2061,7 @@ export function init() {
         if (a === 'paste') {
             const ta = root.querySelector('#cv-paste');
             let pk; try { pk = JSON.parse(ta.value.trim()); } catch (er) { return note('케덕 백업 내용이 아니에요'); }
-            return work(b, '케덕 백업 저장 중…', async () => { const r = await save(pk); ta.value = ''; note(`저장했어요 · 새로 ${r.added}턴${r.changed ? ` · 바뀐 ${r.changed}턴` : ''} · 중복 ${r.same}턴`); st.room = pk.uuid; st.data = null; st.open = null; st.onlyM = null; st.openFor = null; await render(); });
+            return work(b, '케덕 백업 저장 중…', async () => { pk = await branchOf(pk); const r = await save(pk); ta.value = ''; note(`저장했어요 · 새로 ${r.added}턴${r.changed ? ` · 바뀐 ${r.changed}턴` : ''} · 중복 ${r.same}턴`); st.room = pk.uuid; st.data = null; st.open = null; st.onlyM = null; st.openFor = null; await render(); });
         }
     });
     render();

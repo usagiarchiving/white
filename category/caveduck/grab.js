@@ -258,7 +258,7 @@
             if (e.origin !== SITE || !e.data || typeof e.data !== 'object') return;
             if (e.data.type === 'cvd-ready' && !done && !sent) { sent = true; e.source.postMessage(pk, SITE); say('갠홈에 보내는 중… 저장될 때까지 기다려 주세요'); }
             if (e.data.type === 'cvd-progress') { tries = 0; say(e.data.msg); }
-            if (e.data.type === 'cvd-saved') { done = true; cleanup(); say('갠홈에 저장했어요 · 새로 ' + e.data.added + '턴' + (e.data.changed ? ' · 바뀐 ' + e.data.changed + '턴' : '') + ' · 중복 ' + e.data.same + '턴'); }
+            if (e.data.type === 'cvd-saved') { done = true; cleanup(); say('갠홈에 저장했어요 · 새로 ' + e.data.added + '턴' + (e.data.changed ? ' · 바뀐 ' + e.data.changed + '턴' : '') + ' · 중복 ' + e.data.same + '턴' + (e.data.dup ? ' · 글이 같은 ' + e.data.dup + '턴은 하나로' : '')); }
             if (e.data.type === 'cvd-error') { done = true; cleanup(); say('저장 실패: ' + e.data.msg); }
         }
         var iv = setInterval(function () {
