@@ -1,0 +1,35 @@
+/* 케덕 백업 — 사이트 디자인 값(theme.css) 그대로 · 다크 모드도 같이 */
+.cv {
+    --ink: var(--color-font); --ink-2: var(--color-font-sub); --line: var(--color-border); --fill: var(--color-content-sub); --pri: var(--color-primary);
+    max-width: 680px; margin: 0 auto; padding: 4px 0 140px;
+    color: var(--ink); font-family: var(--font); font-size: var(--font-size); line-height: 1.6;
+    word-break: keep-all; overflow-wrap: anywhere; overflow-x: clip;
+}
+.cv, .cv * { box-sizing: border-box; font-family: var(--font); }
+.cv button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.cv p { margin: 0; }
+.cv-top { display: flex; align-items: center; gap: 8px; padding: 6px 0 14px; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
+.cv-top h1 { margin: 0; font-size: var(--fs-xl); font-weight: var(--w-bold); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cv .cv-back { font-size: 26px; line-height: 1; width: 28px; color: var(--ink-2); }
+.cv-msg { background: var(--fill); border-radius: var(--round-s, 8px); padding: 8px 12px; margin-bottom: 10px; font-size: .9em; color: var(--pri); }
+.cv-empty { color: var(--ink-2); text-align: center; padding: 30px 0; font-size: .9em; }
+.cv-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+.cv .cv-room { display: flex; flex-direction: column; align-items: flex-start; text-align: left; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--round-m, 12px); }
+.cv-room span { font-size: .85em; color: var(--ink-2); }
+.cv-box { border-top: 1px solid var(--line); padding: 10px 0; }
+.cv-box summary, .cv-day summary { cursor: pointer; padding: 4px 0; }
+.cv-box ol { margin: 8px 0; padding-left: 20px; font-size: .9em; }
+.cv-box li { margin: 3px 0; }
+.cv-hint { font-size: .8em; color: var(--ink-2); margin: 6px 0 !important; }
+.cv-box textarea { width: 100%; border: 1px solid var(--line); border-radius: var(--round-s, 8px); padding: 8px; background: transparent; color: inherit; font-size: 16px; }
+.cv-btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.cv .cv-btns button { padding: 7px 14px; border-radius: 999px; background: var(--pri); color: var(--color-bg, #fff); font-size: .9em; }
+.cv .cv-btns button.sub { background: var(--fill); color: var(--ink); }
+.cv-day { border-bottom: 1px solid var(--line); padding: 8px 0; }
+.cv-day summary { display: flex; justify-content: space-between; align-items: baseline; list-style: none; }
+.cv-day summary::-webkit-details-marker { display: none; }
+.cv-day summary span { font-size: .8em; color: var(--ink-2); }
+.cv-t { margin: 10px 0; }
+.cv-t i { display: block; font-style: normal; font-size: .78em; color: var(--ink-2); margin-bottom: 2px; }
+.cv-t p { white-space: pre-wrap; font-size: .92em; }
+.cv-t.me p { background: var(--fill); border-radius: var(--round-s, 8px); padding: 6px 10px; }

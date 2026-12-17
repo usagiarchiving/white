@@ -13,4 +13,6 @@ module.exports={
  days:{'2026-12-10':{text:'하루 결산 길게 길게 길게 길게 길게 길게 길게 길게 길게'}}},
 'diary/receipt.json':{notes:{'2026-12-10':'우리 토끼가 남긴 토마토 라면은 내가 다 먹어줄 테니까 이리 와요.'}},
 'minjung/insta.json':{accounts:{},posts:[{id:'p1',at:T+'03:00:00+09:00',by:'sion',text:'잠 안 오는 밤',img:'https://i.ibb.co/tTdNpX19/IMG-2904.jpg',comments:[{id:'m1',at:T+'03:05:00+09:00',by:'minjung',text:'자라'}]}]},
-'minjung/archive/index.json':{months:[]},'minjung/sion.json':{}};
+'minjung/archive/index.json':{months:[]},
+'minjung/caveduck/index.json':{rooms:{'11111111-2222-3333-4444-555555555555':{char:'하시온',count:2,first:'2026-12-09',last:'2026-12-10',at:T+'02:00:00Z'}}},
+'minjung/caveduck/11111111-2222-3333-4444-555555555555.json':{uuid:'11111111-2222-3333-4444-555555555555',char:'하시온',user:'민정',turns:[{id:1,at:'2026-12-09T03:00:00Z',data:{greeting:true,answer:{ko:'*창밖을 보다가* "왔어요?"'}}},{id:2,at:'2026-12-10T03:00:00Z',data:{query:{ko:'보고 싶었어'},answer:{ko:'"나도요." 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 길게 쓰는 나레이션'}}}]},'minjung/sion.json':{}};

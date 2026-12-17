@@ -1,0 +1,307 @@
+/* 케이브덕 → 갠홈 백업 (북마클릿)
+   케이브덕 대화방에서 북마크를 누르면 오른쪽 위에 패널이 뜸.
+   - 범위: 내가 화면에서 '더보기'로 위로 불러온 만큼 (화면이 받아 간 요청을 그대로 다시 받음)
+   - 복사 · 갠홈 보내기 · 파일 내보내기 · 구조 확인
+   - 글은 고치지 않음: 갠홈으로는 케이브덕이 준 원본(content.data)을 그대로 보냄
+   대화 API 참고: AI 채팅 txt 추출기 https://github.com/e-e1ght/text-extraction */
+(function () {
+    'use strict';
+    var SITE = 'https://hasion.love';
+    var API = location.origin + '/api/';
+    var UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+    var OPT_KEY = 'cvd_grab_opts';
+    if (!/(^|\.)caveduck\.io$/.test(location.hostname)) { alert('케이브덕 대화방에서 눌러 주세요.'); return; }
+    var old = document.getElementById('cvd-grab'); if (old) old.remove();
+
+    /* ---------- 받아오기 ---------- */
+    function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+    async function getJson(url, tries) {
+        tries = tries == null ? 4 : tries;
+        for (var i = 0; ; i++) {
+            var res = await fetch(url, { credentials: 'include' });
+            if (res.status === 429 && i < tries) { await sleep(Math.pow(2, i) * 1000); continue; }
+            if (!res.ok) { var e = new Error('HTTP ' + res.status); e.status = res.status; throw e; }
+            return res.json();
+        }
+    }
+    function chatsUrl(uuid, size, params) {
+        var q = new URLSearchParams(Object.assign({ page_size: String(size) }, params || {}));
+        return API + 'chat/sessions/' + uuid + '/chats?' + q;
+    }
+    // 화면이 지금까지 받아 간 대화 요청들 (page_size · 위로 더 불러온 횟수)
+    function screenRequests(uuid) {
+        var list = (performance.getEntriesByType('resource') || []).map(function (e) { return e.name; })
+            .filter(function (n) { return n.indexOf('/chat/sessions/' + uuid + '/chats') > -1; });
+        var size = 0, older = {};
+        list.forEach(function (n) {
+            try {
+                var u = new URL(n, location.href), s = +u.searchParams.get('page_size');
+                if (s > size) size = s;
+                if (u.searchParams.get('direction') === 'older' && u.searchParams.get('chat_id')) older[u.searchParams.get('chat_id')] = 1;
+            } catch (e) {}
+        });
+        return { seen: list.length > 0, size: size, older: Object.keys(older).length };
+    }
+    async function findSession() {
+        var c = (location.href.match(UUID_RE) || []).map(function (s) { return s.toLowerCase(); });
+        c = c.filter(function (s, i) { return c.indexOf(s) === i; });
+        for (var i = 0; i < c.length; i++) {
+            var req = screenRequests(c[i]);
+            try {
+                var first = await getJson(chatsUrl(c[i], req.size || 20));
+                if (first && Array.isArray(first.chats)) return { uuid: c[i], first: first, req: req, others: c.filter(function (x) { return x !== c[i]; }) };
+            } catch (e) {}
+        }
+        throw new Error('대화방을 못 찾았어요. 케이브덕 대화방 화면에서 눌러 주세요.');
+    }
+    // 화면 글자에 이 턴이 보이는지 (화면 요청 기록이 없을 때만 씀)
+    function norm(s) { return String(s || '').replace(/<!--[\s\S]*?-->/g, '').replace(/\{\{img::[^}]*\}\}/g, '').replace(/[^0-9A-Za-z\u3131-\u318E\uAC00-\uD7A3]+/g, ''); }
+    function onScreen(chat, body) {
+        var t = norm(textOf(chat).a || textOf(chat).q);
+        if (t.length < 6) return true;
+        var mid = Math.max(0, Math.floor(t.length / 2) - 10);
+        return body.indexOf(t.slice(mid, mid + 20)) > -1;
+    }
+
+    /* ---------- 턴 → 글 ---------- */
+    function pick(obj, prefer) {
+        if (!obj) return '';
+        if (typeof obj === 'string') return obj;
+        for (var i = 0; i < prefer.length; i++) { var l = prefer[i]; if (l && typeof obj[l] === 'string' && obj[l].trim()) return obj[l]; }
+        for (var k in obj) if (typeof obj[k] === 'string' && obj[k].trim()) return obj[k];
+        return '';
+    }
+    function textOf(chat) {
+        var d = (chat && chat.content && chat.content.data) || {};
+        var sp = (d.structured_answer || []).find(function (s) { return s && s.speaker && s.speaker.type === 'char'; });
+        return {
+            q: d.greeting ? '' : pick(d.query, [d.lang_llm_in, d.user_lang, d.lang_llm_out, 'ko']),
+            a: pick(d.answer, [d.fixed_by_user && d.fixed_lang, d.lang_llm_out, d.user_lang, d.lang_llm_in, 'ko']),
+            name: sp && sp.speaker && sp.speaker.name || '',
+            cuuid: sp && sp.speaker && sp.speaker.character_uuid || '',
+            greeting: !!d.greeting
+        };
+    }
+    function timeOf(chat) {
+        var d = (chat && chat.content && chat.content.data) || {};
+        return chat.created_at || chat.createdAt || chat.created || d.created_at || d.createdAt || chat.updated_at || '';
+    }
+    function kstDate(t) {
+        if (!t) return '';
+        var n = typeof t === 'number' ? (t < 1e12 ? t * 1000 : t) : Date.parse(/Z|[+-]\d\d:?\d\d$/.test(t) ? t : t + 'Z');
+        if (!isFinite(n)) return '';
+        return new Date(n + 9 * 3600e3).toISOString().slice(0, 10);
+    }
+
+    /* ---------- 상태 ---------- */
+    var S = { uuid: '', chats: [], hasMore: false, oldest: null, size: 20, how: '', userName: '', charName: '', others: [] };
+    var opts = Object.assign({ userName: '', charName: '', greeting: true, holder: true, comments: false, sep: false }, (function () { try { return JSON.parse(localStorage.getItem(OPT_KEY)) || {}; } catch (e) { return {}; } })());
+    function saveOpts() { try { localStorage.setItem(OPT_KEY, JSON.stringify(Object.assign({}, opts, { charName: '' }))); } catch (e) {} }
+
+    async function load() {
+        say('대화방 확인 중…');
+        var f = await findSession();
+        S.uuid = f.uuid; S.others = f.others; S.size = f.req.size || 20;
+        var pages = [f.first], want = f.req.older, page = f.first;
+        // 화면이 위로 더 불러온 만큼 똑같이 더 받기
+        while (pages.length - 1 < want && page.has_next && page.chats.length) {
+            await sleep(250);
+            say('화면만큼 받는 중… ' + (pages.length + 1) + '/' + (want + 1));
+            page = await getJson(chatsUrl(S.uuid, S.size, { chat_id: String(page.chats[page.chats.length - 1].id), direction: 'older' }));
+            pages.push(page);
+        }
+        var all = [], seen = {};
+        pages.forEach(function (p) { (p.chats || []).forEach(function (c) { if (!seen[c.id]) { seen[c.id] = 1; all.push(c); } }); });
+        S.how = f.req.seen ? '화면에서 불러온 만큼' : '화면에 보이는 만큼';
+        if (!f.req.seen) {
+            // 화면 요청 기록을 못 찾음 → 화면 글자에 보이는 턴까지 위로 더 받아 봄
+            var body = norm(document.body.innerText);
+            while (page.has_next && page.chats.length && onScreen(page.chats[page.chats.length - 1], body) && all.length < 2000) {
+                await sleep(250);
+                say('화면만큼 받는 중… ' + all.length + '턴');
+                page = await getJson(chatsUrl(S.uuid, S.size, { chat_id: String(page.chats[page.chats.length - 1].id), direction: 'older' }));
+                (page.chats || []).forEach(function (c) { if (!seen[c.id]) { seen[c.id] = 1; all.push(c); } });
+            }
+            while (all.length > 1 && !onScreen(all[all.length - 1], body)) all.pop();
+        }
+        S.hasMore = !!page.has_next;
+        S.chats = all.reverse();   // 오래된 순
+        if (!S.userName) try { S.userName = ((await getJson(API + 'chat/chat-session/asker-info/' + S.uuid, 1)) || {}).asker_name || ''; } catch (e) {}
+        if (!S.charName) S.charName = (S.chats.map(function (c) { return textOf(c).name; }).find(Boolean)) || '';
+        render();
+    }
+    async function more() {
+        if (!S.chats.length) return;
+        say('위로 더 받는 중…');
+        var p = await getJson(chatsUrl(S.uuid, S.size, { chat_id: String(S.chats[0].id), direction: 'older' }));
+        var have = {}; S.chats.forEach(function (c) { have[c.id] = 1; });
+        var add = (p.chats || []).filter(function (c) { return !have[c.id]; }).reverse();
+        S.chats = add.concat(S.chats); S.hasMore = !!p.has_next && add.length > 0; S.how = '화면 + 더 받은 만큼';
+        render();
+    }
+
+    /* ---------- 글로 만들기 (복사 · 파일) ---------- */
+    function transcript() {
+        var user = opts.userName.trim() || S.userName || '나', char = opts.charName.trim() || S.charName || '캐릭터';
+        var fix = function (t) {
+            if (!opts.comments) t = t.replace(/<!--[\s\S]*?-->/g, '');
+            t = t.replace(/^[ \t]*\{\{img::[^}]*\}\}[ \t]*(\r?\n|$)/gm, '').replace(/\{\{img::[^}]*\}\}/g, '').replace(/\n{3,}/g, '\n\n').trim();
+            if (opts.holder) t = t.replace(/\{\{\s*user\s*\}\}/gi, user).replace(/\{\{\s*char\s*\}\}/gi, char);
+            return t;
+        };
+        var out = [], day = '';
+        S.chats.forEach(function (c) {
+            var t = textOf(c), d = kstDate(timeOf(c));
+            if (t.greeting && !opts.greeting) return;
+            var q = fix(t.q), a = fix(t.a);
+            if (!q && !a) return;
+            if (d && d !== day) { day = d; out.push('=== ' + d + ' ===', ''); }
+            if (q && q !== '...') { out.push('[' + user + ']', q, ''); if (opts.sep) out.push('-----', ''); }
+            if (a) { out.push('[' + (opts.charName.trim() || t.name || char) + ']', a, ''); if (opts.sep) out.push('-----', ''); }
+        });
+        return out.join('\n').trim() + '\n';
+    }
+    function fname() {
+        var dates = S.chats.map(function (c) { return kstDate(timeOf(c)); }).filter(Boolean);
+        var n = (opts.charName.trim() || S.charName || 'caveduck').replace(/[\\/:*?"<>|\r\n]+/g, '_');
+        return n + '_' + (dates.length ? dates[0] + '~' + dates[dates.length - 1] : kstDate(new Date().toISOString())) + '.txt';
+    }
+    async function copyText(t) {
+        try { await navigator.clipboard.writeText(t); return true; } catch (e) {}
+        var ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+        document.body.appendChild(ta); ta.focus(); ta.select(); ta.setSelectionRange(0, t.length);
+        var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+        ta.remove(); return ok;
+    }
+    async function exportFile() {
+        var t = transcript(), name = fname();
+        var file = new File([t], name, { type: 'text/plain' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            try { await navigator.share({ files: [file], title: name }); return say('내보냈어요'); }
+            catch (e) { if (e && e.name === 'AbortError') return say(''); }
+        }
+        var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + t], { type: 'text/plain;charset=utf-8' }));
+        a.download = name; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+        say('파일로 저장했어요');
+    }
+    // 구조 확인: 가장 최근 턴의 원본 모양 (긴 글은 앞부분만) → Claude 한테 붙여넣기용
+    function shape(v, depth) {
+        if (depth > 6) return '…';
+        if (typeof v === 'string') return v.length > 80 ? v.slice(0, 80) + '…(' + v.length + '자)' : v;
+        if (Array.isArray(v)) return v.slice(0, 3).map(function (x) { return shape(x, depth + 1); }).concat(v.length > 3 ? ['…(' + v.length + '개)'] : []);
+        if (v && typeof v === 'object') { var o = {}; for (var k in v) o[k] = shape(v[k], depth + 1); return o; }
+        return v;
+    }
+    function probe() {
+        var c = S.chats[S.chats.length - 1], g = S.chats.find(function (x) { return textOf(x).greeting; });
+        return JSON.stringify({ url: location.pathname, turns: S.chats.length, how: S.how, latest: shape(c, 0), greeting: g ? shape(g, 0) : null }, null, 1);
+    }
+
+    /* ---------- 갠홈으로 보내기 ---------- */
+    function packet() {
+        return {
+            type: 'cvd-data', v: 1, uuid: S.uuid, url: location.href,
+            charName: opts.charName.trim() || S.charName, userName: opts.userName.trim() || S.userName,
+            grabbed_at: new Date().toISOString(),
+            turns: S.chats.map(function (c) { return { id: c.id, at: timeOf(c), data: c.content && c.content.data }; })
+        };
+    }
+    function send() {
+        if (!S.chats.length) return;
+        var pk = packet(), done = false, tries = 0;
+        var w = window.open(SITE + '/#caveduck', 'cvd_home');
+        if (!w) { say('새 창이 막혔어요. 다시 눌러 주세요.'); return; }
+        say('갠홈 여는 중… (잠금이 있으면 풀어 주세요)');
+        function onMsg(e) {
+            if (e.origin !== SITE || !e.data || typeof e.data !== 'object') return;
+            if (e.data.type === 'cvd-ready' && !done) { e.source.postMessage(pk, SITE); }
+            if (e.data.type === 'cvd-saved') { done = true; cleanup(); say('갠홈에 저장했어요 · 새로 ' + e.data.added + '턴' + (e.data.changed ? ' · 바뀐 ' + e.data.changed + '턴' : '') + ' · 중복 ' + e.data.same + '턴'); }
+            if (e.data.type === 'cvd-error') { done = true; cleanup(); say('저장 실패: ' + e.data.msg); }
+        }
+        var iv = setInterval(function () {
+            if (done) return;
+            if (++tries > 400 || w.closed) { cleanup(); if (!done) fallback(); return; }
+            try { w.postMessage({ type: 'cvd-hello' }, SITE); } catch (e) {}
+        }, 700);
+        function cleanup() { clearInterval(iv); window.removeEventListener('message', onMsg); }
+        window.addEventListener('message', onMsg);
+        function fallback() {
+            // 자동 전달이 안 됐을 때: 백업 내용을 복사해서 갠홈 → 케덕 백업 → 붙여넣기 (복사는 버튼을 눌러야 됨)
+            S.pk = pk;
+            $('msg').innerHTML = '자동으로 못 보냈어요. <button class="m" data-a="pk">백업 내용 복사</button> 눌러서 갠홈 → 케덕 백업 → 붙여넣기에 넣어 주세요.';
+        }
+    }
+
+    /* ---------- 패널 ---------- */
+    var host = document.createElement('div'); host.id = 'cvd-grab';
+    host.style.cssText = 'position:fixed;top:10px;right:10px;z-index:2147483647;';
+    var root = host.attachShadow ? host.attachShadow({ mode: 'open' }) : host;
+    var I = {
+        copy: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
+        send: '<svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M12 19v-7M9 15l3-3 3 3"/></svg>',
+        file: '<svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 19h14"/></svg>',
+        probe: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>',
+        x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>'
+    };
+    root.innerHTML = '<style>' +
+        ':host{all:initial}*{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif}' +
+        '.p{width:min(300px,calc(100vw - 20px));background:#fff;color:#222;border-radius:14px;box-shadow:0 6px 30px rgba(0,0,0,.25);padding:12px;font-size:14px;line-height:1.4}' +
+        '.h{display:flex;align-items:center;gap:6px;margin-bottom:8px}.h b{flex:1;font-size:15px}' +
+        '.st{background:#f4f1ee;border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:13px}.st small{display:block;color:#888;margin-top:2px}' +
+        '.ic{display:flex;gap:6px;margin-bottom:8px}.ic button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0;border:0;border-radius:10px;background:#f4f1ee;color:#333;font-size:11px}' +
+        '.ic button:active{background:#e6e0da}.ic button[disabled]{opacity:.4}' +
+        'svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}' +
+        '.x{border:0;background:none;padding:4px;color:#888}.x svg{width:18px;height:18px}' +
+        '.m{border:0;background:#f4f1ee;border-radius:8px;padding:5px 8px;font-size:12px;color:#444;margin-top:6px}' +
+        'details summary{font-size:13px;color:#666;padding:4px 0}' +
+        'label{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;font-size:13px}' +
+        'input[type=text]{width:58%;border:1px solid #ddd;border-radius:8px;padding:5px 7px;font-size:14px}' +
+        'code{background:#f4f1ee;border-radius:4px;padding:0 3px;font-size:12px}' +
+        '.msg{font-size:12px;color:#7a5;min-height:16px;word-break:keep-all}' +
+        '</style><div class="p">' +
+        '<div class="h"><b>케덕 백업</b><button class="x" data-a="x" aria-label="닫기">' + I.x + '</button></div>' +
+        '<div class="st" id="st">준비 중…</div>' +
+        '<div class="ic"><button data-a="copy">' + I.copy + '복사</button><button data-a="send">' + I.send + '갠홈 보내기</button><button data-a="file">' + I.file + '파일</button><button data-a="probe">' + I.probe + '구조 확인</button></div>' +
+        '<div class="msg" id="msg"></div>' +
+        '<details><summary>옵션</summary>' +
+        '<label>유저 이름<input type="text" data-o="userName" placeholder="비우면 페르소나"></label>' +
+        '<label>캐릭터 이름<input type="text" data-o="charName" placeholder="비우면 자동"></label>' +
+        '<label>첫 인사말 포함<input type="checkbox" data-o="greeting"></label>' +
+        '<label><span><code>{{user}}</code> <code>{{char}}</code> 이름으로</span><input type="checkbox" data-o="holder"></label>' +
+        '<label><span>주석 <code>&lt;!-- --&gt;</code> 포함</span><input type="checkbox" data-o="comments"></label>' +
+        '<label><span>구분선 <code>-----</code></span><input type="checkbox" data-o="sep"></label>' +
+        '<small style="color:#999;font-size:11px">옵션은 복사·파일에만 적용 · 갠홈에는 원본 그대로</small>' +
+        '</details></div>';
+    document.body.appendChild(host);
+    var $ = function (id) { return root.querySelector('#' + id); };
+    function say(t) { $('msg').textContent = t || ''; }
+    function render() {
+        var dates = S.chats.map(function (c) { return kstDate(timeOf(c)); }).filter(Boolean);
+        var range = dates.length ? (dates[0] === dates[dates.length - 1] ? dates[0] : dates[0] + ' ~ ' + dates[dates.length - 1]) : '날짜 정보 없음';
+        $('st').innerHTML = '<b>' + S.chats.length + '턴</b> · ' + (S.charName ? esc(S.charName) : '') + '<small>' + esc(range) + ' · ' + S.how + '</small>' +
+            (S.hasMore ? '<button class="m" data-a="more">↑ 위로 한 번 더</button>' : '');
+        say('');
+    }
+    function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    root.querySelectorAll('[data-o]').forEach(function (el) {
+        var k = el.dataset.o;
+        if (el.type === 'checkbox') el.checked = !!opts[k]; else el.value = opts[k] || '';
+        el.addEventListener(el.type === 'checkbox' ? 'change' : 'input', function () { opts[k] = el.type === 'checkbox' ? el.checked : el.value; saveOpts(); });
+    });
+    root.addEventListener('click', async function (e) {
+        var b = e.target.closest('[data-a]'); if (!b) return;
+        var a = b.dataset.a;
+        try {
+            if (a === 'x') return host.remove();
+            if (a === 'more') return await more();
+            if (a === 'pk') return say((await copyText(JSON.stringify(S.pk))) ? '복사했어요 · 갠홈 → 케덕 백업 → 붙여넣기' : '복사가 안 됐어요');
+            if (!S.chats.length) return say('받은 대화가 없어요');
+            if (a === 'copy') say((await copyText(transcript())) ? '복사했어요 · ' + S.chats.length + '턴' : '복사가 안 됐어요');
+            if (a === 'file') await exportFile();
+            if (a === 'send') send();
+            if (a === 'probe') say((await copyText(probe())) ? '구조를 복사했어요 · Claude 한테 붙여넣어 주세요' : '복사가 안 됐어요');
+        } catch (err) { say('오류: ' + (err && err.message || err)); }
+    });
+    load().catch(function (err) { $('st').textContent = err.message || String(err); say(''); });
+})();
