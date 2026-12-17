@@ -7,7 +7,8 @@ GitHub Pages 정적 사이트. 빌드·테스트 없음. 데이터는 화면에�
 - `category/<메뉴>/` — 메뉴별 페이지 (`index.html` + 같은 이름 `.js` `.css`)
   - `category/minjung/minjung.js` (380KB) · `category/minjung/status/` (index.html 320KB) · `category/diary/diary.js` (210KB) — **매우 큼**
 - `editor/` 에디터·스킨 · `apt-sim/` 별도 앱 · `.github/workflows/` 봇(insta·letter·ohaasa·calendar·vault·x)
-- 데이터(코드 아님): `data/` `minjung/*.json` `myhome/*.json` `diary/*.json` `capture/` — 형식은 각 폴더 README.md
+- 하시온(캡처 갤러리)은 bang 으로 옮김 → 뱅.love/bunny 의 사진 갤러리 (dailycapture). white 에는 없음.
+- 데이터(코드 아님): `data/` `minjung/*.json` `myhome/*.json` `diary/*.json` — 형식은 각 폴더 README.md
 
 ## 토큰 규칙
 1. **큰 파일 통째로 Read 금지.** 먼저 `Grep`(-n)으로 위치 찾고 `Read`에 offset/limit(≈80줄)으로 그 부분만.

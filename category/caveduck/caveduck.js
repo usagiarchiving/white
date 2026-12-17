@@ -1035,7 +1035,7 @@ function goBack() {   // 뒤로 (버튼 · 브라우저) → 케덕 백업 첫 �
 }
 // 드림홈(뱅.love)으로: 주소에 방 · 에피소드 id 만 (제목 · 글은 안 실음) → 거기서 카테고리 · 시리즈 골라 화로 (글 복사 없이 턴 범위만)
 const sendLbl = () => '드림홈으로';
-function sendEp(ep) { if (!ep || !ep.n) return; window.open('https://xn--oi3b.love/#sendep=' + encodeURIComponent(st.room + '/' + ep.id), '_blank', 'noopener'); note('드림홈에서 카테고리 · 시리즈 고르면 화로 들어가요'); }
+function sendEp(ep) { if (!ep || !ep.n) return; window.open('https://xn--oi3b.love/bunny/#sendep=' + encodeURIComponent(st.room + '/' + ep.id), '_blank', 'noopener'); note('드림홈에서 카테고리 · 시리즈 고르면 화로 들어가요'); }
 const epOf = id => st.data ? (st.data.eps || []).concat(memEps()).find(x => x.id === id) : null;
 // 케덕 메모리의 [EP] 이름 줄 → 에피소드 (AI 없이 · 그 시간부터 다음 [EP] 전까지의 턴)
 function memEps() {
