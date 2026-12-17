@@ -627,6 +627,22 @@ function fenceHtml(body, at, base, marks) {
     if (base == null || /<style\b/i.test(t)) return `<div class="cv-fence html"${at}><cv-html data-src="${esc(t)}"></cv-html></div>`;
     return `<div class="cv-fence html lt"${at}>${cleanHtml(htmlRuns(t, base + lead, marks))}</div>`;
 }
+// 한 줄 → 나레이션 · 대사 조각 [시작, 끝] (줄 안 위치) · 섞여 있지 않으면 null
+const SEG_RE = /(?<!\*)\*(?!\*)[^*\n]+?(?<!\*)\*(?!\*)|"[^"\n]*"|“[^”\n]*”/g;
+function mixSplit(line) {
+    if (/[<\[]/.test(line) || /^\s*([#>-]\s|\*\s|[^\s:：*"“]{1,12}\s*[:：])/.test(line) || EMO.test(line)) return null;
+    const ms = [...line.matchAll(SEG_RE)].map(m => ({ a: m.index, t: m[0][0] === '*' ? 'n' : 'd' }));
+    if (ms.length < 2 || ms.every(m => m.t === ms[0].t)) return null;
+    const cuts = [0];
+    for (let i = 1; i < ms.length; i++) if (ms[i].t !== ms[i - 1].t) cuts.push(ms[i].a);
+    const out = [];
+    cuts.forEach((c, i) => {
+        let a = c, b = i + 1 < cuts.length ? cuts[i + 1] : line.length;
+        while (a < b && /\s/.test(line[a])) a++; while (b > a && /\s/.test(line[b - 1])) b--;
+        if (b > a) out.push([a, b]);
+    });
+    return out.length > 1 ? out : null;
+}
 function fmt(s, marks) {
     s = String(s || '');
     const out = []; let ul = null, pos = 0, prevK = null, blank = false;   // blank: 바로 앞이 빈 줄 → 문단 사이 (pb)
@@ -641,13 +657,21 @@ function fmt(s, marks) {
         im = null; imT = ''; imCont = null;
     };
     const LS = s.split('\n');
+    // 케덕 턴: *나레이션* "대사" 가 한 줄에 붙어 있으면 따로 줄로 (글 화면 · 울타리 안은 그대로)
+    const IT = []; { let p0 = 0, inF = false; for (const l of LS) {
+        const sp = !inF && !FENCE.test(l) ? mixSplit(l) : null;
+        if (FENCE.test(l)) inF = !inF;
+        if (sp) sp.forEach(([a, b]) => IT.push({ line: l.slice(a, b), ls: p0 + a, sub: true, nx: p0 + l.length + 1 }));
+        else IT.push({ line: l, ls: p0, nx: p0 + l.length + 1 });
+        p0 += l.length + 1;
+    } }
     let fence = null;   // { at, lines }
-    for (let li = 0; li < LS.length; li++) {
-        const line = LS[li];
-        const ls = pos, le = pos + line.length; pos = le + 1;
+    for (let li = 0; li < IT.length; li++) {
+        const line = IT[li].line, sub = IT[li].sub;
+        const ls = IT[li].ls, le = ls + line.length; pos = IT[li].nx;
         if (fence) { if (FENCE.test(line)) { out.push(fenceHtml(fence.lines.join('\n'), ` data-l="${fence.at}"`, fence.b0, marks)); fence = null; } else fence.lines.push(line); continue; }
         if (FENCE.test(line)) { flushIm(); flushUl(); fence = { at: ls, b0: pos, lines: [] }; prevK = null; blank = false; continue; }
-        if (/^\s*(document|markdown|html|code|css)\s*[:：]\s*$/i.test(line) && FENCE.test(LS.slice(li + 1).find(x => x.trim()) || '')) continue;   // 울타리 바로 위 'document:' 같은 이름표 줄은 숨김
+        if (/^\s*(document|markdown|html|code|css)\s*[:：]\s*$/i.test(line) && FENCE.test(IT.slice(li + 1).map(x => x.line).find(x => x.trim()) || '')) continue;   // 울타리 바로 위 'document:' 같은 이름표 줄은 숨김
         if (!line.trim()) { imCont = null; if (im) continue; if (out.length || ul) blank = true; continue; }
         { const r = imParse(line, imCont);
           if (r) { flushUl(); im = im || []; imCont = r.cont; const h = r.b > r.a ? runs(s, ls + r.a, ls + r.b, marks) : ''; if (h) im.push({ who: r.who, html: h, t: r.t || imT, at: ls }); continue; }
@@ -659,7 +683,7 @@ function fmt(s, marks) {
         if (!html) continue;
         const body = s.slice(p.i, p.e).trim();
         const cls = p.role ? ROLE_CLS[p.role] : p.narr ? 't-n' : QO.includes(body[0]) ? 't-d' : plainTalk && !/[*"“「『]/.test(body) ? 't-d t-pl' : 't-x';
-        const at = ` data-l="${ls}"`;
+        const at = ` data-l="${ls}"` + (sub ? ` data-e="${le}"` : '');   // 나눠 보인 줄: 줄 끝 (꾸미기 줄 종류 바꾸기가 그 조각만)
         if (p.kind === 'li') { (ul = ul || []).push(`<li class="${cls}"${at}>${html}</li>`); blank = false; continue; }
         flushUl();
         const pb = blank ? ' pb' : ''; blank = false;
@@ -2183,7 +2207,8 @@ function styleOp(k, val) {
     }
     if (st.sl) {
         const { key } = st.sl, raw = rawKey(key), ls = st.sl.ls;
-        let le = raw.indexOf('\n', ls); if (le < 0) le = raw.length;
+        let le = st.sl.le != null ? st.sl.le : raw.indexOf('\n', ls); if (le < 0) le = raw.length;
+        if (k === 'del' && st.sl.le != null) { let y = le; while (y < raw.length && raw[y] === ' ') y++; setRaw(key, raw.slice(0, ls) + raw.slice(y)); st.sl = null; markLine(); return sbMode('none'); }
         if (k === 'del') {
             const [x, y] = le < raw.length ? [ls, le + 1] : ls > 0 ? [ls - 1, le] : [ls, le];
             setRaw(key, raw.slice(0, x) + raw.slice(y)); st.sl = null; markLine(); return sbMode('none');
@@ -2193,12 +2218,18 @@ function styleOp(k, val) {
             setRaw(key, raw.split('\n').map(l => { const x = lineSplit(l); return l.trim() && (x.role || QO.includes(x.body[0])) ? setRole(l, rk, true) : l; }).join('\n'));
             return markLine();
         }
+        if (['nar', 'mint', 'pink', 'mob', 'talk', 'msg', 'plain'].includes(k) && st.sl.le != null) {   // 나눠 보인 조각: 그 조각을 제 줄로 꺼내서 바꿈
+            const pre = raw.slice(0, ls).replace(/[ \t]+$/, ''), post = raw.slice(le).replace(/^[ \t]+/, '');
+            setRaw(key, pre + (pre && !pre.endsWith('\n') ? '\n' : '') + roleLines(raw.slice(ls, le), k, key.split('|')[1]) + (post && !post.startsWith('\n') ? '\n' : '') + post);
+            st.sl = null; markLine(); return sbMode('none');
+        }
         if (['nar', 'mint', 'pink', 'mob', 'talk', 'msg', 'plain'].includes(k)) { setRaw(key, raw.slice(0, ls) + roleLines(raw.slice(ls, le), k, key.split('|')[1]) + raw.slice(le)); return markLine(); }
     }
     note('글을 드래그하거나 줄을 먼저 눌러 주세요');
 }
 function sbInit() {
     const sb = root.querySelector('#cv-sb');
+    if (window.ResizeObserver) { const r0 = root; new ResizeObserver(() => r0.style.setProperty('--cv-sbh', (sb.hidden ? 0 : sb.offsetHeight) + 'px')).observe(sb); }
     ['pointerdown', 'mousedown'].forEach(ev => sb.addEventListener(ev, e => { if (e.target.closest('button')) e.preventDefault(); }));   // 드래그한 글 안 풀리게 (색 고르기 칸은 그대로)
     sb.addEventListener('click', e => {
         const b = e.target.closest('button[data-s]'); if (!b) return;
@@ -2281,7 +2312,7 @@ export function init() {
         const b = e.target.closest('[data-act]');
         if (st.styling && !b) {   // 꾸미기: 줄 탭 → 줄 종류 툴바
             const x = e.target.closest('.cv-x'), ln = e.target.closest('.cv-x [data-l]');
-            if (x && ln && getSelection().isCollapsed) { st.sl = { key: xKey(x), ls: +ln.dataset.l }; st.sr = null; markLine(); sbMode('line'); }
+            if (x && ln && getSelection().isCollapsed) { st.sl = { key: xKey(x), ls: +ln.dataset.l, le: ln.dataset.e != null ? +ln.dataset.e : null }; st.sr = null; markLine(); sbMode('line'); }
             return;
         }
         if (!b) {   // 줄 누르면 아래 메뉴 · 다시 누르면 닫힘
