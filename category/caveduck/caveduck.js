@@ -575,6 +575,26 @@ function imParse(line, cont) {
     if ((m = IM_DIARY.exec(line))) return { who: '', a: m[1].length, b: line.replace(/\s+$/, '').length, t: m[2].replace(/\s+/g, ' ').trim(), cont: null };
     return null;
 }
+/* ``` 로 감싼 칸 (예전 로그의 ```markdown 상태창 등): 울타리 줄은 숨기고 안쪽만 칸으로
+   안에 HTML 이 있으면 그대로 그려 줌 (그림자 DOM · script · on* · javascript: 는 뺌) · 아니면 줄 그대로 */
+const FENCE = /^\s*(`{3,}|~{3,})\s*([\w-]*)\s*$/;
+const isHtml = t => /<\s*(div|span|table|tr|td|p|br|b|i|u|strong|em|img|ul|ol|li|h[1-6]|section|style|font|hr|details|summary)\b[^>]*>/i.test(t);
+function cleanHtml(t) {
+    const d = new DOMParser().parseFromString('<body>' + t + '</body>', 'text/html');
+    d.querySelectorAll('script, iframe, object, embed, link, meta, base, form').forEach(x => x.remove());
+    d.querySelectorAll('*').forEach(el => [...el.attributes].forEach(a => { if (/^on/i.test(a.name) || (/^(href|src|xlink:href|action)$/i.test(a.name) && /^\s*javascript:/i.test(a.value))) el.removeAttribute(a.name); }));
+    return d.body.innerHTML;
+}
+if (window.customElements && !customElements.get('cv-html')) customElements.define('cv-html', class extends HTMLElement {
+    connectedCallback() { if (this.shadowRoot) return; const sh = this.attachShadow({ mode: 'open' }); sh.innerHTML = '<style>:host{display:block;max-width:100%;overflow-x:auto}img{max-width:100%}</style>' + cleanHtml(this.getAttribute('data-src') || ''); }
+});
+// 상태창 값: ``` 울타리 줄 빼고 · HTML 이면 그려 줌
+const valHtml = x => { const t = String(x).split('\n').filter(l => !FENCE.test(l)).join('\n').trim(); return isHtml(t) ? `<cv-html data-src="${esc(t)}"></cv-html>` : esc(t); };
+function fenceHtml(body, at) {
+    const t = body.replace(/^\n+|\n+$/g, '');
+    if (!t.trim()) return '';
+    return isHtml(t) ? `<div class="cv-fence html"${at}><cv-html data-src="${esc(t)}"></cv-html></div>` : `<div class="cv-fence"${at}>${esc(t)}</div>`;
+}
 function fmt(s, marks) {
     s = String(s || '');
     const out = []; let ul = null, pos = 0, prevK = null, blank = false;   // blank: 바로 앞이 빈 줄 → 문단 사이 (pb)
@@ -589,9 +609,12 @@ function fmt(s, marks) {
         im = null; imT = ''; imCont = null;
     };
     const LS = s.split('\n');
+    let fence = null;   // { at, lines }
     for (let li = 0; li < LS.length; li++) {
         const line = LS[li];
         const ls = pos, le = pos + line.length; pos = le + 1;
+        if (fence) { if (FENCE.test(line)) { out.push(fenceHtml(fence.lines.join('\n'), ` data-l="${fence.at}"`)); fence = null; } else fence.lines.push(line); continue; }
+        if (FENCE.test(line)) { flushIm(); flushUl(); fence = { at: ls, lines: [] }; prevK = null; blank = false; continue; }
         if (!line.trim()) { imCont = null; if (im) continue; if (out.length || ul) blank = true; continue; }
         { const r = imParse(line, imCont);
           if (r) { flushUl(); im = im || []; imCont = r.cont; const h = r.b > r.a ? runs(s, ls + r.a, ls + r.b, marks) : ''; if (h) im.push({ who: r.who, html: h, t: r.t || imT, at: ls }); continue; }
@@ -617,6 +640,7 @@ function fmt(s, marks) {
         }
         else { out.push(ln); prevK = null; }
     }
+    if (fence) out.push(fenceHtml(fence.lines.join('\n'), ` data-l="${fence.at}"`));
     flushIm(); flushUl();
     return out.join('');
 }
@@ -944,7 +968,7 @@ async function drawStatus(det) {
     const t = st.data.turns.find(x => String(x.id) === det.dataset.st); if (!t) return;
     const v = stVal(t), sk = allSkins().find(x => fits(x, v));
     // 맞는 모양이 없으면 기본 목록 · 접어 둠 (누르면 펼침)
-    if (!sk) { box.innerHTML = `<details><summary>상태창</summary><dl>${Object.entries(v).map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(typeof x === 'string' ? x : JSON.stringify(x))}</dd>`).join('')}</dl></details>`; return; }
+    if (!sk) { box.innerHTML = `<details><summary>상태창</summary><dl>${Object.entries(v).map(([k, x]) => `<dt>${esc(k)}</dt><dd>${valHtml(typeof x === 'string' ? x : JSON.stringify(x))}</dd>`).join('')}</dl></details>`; return; }
     const sh = box.attachShadow ? box.attachShadow({ mode: 'open' }) : box;
     try {
         if (sk.kind === 'html') { sh.innerHTML = fillHtml(sk.code, v); return; }
