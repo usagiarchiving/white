@@ -48,7 +48,7 @@ function pickDate(x) {
 }
 function storyDate(t) {
     const d = t.data || {}, w = Object.assign({}, d.player_widget_template_value || {}, (t.edit && t.edit.st) || {});
-    return pickDate(w['날짜'] || w.date) || pickDate((d.inline_scene_context || {}).date) || pickDate((d.environment_state || {}).time);
+    return pickDate(w['날짜'] || w.date) || pickDate((d.inline_scene_context || {}).date) || pickDate((d.environment_state || {}).time) || pickDate(emoDate(t));
 }
 function storyDays(turns) {
     let last = '';
@@ -56,7 +56,7 @@ function storyDays(turns) {
     const first = out.find(Boolean) || '';
     return out.map((d, i) => d || first || dayOf(turns[i].at));
 }
-const storyTime = t => { const w = (t.data && t.data.player_widget_template_value) || {}; const m = /(\d{1,2}):(\d{2})/.exec(String(w['시간'] || (t.data && t.data.inline_scene_context || {}).time || '')); return m ? m[1].padStart(2, '0') + ':' + m[2] : ''; };
+const storyTime = t => { const w = (t.data && t.data.player_widget_template_value) || {}; const m = /(\d{1,2}):(\d{2})/.exec(String(w['시간'] || (t.data && t.data.inline_scene_context || {}).time || emoDate(t))); return m ? m[1].padStart(2, '0') + ':' + m[2] : ''; };
 const tKey = t => { const s = kst(t.at); return (s || '9999') + '|' + String(t.id).padStart(16, '0'); };
 
 /* ---------------- 저장 (합치기) ----------------
@@ -279,17 +279,22 @@ async function render() {
     st.data.turns.forEach((t, i) => { const k = sd[i] || '날짜 없음'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); });
     const keys = [...groups.keys()].sort().reverse();   // 이야기 속 날짜 · 최근 날짜가 위
     st.groups = groups;
+    st.sdMap = new Map(st.data.turns.map((t, i) => [String(t.id), sd[i] || '날짜 없음']));
     if (!st.open) st.open = new Set(keys.slice(0, 1));
     unmountSkins();
-    main.innerHTML = memBox() + skinBar() + (keys.map(k => `
-        <details class="cv-day" data-day="${esc(k)}"${st.open.has(k) ? ' open' : ''}><summary><b>${esc(k === '날짜 없음' ? k : kDate(k))}</b><span>${groups.get(k).length}턴</span><button class="cv-del" data-act="del-day" data-v="${esc(k)}">이 날 지우기</button></summary>
-        ${groups.get(k).map(t => { const x = view(t); return `
-            ${x.q && x.q.trim() !== '...' ? `<div class="cv-t me" data-tid="${esc(t.id)}" data-part="q"><i>${esc(user)} · ${storyTime(t) || hm(t.at)}${t.edit && t.edit.q != null ? ' · 고침' : ''}<button class="cv-del" data-act="del-turn" data-v="${esc(t.id)}">이 턴 지우기</button></i><p>${esc(x.q)}</p></div>` : ''}
-            ${x.a ? `<div class="cv-t" data-tid="${esc(t.id)}" data-part="a"><i>${esc(x.name || char)}${x.greeting ? ' · 첫 인사' : ''}${t.edit && t.edit.a != null ? ' · 고침' : ''}${t.prev ? ' · 케덕에서 바뀐 적 있음' : ''}${x.q && x.q.trim() !== '...' ? '' : `<button class="cv-del" data-act="del-turn" data-v="${esc(t.id)}">이 턴 지우기</button>`}</i><p>${esc(x.a)}</p></div>` : ''}
-            ${statusHtml(t)}`; }).join('')}
+    const hearts = st.data.hearts || {};
+    const tools = (t, hasA) => `<button class="cv-ic cv-heart${hearts[t.id] ? ' on' : ''}" data-act="heart" data-v="${esc(t.id)}" aria-label="하트">${SVG.heart}</button>`
+        + `<button class="cv-ic cv-del" data-act="del-turn" data-v="${esc(t.id)}" aria-label="이 턴 지우기">${SVG.trash}</button>`;
+    main.innerHTML = toolsHtml() + memBox() + skinBar() + (keys.map(k => `
+        <details class="cv-day" data-day="${esc(k)}"${st.open.has(k) ? ' open' : ''}><summary><b>${esc(k === '날짜 없음' ? k : kDate(k))}</b><span>${groups.get(k).length}턴</span><button class="cv-ic cv-del" data-act="del-day" data-v="${esc(k)}" aria-label="이 날 지우기">${SVG.trash}</button></summary>
+        ${groups.get(k).map(t => { const x = view(t), hasQ = x.q && x.q.trim() !== '...'; return `
+            ${hasQ ? `<div class="cv-t me" data-tid="${esc(t.id)}" data-part="q"><i><span>${esc(user)} · ${storyTime(t) || hm(t.at)}${t.edit && t.edit.q != null ? ' · 고침' : ''}</span>${tools(t)}</i><div class="cv-x">${fmt(x.q)}</div></div>` : ''}
+            ${x.a ? `<div class="cv-t" data-tid="${esc(t.id)}" data-part="a"><i><span>${esc(x.name || char)}${x.greeting ? ' · 첫 인사' : ''}${t.edit && t.edit.a != null ? ' · 고침' : ''}${t.prev ? ' · 케덕에서 바뀐 적 있음' : ''}</span>${hasQ ? '' : tools(t)}</i><div class="cv-x">${fmt(x.a)}</div></div>` : ''}
+            ${statusHtml(t) || emoHtml(x)}`; }).join('')}
         </details>`).join('') || '<p class="cv-empty">턴이 없어요</p>') +
         (moreMonths().length ? `<div class="cv-btns cv-more"><button class="sub" data-act="month">이전 달 불러오기 · ${esc(moreMonths()[0])}</button></div>` : '') +
         `<div class="cv-btns cv-roomdel"><button class="sub" data-act="del-room">이 방 백업 전부 지우기</button></div>`;
+    if (st.pick) markPick();
     watchStatus();
 }
 // 달별 파일: 최근 달부터 하나씩
@@ -305,6 +310,207 @@ function view(t) {
     const x = textOf(t.data);
     if (t.edit) { if (t.edit.q != null) x.q = t.edit.q; if (t.edit.a != null) x.a = t.edit.a; }
     return x;
+}
+
+/* ---------------- 글 보기 서식 (보이는 것만 · 저장된 글은 그대로) ----------------
+   *나레이션* → 별표 숨김 · "대사" → 굵게 · **굵게** · # 제목 · * 목록 · 줄마다 한 칸 띄움
+   🗓 📍 … 로 시작하는 줄(케덕 상태창 쓰기 전 이모지 상태창) → 본문에서 빼고 접힌 상태창 칸으로 */
+const EMO = /^\s*(🗓|💍|📍|👕|👥|💭|🔔|🚨|💕|❤|🔥|🔫|✏|📰|💘)/;
+const clean = s => String(s || '').replace(/<!--[\s\S]*?-->/g, '').replace(/\{\{\s*img::[^}]*\}\}/gi, '').replace(/\r/g, '');
+const emoLines = s => clean(s).split('\n').filter(l => EMO.test(l)).map(l => l.trim());
+function emoDate(t) { const x = view(t); return emoLines(x.a).find(l => /^\s*🗓/.test(l)) || ''; }
+function emoHtml(x) {
+    const ls = emoLines(x.q).concat(emoLines(x.a));
+    return ls.length ? `<details class="cv-emo"><summary>상태창</summary><div>${ls.map(l => `<p>${esc(l)}</p>`).join('')}</div></details>` : '';
+}
+const PLAIN = 'cvd_plain_talk';   // 따옴표 없는 줄도 대사로 볼지 (이 기기만)
+let plainTalk = (() => { try { return localStorage.getItem(PLAIN) === '1'; } catch (e) { return false; } })();
+const QO = '"“「『';
+function inl(s) {
+    return esc(s)
+        .replace(/\*\*([^*\n]+?)\*\*/g, '<b>$1</b>')
+        .replace(/\*([^*\n]+?)\*/g, '<span class="n">$1</span>')
+        .replace(/(&quot;|“|「|『)(.*?)(&quot;|”|」|』)/g, '<b class="q">$1$2$3</b>');
+}
+function fmt(s) {
+    const out = []; let ul = null, m;
+    const flush = () => { if (ul) { out.push(`<ul>${ul.join('')}</ul>`); ul = null; } };
+    for (let l of clean(s).split('\n')) {
+        l = l.trim();
+        if (!l || EMO.test(l)) continue;
+        if (/^(-{3,}|\*{3,}|_{3,})$/.test(l)) { flush(); out.push('<hr>'); continue; }
+        if ((m = /^[*\-•]\s+(.+)$/.exec(l))) { (ul = ul || []).push(`<li>${inl(m[1])}</li>`); continue; }
+        flush();
+        if ((m = /^(#{1,3})\s+(.+)$/.exec(l))) out.push(`<p class="h${m[1].length}">${inl(m[2])}</p>`);
+        else if ((m = /^\*([^*]+)\*$/.exec(l))) out.push(`<p class="n">${inl(m[1])}</p>`);
+        else if (QO.includes(l[0])) out.push(`<p class="d">${inl(l)}</p>`);
+        else if (plainTalk && !/[*"“「『]/.test(l)) out.push(`<p class="d"><b class="q">${inl(l)}</b></p>`);
+        else out.push(`<p>${inl(l)}</p>`);
+    }
+    flush();
+    return out.join('');
+}
+// 내보내기 글: 원문 그대로 + 줄마다 한 칸 띄움 (이모지 상태창 줄은 붙여 둠)
+function spaced(s) {
+    const out = [];
+    clean(s).split('\n').map(l => l.trim()).filter(Boolean).forEach(l => {
+        if (EMO.test(l) && out.length && EMO.test(out[out.length - 1].split('\n').pop())) out[out.length - 1] += '\n' + l;
+        else out.push(l);
+    });
+    return out.join('\n\n');
+}
+const snip = (s, n) => clean(s).replace(/\*+/g, '').replace(/\s+/g, ' ').trim().slice(0, n || 70);
+const SVG = {
+    trash: '<svg viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10.2 10.5v6M13.8 10.5v6"/></svg>',
+    heart: '<svg viewBox="0 0 24 24"><path d="M12 19.5s-7-4.3-7-9.6A3.9 3.9 0 0 1 12 7.6a3.9 3.9 0 0 1 7 2.3c0 5.3-7 9.6-7 9.6z"/></svg>'
+};
+
+/* ---------------- 찾기 · ♥ · 에피소드 ----------------
+   찾기: 이 방 모든 달을 불러와 글 · 상태창 값에서 찾음 → 누르면 그 턴으로
+   ♥ / 에피소드: 방 파일(minjung/caveduck/<uuid>.json)의 hearts {턴id:{k,d,x}} · eps [{id,title,from,to,k1,k2,d1,d2,n,memo}] */
+function toolsHtml() {
+    const h = Object.keys(st.data.hearts || {}).length, e = (st.data.eps || []).length;
+    return `<div class="cv-tools">
+        <form class="cv-search" data-form="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><input id="cv-q" type="search" enterkeyhint="search" autocomplete="off" placeholder="이 방 전체에서 찾기" value="${esc(st.q || '')}"></form>
+        <div class="cv-pills">
+            <button class="${st.pane === 'heart' ? 'on' : ''}" data-act="pane" data-v="heart"><span class="cv-hp">${SVG.heart}</span>${h}</button>
+            <button class="${st.pane === 'ep' ? 'on' : ''}" data-act="pane" data-v="ep">에피소드 ${e}</button>
+            <button class="${plainTalk ? 'on' : ''}" data-act="plain">따옴표 없는 줄도 대사</button>
+        </div>
+        <div class="cv-pane">${paneHtml()}</div></div>`;
+}
+function hitHtml(id, d, body) { return `<button class="cv-hit" data-act="jump" data-v="${esc(id)}"><i>${esc(d && d !== '날짜 없음' ? kDate(d) : '')}</i><span>${body}</span></button>`; }
+function paneHtml() {
+    if (st.pane === 'search') {
+        const r = st.res || [];
+        return `<div class="cv-ph"><b>‘${esc(st.q)}’ ${r.length}곳</b><button data-act="pane" data-v="">닫기</button></div>` + (r.length ? r.slice(0, 200).map(x => {
+            const a = Math.max(0, x.i - 28), s = String(x.s);
+            const cut = v => esc(v.replace(/\*+/g, '').replace(/\s+/g, ' '));
+            return hitHtml(x.id, x.d, (a ? '…' : '') + cut(s.slice(a, x.i)) + '<mark>' + cut(s.slice(x.i, x.i + st.q.length)) + '</mark>' + cut(s.slice(x.i + st.q.length, x.i + st.q.length + 60)) + (x.part === 'st' ? ' <em>상태창</em>' : ''));
+        }).join('') : '<p class="cv-hint">없어요</p>');
+    }
+    if (st.pane === 'heart') {
+        const hs = Object.entries(st.data.hearts || {}).sort((a, b) => (b[1].k || '') < (a[1].k || '') ? -1 : 1);
+        return `<div class="cv-ph"><b>하트 ${hs.length}개</b><button data-act="pane" data-v="">닫기</button></div>` + (hs.length ? hs.map(([id, h]) => hitHtml(id, h.d, esc(h.x || ''))).join('') : '<p class="cv-hint">턴 옆 하트를 누르면 여기 모여요</p>');
+    }
+    if (st.pane === 'ep') {
+        const eps = st.data.eps || [];
+        const mem = id => { const h = st.cm && st.cm.find(y => y.key === 'ep:' + id); return h ? 'on' : ''; };
+        return `<div class="cv-ph"><b>에피소드 ${eps.length}개</b><button data-act="pane" data-v="">닫기</button></div>
+            <div class="cv-btns"><button data-act="ep-new">${st.pick ? '만들기 취소' : '+ 턴 골라서 만들기'}</button></div>
+            ${eps.map(ep => `<div class="cv-ep">
+                <button class="cv-hit" data-act="jump" data-v="${esc(ep.from)}"><i>${esc(ep.d1 === ep.d2 ? kDate(ep.d1) : kDate(ep.d1) + ' ~ ' + kDate(ep.d2))} · ${ep.n}턴</i><span><b>${esc(ep.title)}</b>${ep.memo ? `<br><small>${esc(ep.memo)}</small>` : ''}</span></button>
+                <div class="cv-epb"><button data-act="ep-copy" data-v="${esc(ep.id)}">글 복사</button><button data-act="ep-memo" data-v="${esc(ep.id)}">메모 · 이름</button><button class="${mem(ep.id)}" data-act="ep-mem" data-v="${esc(ep.id)}">${mem(ep.id) ? '시온 기억 ✓' : '시온 기억에 넣기'}</button><button class="cv-ic" data-act="ep-del" data-v="${esc(ep.id)}" aria-label="에피소드 지우기">${SVG.trash}</button></div>
+            </div>`).join('')}
+            ${st.copyBox ? `<textarea class="cv-copybox" readonly rows="6">${esc(st.copyBox)}</textarea>` : ''}
+            <p class="cv-hint">에피소드는 턴 범위에 붙인 이름표예요 · 글은 그대로</p>`;
+    }
+    return '';
+}
+function redrawTools() {
+    const old = root.querySelector('.cv-tools'); if (!old) return;
+    const tmp = document.createElement('div'); tmp.innerHTML = toolsHtml();
+    old.replaceWith(tmp.firstElementChild);
+}
+async function loadAll() { while (moreMonths().length) await loadMonth(); }
+async function search(q) {
+    st.q = q = q.trim();
+    if (!q) { st.pane = null; return redrawTools(); }
+    if (moreMonths().length) { await loadAll(); await render(); }
+    const ql = q.toLowerCase(), res = [];
+    for (const t of st.data.turns) {
+        const x = view(t), v = stVal(t);
+        const sv = Object.keys(v).map(k => k + ': ' + (typeof v[k] === 'object' ? JSON.stringify(v[k]) : v[k])).join(' · ');
+        for (const [part, s] of [['a', x.a], ['q', x.q], ['st', sv]]) {
+            const i = String(s || '').toLowerCase().indexOf(ql);
+            if (i >= 0) { res.push({ id: t.id, part, d: st.sdMap.get(String(t.id)), s, i }); break; }
+        }
+    }
+    st.res = res.reverse(); st.pane = 'search';
+    redrawTools();
+}
+async function jump(id) {
+    id = String(id);
+    let el = root.querySelector(`.cv-t[data-tid="${CSS.escape(id)}"]`);
+    if (!el && moreMonths().length) { await work(null, '불러오는 중…', async () => { await loadAll(); await render(); }); el = root.querySelector(`.cv-t[data-tid="${CSS.escape(id)}"]`); }
+    if (!el) return note('그 턴을 못 찾았어요 (지워졌을 수 있어요)');
+    const day = el.closest('.cv-day'); if (day && !day.open) day.open = true;
+    requestAnimationFrame(() => {
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        root.querySelectorAll(`.cv-t[data-tid="${CSS.escape(id)}"]`).forEach(x => { x.classList.remove('flash'); void x.offsetWidth; x.classList.add('flash'); });
+    });
+}
+async function saveRoom(fn, msg) {
+    if (!window.ghdb.hasToken()) throw new Error('이 기기에 GitHub 토큰이 없어요');
+    const p = roomPath(st.room), uuid = st.room;
+    const out = await (await R()).commit(msg, {}, { [p]: { fallback: null, mutate: cur => { cur = cur || { uuid }; fn(cur); return cur; } } });
+    st.data.hearts = out[p].hearts; st.data.eps = out[p].eps;
+}
+async function toggleHeart(id) {
+    id = String(id);
+    const t = st.data.turns.find(x => String(x.id) === id); if (!t) return;
+    const on = !(st.data.hearts || {})[id], x = view(t);
+    await saveRoom(cur => { cur.hearts = cur.hearts || {}; if (on) cur.hearts[id] = { k: tKey(t), d: st.sdMap.get(id) || '', x: snip(x.a || x.q) }; else delete cur.hearts[id]; }, `케덕 백업: 하트 ${on ? '♥' : '뺌'}`);
+    root.querySelectorAll(`.cv-heart[data-v="${CSS.escape(id)}"]`).forEach(b => b.classList.toggle('on', on));
+    redrawTools();
+}
+// 에피소드 만들기: 시작 턴 → 끝 턴 누르기 → 이름
+function markPick() {
+    root.querySelectorAll('.cv-t.pk').forEach(x => x.classList.remove('pk'));
+    if (st.pick && st.pick.from) root.querySelectorAll(`.cv-t[data-tid="${CSS.escape(st.pick.from)}"]`).forEach(x => x.classList.add('pk'));
+    root.classList.toggle('cv-picking', !!st.pick);
+}
+async function pickTurn(id) {
+    if (!st.pick.from) { st.pick.from = id; markPick(); return note('이제 끝 턴을 눌러요'); }
+    const byId = i => st.data.turns.find(x => String(x.id) === String(i));
+    let a = byId(st.pick.from), b = byId(id);
+    if (!a || !b) return;
+    if (tKey(b) < tKey(a)) [a, b] = [b, a];
+    const title = prompt('에피소드 이름', '');
+    if (title == null || !title.trim()) { st.pick = null; markPick(); redrawTools(); return note(''); }
+    const k1 = tKey(a), k2 = tKey(b), n = st.data.turns.filter(t => tKey(t) >= k1 && tKey(t) <= k2).length;
+    const ep = { id: Date.now().toString(36), title: title.trim(), from: String(a.id), to: String(b.id), k1, k2, d1: st.sdMap.get(String(a.id)) || '', d2: st.sdMap.get(String(b.id)) || '', n, at: new Date().toISOString() };
+    st.pick = null; markPick();
+    await saveRoom(cur => { cur.eps = (cur.eps || []).concat(ep).sort((x, y) => x.k1 < y.k1 ? 1 : -1); }, '케덕 백업: 에피소드 ' + ep.title);
+    st.pane = 'ep'; redrawTools();
+    note(`에피소드 '${ep.title}' · ${n}턴`);
+}
+const epOf = id => (st.data.eps || []).find(x => x.id === id);
+async function epTurns(ep) {
+    const first = st.data.turns[0];
+    if (moreMonths().length && (!first || tKey(first) > ep.k1)) await loadAll();
+    return st.data.turns.filter(t => tKey(t) >= ep.k1 && tKey(t) <= ep.k2);
+}
+async function epText(ep) {
+    const ts = await epTurns(ep);
+    const days = storyDays(st.data.turns), dm = new Map(st.data.turns.map((t, i) => [t, days[i]]));
+    const user = st.data.user || '나', char = st.data.char || '캐릭터', out = [`# ${ep.title}`, ''];
+    let day = '';
+    for (const t of ts) {
+        const x = view(t), d = dm.get(t);
+        if (d && d !== day) { day = d; out.push(`=== ${d} ===`, ''); }
+        if (x.q && x.q.trim() !== '...') out.push(`[${user}]`, '', spaced(x.q), '');
+        if (x.a) out.push(`[${x.name || char}]`, '', spaced(x.a), '');
+        const v = stVal(t), ks = Object.keys(v).filter(k => v[k] != null && v[k] !== '');
+        if (ks.length) out.push('[상태창]', ks.map(k => `${k}: ${typeof v[k] === 'object' ? JSON.stringify(v[k]) : v[k]}`).join('\n'), '');
+    }
+    return out.join('\n').trim() + '\n';
+}
+async function epMem(ep) {
+    if (!st.cm) await loadCm();
+    const key = 'ep:' + ep.id, h = st.cm.find(y => y.key === key);
+    if (h) { await putMem(key, null, ep.title); return redrawTools(); }
+    // 시온이 기억할 글: 내가 쓴 메모 → 없으면 그 날짜들의 케덕 메모리 칸 그대로
+    let text = (ep.memo || '').trim();
+    if (!text) text = parseLtm(latestLtm()).filter(x => x.d && x.d >= ep.d1 && x.d <= ep.d2).map(x => `[${x.d}]\n${x.text}`).join('\n\n');
+    if (!text) {
+        const w = prompt('이 에피소드에서 시온이가 기억할 내용 (직접 써 주세요)', '');
+        if (w == null || !w.trim()) return;
+        text = w.trim();
+        await saveRoom(cur => { const e = (cur.eps || []).find(x => x.id === ep.id); if (e) e.memo = text; }, '케덕 백업: 에피소드 메모');
+    }
+    await putMem(key, { d: ep.d1, title: ep.title, text }, ep.title);
+    redrawTools();
 }
 
 /* ---------------- 상태창 ----------------
@@ -485,21 +691,24 @@ async function loadCm() {
     st.cm = (L.cave_mem || []).filter(x => x && x.room === st.room);
 }
 async function toggleMem(key) {
-    if (!window.ghdb.hasToken()) return note('이 기기에 GitHub 토큰이 없어요');
     const sec = parseLtm(latestLtm()).find(x => x.key === key); if (!sec) return;
     const h = st.cm.find(y => y.key === key), off = h && h.text === sec.text;
-    note('저장 중…');
+    await putMem(key, off ? null : sec, sec.title);
+    redrawMem();
+}
+// 시온 기억(letters.json cave_mem)에 넣기/빼기 · sec 가 null 이면 뺌
+async function putMem(key, sec, title) {
+    if (!window.ghdb.hasToken()) throw new Error('이 기기에 GitHub 토큰이 없어요');
     const room = st.room, char = st.data.char || '';
-    const out = await window.ghdb.repo().commit(`케덕 기억 ${off ? '뺌' : '넣음'} ${sec.title}`, {}, { [LETTERS]: { fallback: {}, mutate: cur => {
+    const out = await window.ghdb.repo().commit(`케덕 기억 ${sec ? '넣음' : '뺌'} ${title}`, {}, { [LETTERS]: { fallback: {}, mutate: cur => {
         cur = cur || {};
         const list = (cur.cave_mem || []).filter(x => !(x && x.room === room && x.key === key));
-        if (!off) list.push({ room, char, key, d: sec.d, title: sec.title, text: sec.text, at: new Date().toISOString() });
+        if (sec) list.push({ room, char, key, d: sec.d || '', title: sec.title, text: sec.text, at: new Date().toISOString() });
         cur.cave_mem = list.sort((a, b) => (a.d || '9') < (b.d || '9') ? -1 : 1);
         return cur;
     } } });
     st.cm = (out[LETTERS].cave_mem || []).filter(x => x && x.room === room);
-    note(off ? `뺐어요 · ${sec.title}` : `시온 기억에 넣었어요 · ${sec.title}`);
-    redrawMem();
+    note(sec ? `시온 기억에 넣었어요 · ${title}` : `뺐어요 · ${title}`);
 }
 function redrawMem() {
     const old = root.querySelector('.cv-mems'); if (!old) return;
@@ -516,7 +725,7 @@ async function delTurns(ids) {
     const j = {}, sums = {};
     let total = {};
     if (st.legacy) {
-        j[roomPath(uuid)] = { fallback: null, mutate: cur => { cur.turns = (cur.turns || []).filter(t => !ids.includes(String(t.id))); const d = storyDays(cur.turns).filter(Boolean).sort(); total = { count: cur.turns.length, first: d[0] || '', last: d[d.length - 1] || '' }; return cur; } };
+        j[roomPath(uuid)] = { fallback: null, mutate: cur => { cur.turns = (cur.turns || []).filter(t => !ids.includes(String(t.id))); if (cur.hearts) ids.forEach(i => delete cur.hearts[i]); const d = storyDays(cur.turns).filter(Boolean).sort(); total = { count: cur.turns.length, first: d[0] || '', last: d[d.length - 1] || '' }; return cur; } };
     } else {
         for (const m in byPath) j[monthPath(uuid, m)] = { fallback: null, mutate: cur => {
             cur = cur || { turns: [] }; cur.turns = (cur.turns || []).filter(t => !byPath[m].includes(String(t.id)));
@@ -524,7 +733,7 @@ async function delTurns(ids) {
             return cur;
         } };
         j[roomPath(uuid)] = { fallback: null, mutate: cur => {
-            cur = cur || { uuid }; cur.months = Object.assign({}, cur.months || {}, sums);
+            cur = cur || { uuid }; cur.months = Object.assign({}, cur.months || {}, sums); if (cur.hearts) ids.forEach(i => delete cur.hearts[i]);
             const ms = Object.values(cur.months), f = ms.map(x => x.first).filter(Boolean).sort(), l = ms.map(x => x.last).filter(Boolean).sort();
             total = { count: ms.reduce((a, x) => a + (x.count || 0), 0), first: f[0] || '', last: l[l.length - 1] || '' };
             cur.updated_at = now; return cur;
@@ -535,6 +744,7 @@ async function delTurns(ids) {
     st.idx = out[IDX];
     st.data.turns = st.data.turns.filter(t => !ids.includes(String(t.id)));
     if (!st.legacy) { for (const m in byPath) st.mt[m] = out[monthPath(uuid, m)].turns; st.data.months = out[roomPath(uuid)].months; }
+    st.data.hearts = out[roomPath(uuid)].hearts;
     note(`${ids.length}턴 지웠어요 · 케덕에서 다시 보내면 다시 들어와요`);
 }
 async function delRoom() {
@@ -547,12 +757,25 @@ async function delRoom() {
 }
 
 /* ---------------- 바로 고치기 ----------------
-   떠 있는 ✎ → 지금 화면 가운데 있는 글을 그 자리에서 고침 → ✓ 저장 (스크롤 그대로)
+   떠 있는 ✎ → 펼친 날의 글이 그 자리에서 원문(별표 · 따옴표 보임)으로 바뀜 → 고치고 ✓ 저장 (스크롤 그대로)
+   키보드 위 툴바: 되돌리기 · 굵게(**) · 나레이션(*) · 대사("") · 보통 · 제목(#) · 목록(*) · 줄 지우기 — 글자 기호로만 넣음 (드림홈에 글로 넘기기 좋게)
    고친 글은 turn.edit 에 (케덕 원본 data 는 그대로 · 케덕에서 다시 받아도 내 고침 유지) */
+function rawOf(el) {
+    const w = el.closest('.cv-t'), t = w && st.data.turns.find(x => String(x.id) === w.dataset.tid);
+    return t ? (view(t)[w.dataset.part] || '') : '';
+}
+function editable(el) {
+    const raw = rawOf(el);
+    el.dataset.orig = raw; el.textContent = raw;
+    try { el.contentEditable = 'plaintext-only'; } catch (e) {}
+    if (el.contentEditable !== 'plaintext-only') el.contentEditable = 'true';
+    el.spellcheck = false;
+}
 function startEdit() {
-    const ps = [...root.querySelectorAll('.cv-day[open] .cv-t p')];
-    if (!ps.length) return note('고칠 글이 없어요 · 날짜를 펼쳐 주세요');
-    ps.forEach(p => { p.dataset.orig = p.textContent; try { p.contentEditable = 'plaintext-only'; } catch (e) {} if (p.contentEditable !== 'plaintext-only') p.contentEditable = 'true'; p.spellcheck = false; });
+    const xs = [...root.querySelectorAll('.cv-day[open] .cv-t .cv-x')];
+    if (!xs.length) return note('고칠 글이 없어요 · 날짜를 펼쳐 주세요');
+    if (st.pick) { st.pick = null; markPick(); }
+    xs.forEach(editable);
     root.classList.add('cv-editing');
     st.editing = true;
     root.querySelector('#cv-fab').classList.add('on');
@@ -561,18 +784,20 @@ function startEdit() {
 }
 function endEdit(keep) {
     if (!st.editing) return;
-    root.querySelectorAll('.cv-t p[contenteditable]').forEach(p => { if (!keep && p.dataset.orig != null) p.textContent = p.dataset.orig; p.removeAttribute('contenteditable'); delete p.dataset.orig; });
+    root.querySelectorAll('.cv-t .cv-x[contenteditable]').forEach(el => { el.innerHTML = fmt(keep ? el.innerText : el.dataset.orig); el.removeAttribute('contenteditable'); delete el.dataset.orig; });
     root.classList.remove('cv-editing');
     st.editing = false;
     root.querySelector('#cv-fab').classList.remove('on');
     root.querySelector('#cv-fabx').hidden = true;
+    kbShow(false);
 }
+const valOf = el => flat(el).replace(/\u00a0/g, ' ').replace(/\n$/, '');
 async function saveEdit() {
     if (!st.editing) return;
     const ch = [];
-    root.querySelectorAll('.cv-t p[contenteditable]').forEach(p => {
-        const val = p.innerText.replace(/\u00a0/g, ' ').replace(/\n$/, '');
-        if (val !== p.dataset.orig) { const el = p.closest('.cv-t'); ch.push({ id: el.dataset.tid, part: el.dataset.part, val }); }
+    root.querySelectorAll('.cv-t .cv-x[contenteditable]').forEach(el => {
+        const val = valOf(el);
+        if (val !== el.dataset.orig) { const w = el.closest('.cv-t'); ch.push({ id: w.dataset.tid, part: w.dataset.part, val }); }
     });
     if (!ch.length) { endEdit(); return note(''); }
     if (!window.ghdb.hasToken()) return note('이 기기에 GitHub 토큰이 없어요');
@@ -610,30 +835,179 @@ async function saveEdit() {
     } catch (er) { note('저장 실패: ' + (er.message || er)); }
 }
 
+/* ---- 키보드 위 툴바 ----
+   글 위치는 글자 수로 셈 (줄바꿈이 <br> 이든 \n 이든 같게) · 바꿀 때는 insertText 로 넣어 되돌리기가 먹게 */
+function segs(el) {
+    const out = [];
+    (function walk(n) {
+        for (const c of n.childNodes) {
+            if (c.nodeType === 3) out.push({ n: c, len: c.data.length });
+            else if (c.nodeName === 'BR') out.push({ n: c, len: 1, br: 1 });
+            else if (c.nodeType === 1) { if (/^(DIV|P)$/.test(c.nodeName) && out.length) out.push({ n: c, len: 1, blk: 1 }); walk(c); }
+        }
+    })(el);
+    return out;
+}
+const flat = el => segs(el).map(x => x.br || x.blk ? '\n' : x.n.data).join('');
+function offOf(el, node, off) {
+    const r = document.createRange(); r.selectNodeContents(el); r.setEnd(node, off);
+    const d = document.createElement('div'); d.appendChild(r.cloneContents());
+    return flat(d).length;
+}
+function pointAt(el, off) {
+    for (const x of segs(el)) {
+        if (x.br || x.blk) { if (off === 0) return x.blk ? [x.n, 0] : [x.n.parentNode, [...x.n.parentNode.childNodes].indexOf(x.n)]; off -= 1; continue; }
+        if (off <= x.len) return [x.n, off];
+        off -= x.len;
+    }
+    return [el, el.childNodes.length];
+}
+function setSel(el, a, b) {
+    const r = document.createRange(), p = pointAt(el, a), q = pointAt(el, b);
+    r.setStart(p[0], p[1]); r.setEnd(q[0], q[1]);
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+}
+function getSel(el) {
+    const s = getSelection(); if (!s.rangeCount) return null;
+    const r = s.getRangeAt(0); if (!el.contains(r.startContainer) || !el.contains(r.endContainer)) return null;
+    return [offOf(el, r.startContainer, r.startOffset), offOf(el, r.endContainer, r.endOffset)];
+}
+function putText(el, a, b, txt) {
+    const before = flat(el);
+    setSel(el, a, b);
+    let ok = false;
+    try { ok = txt ? document.execCommand('insertText', false, txt) : document.execCommand('delete'); } catch (e) {}
+    if (!ok || flat(el) === before && before.slice(a, b) !== txt) el.textContent = before.slice(0, a) + txt + before.slice(b);
+}
+const NARR = /^\*[^*].*\*$|^\*\*$/, TALK = /^["“「『].*["”」』]$/;
+function core(l) {
+    let m; l = l.trim().replace(/^#{1,3}\s+/, '').replace(/^[\-•]\s+/, '').replace(/^\*\s+/, '');
+    if ((m = /^\*([^*]+)\*$/.exec(l))) return m[1].trim();
+    if ((m = /^["“「『](.*)["”」』]$/.exec(l))) return m[1].trim();
+    return l;
+}
+let kbEl = null, kbRange = null;
+function kbDo(k) {
+    const el = kbEl; if (!el || !el.isConnected) return;
+    if (document.activeElement !== el) { el.focus(); if (kbRange) { const s = getSelection(); s.removeAllRanges(); s.addRange(kbRange); } }
+    if (k === 'undo' || k === 'redo') { try { document.execCommand(k); } catch (e) {} return; }
+    const full = flat(el), sel = getSel(el) || [full.length, full.length];
+    let [a, b] = sel;
+    if (k === 'b') {
+        if (a === b) return note('굵게 할 글을 먼저 골라 주세요');
+        while (a < b && /\s/.test(full[a])) a++;
+        while (b > a && /\s/.test(full[b - 1])) b--;
+        const t = full.slice(a, b), m = /^\*\*([\s\S]+)\*\*$/.exec(t), nt = m ? m[1] : `**${t}**`;
+        putText(el, a, b, nt); setSel(el, a, a + nt.length); return;
+    }
+    // 줄 단위: 커서가 있는 줄 (여러 줄 골랐으면 그 줄들)
+    const ls = full.lastIndexOf('\n', a - 1) + 1;
+    let le = full.indexOf('\n', b > a && full[b - 1] === '\n' ? b - 1 : b); if (le < 0) le = full.length;
+    if (k === 'del') {
+        const [x, y] = le < full.length ? [ls, le + 1] : ls > 0 ? [ls - 1, le] : [ls, le];
+        putText(el, x, y, ''); setSel(el, Math.min(x, flat(el).length), Math.min(x, flat(el).length)); return;
+    }
+    const lines = full.slice(ls, le).split('\n'), has = lines.filter(l => l.trim());
+    let f;
+    if (k === 'n') f = has.every(l => NARR.test(l.trim())) ? core : l => `*${core(l)}*`;
+    else if (k === 'd') f = has.every(l => TALK.test(l.trim())) ? core : l => `"${core(l)}"`;
+    else if (k === 'p') f = core;
+    else if (k === 'h') { const lv = (/^(#{1,3})\s/.exec(has[0] || '') || ['', ''])[1].length; f = l => { const r = l.trim().replace(/^#{1,3}\s+/, ''); return lv >= 3 ? r : '#'.repeat(lv + 1) + ' ' + r; }; }
+    else if (k === 'l') f = has.every(l => /^[*\-•]\s+/.test(l.trim())) ? l => l.trim().replace(/^[*\-•]\s+/, '') : l => '* ' + l.trim().replace(/^#{1,3}\s+/, '');
+    if (!f) return;
+    const nt = lines.map(l => l.trim() ? f(l) : l).join('\n');
+    if (nt === full.slice(ls, le)) return;
+    putText(el, ls, le, nt); setSel(el, ls, ls + nt.length);
+}
+function kbPlace() {
+    const kb = root && root.querySelector('#cv-kb'); if (!kb || kb.hidden) return;
+    const vv = window.visualViewport;
+    if (!vv) { kb.style.top = ''; kb.style.bottom = '0px'; return; }
+    kb.style.bottom = 'auto';
+    kb.style.top = Math.round(vv.offsetTop + vv.height - kb.offsetHeight) + 'px';
+}
+function kbShow(on) {
+    const kb = root && root.querySelector('#cv-kb'); if (!kb) return;
+    kb.hidden = !on; root.classList.toggle('cv-kbon', on);
+    if (on) kbPlace();
+}
+function kbInit() {
+    const kb = root.querySelector('#cv-kb');
+    ['pointerdown', 'mousedown'].forEach(ev => kb.addEventListener(ev, e => e.preventDefault()));   // 누를 때 글에서 커서 안 빠지게
+    kb.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) kbDo(b.dataset.k); });
+    root.addEventListener('focusin', e => { const el = e.target.closest && e.target.closest('.cv-x[contenteditable]'); if (el) { kbEl = el; kbShow(true); } });
+    root.addEventListener('focusout', () => setTimeout(() => { const a = document.activeElement; if (!(a && a.closest && a.closest('.cv-x[contenteditable]'))) kbShow(false); }, 120));
+    if (kbInit.once) return; kbInit.once = true;   // 문서 · 화면 크기 듣기는 한 번만 (메뉴 다시 들어와도)
+    document.addEventListener('selectionchange', () => {
+        const s = getSelection(); if (!s.rangeCount || !kbEl) return;
+        const r = s.getRangeAt(0); if (kbEl.contains(r.startContainer)) kbRange = r.cloneRange();
+    });
+    if (window.visualViewport) { visualViewport.addEventListener('resize', kbPlace); visualViewport.addEventListener('scroll', kbPlace); }
+}
+
 export function init() {
     root = document.getElementById('cv'); main = root.querySelector('#cv-main');
     listen();
+    kbInit();
     fullCode().then(c => { FULL = c; }, () => {});
-    root.querySelector('#cv-back').addEventListener('click', () => { st.room = null; st.data = null; st.open = null; render(); });
+    root.querySelector('#cv-back').addEventListener('click', () => { st.room = null; st.data = null; st.open = null; st.pane = null; st.q = ''; st.res = null; st.pick = null; markPick(); render(); });
     root.querySelector('#cv-fab').addEventListener('click', e => { if (st.editing) work(e.currentTarget, '고친 글 저장 중…', saveEdit); else startEdit(); });
     root.querySelector('#cv-fabx').addEventListener('click', () => endEdit());
+    root.addEventListener('submit', e => {
+        if (!e.target.matches('[data-form="search"]')) return;
+        e.preventDefault();
+        if (st.editing) return note('고치는 중이에요 · ✓ 저장이나 ✕ 하고 찾아 주세요');
+        const q = e.target.querySelector('input').value;
+        document.activeElement && document.activeElement.blur();
+        work(null, '찾는 중…', () => search(q));
+    });
     root.addEventListener('toggle', e => {
         const d = e.target;
         if (d.classList.contains('cv-day')) { if (d.open) st.open.add(d.dataset.day); else st.open.delete(d.dataset.day); }
         if (d.classList.contains('cv-day') && d.open) {
             d.querySelectorAll('.cv-st').forEach(el => io ? io.observe(el) : drawStatus(el));
-            if (st.editing) d.querySelectorAll('.cv-t p:not([contenteditable])').forEach(p => { p.dataset.orig = p.textContent; try { p.contentEditable = 'plaintext-only'; } catch (er) {} if (p.contentEditable !== 'plaintext-only') p.contentEditable = 'true'; });
+            if (st.editing) d.querySelectorAll('.cv-t .cv-x:not([contenteditable])').forEach(editable);
         }
         if (d.classList.contains('cv-skins')) st.skinOpen = d.open;
         if (d.classList.contains('cv-mems')) { st.memOpen = d.open; if (d.open && !st.cm) loadCm().then(redrawMem, er => note('시온 기억을 못 불러왔어요: ' + (er.message || er))); }
     }, true);
     root.addEventListener('click', async e => {
         const room = e.target.closest('[data-room]');
-        if (room) { st.room = room.dataset.room; st.data = null; st.open = null; st.cm = null; render(); window.scrollTo(0, 0); return; }
-        const b = e.target.closest('[data-act]'); if (!b) return;
+        if (room) { st.room = room.dataset.room; st.data = null; st.open = null; st.cm = null; st.pane = null; st.q = ''; st.res = null; st.pick = null; render(); window.scrollTo(0, 0); return; }
+        const b = e.target.closest('[data-act]');
+        if (st.pick && !b) { const tEl = e.target.closest('.cv-t'); if (tEl) return work(null, '저장 중…', () => pickTurn(tEl.dataset.tid)); return; }
+        if (!b) return;
         const a = b.dataset.act;
         const again = async () => { const y = window.scrollY; await render(); window.scrollTo(0, y); };
         if (['mem', 'del-day'].includes(a)) e.preventDefault();   // 접는 줄 안 버튼: 펼치고 접히지 않게
+        if (st.editing && ['heart', 'pane', 'plain', 'jump', 'ep-new', 'ep-copy', 'ep-memo', 'ep-mem', 'ep-del'].includes(a)) return note('고치는 중이에요 · ✓ 저장이나 ✕ 하고 눌러 주세요');
+        if (a === 'heart') return work(b, '저장 중…', () => toggleHeart(b.dataset.v));
+        if (a === 'pane') {
+            st.pane = st.pane === b.dataset.v ? null : (b.dataset.v || null); st.copyBox = null;
+            if (!st.pane && st.pick) { st.pick = null; markPick(); }
+            if (st.pane === 'ep' && !st.cm) return work(b, '불러오는 중…', async () => { await loadCm().catch(() => { st.cm = []; }); redrawTools(); });
+            return redrawTools();
+        }
+        if (a === 'plain') { plainTalk = !plainTalk; try { localStorage.setItem(PLAIN, plainTalk ? '1' : '0'); } catch (er) {} return again(); }
+        if (a === 'jump') return jump(b.dataset.v);
+        if (a === 'ep-new') {
+            if (st.pick) { st.pick = null; markPick(); redrawTools(); return note(''); }
+            st.pick = {}; markPick(); redrawTools(); return note('에피소드 시작 턴을 눌러요 (아무 데나)');
+        }
+        const ep = b.dataset.v && epOf(b.dataset.v);
+        if (a === 'ep-copy' && ep) return work(b, '글 모으는 중…', async () => {
+            const n0 = st.data.turns.length, t = await epText(ep), ok = await copy(t);
+            st.copyBox = ok ? null : t;
+            if (st.data.turns.length !== n0) await again(); else redrawTools();
+            note(ok ? `복사했어요 · ${ep.title} (${ep.n}턴)` : '자동 복사가 막혔어요 · 아래 칸을 꾹 눌러 전체 선택 → 복사');
+        });
+        if (a === 'ep-memo' && ep) {
+            const title = prompt('에피소드 이름', ep.title); if (title == null) return;
+            const memo = prompt('메모 (시온 기억에 넣을 때 이 글이 들어가요 · 비우면 케덕 메모리 그 날짜 칸)', ep.memo || ''); if (memo == null) return;
+            return work(b, '저장 중…', async () => { await saveRoom(cur => { const e = (cur.eps || []).find(x => x.id === ep.id); if (e) { e.title = title.trim() || e.title; e.memo = memo.trim(); } }, '케덕 백업: 에피소드 고침'); redrawTools(); });
+        }
+        if (a === 'ep-mem' && ep) return work(b, '시온 기억 저장 중…', () => epMem(ep));
+        if (a === 'ep-del' && ep) { if (!confirm(`에피소드 '${ep.title}'을 지울까요? (턴은 그대로)`)) return; return work(b, '지우는 중…', async () => { await saveRoom(cur => { cur.eps = (cur.eps || []).filter(x => x.id !== ep.id); }, '케덕 백업: 에피소드 지움'); redrawTools(); }); }
         if (a === 'mem') return work(b, '시온 기억 저장 중…', () => toggleMem(b.dataset.v));
         if (a === 'month') return work(b, '불러오는 중…', async () => { await loadMonth(); await again(); });
         if (a === 'del-turn') { if (!confirm('이 턴(내 말 + 답 + 상태창)을 지울까요?')) return; return work(b, '지우는 중…', async () => { endEdit(true); await delTurns([b.dataset.v]); await again(); }); }
