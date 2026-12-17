@@ -37,7 +37,7 @@
 .cv .cv-x > * { margin: 0; }
 .cv .cv-x > * + * { margin-top: var(--cv-g1, .8em); }
 .cv .cv-x > .t-n + .t-n { margin-top: var(--cv-gn, var(--cv-g1, .8em)); }
-.cv .cv-x > :is(.t-d, .t-m, .t-p, .t-o, .cv-bb) + :is(.t-d, .t-m, .t-p, .t-o, .cv-bb) { margin-top: var(--cv-gd, var(--cv-g1, .8em)); }
+.cv .cv-x > :is(.t-d, .t-m, .t-p, .t-o, .cv-bb, .cv-im) + :is(.t-d, .t-m, .t-p, .t-o, .cv-bb, .cv-im) { margin-top: var(--cv-gd, var(--cv-g1, .8em)); }
 .cv .cv-x > .t-n + :not(.t-n), .cv .cv-x > :not(.t-n) + .t-n { margin-top: var(--cv-g2, 1.15em); }   /* 나레이션 ↔ 대사 */
 .cv-x .t-m { color: #1d6f60; font-weight: var(--w-bold, 700); }
 .cv-x .t-p { color: #9b3e61; font-weight: var(--w-bold, 700); }
@@ -515,3 +515,19 @@
 
 /* 문단 사이 (원문 빈 줄) · 설정했을 때만 */
 .cv.cv-vgp .cv-x > .pb { margin-top: var(--cv-gp); }
+
+/* 메시지 (아이메시지 모양 · 프사 없이 옆에 시간 · 답 = 왼쪽 회색 · 내 말 / 민정 이름 = 오른쪽) */
+.cv-im { display: flex; flex-direction: column; gap: 3px; font-size: .95em; line-height: 1.45; }
+.cv-im .imr { display: flex; align-items: flex-end; gap: 6px; }
+.cv-im .imr.end:not(:last-child) { margin-bottom: 7px; }
+.cv-im .imb { position: relative; max-width: 74%; margin: 0 0 0 6px; padding: 7px 13px; border-radius: 18px; background: #e9e9eb; color: #000; text-align: left; overflow-wrap: anywhere; letter-spacing: -.01em; }
+.cv-im .imb .r { color: inherit; }
+.cv-im .imr.end .imb::after { content: ''; position: absolute; bottom: 0; left: -5px; width: 10px; height: 16px; background: inherit;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 16'%3E%3Cpath d='M10 0v16H0c5-1.5 8-6 8-12z'/%3E%3C/svg%3E") no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 16'%3E%3Cpath d='M10 0v16H0c5-1.5 8-6 8-12z'/%3E%3C/svg%3E") no-repeat; }
+.cv-im .tm { flex: 0 0 auto; font-size: 10px; line-height: 1.2; color: var(--ink-2, #8e8e93); white-space: nowrap; padding-bottom: 2px; }
+.cv-im .tm:empty::before { content: var(--hm, ''); }
+:is(.cv-t.me .cv-im .imr, .cv-t .cv-im .imr.w-me) { flex-direction: row-reverse; }
+:is(.cv-t.me .cv-im .imr, .cv-t .cv-im .imr.w-me) .imb { margin: 0 6px 0 0; background: var(--cv-imc, #007aff); color: #fff; }
+:is(.cv-t.me .cv-im .imr, .cv-t .cv-im .imr.w-me).end .imb::after { left: auto; right: -5px; transform: scaleX(-1); }
+.theme-dark .cv-im .imb { background: #262628; color: #f4f4f5; }
+.theme-dark :is(.cv-t.me .cv-im .imr, .cv-t .cv-im .imr.w-me) .imb { background: var(--cv-imc, #007aff); color: #fff; }

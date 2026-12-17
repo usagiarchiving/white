@@ -432,8 +432,8 @@ async function render() {
     const dayHtml = k => `
         <details class="cv-day" data-day="${esc(k)}"${st.open.has(k) ? ' open' : ''}><summary><b>${esc(k === '날짜 없음' ? k : kDate(k))}</b><span>${groups.get(k).length}턴</span><button class="cv-ic cv-del" data-act="del-day" data-v="${esc(k)}" aria-label="이 날 지우기">${SVG.trash}</button></summary>
         ${groups.get(k).map(t => { const x = view(t), hasQ = x.q && x.q.trim() !== '...'; return `
-            ${hasQ ? `<div class="cv-t me" data-tid="${esc(t.id)}" data-part="q"><i><span>${esc(user)} · ${hm(t.at) || storyTime(t)}${t.edit && t.edit.q != null ? ' · 고침' : ''}</span>${tools(t)}</i><div class="cv-x">${fmt(x.q, marksFor(t, 'q', x.q))}</div></div>` : ''}
-            ${x.a ? `<div class="cv-t" data-tid="${esc(t.id)}" data-part="a"><i><span>${esc(x.name || char)}${x.greeting ? ' · 첫 인사' : ''}${t.edit && t.edit.a != null ? ' · 고침' : ''}${t.prev ? ' · 케덕에서 바뀐 적 있음' : ''}</span>${hasQ ? '' : tools(t)}</i><div class="cv-x">${fmt(x.a, marksFor(t, 'a', x.a))}</div></div>` : ''}
+            ${hasQ ? `<div class="cv-t me" data-tid="${esc(t.id)}" data-part="q" style="--hm:'${hm(t.at)}'"><i><span>${esc(user)} · ${hm(t.at) || storyTime(t)}${t.edit && t.edit.q != null ? ' · 고침' : ''}</span>${tools(t)}</i><div class="cv-x">${fmt(x.q, marksFor(t, 'q', x.q))}</div></div>` : ''}
+            ${x.a ? `<div class="cv-t" data-tid="${esc(t.id)}" data-part="a" style="--hm:'${hm(t.at)}'"><i><span>${esc(x.name || char)}${x.greeting ? ' · 첫 인사' : ''}${t.edit && t.edit.a != null ? ' · 고침' : ''}${t.prev ? ' · 케덕에서 바뀐 적 있음' : ''}</span>${hasQ ? '' : tools(t)}</i><div class="cv-x">${fmt(x.a, marksFor(t, 'a', x.a))}</div></div>` : ''}
             ${statusHtml(t) || emoHtml(x)}`; }).join('')}
         </details>`;
     const allM = [...new Set([...(fileM.length ? fileM : Object.keys(roomMons(rIdx))), ...months, st.onlyM].filter(Boolean))].sort().reverse(), mk = keys.filter(k => mOf(k) === st.onlyM);
@@ -542,14 +542,61 @@ function runs(s, i, e, marks) {
     flush();
     return out.join('');
 }
+/* 메시지 (editor/iMessage.html 형식 · 아이메시지 모양 · 프사 없이 옆에 시간)
+   [이름: 내용] (] 나올 때까지 여러 줄) · [이름] 내용 · ✉️ 내용 · [14:30] 내용 · (14:30) 내용 → 시간 없으면 그 턴 실제 시간
+   이름: 민정(핑크 이름 · 내 이름) → 오른쪽 · 시온(민트 이름 · 캐릭터) → 왼쪽 · 모르는 이름은 메시지 아님
+   ✉️ · (시간) 내용 은 답이면 왼쪽 · 내 말이면 오른쪽 (내 말 안 메시지는 다 오른쪽)
+   [내용] · [시간] · (시간) 만 혼자 있는 줄은 다른 데서도 써서 메시지로 안 봄 · 날짜도 안 붙임 (날짜로 나눠 보니까) */
+const IM_TM = '((?:오전|오후|AM|PM)?\\s*(?:0?\\d|1\\d|2[0-3]):[0-5]\\d)';
+const IM_DIARY = new RegExp('^(\\s*[\\[(]\\s*' + IM_TM + '\\s*[\\])]\\s*)(\\S.*)$', 'i');   // [14:30] 내용 · (14:30) 내용 (시간만 혼자 있는 줄은 메시지 아님)
+function imWho(n) {
+    const k = x => String(x || '').replace(/\s/g, '');
+    const v = k(n); if (!v) return null;
+    if ([chOf('p').name, '민정', '김민정', st.data && st.data.user].some(x => x && k(x) === v)) return 'me';
+    if ([chOf('m').name, '시온', '하시온', st.data && st.data.char].some(x => x && k(x) === v)) return 'pt';
+    return null;
+}
+// 한 줄 → 메시지 조각 { who, a, b(줄 안 글자 위치), t, cont } · 아니면 null
+function imParse(line, cont) {
+    let m;
+    if (cont) {   // [이름: 로 열린 메시지 · ] 나올 때까지
+        let a = 0, b = line.length; while (a < b && /\s/.test(line[a])) a++; while (b > a && /\s/.test(line[b - 1])) b--;
+        const closed = line[b - 1] === ']'; if (closed) { b--; while (b > a && /\s/.test(line[b - 1])) b--; }
+        return { who: cont, a, b, t: '', cont: closed ? null : cont };
+    }
+    if ((m = /^(\s*\[([^:\]\n]{1,20}):\s*)(.*)$/.exec(line))) {
+        const who = imWho(m[2]); if (!who) return null;
+        let a = m[1].length, b = line.length; while (b > a && /\s/.test(line[b - 1])) b--;
+        const closed = line[b - 1] === ']'; if (closed) b--;
+        while (b > a && /\s/.test(line[b - 1])) b--;
+        return { who, a, b, t: '', cont: closed ? null : who };
+    }
+    if ((m = /^(\s*\[([^\]\n]{1,20})\]\s+)(\S.*)$/.exec(line))) { const who = imWho(m[2]); if (!who) return null; return { who, a: m[1].length, b: line.replace(/\s+$/, '').length, t: '', cont: null }; }
+    if ((m = /^(\s*\u2709\uFE0F?\s*)(\S.*)$/.exec(line))) return { who: '', a: m[1].length, b: line.replace(/\s+$/, '').length, t: '', cont: null };
+    if ((m = IM_DIARY.exec(line))) return { who: '', a: m[1].length, b: line.replace(/\s+$/, '').length, t: m[2].replace(/\s+/g, ' ').trim(), cont: null };
+    return null;
+}
 function fmt(s, marks) {
     s = String(s || '');
     const out = []; let ul = null, pos = 0, prevK = null, blank = false;   // blank: 바로 앞이 빈 줄 → 문단 사이 (pb)
     const bub = bubMode();
     const flushUl = () => { if (ul) { out.push(`<ul>${ul.join('')}</ul>`); ul = null; prevK = null; } };
-    for (const line of s.split('\n')) {
+    let im = null, imT = '', imCont = null;   // 메시지 묶음
+    const flushIm = () => {
+        if (im && im.length) {
+            const rows = im.map((r, j) => { const nx = im[j + 1], end = !nx || nx.who !== r.who; return `<div class="imr${r.who ? ' w-' + r.who : ''}${end ? ' end' : ''}"><p class="imb" data-l="${r.at}">${r.html}</p>${end ? `<span class="tm">${esc(r.t)}</span>` : ''}</div>`; }).join('');
+            out.push(`<div class="cv-im${blank ? ' pb' : ''}">${rows}</div>`); prevK = null; blank = false;
+        }
+        im = null; imT = ''; imCont = null;
+    };
+    const LS = s.split('\n');
+    for (let li = 0; li < LS.length; li++) {
+        const line = LS[li];
         const ls = pos, le = pos + line.length; pos = le + 1;
-        if (!line.trim()) { if (out.length || ul) blank = true; continue; }
+        if (!line.trim()) { imCont = null; if (im) continue; if (out.length || ul) blank = true; continue; }
+        { const r = imParse(line, imCont);
+          if (r) { flushUl(); im = im || []; imCont = r.cont; const h = r.b > r.a ? runs(s, ls + r.a, ls + r.b, marks) : ''; if (h) im.push({ who: r.who, html: h, t: r.t || imT, at: ls }); continue; }
+          if (im) flushIm(); }
         if (EMO.test(line) || /^\s*(<!--[\s\S]*?-->|\{\{\s*img::[^}]*\}\})\s*$/i.test(line)) continue;
         const p = lineParts(s, ls, le);
         if (p.kind === 'hr') { flushUl(); out.push('<hr>'); blank = false; continue; }
@@ -571,7 +618,7 @@ function fmt(s, marks) {
         }
         else { out.push(ln); prevK = null; }
     }
-    flushUl();
+    flushIm(); flushUl();
     return out.join('');
 }
 // 화면 위치(꾸미기에서 드래그한 곳) → 원문 글자 위치
@@ -1814,13 +1861,14 @@ function applyView(el) {
     const set = (v, x) => x == null ? el.style.removeProperty(v) : el.style.setProperty(v, x);
     set('--cv-fs', VIEW.fs != null ? VIEW.fs + 'px' : null); set('--cv-lh', VIEW.lh != null ? String(VIEW.lh) : null);
     set('--cv-ls', VIEW.ls ? VIEW.ls + 'em' : null); ['g1', 'gn', 'gd', 'gp', 'g2'].forEach(k => set('--cv-' + k, VIEW[k] != null ? VIEW[k] + 'em' : null)); el.classList.toggle('cv-vgp', VIEW.gp != null);
-    set('--cv-nc', VIEW.nc || null);
+    set('--cv-nc', VIEW.nc || null); set('--cv-imc', VIEW.imc || null);
     ['m', 'p'].forEach(w => { const c = chOf(w); set(`--cv-${w}-nc`, c.nc); set(`--cv-${w}-bt`, c.bt); set(`--cv-${w}-bb`, c.bb); });
     ['plain', 'color', 'b1', 'b2'].forEach(d => el.classList.toggle('cv-vd-' + d, vOf('ds') === d));
     el.classList.toggle('cv-vn-i', !!VIEW.ni); el.classList.toggle('cv-vf-serif', vOf('ff') === 'serif'); el.classList.toggle('cv-vt-j', vOf('ta') === 'justify');
 }
-const VSAMPLE_Q = '*문을 열고 들어오며 숨을 고른다.*\n"늦어서 미안. 길이 막혀서."';
-const VSAMPLE = '*시온이 커피잔을 내려놓고 창밖을 본다. 햇살이 테이블 위로 길게 늘어진다.*\n*잠깐 말이 없다가, 민정 쪽으로 고개를 돌린다.*\n\n"오늘은 좀 늦었네."\n"기다렸어. 많이."\n*그가 웃으며 의자를 빼 준다.*';
+const VSAMPLE_Q = '[김민정: 거의 다 왔어!\n5분만]\n*문을 열고 들어오며 숨을 고른다.*\n"늦어서 미안. 길이 막혀서."';
+const VSAMPLE = '*시온이 커피잔을 내려놓고 창밖을 본다. 햇살이 테이블 위로 길게 늘어진다.*\n*잠깐 말이 없다가, 민정 쪽으로 고개를 돌린다.*\n\n"오늘은 좀 늦었네."\n"기다렸어. 많이."\n*그가 웃으며 의자를 빼 준다.*\n[하시온: 천천히 와. 안 가]';
+const vprevIn = () => `<div class="cv-t me" style="--hm:'21:04'"><div class="cv-x">${fmt(VSAMPLE_Q)}</div></div><div class="cv-t" style="--hm:'21:05'"><div class="cv-x">${fmt(VSAMPLE)}</div></div>`;
 function viewSheet() {
     document.querySelectorAll('.cv-vw').forEach(x => x.remove());
     const before = JSON.stringify(VIEW), dark = document.documentElement.classList.contains('theme-dark') || document.body.classList.contains('theme-dark');
@@ -1836,10 +1884,11 @@ function viewSheet() {
     const draw = () => {
         const y = (w.querySelector('.cv-vbody') || {}).scrollTop || 0;
         w.innerHTML = `<div class="cv-vwh"><b>보기 설정</b><span>글 · 원본은 그대로 · 보이는 모양만</span></div>
-            <div class="cv-vprev cv"><div class="cv-t me"><div class="cv-x">${fmt(VSAMPLE_Q)}</div></div><div class="cv-t"><div class="cv-x">${fmt(VSAMPLE)}</div></div></div>
+            <div class="cv-vprev cv">${vprevIn()}</div>
             <div class="cv-vbody">
                 <h4>대사</h4>
                 ${seg('ds', '모양', [['bold', '굵게'], ['plain', '보통'], ['color', '소설 색'], ['b1', '말풍선1'], ['b2', '말풍선2']])}
+                ${sw('imc', '내 메시지', ['#007aff', '#34c759', '#ff6b9a', '#9b3e61', '#1d6f60', '#5e5ce6'])}
                 <h4>캐릭터 <small>답은 민트 · 내 말은 핑크 (민트:/핑크: 줄은 그대로)</small></h4>
                 ${seg('pre', '프사', PRES)}
                 ${chRow('m', '민트')}${chRow('p', '핑크')}
@@ -1886,7 +1935,7 @@ function viewSheet() {
     });
     w.addEventListener('input', e => {
         const t = e.target;
-        if (t.dataset.ch) { putCh(t.dataset.ch, t.dataset.f, t.value); if (t.type === 'color') { const i = t.parentNode.querySelector('i'); if (i) i.style.background = t.value; } else if (bubMode()) { w.querySelector('.cv-vprev').innerHTML = `<div class="cv-t me"><div class="cv-x">${fmt(VSAMPLE_Q)}</div></div><div class="cv-t"><div class="cv-x">${fmt(VSAMPLE)}</div></div>`; } return; }
+        if (t.dataset.ch) { putCh(t.dataset.ch, t.dataset.f, t.value); if (t.type === 'color') { const i = t.parentNode.querySelector('i'); if (i) i.style.background = t.value; } else if (bubMode()) { w.querySelector('.cv-vprev').innerHTML = vprevIn(); } return; }
         const k = t.dataset.k; if (!k) return;
         if (t.type === 'color') return put(k, t.value);
         put(k, +t.value);
