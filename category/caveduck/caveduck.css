@@ -216,3 +216,5 @@
 .theme-dark .cv-t.sel .cv-x { box-shadow: inset 3px 0 0 #f4f4f5; }
 .cv-msel .cv-fab, .cv-msel .cv-fabx { display: none !important; }
 .cv-msel .cv-main, .cv-msel #cv-main { padding-bottom: 80px; }
+/* 검은 버튼 위 처리 중 동그라미는 흰색 */
+.cv .cv-selmem.busy::after, .cv .cv-selbar button:not(.sub).busy::after, .cv .cv-pills button.on.busy::after, .cv .cv-epb button.on.busy::after, .cv .cv-mb.on.busy::after { border-color: rgba(255,255,255,.35); border-top-color: #fff; }

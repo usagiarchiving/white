@@ -195,8 +195,11 @@ function listen() {
 function note(t) { const m = root.querySelector('#cv-msg'); m.hidden = !t; m.textContent = t || ''; }
 // 한 번에 하나만: 요청이 끝날 때까지 다른 버튼은 안 먹고, 위에 '저장 중' 동그라미 · 누른 버튼에도 동그라미
 let BUSY = false;
+const DONE = {};   // 방금 끝난 버튼: 1.5초 안에 또 눌린 건 무시 (끝나자마자 한 번 더 눌러 두 번 저장되는 것 막기)
 async function work(btn, label, fn) {
     if (BUSY) { note('앞에 누른 게 아직 처리 중이에요 · 잠깐만요'); return; }
+    const key = btn && btn.dataset ? (btn.dataset.act || btn.id || '') + '|' + (btn.dataset.v || '') : '';
+    if (key && Date.now() - (DONE[key] || 0) < 1500) return;
     BUSY = true;
     const ld = root.querySelector('#cv-load');
     ld.querySelector('span').textContent = label || '저장 중…'; ld.hidden = false;
@@ -204,7 +207,7 @@ async function work(btn, label, fn) {
     if (btn) btn.classList.add('busy');
     try { return await fn(); }
     catch (er) { note('실패: ' + (er && er.message || er)); }
-    finally { BUSY = false; ld.hidden = true; root.classList.remove('cv-busy'); if (btn && btn.isConnected) btn.classList.remove('busy'); }
+    finally { BUSY = false; if (key) DONE[key] = Date.now(); ld.hidden = true; root.classList.remove('cv-busy'); if (btn && btn.isConnected) btn.classList.remove('busy'); }
 }
 
 /* ---------------- 북마클릿 코드 ---------------- */
@@ -472,7 +475,7 @@ async function pickTurn(id) {
     const k1 = tKey(a), k2 = tKey(b), n = st.data.turns.filter(t => tKey(t) >= k1 && tKey(t) <= k2).length;
     const ep = { id: Date.now().toString(36), title: title.trim(), from: String(a.id), to: String(b.id), k1, k2, d1: st.sdMap.get(String(a.id)) || '', d2: st.sdMap.get(String(b.id)) || '', n, at: new Date().toISOString() };
     st.pick = null; markPick();
-    await saveRoom(cur => { cur.eps = (cur.eps || []).concat(ep).sort((x, y) => x.k1 < y.k1 ? 1 : -1); }, '케덕 백업: 에피소드 ' + ep.title);
+    await saveRoom(cur => { cur.eps = (cur.eps || []).filter(x => !(x.from === ep.from && x.to === ep.to)).concat(ep).sort((x, y) => x.k1 < y.k1 ? 1 : -1); }, '케덕 백업: 에피소드 ' + ep.title);
     st.pane = 'ep'; redrawTools();
     note(`에피소드 '${ep.title}' · ${n}턴`);
 }
@@ -721,7 +724,10 @@ async function putMem(key, entry, title, full) {
     } };
     j[LETTERS] = { fallback: {}, mutate: cur => {
         cur = cur || {};
-        const list = (cur.cave_mem || []).filter(x => !(x && x.room === room && x.key === key));
+        const same = x => x && x.room === room && (x.key === key || (entry && (entry.type === 'turns'
+            ? x.type === 'turns' && (x.ids || []).join(',') === (entry.ids || []).join(',')
+            : x.type !== 'turns' && String(x.text || '').trim() === String(entry.text || '').trim())));
+        const list = (cur.cave_mem || []).filter(x => !same(x));   // 같은 글 · 같은 턴들이면 새로 쌓지 않고 바꿔 넣음
         if (entry) list.push(Object.assign({ room, char, key, at }, entry));
         cur.cave_mem = list.sort((a, b) => (a.d || '9') < (b.d || '9') ? -1 : 1);
         return cur;
