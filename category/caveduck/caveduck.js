@@ -303,6 +303,7 @@ async function render() {
         if (st.clipOpen && !st.clips) loadClips().then(() => { if (!st.room) redrawHome('cv-clips', homeClips()); });
         const tc = +(localStorage.getItem('cvd_aiclip') || 0);
         if (Date.now() - tc < 5 * 60e3 && !st.aiClip) { st.aiClip = tc; loadClips().then(() => clipPoll((st.clips && st.clips.cls_at) || '')); }
+        applyCols();
         return;
     }
     if (!st.idx) st.idx = await (await R()).readJSON(IDX, { rooms: {} }).catch(() => ({ rooms: {} }));
@@ -357,6 +358,7 @@ async function render() {
         `<div class="cv-btns cv-roomdel"><button class="sub" data-act="del-room">이 방 백업 전부 지우기</button></div>`;
     if (st.pick) markPick();
     if (st.msel) markSel();
+    applyCols();
     watchStatus();
 }
 // 달별 파일: 최근 달부터 하나씩
@@ -1069,7 +1071,7 @@ async function memAct(a, b) {
 let memSel = null;
 function popShow(ctx) {
     const pop = root.querySelector('#cv-pop'); if (!pop) return;
-    pop.hidden = !ctx;
+    pop.hidden = !ctx; root.classList.toggle('cv-popon', !!ctx);
     pop.querySelectorAll('[data-ctx]').forEach(g => { g.hidden = g.dataset.ctx !== ctx; });
 }
 function memSelWatch() {
@@ -1558,11 +1560,74 @@ function styleSel() {
     const key = xKey(n1); if (!key) return;
     let a = rawPoint(r.startContainer, r.startOffset), b = n1.contains(r.endContainer) ? rawPoint(r.endContainer, r.endOffset) : rawKey(key).length;
     if (a == null || b == null || b <= a) return;
-    st.sr = { key, a, b }; st.sl = null; markLine(); sbMode('sel');
+    st.sr = { key, a, b, vis: s.toString().trim() }; st.sl = null; markLine(); sbMode('sel');
 }
 const MP = { m: 'color:#1d6f60;background-color:#eef8f3;padding:0 2px;border-radius:3px', p: 'color:#9b3e61;background-color:#fdf2f6;padding:0 2px;border-radius:3px' };
 const WRAP = { b: ['**', '**'], i: ['<i>', '</i>'], u: ['++', '++'], s: ['~~', '~~'], hl: ['==', '=='], m: [`<span style="${MP.m}">`, '</span>'], p: [`<span style="${MP.p}">`, '</span>'] };
 const MARKUP = /\*\*|\+\+|~~|==|<span\b[^>]*>|<\/span\s*>|<\/?(?:b|i|u|s|strong|em)\s*>/gi;
+/* 색 바꾸기: M P 형광 · 민트/핑크 형광 버튼을 꾹 → 색 고르기 (색인 colors · 이 기기에도 기억)
+   M P 형광 → 앞으로 칠하는 글에 (이미 칠한 건 그대로) · 민트/핑크 형광(표시만) → 칠해 둔 것도 다 바뀜 */
+const COLDEF = { m: { fg: '#1d6f60', bg: '#eef8f3' }, p: { fg: '#9b3e61', bg: '#fdf2f6' }, hl: { bg: '#C4F0E9' }, hm: { bg: '#E1F9F1' }, hp: { bg: '#FDEDF4' } };
+const COLNAME = { m: '민트 (M)', p: '핑크 (P)', hl: '형광', hm: '민트 형광', hp: '핑크 형광' };
+const SW = { bg: ['#E1F9F1', '#eef8f3', '#C4F0E9', '#FDEDF4', '#fdf2f6', '#FFF3A8', '#DDEEFF', '#EEE6FF'], fg: ['#0E865E', '#1d6f60', '#D04978', '#9b3e61', '#c2410c', '#3b6fd4', '#7a52c7', '#111111'] };
+let COLS = (() => { try { return JSON.parse(localStorage.getItem('cvd_colors') || '{}'); } catch (e) { return {}; } })();
+const colOf = k => Object.assign({}, COLDEF[k], COLS[k] || {});
+function applyCols() {
+    if (st.idx && st.idx.colors && !applyCols.mine) COLS = st.idx.colors;
+    const m = colOf('m'), p = colOf('p'), h = colOf('hl');
+    MP.m = `color:${m.fg};background-color:${m.bg};padding:0 2px;border-radius:3px`; MP.p = `color:${p.fg};background-color:${p.bg};padding:0 2px;border-radius:3px`;
+    WRAP.m = [`<span style="${MP.m}">`, '</span>']; WRAP.p = [`<span style="${MP.p}">`, '</span>'];
+    WRAP.hl = h.bg.toLowerCase() === COLDEF.hl.bg.toLowerCase() ? ['==', '=='] : [`<span style="background-color:${h.bg};padding:0 2px;border-radius:2px">`, '</span>'];
+    if (!root) return;
+    root.style.setProperty('--cv-hm', colOf('hm').bg); root.style.setProperty('--cv-hp', colOf('hp').bg);
+    root.querySelectorAll('[data-col]').forEach(b => { const c = colOf(b.dataset.col); b.style.background = c.bg; if (c.fg) b.style.color = c.fg; });
+}
+function colorSheet(k) {
+    document.querySelectorAll('.cv-cs').forEach(x => x.remove());
+    const before = JSON.stringify(COLS[k] || null), dark = document.documentElement.classList.contains('theme-dark') || document.body.classList.contains('theme-dark');
+    const w = document.createElement('div'); w.className = 'cv-cs' + (dark ? ' dark' : '');
+    const row = (part, lbl) => `<div class="cv-csr" data-part="${part}"><span>${lbl}</span>${SW[part].map(c => `<button type="button" class="cv-csw" data-c="${c}" style="background:${c}"></button>`).join('')}<label class="cv-csw add"><input type="color"></label></div>`;
+    const draw = () => {
+        const c = colOf(k);
+        w.innerHTML = `<b><span>${COLNAME[k]} 색</span><span class="cv-csp" style="background:${c.bg};${c.fg ? 'color:' + c.fg : ''}">가나다 Aa</span></b>${COLDEF[k].fg ? row('fg', '글자') : ''}${row('bg', '배경')}
+            <p class="cv-hint" style="margin:0 2px 8px;font-size:10.5px">${k === 'hm' || k === 'hp' ? '칠해 둔 형광펜도 다 이 색으로 보여요' : '앞으로 칠하는 글부터 (칠한 건 그대로)'}</p>
+            <div class="cv-csb"><button type="button" class="reset">기본 색</button><button type="button" class="ok">완료</button></div>`;
+        w.querySelectorAll('.cv-csr').forEach(r => { const v = (c[r.dataset.part] || '').toLowerCase(); r.querySelectorAll('[data-c]').forEach(b => b.classList.toggle('on', b.dataset.c.toLowerCase() === v)); const inp = r.querySelector('input'); if (inp) inp.value = /^#[0-9a-f]{6}$/i.test(v) ? v : '#ffffff'; });
+    };
+    const set = (part, c) => { COLS = Object.assign({}, COLS, { [k]: Object.assign({}, COLS[k] || {}, { [part]: c }) }); applyCols.mine = true; applyCols(); draw(); };
+    const close = async () => {
+        w.classList.add('out'); setTimeout(() => w.remove(), 170); document.removeEventListener('pointerdown', away, true);
+        if (JSON.stringify(COLS[k] || null) === before) return;
+        try { localStorage.setItem('cvd_colors', JSON.stringify(COLS)); } catch (e) {}
+        if (window.ghdb.hasToken()) { const cols = COLS; await saveIdx(cur => { cur.colors = cols; return cur; }, '케덕 백업: 색 바꿈').catch(() => {}); }
+        note(`${COLNAME[k]} 색 바꿨어요`);
+    };
+    const away = e => { if (!w.contains(e.target)) close(); };
+    ['pointerdown', 'mousedown'].forEach(ev => w.addEventListener(ev, e => { if (e.target.closest('button')) e.preventDefault(); }));   // 드래그한 글 안 풀리게
+    w.addEventListener('click', e => {
+        const sw = e.target.closest('[data-c]'); if (sw) return set(sw.closest('.cv-csr').dataset.part, sw.dataset.c);
+        if (e.target.closest('.reset')) { COLS = Object.assign({}, COLS); delete COLS[k]; applyCols.mine = true; applyCols(); return draw(); }
+        if (e.target.closest('.ok')) close();
+    });
+    w.addEventListener('input', e => { if (e.target.type === 'color') { const part = e.target.closest('.cv-csr').dataset.part, c = e.target.value; COLS = Object.assign({}, COLS, { [k]: Object.assign({}, COLS[k] || {}, { [part]: c }) }); applyCols.mine = true; applyCols(); } });
+    w.addEventListener('change', e => { if (e.target.type === 'color') draw(); });
+    draw(); document.body.appendChild(w);
+    setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
+}
+// 꾹 누르기 (0.45초) → 색 고르기 · 그때는 눌림(click) 안 함
+function colInit() {
+    let tm = null, x0 = 0, y0 = 0, fired = false;
+    root.addEventListener('pointerdown', e => {
+        const b = e.target.closest('[data-col]'); if (!b) return;
+        fired = false; x0 = e.clientX; y0 = e.clientY; clearTimeout(tm);
+        tm = setTimeout(() => { fired = true; try { navigator.vibrate && navigator.vibrate(8); } catch (er) {} colorSheet(b.dataset.col); }, 450);
+    });
+    const stop = () => clearTimeout(tm);
+    root.addEventListener('pointermove', e => { if (Math.abs(e.clientX - x0) + Math.abs(e.clientY - y0) > 10) stop(); });
+    root.addEventListener('pointerup', stop); root.addEventListener('pointercancel', stop);
+    root.addEventListener('contextmenu', e => { if (e.target.closest('[data-col]')) e.preventDefault(); });
+    root.addEventListener('click', e => { if (fired && e.target.closest('[data-col]')) { e.preventDefault(); e.stopImmediatePropagation(); fired = false; } }, true);
+}
 function eachLine(raw, fn) {   // 줄마다 (뒤에서부터 · 위치 안 꼬이게)
     const ls = []; let pos = 0;
     for (const line of raw.split('\n')) { ls.push([pos, pos + line.length]); pos += line.length + 1; }
@@ -1626,7 +1691,16 @@ function styleOp(k, val) {
 function sbInit() {
     const sb = root.querySelector('#cv-sb');
     ['pointerdown', 'mousedown'].forEach(ev => sb.addEventListener(ev, e => { if (e.target.closest('button')) e.preventDefault(); }));   // 드래그한 글 안 풀리게 (색 고르기 칸은 그대로)
-    sb.addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (b) styleOp(b.dataset.s); });
+    sb.addEventListener('click', e => {
+        const b = e.target.closest('button[data-s]'); if (!b) return;
+        const k = b.dataset.s;
+        if (k === 'clipmem' || k === 'clipex') {   // 꾸미기 중 드래그한 글 → 모은 글 상자
+            if (!st.sr || !st.sr.vis) return note('글을 먼저 드래그해 주세요');
+            st.tsel = { key: st.sr.key, a: st.sr.a, b: st.sr.b, vis: st.sr.vis };
+            return work(b, '상자에 넣는 중…', async () => { await addClip(k === 'clipex' ? 'ex' : 'mem'); st.sr = null; sbMode('none'); });
+        }
+        styleOp(k);
+    });
     sb.addEventListener('change', e => { const t = e.target; if (t.dataset && t.dataset.s) styleOp(t.dataset.s, t.value); });
     // ✎ 메뉴
     const menu = root.querySelector('#cv-menu');
@@ -1647,6 +1721,7 @@ export function init() {
     listen();
     kbInit();
     sbInit();
+    colInit(); applyCols();
     root.querySelector('#cv-back').addEventListener('click', () => { st.room = null; st.data = null; st.open = null; st.onlyM = null; st.openFor = null; st.pane = null; st.q = ''; st.res = null; st.pick = null; st.msel = null; st.aiEp = 0; markPick(); markSel(); render(); });
     root.querySelector('#cv-fab').addEventListener('click', e => {
         if (st.editing || st.styling) return work(e.currentTarget, '고친 글 저장 중…', saveEdit);

@@ -1,6 +1,6 @@
 <!-- 케덕 백업 — 케이브덕 대화를 북마클릿(grab.js)으로 받아 날짜별로 보관 (원본 그대로 · 중복은 id 로 합침)
      데이터: minjung/caveduck/index.json (방 목록) · minjung/caveduck/<세션UUID>.json (턴들) · 형식은 minjung/caveduck/README.md -->
-<link rel="stylesheet" href="category/caveduck/caveduck.css?v=16">
+<link rel="stylesheet" href="category/caveduck/caveduck.css?v=17">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 
 <div class="cv" id="cv">
@@ -16,9 +16,9 @@
     <button class="cv-fabx" id="cv-fabx" type="button" aria-label="고치기 취소" hidden><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     <button class="cv-fab" id="cv-fab" type="button" aria-label="고치기" hidden><svg class="pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg><svg class="ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
     <!-- 케덕 메모리 글을 드래그하면 뜨는 버튼 · 턴 골라 넣기 막대 -->
-    <div class="cv-pop" id="cv-pop" hidden>
-        <div data-ctx="mem"><button type="button" data-act="selmem">고른 글 시온 기억에 넣기</button></div>
-        <div data-ctx="turn"><button type="button" data-act="clip" data-v="mem">기억 상자</button><button type="button" data-act="clip" data-v="ex">대사 예시</button><i></i><button type="button" data-act="hlm" class="mi">민트 형광</button><button type="button" data-act="hlp" class="pk">핑크 형광</button><i></i><button type="button" data-act="theart" class="hh">♥ 이 턴</button></div>
+    <div class="cv-sb cv-pop" id="cv-pop" hidden>
+        <div class="cv-sbr" data-ctx="mem"><button type="button" data-act="selmem">고른 글 시온 기억에 넣기</button></div>
+        <div class="cv-sbr" data-ctx="turn"><button type="button" data-act="clip" data-v="mem">기억 상자</button><button type="button" data-act="clip" data-v="ex">대사 예시</button><i></i><button type="button" data-act="hlm" class="mi" data-col="hm">민트 형광</button><button type="button" data-act="hlp" class="pk" data-col="hp">핑크 형광</button><i></i><button type="button" data-act="theart" class="hh" aria-label="이 턴 하트">♥</button></div>
     </div>
     <div class="cv-selbar" id="cv-selbar" hidden><span>넣을 턴을 눌러요</span><button type="button" class="sub" data-act="msel-off">취소</button><button type="button" data-act="msel-put">시온 기억에 넣기</button></div>
     <!-- ✎ 누르면 뜨는 메뉴 -->
@@ -30,14 +30,15 @@
     </div>
     <!-- 꾸미기: 화면 아래 툴바 (키보드 안 뜸) · 드래그하면 글자 서식, 줄을 누르면 줄 종류 -->
     <div class="cv-sb" id="cv-sb" hidden>
-        <div class="cv-sbr" data-for="none"><button data-s="undo" aria-label="되돌리기"><svg viewBox="0 0 24 24"><path d="M9 7L5 11l4 4"/><path d="M5 11h9a5 5 0 0 1 0 10h-2"/></svg></button><span>글을 꾹 눌러 드래그하거나 줄을 눌러요</span></div>
+        <div class="cv-sbr" data-for="none"><button data-s="undo" aria-label="되돌리기"><svg viewBox="0 0 24 24"><path d="M9 7L5 11l4 4"/><path d="M5 11h9a5 5 0 0 1 0 10h-2"/></svg></button><span>글을 드래그하거나 줄을 눌러요 · M P 형광은 꾹 누르면 색 바꾸기</span></div>
         <div class="cv-sbr" data-for="sel">
             <button data-s="undo" aria-label="되돌리기"><svg viewBox="0 0 24 24"><path d="M9 7L5 11l4 4"/><path d="M5 11h9a5 5 0 0 1 0 10h-2"/></svg></button><i></i>
             <button data-s="b"><b>B</b></button><button data-s="i"><em>I</em></button><button data-s="u"><u>U</u></button><button data-s="s"><s>S</s></button><i></i>
-            <button data-s="m" class="mi">M</button><button data-s="p" class="pk">P</button><button data-s="hl" class="hlb">형광</button><b class="cv-br"></b>
+            <button data-s="m" class="mi" data-col="m">M</button><button data-s="p" class="pk" data-col="p">P</button><button data-s="hl" class="hlb" data-col="hl">형광</button><b class="cv-br"></b>
             <span class="cv-sbt">색</span><label class="cv-col"><span class="a">A</span><input type="color" data-s="fg" value="#d04978"></label>
             <label class="cv-col"><span class="bgc"></span><input type="color" data-s="bg" value="#fff3a8"></label><i></i>
-            <button data-s="clear">지우개</button>
+            <button data-s="clear">지우개</button><b class="cv-br"></b>
+            <span class="cv-sbt">넣기</span><button data-s="clipmem">기억 상자</button><button data-s="clipex">대사 예시</button>
         </div>
         <div class="cv-sbr" data-for="line">
             <button data-s="undo" aria-label="되돌리기"><svg viewBox="0 0 24 24"><path d="M9 7L5 11l4 4"/><path d="M5 11h9a5 5 0 0 1 0 10h-2"/></svg></button><i></i>
@@ -67,6 +68,6 @@
 </div>
 
 <script type="module">
-    import { init } from './category/caveduck/caveduck.js?v=20';
+    import { init } from './category/caveduck/caveduck.js?v=21';
     init();
 </script>
