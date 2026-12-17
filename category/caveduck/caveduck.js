@@ -630,7 +630,7 @@ function rawPoint(node, off) {
     for (let j = Math.min(off, kids.length) - 1; j >= 0; j--) { const rs = kids[j].querySelectorAll ? kids[j].querySelectorAll('.r') : []; const r = rs.length ? rs[rs.length - 1] : (kids[j].classList && kids[j].classList.contains('r') ? kids[j] : null); if (r) return +r.dataset.o + r.textContent.length; }
     return null;
 }
-// 줄 종류 바꾸기 (나레이션 · 민트 · 핑크 · 모브 · 대사 · 보통) — 키보드 툴바 · 꾸미기 같이 씀
+// 줄 종류 바꾸기 (나레이션 · 민트 · 핑크 · 모브 · 대사 · 메시지 · 보통) — 키보드 툴바 · 꾸미기 같이 씀
 const NAME = { mint: '민트', pink: '핑크', mob: '모브' };
 function lineSplit(l) {
     const lead = (/^\s*/.exec(l) || [''])[0];
@@ -641,26 +641,32 @@ function lineSplit(l) {
 }
 const unNarr = b => isNarr(b) ? b.slice(1, -1).trim() : b;
 const unQuote = b => { const m = /^["“「『]([\s\S]*)["”」』]$/.exec(b); return m ? m[1].trim() : b; };
+// 메시지 줄: [이름: 내용] (내 말이면 핑크 이름 · 답이면 민트 이름) · 다른 종류로 바꾸면 안쪽 글만 남김
+const msgOf = l => { const r = imParse(l, null); return r && r.b > r.a ? l.slice(r.a, r.b) : null; };
 function hasRole(l, k) {
+    if (k === 'msg') return msgOf(l) != null;
+    { const m = msgOf(l); if (m != null) l = (/^\s*/.exec(l) || [''])[0] + m; }
     const x = lineSplit(l);
     if (k === 'nar') return !x.role && isNarr(x.body);
     if (NAME[k]) return x.role === NAME[k];
     if (k === 'talk') return QO.includes(x.body[0]);
     return false;
 }
-function setRole(l, k, on) {
+function setRole(l, k, on, part) {
     if (!l.trim()) return l;
+    { const m = msgOf(l); if (m != null) { l = (/^\s*/.exec(l) || [''])[0] + m; if (k === 'msg') return on ? l.replace(/^(\s*)(.*)$/, (z, a, b) => `${a}[${chOf(part === 'q' ? 'p' : 'm').name}: ${b}]`) : l; } }
     const x = lineSplit(l), pre = x.role ? x.role + ': ' : '';
+    if (k === 'msg') return on ? x.lead + `[${chOf(part === 'q' ? 'p' : 'm').name}: ${unQuote(unNarr(x.body))}]` : l;
     if (k === 'plain') return x.lead + unQuote(unNarr(x.body));
     if (k === 'nar') return x.lead + (on ? `*${unQuote(unNarr(x.body))}*` : unNarr(x.body));
     if (NAME[k]) return x.lead + (on ? `${NAME[k]}: ${unNarr(x.body)}` : x.body);
     if (k === 'talk') { const b = unNarr(x.body); return x.lead + pre + (on ? (QO.includes(b[0]) ? b : `"${b}"`) : unQuote(b)); }
     return l;
 }
-function roleLines(text, k) {
+function roleLines(text, k, part) {
     const has = text.split('\n').filter(l => l.trim());
     const all = k !== 'plain' && has.length && has.every(l => hasRole(l, k));
-    return text.split('\n').map(l => l.trim() ? setRole(l, k, !all) : l).join('\n');
+    return text.split('\n').map(l => l.trim() ? setRole(l, k, !all, part) : l).join('\n');
 }
 // 내보내기 글: 원문 그대로 + 줄마다 한 칸 띄움 (이모지 상태창 줄은 붙여 둠)
 function spaced(s) {
@@ -1693,7 +1699,7 @@ function kbDo(k) {
         if (nt !== full.slice(ls, le)) { putText(el, ls, le, nt); setSel(el, ls, ls + nt.length); }
         return;
     }
-    const nt = roleLines(full.slice(ls, le), k);   // nar · mint · pink · mob · talk · plain
+    const nt = roleLines(full.slice(ls, le), k, ((el.closest('.cv-t') || {}).dataset || {}).part);   // nar · mint · pink · mob · talk · msg · plain
     if (nt === full.slice(ls, le)) return;
     putText(el, ls, le, nt); setSel(el, ls, ls + nt.length);
 }
@@ -1869,12 +1875,32 @@ function applyView(el) {
 const VSAMPLE_Q = '[김민정: 거의 다 왔어!\n5분만]\n*문을 열고 들어오며 숨을 고른다.*\n"늦어서 미안. 길이 막혀서."';
 const VSAMPLE = '*시온이 커피잔을 내려놓고 창밖을 본다. 햇살이 테이블 위로 길게 늘어진다.*\n*잠깐 말이 없다가, 민정 쪽으로 고개를 돌린다.*\n\n"오늘은 좀 늦었네."\n"기다렸어. 많이."\n*그가 웃으며 의자를 빼 준다.*\n[하시온: 천천히 와. 안 가]';
 const vprevIn = () => `<div class="cv-t me" style="--hm:'21:04'"><div class="cv-x">${fmt(VSAMPLE_Q)}</div></div><div class="cv-t" style="--hm:'21:05'"><div class="cv-x">${fmt(VSAMPLE)}</div></div>`;
+// 저장한 보기 설정: 색인 viewSets [{id, name, v, at}] · v = 그때 VIEW (올린 사진 목록 · 고른 세트 표시는 빼고)
+const vSets = () => (st.idx && st.idx.viewSets) || [];
+const vSnap = () => { const v = JSON.parse(JSON.stringify(VIEW)); delete v.imgs; delete v.set; return v; };
+async function setAct(act, id, redraw) {
+    if (!window.ghdb || !window.ghdb.hasToken()) return note('이 기기에 GitHub 토큰이 없어요');
+    if (!st.idx) st.idx = await (await R()).readJSON(IDX, { rooms: {} }).catch(() => ({ rooms: {} }));
+    const x = vSets().find(s => s.id === id), at = new Date().toISOString();
+    if (act === 'use' && x) { VIEW = Object.assign({}, x.v, { imgs: VIEW.imgs, set: x.id }); if (!VIEW.imgs) delete VIEW.imgs; applyView.mine = true; applyView(); redraw(); return note(`'${x.name}' 설정으로 바꿨어요`); }
+    let msg = '', fn = null;
+    if (act === 'add') {
+        const r = await ask({ title: '지금 설정 저장', fields: [{ label: '이름', value: '설정 ' + (vSets().length + 1), ph: '예: 말풍선 · 명조' }], ok: '저장' }); if (!r || !r[0].trim()) return;
+        const n = { id: 's' + Date.now().toString(36), name: r[0].trim().slice(0, 30), v: vSnap(), at };
+        fn = list => list.concat(n); msg = '저장'; VIEW = Object.assign({}, VIEW, { set: n.id });
+    } else if (!x) return;
+    else if (act === 'over') { if (!await ask(`'${x.name}'을 지금 설정으로 덮어쓸까요?`)) return; const v = vSnap(); fn = list => list.map(s => s.id === id ? Object.assign({}, s, { v, at }) : s); msg = '덮어씀'; VIEW = Object.assign({}, VIEW, { set: id }); }
+    else if (act === 'ren') { const r = await ask({ title: '이름 바꾸기', fields: [{ label: '이름', value: x.name }], ok: '저장' }); if (!r || !r[0].trim()) return; const nm = r[0].trim().slice(0, 30); fn = list => list.map(s => s.id === id ? Object.assign({}, s, { name: nm }) : s); msg = '이름 바꿈'; }
+    else if (act === 'del') { if (!await ask(`저장한 설정 '${x.name}'을 지울까요? (지금 보이는 모양은 그대로)`)) return; fn = list => list.filter(s => s.id !== id); msg = '지움'; if (VIEW.set === id) { VIEW = Object.assign({}, VIEW); delete VIEW.set; } }
+    applyView.mine = true;
+    await work(null, '설정 저장 중…', async () => { await saveIdx(cur => { cur.viewSets = fn(cur.viewSets || []); return cur; }, '케덕 백업: 보기 설정 ' + msg); redraw(); note('설정 ' + msg + '했어요'); });
+}
 function viewSheet() {
     document.querySelectorAll('.cv-vw').forEach(x => x.remove());
     const before = JSON.stringify(VIEW), dark = document.documentElement.classList.contains('theme-dark') || document.body.classList.contains('theme-dark');
     const w = document.createElement('div'); w.className = 'cv-vw' + (dark ? ' dark' : '');
     const num = (k, v) => { const sp = { fs: .5, lh: .05, ls: .01 }[k] || .05; return (+v).toFixed(sp < 1 ? (sp < .1 ? 2 : 1) : 0) + (k === 'fs' ? 'px' : k === 'lh' ? '' : 'em'); };
-    const rng = (k, lbl, min, max, step) => `<label class="cv-vr"><span>${lbl}</span><input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${vOf(k)}"><em data-o="${k}">${VIEW[k] != null ? num(k, VIEW[k]) : '기본'}</em></label>`;
+    const rng = (k, lbl, min, max, step) => `<label class="cv-vr"><span>${lbl}</span><input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${vOf(k)}"><em data-o="${k}">${num(k, vOf(k))}</em></label>`;
     const seg = (k, lbl, opts) => `<div class="cv-vr"><span>${lbl}</span><div class="cv-vseg">${opts.map(([v, t]) => `<button type="button" data-k="${k}" data-v="${v}"${String(vOf(k)) === String(v) ? ' class="on"' : ''}>${t}</button>`).join('')}</div></div>`;
     const sw = (k, lbl, list) => `<div class="cv-vr"><span>${lbl}</span><div class="cv-vsw"><button type="button" class="cv-csw none${!VIEW[k] ? ' on' : ''}" data-k="${k}" data-v="" aria-label="기본"></button>${list.map(c => `<button type="button" class="cv-csw${String(VIEW[k] || '').toLowerCase() === c.toLowerCase() ? ' on' : ''}" data-k="${k}" data-v="${c}" style="background:${c}"></button>`).join('')}<label class="cv-csw add"><input type="color" data-k="${k}" value="${/^#[0-9a-f]{6}$/i.test(VIEW[k] || '') ? VIEW[k] : '#6b6b70'}"></label></div></div>`;
     const col = (who, f, lbl) => `<label class="cv-vcol" title="${lbl}"><input type="color" data-ch="${who}" data-f="${f}" value="${chOf(who)[f]}"><i style="background:${chOf(who)[f]}"></i><small>${lbl}</small></label>`;
@@ -1907,6 +1933,9 @@ function viewSheet() {
                 ${rng('g2', '나레↔대사', 0, 2.5, 0.05)}
                 ${rng('gp', '문단 사이', 0, 3, 0.05)}
                 <p class="cv-hint" style="margin:2px 2px 0;font-size:10.5px">행간 = 한 줄 안에서 넘어간 줄 사이 · 문단 사이 = 원문에 빈 줄이 있던 곳</p>
+                <h4>저장한 설정 <small>서버에 저장 · 어느 기기에서나 같이</small></h4>
+                <div class="cv-vsets">${vSets().map(x => `<div class="cv-vset${x.id === VIEW.set ? ' on' : ''}"><button type="button" data-set="use" data-id="${esc(x.id)}">${esc(x.name)}</button><button type="button" data-set="over" data-id="${esc(x.id)}">덮어쓰기</button><button type="button" data-set="ren" data-id="${esc(x.id)}" aria-label="이름 바꾸기">✎</button><button type="button" data-set="del" data-id="${esc(x.id)}" aria-label="지우기">✕</button></div>`).join('')}
+                    <button type="button" class="cv-vsadd" data-set="add">＋ 지금 설정 저장</button></div>
             </div>
             <div class="cv-csb"><button type="button" class="reset">기본으로</button><button type="button" class="ok">완료</button></div>`;
         applyView(w.querySelector('.cv-vprev'));
@@ -1927,6 +1956,7 @@ function viewSheet() {
     };
     const away = e => { if (!w.contains(e.target) && !e.target.closest('.cv-crop, .cv-ipk, .cv-ask')) close(); };
     w.addEventListener('click', e => {
+        const sb = e.target.closest('[data-set]'); if (sb) return setAct(sb.dataset.set, sb.dataset.id, draw);
         const pk = e.target.closest('[data-pick]'); if (pk) return imgPicker(pk.dataset.pick, vOf('pre'), src => { const av = Object.assign({}, VIEW.av || {}); av[vOf('pre')] = Object.assign({}, av[vOf('pre')] || {}, { [pk.dataset.pick]: src }); put('av', av); draw(); });
         const b = e.target.closest('button[data-k]');
         if (b) { const k = b.dataset.k, v = b.dataset.v; put(k, k === 'ni' ? +v : v); return draw(); }
@@ -2104,7 +2134,7 @@ function styleOp(k, val) {
             setRaw(key, raw.split('\n').map(l => { const x = lineSplit(l); return l.trim() && (x.role || QO.includes(x.body[0])) ? setRole(l, rk, true) : l; }).join('\n'));
             return markLine();
         }
-        if (['nar', 'mint', 'pink', 'mob', 'talk', 'plain'].includes(k)) { setRaw(key, raw.slice(0, ls) + roleLines(raw.slice(ls, le), k) + raw.slice(le)); return markLine(); }
+        if (['nar', 'mint', 'pink', 'mob', 'talk', 'msg', 'plain'].includes(k)) { setRaw(key, raw.slice(0, ls) + roleLines(raw.slice(ls, le), k, key.split('|')[1]) + raw.slice(le)); return markLine(); }
     }
     note('글을 드래그하거나 줄을 먼저 눌러 주세요');
 }
