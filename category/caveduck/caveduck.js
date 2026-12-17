@@ -424,6 +424,11 @@ async function render() {
     if (!st.open) st.open = new Set(keys.slice(0, 1));
     unmountSkins();
     const hearts = st.data.hearts || {};
+    // 몇 번째 턴인지 (방 전체 · 앞 달 턴 수 + 이 달 안 순서) · 누르면 그 턴 원문(JSON) 복사
+    const tno = new Map();
+    if (st.legacy) st.data.turns.forEach((t, i) => tno.set(String(t.id), i + 1));
+    else { let base = 0; Object.keys(st.data.months || {}).sort().forEach(m => { const ts = st.mt[m]; if (ts) ts.slice().sort((a, b) => tKey(a) < tKey(b) ? -1 : 1).forEach((t, i) => tno.set(String(t.id), base + i + 1)); base += ts ? ts.length : ((st.data.months[m] || {}).count || 0); }); }
+    const noB = t => tno.has(String(t.id)) ? `<button class="cv-tno" data-act="tno" data-v="${esc(t.id)}" aria-label="${tno.get(String(t.id))}번째 턴 · 원문 복사">#${tno.get(String(t.id))}</button>` : '';
     const tools = (t, hasA) => `<button class="cv-ic cv-tmem${tmemOn(t.id) ? ' on' : ''}" data-act="tmem" data-v="${esc(t.id)}" aria-label="이 턴 시온 기억에">${SVG.mem}</button>`
         + `<button class="cv-ic cv-heart${hearts[t.id] ? ' on' : ''}" data-act="heart" data-v="${esc(t.id)}" aria-label="하트">${SVG.heart}</button>`
         + `<button class="cv-ic cv-del" data-act="del-turn" data-v="${esc(t.id)}" aria-label="이 턴 지우기">${SVG.trash}</button>`;
@@ -431,8 +436,8 @@ async function render() {
     const dayHtml = k => `
         <details class="cv-day" data-day="${esc(k)}"${st.open.has(k) ? ' open' : ''}><summary><b>${esc(k === '날짜 없음' ? k : kDate(k))}</b><span>${groups.get(k).length}턴</span><button class="cv-ic cv-del" data-act="del-day" data-v="${esc(k)}" aria-label="이 날 지우기">${SVG.trash}</button></summary>
         ${groups.get(k).map(t => { const x = view(t), hasQ = x.q && x.q.trim() !== '...'; return `
-            ${hasQ ? `<div class="cv-t me" data-tid="${esc(t.id)}" data-part="q" style="--hm:'${hm(t.at)}'"><i><span>${esc(user)} · ${hm(t.at) || storyTime(t)}${t.edit && t.edit.q != null ? ' · 고침' : ''}</span>${tools(t)}</i><div class="cv-x">${fmt(x.q, marksFor(t, 'q', x.q))}</div></div>` : ''}
-            ${x.a ? `<div class="cv-t" data-tid="${esc(t.id)}" data-part="a" style="--hm:'${hm(t.at)}'"><i><span>${esc(x.name || char)}${x.greeting ? ' · 첫 인사' : ''}${t.edit && t.edit.a != null ? ' · 고침' : ''}${t.prev ? ' · 케덕에서 바뀐 적 있음' : ''}</span>${hasQ ? '' : tools(t)}</i><div class="cv-x">${fmt(x.a, marksFor(t, 'a', x.a))}</div></div>` : ''}
+            ${hasQ ? `<div class="cv-t me" data-tid="${esc(t.id)}" data-part="q" style="--hm:'${hm(t.at)}'"><i><span>${esc(user)} · ${hm(t.at) || storyTime(t)}${noB(t)}${t.edit && t.edit.q != null ? ' · 고침' : ''}</span>${tools(t)}</i><div class="cv-x">${fmt(x.q, marksFor(t, 'q', x.q))}</div></div>` : ''}
+            ${x.a ? `<div class="cv-t" data-tid="${esc(t.id)}" data-part="a" style="--hm:'${hm(t.at)}'"><i><span>${esc(x.name || char)}${x.greeting ? ' · 첫 인사' : ''}${t.edit && t.edit.a != null ? ' · 고침' : ''}${t.prev ? ' · 케덕에서 바뀐 적 있음' : ''}${hasQ ? '' : noB(t)}</span>${hasQ ? '' : tools(t)}</i><div class="cv-x">${fmt(x.a, marksFor(t, 'a', x.a))}</div></div>` : ''}
             ${statusHtml(t) || emoHtml(x)}`; }).join('')}
         </details>`;
     const allM = [...new Set([...(fileM.length ? fileM : Object.keys(roomMons(rIdx))), ...months, st.onlyM].filter(Boolean))].sort().reverse(), mk = keys.filter(k => mOf(k) === st.onlyM);
@@ -2286,6 +2291,7 @@ export function init() {
             else await putTurns('t:' + Date.now().toString(36), [t], turnTitle(t));
             redrawMem();
         });
+        if (a === 'tno') { const t = st.data.turns.find(x => String(x.id) === b.dataset.v); if (!t) return; const no = (b.dataset.lbl || b.textContent).replace(/\D/g, ''), ok = await copy(JSON.stringify({ id: t.id, at: t.at, edit: t.edit, data: t.data }, null, 1)); flashBtn(b, ok); return note(ok ? `${no}번째 턴 원문 복사했어요 · Claude 한테 붙여넣기` : '복사가 안 됐어요'); }
         if (a === 'heart') return work(b, '저장 중…', () => toggleHeart(b.dataset.v));
         if (a === 'pane') {
             st.pane = st.pane === b.dataset.v ? null : (b.dataset.v || null); st.copyBox = null;

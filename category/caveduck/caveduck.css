@@ -556,3 +556,7 @@
 .cv .cv-x > .cv-fence { white-space: pre-wrap; font-size: .86em; line-height: 1.55; padding: 10px 12px; border-radius: var(--round-s, 8px); background: var(--fill); color: var(--ink); overflow-x: auto; }
 .cv .cv-x > .cv-fence.html { white-space: normal; padding: 0; background: none; border-radius: 0; overflow: visible; }   /* HTML 은 칸 없이 그대로 */
 .cv-skin dd { white-space: pre-wrap; }
+/* 턴 번호 (누르면 원문 복사) */
+.cv .cv-tno { margin-left: 5px; padding: 0 5px; border-radius: 99px; background: var(--fill); color: var(--ink-2); font-size: .92em; font-variant-numeric: tabular-nums; line-height: 1.5; }
+.cv .cv-tno.cv-ok { background: var(--ink); color: var(--color-bg, #fff); }
+.cv .cv-tno.cv-no { background: #e5484d; color: #fff; }
