@@ -1,6 +1,6 @@
 <!-- 케덕 백업 — 케이브덕 대화를 북마클릿(grab.js)으로 받아 날짜별로 보관 (원본 그대로 · 중복은 id 로 합침)
      데이터: minjung/caveduck/index.json (방 목록) · minjung/caveduck/<세션UUID>.json (턴들) · 형식은 minjung/caveduck/README.md -->
-<link rel="stylesheet" href="category/caveduck/caveduck.css?v=35">
+<link rel="stylesheet" href="category/caveduck/caveduck.css?v=36">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 
 <div class="cv" id="cv">
@@ -25,7 +25,6 @@
         <button type="button" data-mode="msel"><b>턴 골라 시온 기억</b><span>제목만 늘 · 얘기 나오면 원문</span></button>
         <button type="button" data-mode="ep"><b>에피소드 만들기</b><span>시작 턴 → 끝 턴</span></button>
         <button type="button" data-mode="view"><b>보기 설정</b><span>글자 · 행간 · 대사 모양 · 미리보기</span></button>
-        <button type="button" data-mode="dup"><b>중복 턴 정리</b><span>글이 똑같은 턴 하나만 남기기</span></button>
     </div>
     <!-- 꾸미기: 화면 아래 툴바 (키보드 안 뜸) · 드래그하면 글자 서식, 줄을 누르면 줄 종류 -->
     <div class="cv-sb" id="cv-sb" hidden></div>   <!-- 꾸미기 툴바: caveduck.js barsHtml 이 채움 -->
@@ -51,6 +50,6 @@
 </div>
 
 <script type="module">
-    import { init } from './category/caveduck/caveduck.js?v=42';
+    import { init } from './category/caveduck/caveduck.js?v=43';
     init();
 </script>

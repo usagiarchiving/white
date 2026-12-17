@@ -565,3 +565,8 @@
 /* 스크롤 내리면 ✎ 숨김 · 올리면 다시 (caveduck.js fabScroll) */
 .cv .cv-fab { transition: transform .25s ease, opacity .25s ease; }
 .cv.cv-sdown .cv-fab:not(.on) { transform: translateY(calc(100% + 40px)); opacity: 0; pointer-events: none; }
+/* 턴 정보: 이 턴 따옴표 없는 줄도 대사 · 중복 턴 알림 */
+.cv-t > i .cv-plc { flex: 0 0 auto; padding: 1px 7px; border: 0; border-radius: 99px; font: inherit; font-size: 10.5px; background: rgba(120,120,128,.12); color: inherit; opacity: .75; cursor: pointer; white-space: nowrap; }
+.cv-t > i .cv-plc.on { background: #111; color: #fff; opacity: 1; }
+.cv-dupbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; padding: 7px 10px; border-radius: 12px; background: rgba(255,200,0,.14); font-size: 12px; }
+.cv-dupbar button { padding: 4px 12px; border: 0; border-radius: 99px; font: inherit; font-weight: 600; background: #111; color: #fff; cursor: pointer; }

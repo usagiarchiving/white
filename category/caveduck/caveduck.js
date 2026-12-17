@@ -429,20 +429,22 @@ async function render() {
     if (st.legacy) st.data.turns.forEach((t, i) => tno.set(String(t.id), i + 1));
     else { let base = 0; Object.keys(st.data.months || {}).sort().forEach(m => { const ts = st.mt[m]; if (ts) ts.slice().sort((a, b) => tKey(a) < tKey(b) ? -1 : 1).forEach((t, i) => tno.set(String(t.id), base + i + 1)); base += ts ? ts.length : ((st.data.months[m] || {}).count || 0); }); }
     const noB = t => tno.has(String(t.id)) ? `<button class="cv-tno" data-act="tno" data-v="${esc(t.id)}" aria-label="${tno.get(String(t.id))}번째 턴 · 원문 복사">#${tno.get(String(t.id))}</button>` : '';
-    const tools = (t, hasA) => `<button class="cv-ic cv-tmem${tmemOn(t.id) ? ' on' : ''}" data-act="tmem" data-v="${esc(t.id)}" aria-label="이 턴 시온 기억에">${SVG.mem}</button>`
+    const tools = (t, hasA) => `<button class="cv-plc${plainOn(t.id) ? ' on' : ''}" data-act="plain-t" data-v="${esc(t.id)}" aria-label="이 턴 따옴표 없는 줄도 대사">따옴표 없어도 대사</button>`
+        + `<button class="cv-ic cv-tmem${tmemOn(t.id) ? ' on' : ''}" data-act="tmem" data-v="${esc(t.id)}" aria-label="이 턴 시온 기억에">${SVG.mem}</button>`
         + `<button class="cv-ic cv-heart${hearts[t.id] ? ' on' : ''}" data-act="heart" data-v="${esc(t.id)}" aria-label="하트">${SVG.heart}</button>`
         + `<button class="cv-ic cv-del" data-act="del-turn" data-v="${esc(t.id)}" aria-label="이 턴 지우기">${SVG.trash}</button>`;
     const months = [...new Set(keys.map(mOf))];
+    const epD = k => k !== '날짜 없음' ? k.replace(/-0?/g, '. ') + ' ' : '';   // 턴 정보에 날짜
     const dayHtml = k => `
         <details class="cv-day" data-day="${esc(k)}"${st.open.has(k) ? ' open' : ''}><summary><b>${esc(k === '날짜 없음' ? k : kDate(k))}</b><span>${groups.get(k).length}턴</span><button class="cv-ic cv-del" data-act="del-day" data-v="${esc(k)}" aria-label="이 날 지우기">${SVG.trash}</button></summary>
         ${groups.get(k).map(t => { const x = view(t), hasQ = x.q && x.q.trim() !== '...'; return `
-            ${hasQ ? `<div class="cv-t me" data-tid="${esc(t.id)}" data-part="q" style="--hm:'${hm(t.at)}'"><i><span>${esc(user)} · ${hm(t.at) || storyTime(t)}${noB(t)}${t.edit && t.edit.q != null ? ' · 고침' : ''}</span>${tools(t)}</i><div class="cv-x">${fmt(x.q, marksFor(t, 'q', x.q))}</div></div>` : ''}
-            ${x.a ? `<div class="cv-t" data-tid="${esc(t.id)}" data-part="a" style="--hm:'${hm(t.at)}'"><i><span>${esc(x.name || char)}${x.greeting ? ' · 첫 인사' : ''}${t.edit && t.edit.a != null ? ' · 고침' : ''}${t.prev ? ' · 케덕에서 바뀐 적 있음' : ''}${hasQ ? '' : noB(t)}</span>${hasQ ? '' : tools(t)}</i><div class="cv-x">${fmt(x.a, marksFor(t, 'a', x.a))}</div></div>` : ''}
+            ${hasQ ? `<div class="cv-t me" data-tid="${esc(t.id)}" data-part="q" style="--hm:'${hm(t.at)}'"><i><span>${esc(user)} · ${epD(k)}${hm(t.at) || storyTime(t)}${noB(t)}${t.edit && t.edit.q != null ? ' · 고침' : ''}</span>${tools(t)}</i><div class="cv-x">${fmtOf(t.id, x.q, marksFor(t, 'q', x.q))}</div></div>` : ''}
+            ${x.a ? `<div class="cv-t" data-tid="${esc(t.id)}" data-part="a" style="--hm:'${hm(t.at)}'"><i><span>${esc(x.name || char)}${x.greeting ? ' · 첫 인사' : ''}${t.edit && t.edit.a != null ? ' · 고침' : ''}${t.prev ? ' · 케덕에서 바뀐 적 있음' : ''}${!hasQ ? ' · ' + epD(k) + (hm(t.at) || storyTime(t)) : ''}${hasQ ? '' : noB(t)}</span>${hasQ ? '' : tools(t)}</i><div class="cv-x">${fmtOf(t.id, x.a, marksFor(t, 'a', x.a))}</div></div>` : ''}
             ${statusHtml(t) || emoHtml(x)}`; }).join('')}
         </details>`;
     const allM = [...new Set([...(fileM.length ? fileM : Object.keys(roomMons(rIdx))), ...months, st.onlyM].filter(Boolean))].sort().reverse(), mk = keys.filter(k => mOf(k) === st.onlyM);
     const bar = allM.length > 1 ? `<div class="cv-mons cv-mbar">${allM.map(m => `<button data-mon="${esc(m)}"${m === st.onlyM ? ' class="on"' : ''}>${m === '날짜 없음' ? m : `${m.slice(2, 4)}.${+m.slice(5, 7)}월`}</button>`).join('')}</div>` : '';
-    main.innerHTML = toolsHtml() + memBox() + bar + `<div class="cv-mhead"><span>${esc(char)} · ${mk.length}일 · ${mk.reduce((a, k) => a + groups.get(k).length, 0)}턴</span><button class="cv-sort" data-act="sort" aria-label="정렬 바꾸기">${SVG.sort}<b>${sortOld() ? '오래된순' : '최신순'}</b></button></div>` +
+    main.innerHTML = toolsHtml() + memBox() + bar + dupBar() + `<div class="cv-mhead"><span>${esc(char)} · ${mk.length}일 · ${mk.reduce((a, k) => a + groups.get(k).length, 0)}턴</span><button class="cv-sort" data-act="sort" aria-label="정렬 바꾸기">${SVG.sort}<b>${sortOld() ? '오래된순' : '최신순'}</b></button></div>` +
         ((sortOld() ? mk.slice().reverse() : mk).map(dayHtml).join('') || '<p class="cv-empty">이 달엔 턴이 없어요</p>') +
         `<div class="cv-btns cv-roomdel"><button class="sub" data-act="del-room">이 방 백업 전부 지우기</button></div>`;
     if (st.pick) markPick();
@@ -488,6 +490,28 @@ function emoHtml(x) {
 }
 const PLAIN = 'cvd_plain_talk';   // 따옴표 없는 줄도 대사로 볼지 (이 기기만)
 let plainTalk = (() => { try { return localStorage.getItem(PLAIN) === '1'; } catch (e) { return false; } })();
+// 턴마다 '따옴표 없는 줄도 대사' (방 파일 plain {턴 id: 1} · 위 plainTalk 는 이 기기 전체)
+let PLT = false;
+const plainOn = id => !!(st.data && (st.data.plain || {})[String(id)]);
+function fmtOf(id, s, marks) { PLT = plainOn(id); try { return fmt(s, marks); } finally { PLT = false; } }
+const fmtEl = (el, s, marks) => fmtOf(((el && el.closest('.cv-t[data-tid]')) || { dataset: {} }).dataset.tid, s, marks);
+async function togglePlain(id, btn, rec) {
+    id = String(id); const on = !plainOn(id);
+    await work(btn || null, '저장 중…', async () => {
+        await saveRoom(cur => { const p = Object.assign({}, cur.plain || {}); if (on) p[id] = 1; else delete p[id]; if (Object.keys(p).length) cur.plain = p; else delete cur.plain; }, '케덕 백업: 따옴표 없는 줄도 대사');
+        root.querySelectorAll(`.cv-t[data-tid="${CSS.escape(id)}"]`).forEach(x => { redrawX(id + '|' + x.dataset.part); x.querySelectorAll('[data-act="plain-t"]').forEach(c => c.classList.toggle('on', on)); });
+        if (rec) popRec('따옴표 없는 줄도 대사', () => togglePlain(id), () => togglePlain(id));
+        note(on ? '이 턴은 따옴표 없는 줄도 대사로 봐요' : '이 턴 따옴표 없는 줄은 다시 보통');
+    });
+}
+// 글이 똑같은 턴 (불러온 것 중) · 있으면 방 위에 '정리' 줄 (가져올 땐 늘 자동으로 걸러짐 · 예전에 들어온 것만)
+function dupCount() {
+    const ts = st.data.turns, c = st._dup; if (c && c[0] === ts && c[1] === ts.length) return c[2];
+    const hearts = st.data.hearts || {}, seen = new Set(); let n = 0;
+    for (const t of ts) { const g = sigOf(t); if (!g) continue; if (!seen.has(g)) seen.add(g); else if (!t.edit && !hearts[t.id]) n++; }
+    st._dup = [ts, ts.length, n]; return n;
+}
+const dupBar = () => { const n = dupCount(); return n ? `<div class="cv-dupbar"><span>글이 똑같은 턴 ${n}개</span><button type="button" data-act="dup">정리</button></div>` : ''; };
 const QO = '"“「『', QC = '"”」』';
 const ROLE = /^(민트|핑크|모브)\s*[:：]\s*/, ROLE_CLS = { 민트: 't-m', 핑크: 't-p', 모브: 't-o' };
 // 줄 전체가 나레이션인지: **굵게** 를 빼고 보면 *…* 하나
@@ -683,7 +707,7 @@ function fmt(s, marks) {
         const html = runs(s, p.i, p.e, marks);
         if (!html) continue;
         const body = s.slice(p.i, p.e).trim();
-        const cls = p.role ? ROLE_CLS[p.role] : p.narr ? 't-n' : QO.includes(body[0]) ? 't-d' : plainTalk && !/[*"“「『]/.test(body) ? 't-d t-pl' : 't-x';
+        const cls = p.role ? ROLE_CLS[p.role] : p.narr ? 't-n' : QO.includes(body[0]) ? 't-d' : (plainTalk || PLT) && !/[*"“「『]/.test(body) ? 't-d t-pl' : 't-x';
         const at = ` data-l="${ls}"` + (sub ? ` data-e="${le}"` : '');   // 나눠 보인 줄: 줄 끝 (꾸미기 줄 종류 바꾸기가 그 조각만)
         if (p.kind === 'li') { (ul = ul || []).push(`<li class="${cls}"${at}>${html}</li>`); blank = false; continue; }
         flushUl();
@@ -908,7 +932,7 @@ async function saveRoom(fn, msg) {
     if (!window.ghdb.hasToken()) throw new Error('이 기기에 GitHub 토큰이 없어요');
     const p = roomPath(st.room), uuid = st.room;
     const out = await (await R()).commit(msg, {}, { [p]: { fallback: null, mutate: cur => { cur = cur || { uuid }; fn(cur); return cur; } } });
-    ['hearts', 'eps', 'ltmEdit', 'ltmHide'].forEach(k => { st.data[k] = out[p][k]; });
+    ['hearts', 'eps', 'ltmEdit', 'ltmHide', 'plain'].forEach(k => { st.data[k] = out[p][k]; });
 }
 async function toggleHeart(id) {
     id = String(id);
@@ -1482,7 +1506,7 @@ function redrawX(key) {
     const el = xEl(key); if (!el) return;
     const [tid, part] = key.split('|'), t = st.data.turns.find(y => String(y.id) === tid);
     const txt = st.styling ? rawKey(key) : (t ? view(t)[part] || '' : '');
-    if (t) paint(el, fmt(txt, marksFor(t, part, txt)));
+    if (t) paint(el, fmtOf(tid, txt, marksFor(t, part, txt)));
 }
 async function delHl(id) {
     const h = ((st.idx && st.idx.hl) || []).find(y => y.id === id);
@@ -1695,7 +1719,7 @@ function startEdit() {
 }
 function endEdit(keep) {
     if (!st.editing) return;
-    root.querySelectorAll('.cv-t .cv-x[contenteditable]').forEach(el => { el.innerHTML = fmt(keep ? el.innerText : el.dataset.orig); el.removeAttribute('contenteditable'); delete el.dataset.orig; });
+    root.querySelectorAll('.cv-t .cv-x[contenteditable]').forEach(el => { el.innerHTML = fmtEl(el, keep ? el.innerText : el.dataset.orig); el.removeAttribute('contenteditable'); delete el.dataset.orig; });
     root.classList.remove('cv-editing');
     st.editing = false;
     root.querySelector('#cv-fab').classList.remove('on');
@@ -1892,7 +1916,7 @@ function startStyle() {
 }
 function endStyle(keep) {
     if (!st.styling) return;
-    if (!keep) st.dirty.forEach((raw, key) => { const el = xEl(key); if (el) el.innerHTML = fmt(origOf(key)); });
+    if (!keep) st.dirty.forEach((raw, key) => { const el = xEl(key); if (el) el.innerHTML = fmtEl(el, origOf(key)); });
     st.styling = false; st.sr = null; st.sl = null;
     root.classList.remove('cv-styling');
     root.querySelectorAll('.cv-x .on-l').forEach(x => x.classList.remove('on-l'));
@@ -1914,7 +1938,7 @@ function setRaw(key, raw) {
     const prev = rawKey(key); if (prev === raw) return;
     st.hist.push([key, prev]); st.fut = [];
     st.dirty.set(key, raw);
-    const el = xEl(key); if (el) el.innerHTML = fmt(raw);
+    const el = xEl(key); if (el) paint(el, fmtEl(el, raw));
 }
 function styleSel() {
     if (!st.styling) return;
@@ -2331,7 +2355,7 @@ function styleOp(k, val) {
         const h = from.pop(); if (!h) return note(k === 'undo' ? '되돌릴 게 없어요' : '다시 할 게 없어요');
         const [key, prev] = h; to.push([key, rawKey(key)]);
         if (prev === origOf(key)) st.dirty.delete(key); else st.dirty.set(key, prev);
-        const el = xEl(key); if (el) paint(el, fmt(prev));
+        const el = xEl(key); if (el) paint(el, fmtEl(el, prev));
         markLine(); return;
     }
     if (/^t?hl[mp]$/.test(k)) return work(null, '형광펜 칠하는 중…', () => styleHl(k));   // 민트 · 핑크 형광 (표시만 · 글은 그대로)
@@ -2391,7 +2415,7 @@ function barsHtml() {
         (BAR.clip ? B('act', 'clip', '기억 상자', '', ' data-v="mem"') + B('act', 'clip', '대사 예시', '', ' data-v="ex"') + '<i></i>' : '') +
         B('act', 'pm', 'M', 'mi', ' data-col="m"') + B('act', 'pp', 'P', 'pk', ' data-col="p"') + '<i></i>' +
         B('act', 'hlm', '민트 형광', 'mi', ' data-col="hm"') + B('act', 'hlp', '핑크 형광', 'pk', ' data-col="hp"') + '<i></i>' +
-        B('act', 'theart', '♥', 'hh', ' aria-label="이 턴 하트"') + '</div>';
+        B('act', 'tplain', '따옴표 없어도 대사', 'plc') + B('act', 'theart', '♥', 'hh', ' aria-label="이 턴 하트"') + '</div>';
     const sb = `<div class="cv-sbr" data-for="none">${undo('s')}<span>글을 드래그하거나 줄을 눌러요 · M P · 형광은 꾹 누르면 색 바꾸기</span></div>
         <div class="cv-sbr" data-for="sel">${undo('s')}<i></i>
             ${B('s', 'b', '<b>B</b>')}${B('s', 'i', '<em>I</em>')}${B('s', 'u', '<u>U</u>')}${B('s', 's', '<s>S</s>')}<i></i>
@@ -2404,7 +2428,7 @@ function barsHtml() {
             ${B('s', 'nar', '나레')}${B('s', 'mint', '민트', 'mi')}${B('s', 'pink', '핑크', 'pk')}${B('s', 'mob', '모브')}${B('s', 'talk', '대사')}${B('s', 'msg', '메시지')}${B('s', 'plain', '보통')}
             ${B('s', 'del', IC_DEL, 'del', ' aria-label="이 줄 지우기"')}
             <b class="cv-br"></b><span class="cv-sbt">이 줄</span>${fmt('l', 'hl')}
-            <b class="cv-br"></b><span class="cv-sbt">이 턴 대사 전부</span>${B('s', 'allmint', '민트로', 'mi')}${B('s', 'allpink', '핑크로', 'pk')}<i></i>${fmt('t', 'thl')}
+            <b class="cv-br"></b><span class="cv-sbt">이 턴 대사 전부</span>${B('s', 'allmint', '민트로', 'mi')}${B('s', 'allpink', '핑크로', 'pk')}<i></i>${fmt('t', 'thl')}<i></i>${B('act', 'tplain', '따옴표 없어도 대사', 'plc')}
         </div>`;
     return { pop, sb };
 }
@@ -2439,7 +2463,6 @@ function sbInit() {
         if (m === 'edit') return startEdit();
         if (m === 'msel') { root.querySelector('.cv-mems') && (root.querySelector('.cv-mems').open = true); if (st.pick) { st.pick = null; markPick(); } st.msel = new Set(); markSel(); redrawMem(); return note('넣을 턴을 하나씩 눌러요 (여러 개 가능 · 날짜 펼쳐서)'); }
         if (m === 'view') return viewSheet();
-        if (m === 'dup') return dupClean();
         if (m === 'ep') { if (st.msel) { st.msel = null; markSel(); } st.pane = 'ep'; st.pick = {}; markPick(); redrawTools(); return note('에피소드 시작 턴을 눌러요'); }
     });
     document.addEventListener('click', e => { if (!menu.hidden && !e.target.closest('#cv-menu, #cv-fab')) menu.hidden = true; }, true);
@@ -2540,6 +2563,9 @@ export function init() {
         });
         if (a === 'tno') { const t = st.data.turns.find(x => String(x.id) === b.dataset.v); if (!t) return; const no = (b.dataset.lbl || b.textContent).replace(/\D/g, ''), ok = await copy(JSON.stringify({ id: t.id, at: t.at, edit: t.edit, data: t.data }, null, 1)); flashBtn(b, ok); return note(ok ? `${no}번째 턴 원문 복사했어요 · Claude 한테 붙여넣기` : '복사가 안 됐어요'); }
         if (a === 'heart') return work(b, '저장 중…', () => toggleHeart(b.dataset.v));
+        if (a === 'plain-t') return togglePlain(b.dataset.v, b);
+        if (a === 'tplain') { const x = st.tsel || st.sl; if (!x) return note('턴 안의 글을 고르거나 줄을 눌러요'); return togglePlain(x.key.split('|')[0], b, !!st.tsel); }
+        if (a === 'dup') return dupClean();
         if (a === 'pane') {
             st.pane = st.pane === b.dataset.v ? null : (b.dataset.v || null); st.copyBox = null;
             if (!st.pane && st.pick) { st.pick = null; markPick(); }
