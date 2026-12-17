@@ -60,6 +60,7 @@ async function save(pk) {
                     n.data = Object.assign({}, n.data); delete n.data.player_widget_template; delete n.data.player_widget_template_labels;
                 }
                 const o = byId.get(String(n.id));
+                if (o && o.data && o.data.player_widget_template) { delete o.data.player_widget_template; delete o.data.player_widget_template_labels; }   // 예전에 틀째 저장한 턴
                 if (!o) { byId.set(String(n.id), { id: n.id, at: n.at || '', data: n.data, got: now }); res.added++; continue; }
                 if (JSON.stringify(o.data) === JSON.stringify(n.data)) { res.same++; if (!o.at && n.at) o.at = n.at; continue; }
                 // 케덕에서 고치거나 다시 뽑은 턴 → 새 것으로, 예전 것은 남겨 둠 (최근 3개)
