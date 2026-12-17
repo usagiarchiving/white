@@ -381,3 +381,11 @@
 .cv-ask.dark .cv-askb button { color: #f4f4f5; }
 .cv-ask.dark .cv-askb .ok { background: #f4f4f5; color: #111; }
 .cv-ask.dark .cv-askb .ok.danger { background: #e5484d; color: #fff; }
+/* 북마크 1 · 2 */
+.cv-bmv { padding: 10px 12px; border-radius: 12px; background: var(--fill); margin: 8px 0; }
+.cv-bmv > b { font-size: 13px; }
+.cv-bmv > span { display: block; font-size: 11px; color: var(--ink-2); margin: 2px 0 8px; }
+.cv-bmv .cv-btns { margin: 0; }
+/* 날짜 고치기 (고치기 · 꾸미기 중 · 날짜 없는 날은 늘) */
+.cv .cv-dfix { display: none; opacity: .6; }
+.cv-editing .cv-dfix, .cv-styling .cv-dfix, .cv-day[data-day="날짜 없음"] .cv-dfix { display: inline-flex; }

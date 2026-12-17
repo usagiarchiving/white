@@ -47,6 +47,7 @@ function pickDate(x) {
     return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : '';
 }
 function storyDate(t) {
+    if (t.edit && t.edit.d) return t.edit.d;   // 내가 고친 날짜 (날짜 미상 · 잘못 잡힌 날)
     const d = t.data || {}, w = Object.assign({}, d.player_widget_template_value || {}, (t.edit && t.edit.st) || {});
     return pickDate(w['날짜'] || w.date) || pickDate((d.inline_scene_context || {}).date) || pickDate((d.environment_state || {}).time) || pickDate(emoDate(t));
 }
@@ -141,7 +142,7 @@ function mergeInto(cur, list, now, res) {
                 const newer = n.up && ed.at ? msOf(n.up) > msOf(ed.at) : !ed.at || !o.got || msOf(ed.at) < msOf(o.got);
                 if (newer) { gone[part] = ed[part]; delete ed[part]; }
             }
-            if (Object.keys(gone).length) { o.prev[0].edit = Object.assign({ at: o.edit.at }, gone); if (ed.q == null && ed.a == null && !ed.st) delete o.edit; else o.edit = ed; }
+            if (Object.keys(gone).length) { o.prev[0].edit = Object.assign({ at: o.edit.at }, gone); if (ed.q == null && ed.a == null && !ed.st && !ed.d) delete o.edit; else o.edit = ed; }
         }
         o.data = n.data; o.got = now; if (n.at) o.at = n.at; if (n.up) o.up = n.up; if (res) res.changed++;
     }
@@ -149,7 +150,7 @@ function mergeInto(cur, list, now, res) {
     dedupeLtm(cur.turns);
     return cur;
 }
-async function save(pk) {
+async function save(pk, onProg) {
     if (!pk || pk.type !== 'cvd-data' || !UUID.test(pk.uuid || '') || !Array.isArray(pk.turns)) throw new Error('케덕 백업 내용이 아니에요');
     if (!window.ghdb || !window.ghdb.hasToken()) throw new Error('이 기기에 GitHub 토큰이 없어요');
     const repo = (await R()), now = new Date().toISOString(), uuid = pk.uuid;
@@ -168,21 +169,35 @@ async function save(pk) {
     const add = (m, k, t) => { (byMonth[m] = byMonth[m] || { legacy: [], inc: [] })[k].push(t); };
     legacy.forEach(t => add(monthOf(t), 'legacy', Object.assign({}, t, { data: slim(t.data) })));
     inc.forEach(t => add(monthOf(t), 'inc', t));
-    const sums = {}, j = {};
-    for (const m of Object.keys(byMonth)) {
-        j[monthPath(uuid, m)] = { fallback: null, mutate(cur) {
+    const sums = {};
+    // 턴이 많으면 달 파일들을 나눠서 저장 (한 번에 1500턴 안팎) → 마지막에 방 파일 · 색인
+    const batches = []; let bt = [], bn = 0;
+    for (const m of Object.keys(byMonth).sort()) {
+        const c = byMonth[m].legacy.length + byMonth[m].inc.length;
+        if (bt.length && bn + c > 1500) { batches.push(bt); bt = []; bn = 0; }
+        bt.push(m); bn += c;
+    }
+    if (bt.length) batches.push(bt);
+    for (let bi = 0; bi < batches.length; bi++) {
+      const j = {};
+      for (const m of batches[bi]) j[monthPath(uuid, m)] = { fallback: null, mutate(cur) {
             cur = cur && Array.isArray(cur.turns) ? cur : { turns: [] };
             if (byMonth[m].legacy.length) mergeInto(cur, byMonth[m].legacy, now, null);
             mergeInto(cur, byMonth[m].inc, now, resM[m] = { added: 0, changed: 0, same: 0 });
             sums[m] = sumOf(cur.turns);
             return cur;
         } };
+      if (batches.length > 1 && onProg) onProg(`저장 중 ${bi + 1}/${batches.length} · ${batches[bi][0]}${batches[bi].length > 1 ? ' ~ ' + batches[bi][batches[bi].length - 1] : ''}`);
+      await repo.commit('케덕 백업 ' + (pk.charName || uuid.slice(0, 8)) + (batches.length > 1 ? ` (${bi + 1}/${batches.length})` : ''), {}, j);
     }
+    if (onProg) onProg('방 정보 · 메모리 저장 중…');
+    const j = {};
     let total = {};
     j[roomPath(uuid)] = { fallback: null, mutate(cur) {
         cur = Object.assign({ uuid }, cur || {});
         delete cur.turns;
         cur.months = Object.assign({}, cur.months || {}, sums);
+        cur.ltmAcc = accLtm(cur.ltmAcc, legacy.concat(inc));   // 케덕 메모리 예전 버전도 다 남김
         if (pk.charName) cur.char = pk.charName;
         if (pk.userName) cur.user = pk.userName;
         if (pk.url) cur.url = pk.url;
@@ -199,7 +214,7 @@ async function save(pk) {
         Object.assign(r, total, { at: now });   // 달 파일 → 방 파일 순서로 합친 뒤라 턴 수 · 날짜 범위가 들어 있음
         return cur;
     } };
-    await repo.commit('케덕 백업 ' + (pk.charName || uuid.slice(0, 8)), {}, j);
+    await repo.commit('케덕 백업 ' + (pk.charName || uuid.slice(0, 8)) + ' · 방 정보', {}, j);
     const res = { added: 0, changed: 0, same: 0 };
     Object.values(resM).forEach(r => { res.added += r.added; res.changed += r.changed; res.same += r.same; });
     return res;
@@ -218,7 +233,7 @@ function listen() {
         note('케덕에서 ' + e.data.turns.length + '턴 받는 중…');
         const ld = root.querySelector('#cv-load'); ld.querySelector('span').textContent = '케덕 백업 저장 중…'; ld.hidden = false;
         try {
-            const r = await save(e.data);
+            const r = await save(e.data, msg => { reply({ type: 'cvd-progress', msg }); note(msg); ld.querySelector('span').textContent = msg; });
             reply(Object.assign({ type: 'cvd-saved' }, r));
             note(`저장했어요 · 새로 ${r.added}턴${r.changed ? ` · 바뀐 ${r.changed}턴` : ''} · 중복 ${r.same}턴`);
             st.room = e.data.uuid; st.data = null; render();
@@ -250,15 +265,17 @@ async function work(btn, label, fn) {
 
 /* ---------------- 북마클릿 코드 ---------------- */
 function grabUrl() { return location.origin + location.pathname.replace(/[^/]*$/, '') + 'category/caveduck/grab.js'; }
-function loaderCode() {
-    return "javascript:(function(){var s=document.createElement('script');s.src='" + grabUrl() + "?'+Date.now();s.onerror=function(){alert('케덕이 바깥 코드를 막았어요. 갠홈 케덕 백업에서 [전체 코드]로 북마크를 다시 만들어 주세요.')};document.body.appendChild(s)})()";
+// mode 'all' = 북마크 2 (대화 전부) · 없으면 북마크 1 (최근 턴)
+function loaderCode(mode) {
+    return "javascript:(function(){" + (mode === 'all' ? "window.__cvdMode='all';" : '') + "var s=document.createElement('script');s.src='" + grabUrl() + "?'+Date.now();s.onerror=function(){alert('케덕이 바깥 코드를 막았어요. 갠홈 케덕 백업에서 [전체 코드]로 북마크를 다시 만들어 주세요.')};document.body.appendChild(s)})()";
 }
 let FULL = '';   // 전체 코드는 미리 받아 둠 (아이폰은 버튼 누른 뒤 기다렸다 복사하면 막힘)
 async function fullCode() {
     const src = await (await fetch(grabUrl() + '?t=' + Date.now(), { cache: 'no-store' })).text();
     const slim = src.replace(/^\/\*[\s\S]*?\*\/\s*/, '').split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('//')).join('\n');
-    return 'javascript:' + encodeURIComponent(slim);
+    return slim;
 }
+const fullOf = mode => 'javascript:' + encodeURIComponent((mode === 'all' ? "window.__cvdMode='all';" : '') + FULL);
 async function copy(t) {
     try { await navigator.clipboard.writeText(t); return true; } catch (e) {}
     const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
@@ -287,13 +304,14 @@ async function render() {
             ${homeHl()}${homeClips()}${skinBar()}
             <details class="cv-box cv-bm"><summary>북마크 만들기 (아이폰 · 아이패드 사파리)</summary>
                 <ol>
-                    <li>아래 <b>[북마크 코드 복사]</b></li>
-                    <li>사파리에서 아무 페이지나 <b>공유 → 북마크 추가</b> (이름: 케덕 백업)</li>
+                    <li>아래 <b>[북마크 1 복사]</b> (또는 2)</li>
+                    <li>사파리에서 아무 페이지나 <b>공유 → 북마크 추가</b> (이름: 케덕 백업 1)</li>
                     <li>책갈피 목록에서 그 북마크를 <b>꾹 → 편집</b> → 주소를 다 지우고 <b>붙여넣기</b></li>
-                    <li>케이브덕 대화방에서 주소창 → 북마크 <b>케덕 백업</b> (대화 전부 받아요 · 이미 있는 턴은 하나로 합쳐져요)</li>
+                    <li>케이브덕 대화방에서 주소창 → 북마크 <b>케덕 백업 1</b> (이미 있는 턴은 하나로 합쳐져요 · 내가 고친 건 안 덮어요)</li>
                 </ol>
-                <div class="cv-btns"><button data-act="loader">북마크 코드 복사</button><button data-act="full" class="sub">전체 코드 복사 (안 될 때)</button></div>
-                <p class="cv-hint">북마크 코드는 늘 최신 버전을 불러와요. 케덕이 막으면 전체 코드로 (고칠 때마다 다시 붙여넣기).</p>
+                <div class="cv-bmv"><b>1 · 최근 턴</b><span>기본 10턴 · 20 · 50 · 100 · 더보기 (평소엔 이걸로)</span><div class="cv-btns"><button data-act="loader" data-v="">북마크 1 복사</button><button data-act="full" data-v="" class="sub">전체 코드 1</button></div></div>
+                <div class="cv-bmv"><b>2 · 대화 전부</b><span>처음 백업 · 빠진 거 채울 때 (턴이 많으면 나눠서 저장 · 몇 분)</span><div class="cv-btns"><button data-act="loader" data-v="all">북마크 2 복사</button><button data-act="full" data-v="all" class="sub">전체 코드 2</button></div></div>
+                <p class="cv-hint">북마크 코드는 늘 최신 버전을 불러와요. 케덕이 막으면 전체 코드로 (고칠 때마다 다시 붙여넣기). 둘 다 만들어 두고 이름을 '케덕 백업 1' · '케덕 백업 2'로.</p>
             </details>
             <details class="cv-box"><summary>붙여넣기로 넣기</summary>
                 <p class="cv-hint">자동으로 못 보냈을 때 북마클릿의 [백업 내용 복사]를 여기에</p>
@@ -345,7 +363,7 @@ async function render() {
         + `<button class="cv-ic cv-del" data-act="del-turn" data-v="${esc(t.id)}" aria-label="이 턴 지우기">${SVG.trash}</button>`;
     const months = [...new Set(keys.map(mOf))];
     const dayHtml = k => `
-        <details class="cv-day" data-day="${esc(k)}"${st.open.has(k) ? ' open' : ''}><summary><b>${esc(k === '날짜 없음' ? k : kDate(k))}</b><span>${groups.get(k).length}턴</span><button class="cv-ic cv-del" data-act="del-day" data-v="${esc(k)}" aria-label="이 날 지우기">${SVG.trash}</button></summary>
+        <details class="cv-day" data-day="${esc(k)}"${st.open.has(k) ? ' open' : ''}><summary><b>${esc(k === '날짜 없음' ? k : kDate(k))}</b><span>${groups.get(k).length}턴</span><button class="cv-ic cv-dfix" data-act="day-fix" data-v="${esc(k)}" aria-label="이 날 날짜 고치기">${SVG.pen}</button><button class="cv-ic cv-del" data-act="del-day" data-v="${esc(k)}" aria-label="이 날 지우기">${SVG.trash}</button></summary>
         ${groups.get(k).map(t => { const x = view(t), hasQ = x.q && x.q.trim() !== '...'; return `
             ${hasQ ? `<div class="cv-t me" data-tid="${esc(t.id)}" data-part="q"><i><span>${esc(user)} · ${storyTime(t) || hm(t.at)}${t.edit && t.edit.q != null ? ' · 고침' : ''}</span>${tools(t)}</i><div class="cv-x">${fmt(x.q, marksFor(t, 'q', x.q))}</div></div>` : ''}
             ${x.a ? `<div class="cv-t" data-tid="${esc(t.id)}" data-part="a"><i><span>${esc(x.name || char)}${x.greeting ? ' · 첫 인사' : ''}${t.edit && t.edit.a != null ? ' · 고침' : ''}${t.prev ? ' · 케덕에서 바뀐 적 있음' : ''}</span>${hasQ ? '' : tools(t)}</i><div class="cv-x">${fmt(x.a, marksFor(t, 'a', x.a))}</div></div>` : ''}
@@ -596,11 +614,15 @@ function paneHtml() {
         return `<div class="cv-ph"><b>하트 ${hs.length}개</b><button data-act="pane" data-v="">닫기</button></div>` + (hs.length ? hs.map(([id, h]) => hitHtml(id, h.d, esc(h.x || ''))).join('') : '<p class="cv-hint">턴 옆 하트를 누르면 여기 모여요</p>');
     }
     if (st.pane === 'ep') {
-        const eps = st.data.eps || [];
+        const eps = st.data.eps || [], me = memEps();
         const mem = id => { const h = st.cm && st.cm.find(y => y.key === 'ep:' + id); return h ? 'on' : ''; };
         return `<div class="cv-ph"><b>에피소드 ${eps.length}개</b><button data-act="pane" data-v="">닫기</button></div>
             <div class="cv-btns"><button data-act="ep-new">${st.pick ? '만들기 취소' : '+ 턴 골라서 만들기'}</button><button class="sub${st.aiEp ? ' busy' : ''}" data-act="ep-ai">AI로 묶기</button></div>
             ${st.aiEp ? '<p class="cv-hint cv-aiing">AI가 묶는 중… (1~3분 · 다른 거 해도 돼요)</p>' : ''}
+            ${me.length ? `<div class="cv-mh"><b>케덕 메모리 에피소드 ${me.length}개</b><span>메모리의 [EP] 줄로 자동 · AI 안 씀</span></div>` + me.map(ep => `<div class="cv-ep">
+                <button class="cv-hit" data-act="jump" data-v="${esc(ep.from)}"${ep.n ? '' : ' disabled'}><i>${esc(ep.d1 === ep.d2 ? kDate(ep.d1) : kDate(ep.d1) + ' ~ ' + kDate(ep.d2))} · ${ep.n}턴</i><span>${ep.kind === 'info' ? '<em class="cv-tag">정보 · OOC</em> ' : '<em class="cv-tag">메모리</em> '}<b>${esc(ep.title)}</b></span></button>
+                ${ep.n ? `<div class="cv-epb"><button data-act="ep-copy" data-v="${esc(ep.id)}">글 복사</button><button class="${mem(ep.id)}" data-act="ep-mem" data-v="${esc(ep.id)}">${mem(ep.id) ? '시온 기억 ✓' : '시온 기억에 넣기'}</button></div>` : ''}
+            </div>`).join('') + (eps.length ? '<div class="cv-mh"><b>직접 · AI로 만든 에피소드</b></div>' : '') : ''}
             ${eps.map(ep => `<div class="cv-ep">
                 <button class="cv-hit" data-act="jump" data-v="${esc(ep.from)}"><i>${esc(ep.d1 === ep.d2 ? kDate(ep.d1) : kDate(ep.d1) + ' ~ ' + kDate(ep.d2))} · ${ep.n}턴</i><span>${ep.kind === 'info' ? '<em class="cv-tag">정보 · OOC</em> ' : ''}${ep.auto ? '<em class="cv-tag">AI</em> ' : ''}<b>${esc(ep.title)}</b>${ep.memo ? `<br><small>${esc(ep.memo)}</small>` : ''}</span></button>
                 <div class="cv-epb"><button data-act="ep-copy" data-v="${esc(ep.id)}">글 복사</button><button data-act="ep-memo" data-v="${esc(ep.id)}">메모 · 이름</button><button class="${mem(ep.id)}" data-act="ep-mem" data-v="${esc(ep.id)}">${mem(ep.id) ? '시온 기억 ✓' : '시온 기억에 넣기'}</button><button class="cv-ic" data-act="ep-del" data-v="${esc(ep.id)}" aria-label="에피소드 지우기">${SVG.trash}</button></div>
@@ -679,7 +701,22 @@ async function pickTurn(id) {
     st.pane = 'ep'; redrawTools();
     note(`에피소드 '${ep.title}' · ${n}턴`);
 }
-const epOf = id => st.data ? (st.data.eps || []).find(x => x.id === id) : null;
+const epOf = id => st.data ? (st.data.eps || []).concat(memEps()).find(x => x.id === id) : null;
+// 케덕 메모리의 [EP] 이름 줄 → 에피소드 (AI 없이 · 그 시간부터 다음 [EP] 전까지의 턴)
+function memEps() {
+    if (!st.data || !st.sdMap) return [];
+    const gs = [];
+    for (const x of ltmItems(true)) { if (!x.d || !x.ep) continue; const g = gs[gs.length - 1]; if (g && g.title === x.ep) g.items.push(x); else gs.push({ title: x.ep, items: [x] }); }
+    const nk = k => { const m = /^(\d{4}-\d{2}-\d{2})(?: (\d{1,2}:\d{2}))?/.exec(k) || []; return (m[1] || '') + ' ' + (m[2] || '00:00').padStart(5, '0'); };
+    const tk = t => (st.sdMap.get(String(t.id)) || '') + ' ' + (storyTime(t) || '00:00').padStart(5, '0');
+    return gs.map((g, i) => {
+        const k1 = nk(g.items[0].key), k2 = gs[i + 1] ? nk(gs[i + 1].items[0].key) : '9999';
+        const ts = st.data.turns.filter(t => { const k = tk(t); return k >= k1 && k < k2; });
+        const a = ts[0], b = ts[ts.length - 1];
+        return { id: 'm' + k1.replace(/\D/g, ''), title: g.title, mem: true, kind: /^\s*ooc\s*$/i.test(g.title) ? 'info' : 'ep', d1: g.items[0].d, d2: g.items[g.items.length - 1].d, n: ts.length,
+            from: a ? String(a.id) : '', to: b ? String(b.id) : '', k1: a ? tKey(a) : '~', k2: b ? tKey(b) : '' };
+    });
+}
 async function epTurns(ep) {
     const first = st.data.turns[0];
     if (moreMonths().length && (!first || tKey(first) > ep.k1)) await loadAll();
@@ -870,13 +907,41 @@ function latestLtm() {
     const t = [...(st.data.turns || [])].reverse().find(x => x.data && typeof x.data.inline_long_term_memory === 'string' && x.data.inline_long_term_memory.trim());
     return t ? t.data.inline_long_term_memory : '';
 }
+// 에피소드 줄: [EP] 이름 · [에피소드] 이름 · [에피소드: 이름]
+const EPL = /^\s*\[(?:EP|에피소드|에피)\s*(?:[:：]\s*([^\]]*))?\]\s*(.*)$/i;
+// 케덕 메모리 → 날짜·시간 조각들 (에피소드 이름 같이)
+function ltmDated(text) {
+    const out = []; let d = '', ep = '', cur = null;
+    for (const line of String(text || '').split('\n')) {
+        const dm = /^\s*\[(\d{4})[.\-\/](\d{1,2})[.\-\/](\d{1,2})\]\s*$/.exec(line);
+        if (dm) { d = `${dm[1]}-${dm[2].padStart(2, '0')}-${dm[3].padStart(2, '0')}`; cur = null; continue; }
+        const em = EPL.exec(line); if (em) { ep = (em[1] || em[2] || '').trim(); cur = null; continue; }
+        const nm = /^\s*\[([^\]]+)\]/.exec(line);
+        if (nm && !/^\d{1,2}:\d{2}$/.test(nm[1].trim())) { d = ''; cur = null; continue; }   // [관계] 같은 이름 칸
+        if (!d) continue;
+        const tm = /^\s*\[(\d{1,2}:\d{2})\]/.exec(line);
+        if (tm || !cur) { cur = { d, time: tm ? tm[1] : '', ep, lines: [] }; out.push(cur); }
+        cur.lines.push(line);
+    }
+    const seen = {};
+    return out.map(x => { let key = x.d + (x.time ? ' ' + x.time : ''); seen[key] = (seen[key] || 0) + 1; if (seen[key] > 1) key += ' #' + seen[key]; return { key, d: x.d, time: x.time, ep: x.ep, text: x.lines.join('\n').trim() }; }).filter(x => x.text);
+}
+// 메모리 버전 모으기: 케덕이 나중에 줄이거나 다시 써도 예전 조각은 남김 (같은 날짜·시간은 더 나중 것으로)
+function accLtm(acc, turns) {
+    acc = Object.assign({}, acc || {});
+    turns.slice().sort((a, b) => tKey(a) < tKey(b) ? -1 : 1).forEach(t => {
+        const v = t.data && t.data.inline_long_term_memory; if (typeof v !== 'string' || !v.trim()) return;
+        for (const x of ltmDated(v)) { const o = acc[x.key]; if (!o || msOf(o.at) <= msOf(t.at)) acc[x.key] = { d: x.d, ep: x.ep || '', text: x.text, at: t.at || '' }; }
+    });
+    return acc;
+}
 function parseLtm(text) {
     const out = []; let cur = null;
     const push = (key, title, d) => { cur = { key, title, d, lines: [] }; out.push(cur); };
     for (const line of String(text || '').split('\n')) {
         const dm = /^\s*\[(\d{4})[.\-\/](\d{1,2})[.\-\/](\d{1,2})\]\s*$/.exec(line);
         if (dm) { const d = `${dm[1]}-${dm[2].padStart(2, '0')}-${dm[3].padStart(2, '0')}`; push(d, d, d); continue; }
-        const nm = /^\s*\[([^\]]+)\]\s*(.*)$/.exec(line);
+        const nm = !EPL.test(line) && /^\s*\[([^\]]+)\]\s*(.*)$/.exec(line);
         if (nm && !/^\d{1,2}:\d{2}$/.test(nm[1].trim())) { push('#' + nm[1].trim(), nm[1].trim(), ''); if (nm[2].trim()) cur.lines.push(line); continue; }
         if (!cur) push('#앞', '앞부분', '');
         cur.lines.push(line);
@@ -887,11 +952,13 @@ function parseLtm(text) {
 // 내가 고친 글(ltmEdit) · 지운 것(ltmHide)은 방 파일에 따로 (케덕 원본은 그대로)
 function ltmItems(all) {
     const out = [], ed = st.data.ltmEdit || {}, hide = st.data.ltmHide || [];
-    for (const s of parseLtm(latestLtm())) {
-        if (!s.d) { if (/^\s*\[[^\]]*\]\s*[:：]?\s*\S{0,8}\s*$/.test(s.text)) continue; out.push({ key: s.key, d: '', sec: s.title, title: s.title, text: s.text, whole: true }); continue; }
-        let cur = null; const items = [];
-        for (const l of s.lines) { const m = /^\s*\[(\d{1,2}:\d{2})\]/.exec(l); if (m || !cur) { cur = { time: m ? m[1] : '', lines: [] }; items.push(cur); } cur.lines.push(l); }
-        items.forEach(it => { const text = it.lines.join('\n').trim(); if (text) out.push({ key: s.d + (it.time ? ' ' + it.time : ''), d: s.d, sec: s.d, title: s.d + (it.time ? ' ' + it.time : ''), text }); });
+    const last = latestLtm(), now = new Set(ltmDated(last).map(x => x.key));
+    const acc = accLtm(st.data.ltmAcc, st.data.turns || []);   // 저장해 둔 모든 버전 + 불러온 턴들
+    Object.keys(acc).sort().forEach(k => { const x = acc[k]; out.push({ key: k, d: x.d, sec: x.d, title: k, text: x.text, ep: x.ep || '', kept: !now.has(k) }); });
+    for (const s of parseLtm(last)) {
+        if (s.d) continue;
+        if (/^\s*\[[^\]]*\]\s*[:：]?\s*\S{0,8}\s*$/.test(s.text)) continue;
+        out.push({ key: s.key, d: '', sec: s.title, title: s.title, text: s.text, whole: true });
     }
     out.forEach(x => { x.orig = x.text; if (ed[x.key] != null) { x.text = ed[x.key]; x.edited = true; } });
     return all ? out : out.filter(x => !hide.includes(x.key));
@@ -910,7 +977,7 @@ function memBox() {
             ed ? ICB('ltm-save', x.key, SVG.check, '저장') + ICB('ltm-cancel', x.key, SVG.x, '취소')
                : (had ? ICB('mem', x.key, s === 'on' ? SVG.check : SVG.plus, s === 'on' ? '빼기' : s === 'diff' ? '다시 넣기' : '넣기', s === 'on' ? 'on' : '') : '')
                  + ICB('ltm-go', x.key, SVG.go, '턴으로') + ICB('ltm-edit', x.key, SVG.pen, '수정') + ICB('ltm-hide', x.key, SVG.trash, '삭제', 'del'),
-            (s ? `<em class="cv-badge ${s}">${s === 'on' ? '넣음' : '바뀜'}</em>` : '') + (x.edited ? '<em class="cv-badge">고침</em>' : ''));
+            (s ? `<em class="cv-badge ${s}">${s === 'on' ? '넣음' : '바뀜'}</em>` : '') + (x.edited ? '<em class="cv-badge">고침</em>' : '') + (x.kept ? '<em class="cv-badge">예전 메모리</em>' : ''));
     };
     const days = [...new Set(items.filter(x => x.d).map(x => x.d))].sort().reverse();
     const ltm = days.map(d => { const xs = items.filter(x => x.d === d); return `<details class="cv-mem" data-sec="${esc(d)}" data-d="${esc(d)}"${st.memDay && st.memDay.has(d) ? ' open' : ''}><summary><b>${esc(kDate(d))}</b><span>${xs.length}개</span></summary>${xs.map(ltmRow).join('')}</details>`; }).join('')
@@ -1357,6 +1424,28 @@ function endEdit(keep) {
     kbShow(false);
 }
 const valOf = el => flat(el).replace(/\u00a0/g, ' ').replace(/\n$/, '');
+// 턴들 이야기 날짜 고치기 (edit.d · 비우면 원래대로)
+async function setDays(ts, d) {
+    if (!window.ghdb.hasToken()) throw new Error('이 기기에 GitHub 토큰이 없어요');
+    const byPath = {}, at = new Date().toISOString();
+    for (const t of ts) { const p = st.legacy ? roomPath(st.room) : monthPath(st.room, monthOf(t)); (byPath[p] = byPath[p] || []).push(String(t.id)); }
+    const j = {};
+    for (const p in byPath) j[p] = { fallback: null, mutate: cur => {
+        (cur && cur.turns || []).forEach(t => { if (!byPath[p].includes(String(t.id))) return; const ed = Object.assign({}, t.edit || {}); if (d) { ed.d = d; ed.at = at; } else delete ed.d; if (ed.q == null && ed.a == null && !ed.st && !ed.d) delete t.edit; else t.edit = ed; });
+        if (cur && cur.turns && !st.legacy) { const m = p.split('/').pop().replace('.json', ''); sums[m] = sumOf(cur.turns); }
+        return cur;
+    } };
+    const sums = {};
+    const out = await (await R()).commit(`케덕 백업: 날짜 고침 ${ts.length}턴`, {}, j);
+    for (const p in byPath) { const turns = (out[p] || {}).turns || []; const m = new Map(turns.map(t => [String(t.id), t])); st.data.turns.forEach(t => { const n = m.get(String(t.id)); if (n) t.edit = n.edit; }); }
+    if (!st.legacy && Object.keys(sums).length) {   // 달별 턴 수 (첫 화면 달 카드) 다시
+        const uuid = st.room; let total = {};
+        await (await R()).commit('케덕 백업: 달 정보', {}, {
+            [roomPath(uuid)]: { fallback: null, mutate: cur => { cur = cur || { uuid }; cur.months = Object.assign({}, cur.months || {}, sums); total = totOf(cur.months); return cur; } },
+            [IDX]: { fallback: { rooms: {} }, mutate: cur => { cur = cur || { rooms: {} }; if (cur.rooms && cur.rooms[uuid]) Object.assign(cur.rooms[uuid], total); return cur; } } });
+        st.idx = null; if (st.data.months) Object.assign(st.data.months, sums);
+    }
+}
 async function saveEdit() {
     if (!st.editing && !st.styling) return;
     const ch = [];
@@ -1384,7 +1473,7 @@ async function saveEdit() {
                 const orig = textOf(t.data)[c.part], ed = Object.assign({}, t.edit || {});
                 if (c.val === orig) delete ed[c.part]; else ed[c.part] = c.val;
                 ed.at = new Date().toISOString();
-                if (ed.q == null && ed.a == null && !ed.st) delete t.edit; else t.edit = ed;
+                if (ed.q == null && ed.a == null && !ed.st && !ed.d) delete t.edit; else t.edit = ed;
             }
             return cur;
         } };
@@ -1811,7 +1900,10 @@ export function init() {
         if (a === 'pane') {
             st.pane = st.pane === b.dataset.v ? null : (b.dataset.v || null); st.copyBox = null;
             if (!st.pane && st.pick) { st.pick = null; markPick(); }
-            if (st.pane === 'ep' && !st.cm) return work(b, '불러오는 중…', async () => { await loadCm().catch(() => { st.cm = []; }); redrawTools(); });
+            if (st.pane === 'ep' && (!st.cm || moreMonths().length)) return work(b, '불러오는 중…', async () => {   // 에피소드는 전 달에 걸쳐 있어서 다 불러옴
+                if (!st.cm) await loadCm().catch(() => { st.cm = []; });
+                if (moreMonths().length) { await loadAll(); await again(); } else redrawTools();
+            });
             return redrawTools();
         }
         if (a === 'plain') { plainTalk = !plainTalk; try { localStorage.setItem(PLAIN, plainTalk ? '1' : '0'); } catch (er) {} return again(); }
@@ -1848,6 +1940,15 @@ export function init() {
         if (a === 'ep-del' && ep) { if (!await ask(`에피소드 '${ep.title}'을 지울까요? (턴은 그대로)`)) return; return work(b, '지우는 중…', async () => { await saveRoom(cur => { cur.eps = (cur.eps || []).filter(x => x.id !== ep.id); }, '케덕 백업: 에피소드 지움'); redrawTools(); }); }
         if (['mem', 'mem-undo', 'ltm-go', 'had-go', 'ltm-edit', 'had-edit', 'ltm-cancel', 'ltm-save', 'had-save', 'ltm-hide', 'ltm-unhide', 'mem-del'].includes(a)) { e.preventDefault(); return memAct(a, b); }
         if (a === 'del-turn') { if (!await ask('이 턴(내 말 + 답 + 상태창)을 지울까요?')) return; return work(b, '지우는 중…', async () => { endEdit(true); await delTurns([b.dataset.v]); await again(); }); }
+        if (a === 'day-fix') {
+            const ts = (st.groups && st.groups.get(b.dataset.v)) || []; if (!ts.length) return;
+            const cur = b.dataset.v === '날짜 없음' ? '' : b.dataset.v;
+            const r = await ask({ title: '날짜 고치기', msg: `이 묶음 ${ts.length}턴의 이야기 날짜를 바꿔요 (글은 그대로 · 비우면 원래대로)`, fields: [{ label: '날짜', value: cur, ph: '2026-12-16' }], ok: '저장' });
+            if (!r) return;
+            const v = r[0].trim().replace(/[./]/g, '-').replace(/^(\d{4})-(\d{1,2})-(\d{1,2})$/, (m, y, mo, d) => `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`);
+            if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return note('날짜는 2026-12-16 처럼 써 주세요');
+            return work(b, '날짜 저장 중…', async () => { await setDays(ts, v); st.onlyM = v ? v.slice(0, 7) : st.onlyM; st.openFor = null; await again(); note(v ? `${ts.length}턴 → ${kDate(v)}` : '원래 날짜로 돌렸어요'); });
+        }
         if (a === 'del-day') { const ts = (st.groups && st.groups.get(b.dataset.v)) || []; if (!ts.length || !await ask(`${b.dataset.v} 의 ${ts.length}턴을 지울까요?`)) return; return work(b, '지우는 중…', async () => { endEdit(true); await delTurns(ts.map(t => t.id)); await again(); }); }
         if (a === 'del-room') { if (!await ask('이 방 백업을 전부 지울까요? (케덕에서 다시 보내면 다시 생겨요)')) return; return work(b, '지우는 중…', async () => { endEdit(true); await delRoom(); await render(); }); }
         try {
@@ -1861,8 +1962,8 @@ export function init() {
                 return work(b, '지우는 중…', async () => { await saveIdx(cur => { cur.skins = (cur.skins || []).filter(x => x.id !== id); if (id === 'cave') cur.caveOff = true; return cur; }, '케덕 백업: 상태창 지움'); await again(); });
             }
         } catch (er) { return note('저장 실패: ' + (er.message || er)); }
-        if (a === 'loader') note((await copy(loaderCode())) ? '복사했어요 · 북마크 주소에 붙여넣기' : '복사가 안 됐어요');
-        if (a === 'full') { if (!FULL) return note('코드를 받는 중이에요 · 잠깐 뒤에 다시'); note((await copy(FULL)) ? '전체 코드를 복사했어요' : '복사가 안 됐어요'); }
+        if (a === 'loader') note((await copy(loaderCode(b.dataset.v))) ? `북마크 ${b.dataset.v === 'all' ? 2 : 1} 복사했어요 · 북마크 주소에 붙여넣기` : '복사가 안 됐어요');
+        if (a === 'full') { if (!FULL) return note('코드를 받는 중이에요 · 잠깐 뒤에 다시'); note((await copy(fullOf(b.dataset.v))) ? `전체 코드 ${b.dataset.v === 'all' ? 2 : 1} 복사했어요` : '복사가 안 됐어요'); }
         if (a === 'paste') {
             const ta = root.querySelector('#cv-paste');
             let pk; try { pk = JSON.parse(ta.value.trim()); } catch (er) { return note('케덕 백업 내용이 아니에요'); }

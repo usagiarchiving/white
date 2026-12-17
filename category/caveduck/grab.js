@@ -1,6 +1,6 @@
 /* 케이브덕 → 갠홈 백업 (북마클릿)
    케이브덕 대화방에서 북마크를 누르면 오른쪽 위에 패널이 뜸.
-   - 범위: 내가 화면에서 '더보기'로 위로 불러온 만큼 (화면이 받아 간 요청을 그대로 다시 받음)
+   - 범위: 북마크 1 = 최근 턴 (10 · 20 · 50 · 100 · 더보기) / 북마크 2 = 대화 전부 (window.__cvdMode='all')
    - 복사 · 갠홈 보내기 · 파일 내보내기 · 구조 확인
    - 글은 고치지 않음: 갠홈으로는 케이브덕이 준 원본(content.data)을 그대로 보냄
    대화 API 참고: AI 채팅 txt 추출기 https://github.com/e-e1ght/text-extraction */
@@ -12,6 +12,8 @@
     var OPT_KEY = 'cvd_grab_opts';
     if (!/(^|\.)caveduck\.io$/.test(location.hostname)) { alert('케이브덕 대화방에서 눌러 주세요.'); return; }
     var old = document.getElementById('cvd-grab'); if (old) old.remove();
+    // 북마크 1: 최근 턴만 (기본 10턴 · 20 · 50 · 100 · 더보기) / 북마크 2: 대화 전부
+    var MODE = window.__cvdMode === 'all' ? 'all' : 'recent'; window.__cvdMode = undefined;
 
     /* ---------- 받아오기 ---------- */
     function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
@@ -93,10 +95,10 @@
         say('대화방 확인 중…');
         var f = await findSession();
         S.uuid = f.uuid; S.others = f.others; S.size = f.req.size || 20;
-        // 전부 받음 (갠홈에서 같은 턴은 하나로 합치고 날짜로 나누니까 화면 길이 · 턴 수 상관없이)
+        // 같은 턴은 갠홈에서 하나로 합쳐지니까 겹쳐 받아도 괜찮음
         S.page = f.first; S.pool = []; S.seen = {};
         poolPut(f.first);
-        await fillAll();
+        if (MODE === 'all') await fillAll(); else await fillN(S.want = 10);
         if (!S.userName) try { S.userName = ((await getJson(API + 'chat/chat-session/asker-info/' + S.uuid, 1)) || {}).asker_name || ''; } catch (e) {}
         if (!S.charName) S.charName = findChar();
         render();
@@ -119,15 +121,24 @@
     }
     // 받은 턴 모아 두기 (최근 → 옛날 순 · 끝까지)
     function poolPut(p) { (p.chats || []).forEach(function (c) { if (!S.seen[c.id]) { S.seen[c.id] = 1; S.pool.push(c); } }); }
+    async function older() {
+        await sleep(200);
+        S.page = await getJson(chatsUrl(S.uuid, S.size, { chat_id: String(S.page.chats[S.page.chats.length - 1].id), direction: 'older' }));
+        poolPut(S.page);
+    }
+    async function fillN(n) {   // 최근 n턴
+        while (S.pool.length < n && S.page.has_next && S.page.chats.length) { say('최근 ' + n + '턴 받는 중… ' + S.pool.length + '턴'); await older(); }
+        S.chats = S.pool.slice(0, n).reverse();
+        S.how = '최근 ' + S.chats.length + '턴';
+        S.end = !S.page.has_next && S.pool.length <= n;
+    }
     async function fillAll() {
         while (S.page.has_next && S.page.chats.length && S.pool.length < 20000) {
-            await sleep(200);
             say('전부 받는 중… ' + S.pool.length + '턴');
-            S.page = await getJson(chatsUrl(S.uuid, S.size, { chat_id: String(S.page.chats[S.page.chats.length - 1].id), direction: 'older' }));
-            poolPut(S.page);
+            await older();
         }
         S.chats = S.pool.slice().reverse();   // 오래된 순
-        S.how = '대화 전부';
+        S.how = '대화 전부'; S.end = true;
     }
 
     /* ---------- 글로 만들기 (복사 · 파일) ---------- */
@@ -246,12 +257,15 @@
         function onMsg(e) {
             if (e.origin !== SITE || !e.data || typeof e.data !== 'object') return;
             if (e.data.type === 'cvd-ready' && !done && !sent) { sent = true; e.source.postMessage(pk, SITE); say('갠홈에 보내는 중… 저장될 때까지 기다려 주세요'); }
+            if (e.data.type === 'cvd-progress') { tries = 0; say(e.data.msg); }
             if (e.data.type === 'cvd-saved') { done = true; cleanup(); say('갠홈에 저장했어요 · 새로 ' + e.data.added + '턴' + (e.data.changed ? ' · 바뀐 ' + e.data.changed + '턴' : '') + ' · 중복 ' + e.data.same + '턴'); }
             if (e.data.type === 'cvd-error') { done = true; cleanup(); say('저장 실패: ' + e.data.msg); }
         }
         var iv = setInterval(function () {
             if (done) return;
-            if (++tries > 400 || w.closed) { cleanup(); if (!done) fallback(); return; }
+            if (w.closed) { cleanup(); if (!done) sent ? say('갠홈 창이 닫혔어요 · 저장이 끝났는지 갠홈에서 확인해 주세요') : fallback(); return; }
+            if (sent) return;   // 보낸 뒤엔 저장 끝날 때까지 기다림 (턴이 많으면 몇 분)
+            if (++tries > 400) { cleanup(); fallback(); return; }
             try { w.postMessage({ type: 'cvd-hello' }, SITE); } catch (e) {}
         }, 700);
         function cleanup() { clearInterval(iv); window.removeEventListener('message', onMsg); unbusy(); }
@@ -284,6 +298,7 @@
         '.h{display:flex;align-items:center;gap:6px;margin-bottom:10px}.h b{flex:1;font-size:14px;font-weight:700}' +
         '.r{width:26px;height:26px;padding:5px;border-radius:50%;color:#8a8a8e}.r:active{background:rgba(127,127,127,.12)}' +
         '.st{padding:0 2px 10px}.st b{font-size:20px;font-weight:700;letter-spacing:-.02em}.st small{display:block;color:#8a8a8e;font-size:11px;margin-top:1px}' +
+        '.ch{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:-4px 0 10px}.ch button{padding:4px 10px;border-radius:99px;background:rgba(127,127,127,.12);color:#111;font-size:11.5px;font-weight:600}.ch button.on{background:#111;color:#fff}.ch[hidden]{display:none}.ch span{font-size:11px;color:#8a8a8e;padding-left:4px}.ch button.busy{opacity:.5}' +
         '.ic{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:6px}.ic button{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:10.5px;color:#111}' +
         '.ic i{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;background:rgba(127,127,127,.12)}.ic .main i{background:#111;color:#fff}' +
         'svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}' +
@@ -306,7 +321,7 @@
         '@keyframes sp{to{transform:rotate(360deg)}}' +
         '</style><div class="w" id="w"><button class="dot" data-a="unfold" aria-label="케덕 백업 펼치기">' + I.send + '<em id="cnt">…</em></button><div class="p">' +
         '<div class="h"><b>케덕 백업</b><button class="r" data-a="fold" aria-label="접기">' + I.fold + '</button><button class="r" data-a="x" aria-label="닫기">' + I.x + '</button></div>' +
-        '<div class="st" id="st">준비 중…</div>' +
+        '<div class="st" id="st">준비 중…</div><div class="ch" id="ch" hidden></div>' +
         '<div class="ic"><button data-a="copy"><i>' + I.copy + '</i>복사</button><button data-a="send" class="main"><i>' + I.send + '</i>갠홈 보내기</button><button data-a="file"><i>' + I.file + '</i>파일</button><button data-a="probe"><i>' + I.probe + '</i>구조 확인</button></div>' +
         '<div class="msg" id="msg"></div>' +
         '<details><summary>옵션 ›</summary>' +
@@ -329,6 +344,9 @@
         $('cnt').textContent = S.chats.length;
         $('st').innerHTML = '<b>' + S.chats.length + '턴</b>' + (S.charName ? ' <span style="color:#8a8a8e">· ' + esc(S.charName) + '</span>' : '') + '<small>' + esc(range) + ' · ' + S.how + ' · 날짜는 상태창 기준</small>' +
             '';
+        var ch = $('ch'); ch.hidden = MODE === 'all';
+        if (MODE !== 'all') ch.innerHTML = [10, 20, 50, 100].map(function (n) { return '<button data-a="n" data-n="' + n + '"' + (S.want === n ? ' class="on"' : '') + '>' + n + '</button>'; }).join('') +
+            (S.end ? '<span>끝까지 받았어요</span>' : '<button data-a="more">더보기 +50</button>');
         say('');
     }
     function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -342,10 +360,12 @@
         var a = b.dataset.a;
         if (a === 'x') return host.remove();
         if (S.busy && a !== 'fold' && a !== 'unfold') return say('앞에 누른 게 아직 처리 중이에요 · 잠깐만요');
-        var long = a === 'send' || a === 'copy' || a === 'file' || a === 'pk' || a === 'probe';
+        var long = a === 'n' || a === 'more' || a === 'send' || a === 'copy' || a === 'file' || a === 'pk' || a === 'probe';
         if (long) { S.busy = true; S.busyBtn = b; b.classList.add('busy'); $('w').classList.add('busy'); }
         try {
             if (a === 'fold' || a === 'unfold') { var f = a === 'fold'; $('w').classList.toggle('fold', f); try { localStorage.setItem('cvd_grab_fold', f ? '1' : ''); } catch (er) {} return; }
+            if (a === 'n') { await fillN(S.want = +b.dataset.n); return render(); }
+            if (a === 'more') { await fillN(S.want = S.chats.length + 50); return render(); }
             if (a === 'pk') return say((await copyText(JSON.stringify(S.pk))) ? '복사했어요 · 갠홈 → 케덕 백업 → 붙여넣기' : '복사가 안 됐어요');
             if (!S.chats.length) return say('받은 대화가 없어요');
             if (a === 'copy') say((await copyText(transcript())) ? '복사했어요 · ' + S.chats.length + '턴' : '복사가 안 됐어요');
