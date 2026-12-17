@@ -281,7 +281,7 @@
 .cv-styling .cv-fabx { bottom: calc(164px + env(safe-area-inset-bottom)); }
 /* 달별 묶음 */
 /* 본문 글자 단위 줄바꿈 · 상태창/내 입력 사이 간격 */
-.cv-t .cv-x { word-break: break-all; overflow-wrap: anywhere; line-break: anywhere; }
+.cv-t .cv-x { word-break: break-all; overflow-wrap: anywhere; line-break: strict; }   /* 글자 단위로 끊되 . , ) 같은 건 앞 글자에 붙임 */
 .cv-t.me { margin-top: 26px; }
 .cv-st, .cv-emo { margin-top: 18px !important; margin-bottom: 6px !important; }
 /* 줄 메뉴 (누르면 아래 아이콘 · 다시 누르면 닫힘) */
