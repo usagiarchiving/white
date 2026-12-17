@@ -33,10 +33,10 @@
 .cv-t i { display: flex; align-items: center; gap: 2px; min-height: 26px; font-style: normal; font-size: .78em; color: var(--ink-2); margin-bottom: 2px; }
 .cv-t i > span { flex: 1; min-width: 0; }
 /* 글 서식 (보이는 것만): 나레이션 별표 숨김 · 대사 굵게 · 줄마다 한 칸 */
-.cv-t .cv-x { font-size: calc(.92em + 1px); overflow-wrap: anywhere; }
+.cv-t .cv-x { font-size: var(--cv-fs, calc(.92em + 1px)); line-height: var(--cv-lh, 1.6); letter-spacing: var(--cv-ls, normal); overflow-wrap: anywhere; }
 .cv .cv-x > * { margin: 0; }
-.cv .cv-x > * + * { margin-top: .8em; }
-.cv .cv-x > .t-n + :not(.t-n), .cv .cv-x > :not(.t-n) + .t-n { margin-top: 1.15em; }   /* 나레이션 ↔ 대사 사이는 조금 더 */
+.cv .cv-x > * + * { margin-top: var(--cv-g1, .8em); }
+.cv .cv-x > .t-n + :not(.t-n), .cv .cv-x > :not(.t-n) + .t-n { margin-top: var(--cv-g2, 1.15em); }   /* 나레이션 ↔ 대사 사이는 조금 더 */
 .cv-x .t-m { color: #1d6f60; font-weight: var(--w-bold, 700); }
 .cv-x .t-p { color: #9b3e61; font-weight: var(--w-bold, 700); }
 .cv-x .t-o { color: #555; font-weight: var(--w-bold, 700); }
@@ -49,7 +49,7 @@
 .cv-x .r.u.s { text-decoration: underline line-through; }
 .cv-x .r.hl { background-color: #C4F0E9; border-radius: 2px; padding: 0 1px; }
 .theme-dark .cv-x .r.hl { background-color: rgba(196, 240, 233, .3); }
-.cv-x b, .cv-x .r.b { font-weight: var(--w-bold, 700); }
+.cv-x b, .cv-x .r.b, .cv-x .r.q { font-weight: var(--w-bold, 700); }   /* 따옴표 대사는 기본 굵게 (보기 설정에서 바꿈) */
 .cv-x p.h1 { font-size: 1.3em; font-weight: var(--w-bold, 700); }
 .cv-x p.h2 { font-size: 1.15em; font-weight: var(--w-bold, 700); }
 .cv-x p.h3 { font-size: 1.05em; font-weight: var(--w-bold, 700); }
@@ -387,5 +387,46 @@
 .cv-bmv > span { display: block; font-size: 11px; color: var(--ink-2); margin: 2px 0 8px; }
 .cv-bmv .cv-btns { margin: 0; }
 /* 날짜 고치기 (고치기 · 꾸미기 중 · 날짜 없는 날은 늘) */
-.cv .cv-dfix { display: none; opacity: .6; }
-.cv-editing .cv-dfix, .cv-styling .cv-dfix, .cv-day[data-day="날짜 없음"] .cv-dfix { display: inline-flex; }
+
+/* 보기 설정 (글자 · 간격 · 대사 모양 · 색인 view) */
+.cv-x .t-n { color: var(--cv-nc, inherit); }
+.cv-vn-i .cv-x .t-n { font-style: italic; }
+.cv-vt-j .cv-t .cv-x { text-align: justify; }
+.cv.cv-vf-serif .cv-t .cv-x, .cv.cv-vf-serif .cv-t .cv-x * { font-family: 'Noto Serif KR', 'Nanum Myeongjo', serif; }
+.cv-vd-plain .cv-x .r.q:not(.b), .cv-vd-color .cv-x .r.q:not(.b), .cv-vd-bubble .cv-x .r.q:not(.b) { font-weight: inherit; }
+.cv-vd-color .cv-x :not(.t-m):not(.t-p):not(.t-o) > .r.q { color: var(--cv-dc); }
+.cv-vd-bubble .cv-x p.t-d { width: fit-content; max-width: 100%; padding: .3em .8em; border-radius: 1.1em 1.1em 1.1em .35em; background: color-mix(in srgb, var(--cv-dc) 11%, transparent); }
+.cv-vd-bubble .cv-x li.t-d { background: color-mix(in srgb, var(--cv-dc) 11%, transparent); border-radius: .6em; padding: 0 .4em; }
+.cv .cv-vbtn { padding: 10px 0; border-top: 1px solid var(--line); display: flex; align-items: baseline; gap: 8px; width: 100%; text-align: left; }
+.cv .cv-vbtn b { font-weight: inherit; }
+.cv .cv-vbtn span { flex: 1; font-size: 11px; color: var(--ink-2); }
+.cv .cv-vbtn i { font-style: normal; color: var(--ink-2); }
+.cv-vw { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 10000; width: min(400px, calc(100vw - 16px)); max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; padding: 12px 12px 10px; border-radius: 20px; background: rgba(255,255,255,.9); -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6);
+    box-shadow: 0 0 0 1px rgba(0,0,0,.06), 0 12px 36px rgba(0,0,0,.2); color: #111; font-size: 12.5px; animation: cvPop .18s cubic-bezier(.23,1,.32,1); }
+.cv-vw.out { animation: cvAskOut .16s ease forwards; pointer-events: none; }
+.cv-vwh { display: flex; align-items: baseline; gap: 8px; margin: 0 2px 8px; }
+.cv-vwh b { font-size: 13.5px; }
+.cv-vwh span { font-size: 10.5px; color: #8e8e93; }
+.cv-vw .cv-vprev { flex: 0 0 auto; max-height: 34vh; overflow: auto; margin: 0; padding: 12px 14px; border-radius: 14px; background: var(--color-content, #fff); box-shadow: inset 0 0 0 1px rgba(0,0,0,.07); -webkit-user-select: none; user-select: none; }
+.cv-vw .cv-vprev .cv-t { margin: 0; }
+.cv-vbody { flex: 1 1 auto; overflow: auto; margin: 6px -2px 8px; padding: 0 2px; -webkit-overflow-scrolling: touch; }
+.cv-vbody h4 { margin: 10px 2px 4px; font-size: 10.5px; font-weight: 600; color: #8e8e93; letter-spacing: .02em; }
+.cv-vr { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 2px 2px; }
+.cv-vr > span { flex: 0 0 62px; font-size: 12px; color: #3a3a3c; }
+.cv-vr input[type=range] { flex: 1; min-width: 0; accent-color: #111; height: 22px; margin: 0; }
+.cv-vr em { flex: 0 0 44px; text-align: right; font-style: normal; font-size: 11px; color: #6b6b70; font-variant-numeric: tabular-nums; }
+.cv-vseg { flex: 1; display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: rgba(120,120,128,.12); }
+.cv-vseg button { flex: 1; padding: 5px 0; border: 0; border-radius: 7px; background: none; font: inherit; font-size: 11.5px; color: #3a3a3c; cursor: pointer; white-space: nowrap; }
+.cv-vseg button.on { background: #fff; color: #111; font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.cv-vsw { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; }
+.cv-vsw .cv-csw { width: 22px; height: 22px; }
+.cv-csw.none { background: linear-gradient(135deg, #fff 45%, #e5484d 45%, #e5484d 55%, #fff 55%); }
+.cv-vw.dark { background: rgba(36,36,38,.92); color: #f4f4f5; }
+.cv-vw.dark .cv-vr > span, .cv-vw.dark .cv-vseg button { color: #d1d1d6; }
+.cv-vw.dark .cv-vseg button.on { background: #48484a; color: #fff; }
+.cv-vw.dark .cv-vr input[type=range] { accent-color: #f4f4f5; }
+.cv-vw.dark .cv-vprev { background: var(--color-content, #1c1c1e); box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+.cv-vw.dark .cv-csb button { color: #f4f4f5; }
+.cv-vw.dark .cv-csb .ok { background: #f4f4f5; color: #111; }
+.cv-vw.dark .cv-csw.on { box-shadow: 0 0 0 2px #242426, 0 0 0 3.5px #f4f4f5; }

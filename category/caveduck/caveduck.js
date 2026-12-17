@@ -46,27 +46,30 @@ function pickDate(x) {
     const m = /(\d{4})\s*[-.\/년]\s*(\d{1,2})\s*[-.\/월]\s*(\d{1,2})/.exec(String(x || ''));
     return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : '';
 }
-// 방 전체 날짜 맞추기 (방 파일 dayMap: 원래 이야기 날짜 → 바꾼 날짜 · 글 · 원본은 그대로)
-let DAYMAP = {};
 function rawDate(t) {
     const d = t.data || {}, w = Object.assign({}, d.player_widget_template_value || {}, (t.edit && t.edit.st) || {});
     return pickDate(w['날짜'] || w.date) || pickDate((d.inline_scene_context || {}).date) || pickDate((d.environment_state || {}).time) || pickDate(emoDate(t));
 }
+// 이야기 속 날짜: 케덕 메모리 줄 맞추기에만 씀 (나누기 · 달 카드는 실제로 채팅한 날)
 function storyDate(t) {
-    if (t.edit && t.edit.d) return t.edit.d;   // 내가 고친 날짜 (날짜 미상 · 잘못 잡힌 날)
-    const r = rawDate(t);
-    return (r && DAYMAP[r]) || r;
+    if (t.edit && t.edit.d) return t.edit.d;   // 예전에 고쳐 둔 날짜
+    return rawDate(t);
 }
-// 턴 수 · 날짜 범위 · 이야기 달별 턴 수 (홈에서 달 버튼으로 바로 가기)
+// 실제로 채팅한 날 (케덕 저장 시각 · 한국 시간) · 없으면 이야기 날짜
+function chatDays(turns) {
+    let s = null;
+    return turns.map((t, i) => dayOf(t.at) || (s = s || storyDays(turns))[i]);
+}
+// 턴 수 · 날짜 범위 · 채팅한 달별 턴 수 (홈에서 달 버튼으로 바로 가기)
 function sumOf(turns) {
-    const d = storyDays(turns), sm = {};
+    const d = chatDays(turns), sm = {};
     d.forEach(k => { const m = k ? k.slice(0, 7) : '날짜 없음'; sm[m] = (sm[m] || 0) + 1; });
     const s = d.filter(Boolean).sort();
     return { count: turns.length, first: s[0] || '', last: s[s.length - 1] || '', sm };
 }
 function totOf(months) {
     const ms = Object.values(months || {}), f = ms.map(x => x.first).filter(Boolean).sort(), l = ms.map(x => x.last).filter(Boolean).sort(), sm = {};
-    ms.forEach(x => Object.entries(x.sm || {}).forEach(([m, n]) => { sm[m] = (sm[m] || 0) + n; }));
+    Object.entries(months || {}).forEach(([m, x]) => { if (x.count) sm[m === 'none' ? '날짜 없음' : m] = x.count; });   // 달 파일 = 채팅한 달
     return { count: ms.reduce((a, x) => a + (x.count || 0), 0), first: f[0] || '', last: l[l.length - 1] || '', sm };
 }
 // 방의 이야기 달들 (색인 sm · 예전 색인은 날짜 범위로)
@@ -156,10 +159,7 @@ function mergeInto(cur, list, now, res) {
     dedupeLtm(cur.turns);
     return cur;
 }
-async function save(pk, onProg) {
-    const keep = DAYMAP;
-    try { return await saveIn(pk, onProg); } finally { DAYMAP = keep; }
-}
+const save = (pk, onProg) => saveIn(pk, onProg);
 // 글이 똑같은 턴 (이어하기 방에 예전 대화가 또 들어온 것 등) → 하나만
 const sigOf = t => { const x = textOf(t.data || {}), s = ((x.q || '') + '\u0001' + (x.a || '')).replace(/\s+/g, ' ').trim(); return s.length >= 20 ? s : ''; };
 async function saveIn(pk, onProg) {
@@ -176,7 +176,6 @@ async function saveIn(pk, onProg) {
     }
     // 예전 형식(방 파일 하나에 턴 전부)이면 이번에 달별로 옮김
     const old = await repo.readJSON(roomPath(uuid), null).catch(() => null);
-    DAYMAP = (old && old.dayMap) || {};
     // 받은 것 안에서 글이 똑같은 턴은 먼저 하나만 (오래된 것 남김)
     { const seen = new Set(), keep = []; inc.sort((a, b) => tKey(a) < tKey(b) ? -1 : 1).forEach(t => { const g = sigOf(t); if (g && seen.has(g)) { dupN++; return; } if (g) seen.add(g); keep.push(t); }); inc.length = 0; inc.push(...keep); }
     const mSig = {}, mDup = {};   // 달 파일 사이 중복 (오래된 달 것 남김 · 커밋 다시 해도 같게 달마다 따로 셈)
@@ -337,11 +336,12 @@ async function render() {
         main.innerHTML = '<p class="cv-empty">불러오는 중…</p>';
         st.idx = await (await R()).readJSON(IDX, { rooms: {} }).catch(() => ({ rooms: {} }));
         if (st.room) return;
+        if (GONE.some(u => st.idx.rooms && st.idx.rooms[u])) { GONE.forEach(u => { delete st.idx.rooms[u]; }); dropGone(); }
         const rooms = Object.entries(st.idx.rooms || {}).sort((a, b) => (b[1].at || '') < (a[1].at || '') ? -1 : 1);
         main.innerHTML = `
             <section class="cv-list">${rooms.length ? rooms.map(([id, r]) => monCards(id, r)).join('')
                 : '<p class="cv-empty">아직 백업이 없어요.<br>아래 [북마크 만들기]부터 해 주세요.</p>'}</section>
-            ${homeHl()}${homeClips()}${skinBar()}
+            ${homeHl()}${homeClips()}<button type="button" class="cv-box cv-vbtn" data-act="view"><b>보기 설정</b><span>글자 크기 · 행간 · 자간 · 대사 모양 · 간격</span><i>›</i></button>${skinBar()}
             <details class="cv-box cv-bm"><summary>북마크 만들기 (아이폰 · 아이패드 사파리)</summary>
                 <ol>
                     <li>아래 <b>[북마크 1 복사]</b> (또는 2)</li>
@@ -362,7 +362,7 @@ async function render() {
         if (st.clipOpen && !st.clips) loadClips().then(() => { if (!st.room) redrawHome('cv-clips', homeClips()); });
         const tc = +(localStorage.getItem('cvd_aiclip') || 0);
         if (Date.now() - tc < 5 * 60e3 && !st.aiClip) { st.aiClip = tc; loadClips().then(() => clipPoll((st.clips && st.clips.cls_at) || '')); }
-        applyCols();
+        applyCols(); applyView();
         return;
     }
     if (!st.idx) st.idx = await (await R()).readJSON(IDX, { rooms: {} }).catch(() => ({ rooms: {} }));
@@ -374,7 +374,7 @@ async function render() {
         const want = st.room;
         const d = await (await R()).readJSON(roomPath(want), null).catch(() => null);
         if (st.room !== want) return;
-        st.data = d || {}; DAYMAP = st.data.dayMap || {};
+        st.data = d || {};
         st.mt = {};   // 불러온 달 → 턴들
         if (Array.isArray(st.data.turns)) st.legacy = true;   // 예전 형식 (다음 백업 때 달별로 옮겨짐)
         else { st.legacy = false; st.data.turns = []; await loadMonth(); if (st.room !== want) return; }   // 최근 달 파일은 늘 (케덕 메모리 최신본이 맨 끝 턴에 있어서) · 고른 달은 아래에서
@@ -382,17 +382,20 @@ async function render() {
         const t0 = +(localStorage.getItem('cvd_aiep_' + want) || 0);   // AI 에피소드 묶는 중에 나갔다 왔으면 계속 기다림
         if (Date.now() - t0 < 6 * 60e3 && !st.aiEp) { st.aiEp = t0; aiEpPoll(want, st.data.ep_ai_at || ''); }
     }
+    const fileM = st.legacy ? [] : Object.keys(st.data.months || {}).map(m => m === 'none' ? '날짜 없음' : m);   // 달 파일 = 채팅한 달
+    if (fileM.length && !fileM.includes(st.onlyM)) { st.onlyM = fileM.sort().reverse()[0]; title.textContent = monName(st.onlyM); }   // 예전 색인(이야기 달)으로 들어왔을 때
     if (st.onlyM && needFor(st.onlyM).length) {   // 고른 달이 든 파일만 더 불러옴
         main.innerHTML = '<p class="cv-empty">불러오는 중…</p>';
         const want = st.room; await loadFor(st.onlyM); if (st.room !== want) return;
     }
     const user = st.data.user || '나', char = st.data.char || '캐릭터';
     const groups = new Map();
-    const sd = storyDays(st.data.turns);
+    const sd = chatDays(st.data.turns), story = storyDays(st.data.turns);
     st.data.turns.forEach((t, i) => { const k = sd[i] || '날짜 없음'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); });
-    const keys = [...groups.keys()].sort().reverse();   // 이야기 속 날짜 · 최근 날짜가 위
+    const keys = [...groups.keys()].sort().reverse();   // 채팅한 날짜 · 최근 날짜가 위
     st.groups = groups;
     st.sdMap = new Map(st.data.turns.map((t, i) => [String(t.id), sd[i] || '날짜 없음']));
+    st.stMap = new Map(st.data.turns.map((t, i) => [String(t.id), story[i] || '']));   // 이야기 날짜 (케덕 메모리 맞추기)
     const mOf = k => k === '날짜 없음' ? k : k.slice(0, 7);
     if (!st.onlyM && keys.length) st.onlyM = mOf(keys[0]);
     if (st.openFor !== st.onlyM) { const k = keys.find(k => mOf(k) === st.onlyM); st.open = new Set(k ? [k] : []); st.openFor = st.onlyM; }   // 그 달 마지막 날만 펼침
@@ -404,26 +407,26 @@ async function render() {
         + `<button class="cv-ic cv-del" data-act="del-turn" data-v="${esc(t.id)}" aria-label="이 턴 지우기">${SVG.trash}</button>`;
     const months = [...new Set(keys.map(mOf))];
     const dayHtml = k => `
-        <details class="cv-day" data-day="${esc(k)}"${st.open.has(k) ? ' open' : ''}><summary><b>${esc(k === '날짜 없음' ? k : kDate(k))}</b><span>${groups.get(k).length}턴</span><button class="cv-ic cv-dfix" data-act="day-fix" data-v="${esc(k)}" aria-label="이 날 날짜 고치기">${SVG.pen}</button><button class="cv-ic cv-del" data-act="del-day" data-v="${esc(k)}" aria-label="이 날 지우기">${SVG.trash}</button></summary>
+        <details class="cv-day" data-day="${esc(k)}"${st.open.has(k) ? ' open' : ''}><summary><b>${esc(k === '날짜 없음' ? k : kDate(k))}</b><span>${groups.get(k).length}턴</span><button class="cv-ic cv-del" data-act="del-day" data-v="${esc(k)}" aria-label="이 날 지우기">${SVG.trash}</button></summary>
         ${groups.get(k).map(t => { const x = view(t), hasQ = x.q && x.q.trim() !== '...'; return `
-            ${hasQ ? `<div class="cv-t me" data-tid="${esc(t.id)}" data-part="q"><i><span>${esc(user)} · ${storyTime(t) || hm(t.at)}${t.edit && t.edit.q != null ? ' · 고침' : ''}</span>${tools(t)}</i><div class="cv-x">${fmt(x.q, marksFor(t, 'q', x.q))}</div></div>` : ''}
+            ${hasQ ? `<div class="cv-t me" data-tid="${esc(t.id)}" data-part="q"><i><span>${esc(user)} · ${hm(t.at) || storyTime(t)}${t.edit && t.edit.q != null ? ' · 고침' : ''}</span>${tools(t)}</i><div class="cv-x">${fmt(x.q, marksFor(t, 'q', x.q))}</div></div>` : ''}
             ${x.a ? `<div class="cv-t" data-tid="${esc(t.id)}" data-part="a"><i><span>${esc(x.name || char)}${x.greeting ? ' · 첫 인사' : ''}${t.edit && t.edit.a != null ? ' · 고침' : ''}${t.prev ? ' · 케덕에서 바뀐 적 있음' : ''}</span>${hasQ ? '' : tools(t)}</i><div class="cv-x">${fmt(x.a, marksFor(t, 'a', x.a))}</div></div>` : ''}
             ${statusHtml(t) || emoHtml(x)}`; }).join('')}
         </details>`;
-    const allM = [...new Set([...Object.keys(roomMons(rIdx)), ...months, st.onlyM].filter(Boolean))].sort().reverse(), mk = keys.filter(k => mOf(k) === st.onlyM);
+    const allM = [...new Set([...(fileM.length ? fileM : Object.keys(roomMons(rIdx))), ...months, st.onlyM].filter(Boolean))].sort().reverse(), mk = keys.filter(k => mOf(k) === st.onlyM);
     const bar = allM.length > 1 ? `<div class="cv-mons cv-mbar">${allM.map(m => `<button data-mon="${esc(m)}"${m === st.onlyM ? ' class="on"' : ''}>${m === '날짜 없음' ? m : `${m.slice(2, 4)}.${+m.slice(5, 7)}월`}</button>`).join('')}</div>` : '';
     main.innerHTML = toolsHtml() + memBox() + bar + `<div class="cv-mhead"><span>${esc(char)} · ${mk.length}일 · ${mk.reduce((a, k) => a + groups.get(k).length, 0)}턴</span></div>` +
         (mk.map(dayHtml).join('') || '<p class="cv-empty">이 달엔 턴이 없어요</p>') +
         `<div class="cv-btns cv-roomdel"><button class="sub" data-act="del-room">이 방 백업 전부 지우기</button></div>`;
     if (st.pick) markPick();
     if (st.msel) markSel();
-    applyCols();
+    applyCols(); applyView();
     watchStatus();
 }
 // 달별 파일: 최근 달부터 하나씩
 const moreMonths = () => st.legacy || !st.data ? [] : Object.keys(st.data.months || {}).filter(m => !(m in st.mt)).sort().reverse();
-// 이야기 달 m 이 든 달 파일들 (sm 이 없는 예전 파일은 다)
-const needFor = m => st.legacy || !st.data ? [] : Object.keys(st.data.months || {}).filter(f => !(f in st.mt) && (!st.data.months[f].sm || m in st.data.months[f].sm));
+// 채팅한 달 m 의 달 파일
+const needFor = m => st.legacy || !st.data ? [] : Object.keys(st.data.months || {}).filter(f => !(f in st.mt) && f === (m === '날짜 없음' ? 'none' : m));
 async function loadFor(m) {
     const fs = needFor(m), repo = await R();
     const ds = await Promise.all(fs.map(f => repo.readJSON(monthPath(st.room, f), { turns: [] }).catch(() => ({ turns: [] }))));
@@ -484,7 +487,7 @@ function runs(s, i, e, marks) {
     const out = []; let st = { b: 0, i: 0, u: 0, s: 0, hl: 0, q: '' }, spans = [], buf = '', at = i, mk = null;
     const flush = () => {
         if (buf) {
-            const cls = ['r', st.b || st.q ? 'b' : '', st.i ? 'i' : '', st.u ? 'u' : '', st.s ? 's' : '', st.hl ? 'hl' : '', mk ? mk.c : ''].filter(Boolean).join(' ');
+            const cls = ['r', st.b ? 'b' : '', st.q ? 'q' : '', st.i ? 'i' : '', st.u ? 'u' : '', st.s ? 's' : '', st.hl ? 'hl' : '', mk ? mk.c : ''].filter(Boolean).join(' ');
             const css = spans.filter(Boolean).join(';');
             out.push(`<span class="${cls}"${css ? ` style="${esc(css)}"` : ''}${mk ? ` data-h="${esc(mk.id)}"` : ''} data-o="${at}">${esc(buf)}</span>`);
         }
@@ -590,8 +593,8 @@ function spaced(s) {
 const snip = (s, n) => clean(s).split('\n').filter(l => !EMO.test(l)).join(' ').replace(/<[^>]+>/g, '').replace(/\*+|\+\+|~~|==/g, '').replace(/^\s*(민트|핑크|모브)\s*[:：]\s*/, '').replace(/\s+/g, ' ').trim().slice(0, n || 70);
 // 턴 제목 기본값: 그 턴 이야기 시간에 맞는 케덕 메모리 한 줄 → 없으면 본문 앞부분
 function ltmLine(t) {
-    if (!st.data || !st.sdMap) return '';
-    const d = st.sdMap.get(String(t.id)), tm = storyTime(t);
+    if (!st.data || !st.stMap) return '';
+    const d = st.stMap.get(String(t.id)), tm = storyTime(t);
     const xs = ltmItems(true).filter(x => x.d && x.d === d); if (!xs.length) return '';
     const timeOf = x => (/ (\d{1,2}:\d{2})$/.exec(x.key) || [])[1] || '', pad = v => v.padStart(5, '0');
     const fit = tm ? xs.filter(x => timeOf(x) && pad(timeOf(x)) <= pad(tm)).pop() : null;
@@ -745,16 +748,16 @@ async function pickTurn(id) {
 const epOf = id => st.data ? (st.data.eps || []).concat(memEps()).find(x => x.id === id) : null;
 // 케덕 메모리의 [EP] 이름 줄 → 에피소드 (AI 없이 · 그 시간부터 다음 [EP] 전까지의 턴)
 function memEps() {
-    if (!st.data || !st.sdMap) return [];
+    if (!st.data || !st.stMap) return [];
     const gs = [];
     for (const x of ltmItems(true)) { if (!x.d || !x.ep) continue; const g = gs[gs.length - 1]; if (g && g.title === x.ep) g.items.push(x); else gs.push({ title: x.ep, items: [x] }); }
     const nk = k => { const m = /^(\d{4}-\d{2}-\d{2})(?: (\d{1,2}:\d{2}))?/.exec(k) || []; return (m[1] || '') + ' ' + (m[2] || '00:00').padStart(5, '0'); };
-    const tk = t => (st.sdMap.get(String(t.id)) || '') + ' ' + (storyTime(t) || '00:00').padStart(5, '0');
+    const tk = t => (st.stMap.get(String(t.id)) || '') + ' ' + (storyTime(t) || '00:00').padStart(5, '0');
     return gs.map((g, i) => {
         const k1 = nk(g.items[0].key), k2 = gs[i + 1] ? nk(gs[i + 1].items[0].key) : '9999';
         const ts = st.data.turns.filter(t => { const k = tk(t); return k >= k1 && k < k2; });
         const a = ts[0], b = ts[ts.length - 1];
-        return { id: 'm' + k1.replace(/\D/g, ''), title: g.title, mem: true, kind: /^\s*ooc\s*$/i.test(g.title) ? 'info' : 'ep', d1: g.items[0].d, d2: g.items[g.items.length - 1].d, n: ts.length,
+        return { id: 'm' + k1.replace(/\D/g, ''), title: g.title, mem: true, kind: /^\s*ooc\s*$/i.test(g.title) ? 'info' : 'ep', d1: (a && st.sdMap.get(String(a.id))) || g.items[0].d, d2: (b && st.sdMap.get(String(b.id))) || g.items[g.items.length - 1].d, n: ts.length,
             from: a ? String(a.id) : '', to: b ? String(b.id) : '', k1: a ? tKey(a) : '~', k2: b ? tKey(b) : '' };
     });
 }
@@ -765,7 +768,7 @@ async function epTurns(ep) {
 }
 async function epText(ep) {
     const ts = await epTurns(ep);
-    const days = storyDays(st.data.turns), dm = new Map(st.data.turns.map((t, i) => [t, days[i]]));
+    const days = chatDays(st.data.turns), dm = new Map(st.data.turns.map((t, i) => [t, days[i]]));
     const user = st.data.user || '나', char = st.data.char || '캐릭터', out = [`# ${ep.title}`, ''];
     let day = '';
     for (const t of ts) {
@@ -1336,7 +1339,7 @@ function markSel() {
     if (st.msel) bar.querySelector('span').textContent = st.msel.size ? `${st.msel.size}턴 골랐어요` : '넣을 턴을 눌러요';
 }
 function turnsText(ts) {
-    const days = storyDays(st.data.turns), dm = new Map(st.data.turns.map((t, i) => [t, days[i]]));
+    const days = chatDays(st.data.turns), dm = new Map(st.data.turns.map((t, i) => [t, days[i]]));
     const user = st.data.user || '나', char = st.data.char || '캐릭터', out = [];
     let day = '';
     for (const t of ts) {
@@ -1376,7 +1379,7 @@ async function putTurns(key, ts, defTitle, memo) {
     if (!ts.length) return;
     const r = await ask({ title: '시온 기억에 넣기', fields: [{ label: '제목', value: defTitle || '', hint: '시온이가 늘 아는 한 줄' }, { label: '떠올릴 단어', value: kwOf(defTitle).join(', '), hint: '쉼표로 · 대화에 이 단어나 그 날짜가 나오면 이 턴들 원문을 읽어요' }], ok: '넣기' });
     if (!r || !r[0].trim()) return; const [title, kw] = r;
-    const days = storyDays(st.data.turns), dm = new Map(st.data.turns.map((t, i) => [t, days[i]]));
+    const days = chatDays(st.data.turns), dm = new Map(st.data.turns.map((t, i) => [t, days[i]]));
     const ds = ts.map(t => dm.get(t)).filter(d => d && d !== '날짜 없음').sort();
     await memPut(key, { type: 'turns', d: ds[0] || '', d2: ds[ds.length - 1] || '', title: title.trim(), memo: memo || '', kw: kwOf(kw), n: ts.length, ids: ts.map(t => String(t.id)) }, title.trim(), turnsText(ts));
 }
@@ -1418,6 +1421,20 @@ async function delTurns(ids) {
     if (!st.legacy) { for (const m in byPath) st.mt[m] = out[monthPath(uuid, m)].turns; st.data.months = out[roomPath(uuid)].months; }
     st.data.hearts = out[roomPath(uuid)].hearts;
     note(`${ids.length}턴 지웠어요 · 케덕에서 다시 보내면 다시 들어와요`);
+}
+// 테스트로 넣었던 방 · 첫 화면 열 때 한 번 지움 (색인이 잠겨 있어서 사이트에서)
+const GONE = ['ee808c04-9397-4086-9136-a9594fcabdf7'];
+async function dropGone() {
+    if (!window.ghdb || !window.ghdb.hasToken()) return;
+    try {
+        const repo = await R(), files = {};
+        for (const u of GONE) {
+            const d = await repo.readJSON(roomPath(u), null).catch(() => null); if (!d) continue;
+            files[roomPath(u)] = null;
+            if (!Array.isArray(d.turns)) Object.keys(d.months || {}).forEach(m => { files[monthPath(u, m)] = null; });
+        }
+        await repo.commit('케덕 백업: 테스트 방 지움', files, { [IDX]: { fallback: { rooms: {} }, mutate: cur => { cur = cur || { rooms: {} }; GONE.forEach(u => { if (cur.rooms) delete cur.rooms[u]; }); return cur; } } });
+    } catch (e) { console.warn(e); }
 }
 async function delRoom() {
     const repo = await R(), uuid = st.room;
@@ -1465,65 +1482,6 @@ function endEdit(keep) {
     kbShow(false);
 }
 const valOf = el => flat(el).replace(/\u00a0/g, ' ').replace(/\n$/, '');
-// 턴들 이야기 날짜 고치기 (edit.d · 비우면 원래대로)
-async function setDays(ts, d) {
-    if (!window.ghdb.hasToken()) throw new Error('이 기기에 GitHub 토큰이 없어요');
-    const byPath = {}, at = new Date().toISOString();
-    for (const t of ts) { const p = st.legacy ? roomPath(st.room) : monthPath(st.room, monthOf(t)); (byPath[p] = byPath[p] || []).push(String(t.id)); }
-    const j = {};
-    for (const p in byPath) j[p] = { fallback: null, mutate: cur => {
-        (cur && cur.turns || []).forEach(t => { if (!byPath[p].includes(String(t.id))) return; const ed = Object.assign({}, t.edit || {}); if (d) { ed.d = d; ed.at = at; } else delete ed.d; if (ed.q == null && ed.a == null && !ed.st && !ed.d) delete t.edit; else t.edit = ed; });
-        if (cur && cur.turns && !st.legacy) { const m = p.split('/').pop().replace('.json', ''); sums[m] = sumOf(cur.turns); }
-        return cur;
-    } };
-    const sums = {};
-    const out = await (await R()).commit(`케덕 백업: 날짜 고침 ${ts.length}턴`, {}, j);
-    for (const p in byPath) { const turns = (out[p] || {}).turns || []; const m = new Map(turns.map(t => [String(t.id), t])); st.data.turns.forEach(t => { const n = m.get(String(t.id)); if (n) t.edit = n.edit; }); }
-    if (!st.legacy && Object.keys(sums).length) {   // 달별 턴 수 (첫 화면 달 카드) 다시
-        const uuid = st.room; let total = {};
-        await (await R()).commit('케덕 백업: 달 정보', {}, {
-            [roomPath(uuid)]: { fallback: null, mutate: cur => { cur = cur || { uuid }; cur.months = Object.assign({}, cur.months || {}, sums); total = totOf(cur.months); return cur; } },
-            [IDX]: { fallback: { rooms: {} }, mutate: cur => { cur = cur || { rooms: {} }; if (cur.rooms && cur.rooms[uuid]) Object.assign(cur.rooms[uuid], total); return cur; } } });
-        st.idx = null; if (st.data.months) Object.assign(st.data.months, sums);
-    }
-}
-// 달별 턴 수 다시 (날짜 바꾼 뒤 · 첫 화면 달 카드)
-async function resum(ms) {
-    if (st.legacy) return;
-    const sums = {}; ms.forEach(m => { if (st.mt[m]) sums[m] = sumOf(st.mt[m]); });
-    if (!Object.keys(sums).length) return;
-    const uuid = st.room; let total = {};
-    await (await R()).commit('케덕 백업: 달 정보', {}, {
-        [roomPath(uuid)]: { fallback: null, mutate: cur => { cur = cur || { uuid }; cur.months = Object.assign({}, cur.months || {}, sums); total = totOf(cur.months); return cur; } },
-        [IDX]: { fallback: { rooms: {} }, mutate: cur => { cur = cur || { rooms: {} }; if (cur.rooms && cur.rooms[uuid]) Object.assign(cur.rooms[uuid], total); return cur; } } });
-    st.idx = null; if (st.data.months) Object.assign(st.data.months, sums);
-}
-// 날짜 범위 맞추기: 원래 이야기 날짜들을 첫날~마지막 날 사이로 비율대로 (순서 · 간격 유지 · 방 파일 dayMap · 비우면 원래대로)
-async function dayRange() {
-    await work(null, '전부 불러오는 중…', async () => { if (moreMonths().length) await loadAll(); });
-    const raws = [...new Set(st.data.turns.map(rawDate).filter(Boolean))].sort();
-    if (!raws.length) return note('날짜가 있는 턴이 없어요 · 날 묶음 ✎ 로 고쳐 주세요');
-    const cur = st.data.dayMap || {}, lo = raws[0], hi = raws[raws.length - 1];
-    const r = await ask({ title: '날짜 범위 맞추기', msg: `지금 이야기 날짜: ${lo} ~ ${hi} (${raws.length}일)\n첫날 · 마지막 날을 정하면 사이 날짜는 비율대로 맞춰요. 글 · 원본은 그대로 · 둘 다 비우면 원래대로.`,
-        fields: [{ label: '첫날', value: cur[lo] || lo, ph: '2026-01-02' }, { label: '마지막 날', value: cur[hi] || hi, ph: '2026-01-10' }], ok: '맞추기' });
-    if (!r) return;
-    const fx = v => v.trim().replace(/[./]/g, '-').replace(/^(\d{4})-(\d{1,2})-(\d{1,2})$/, (m, y, mo, d) => `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`);
-    const a = fx(r[0]), b = fx(r[1]);
-    let map = null;
-    if (a || b) {
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(a) || !/^\d{4}-\d{2}-\d{2}$/.test(b) || a > b) return note('날짜는 2026-01-02 처럼 · 첫날이 마지막 날보다 앞이어야 해요');
-        const ms = v => Date.parse(v + 'T00:00:00Z'), D = 864e5, span = ms(hi) - ms(lo), to = ms(b) - ms(a);
-        map = {}; raws.forEach(x => { const n = span ? Math.round((ms(x) - ms(lo)) / span * to / D) : 0; map[x] = new Date(ms(a) + n * D).toISOString().slice(0, 10); });
-    }
-    await work(null, '날짜 맞추는 중…', async () => {
-        const before = Object.keys(st.mt || {});
-        await saveRoom(c => { if (map) c.dayMap = map; else delete c.dayMap; }, `케덕 백업: 날짜 범위 ${map ? a + ' ~ ' + b : '원래대로'}`);
-        st.data.dayMap = map || undefined; DAYMAP = map || {};
-        await resum(before);
-        st.onlyM = null; st.openFor = null; await render();
-        note(map ? `${lo} ~ ${hi} → ${a} ~ ${b} 로 맞췄어요` : '원래 날짜로 돌렸어요');
-    });
-}
 // 중복 턴 정리: 글이 똑같은 턴 → 오래된 것 하나만 (고친 글 · 하트 있는 건 남김)
 async function dupClean() {
     await work(null, '전부 불러오는 중…', async () => { if (moreMonths().length) await loadAll(); });
@@ -1794,6 +1752,78 @@ function colorSheet(k) {
     draw(); document.body.appendChild(w);
     setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
 }
+/* ---------------- 보기 설정 (글자 · 간격 · 대사 모양) ----------------
+   CSS 변수 · 클래스로만 바꿈 (글 · 원본은 그대로) · 색인 view + 이 기기 localStorage cvd_view */
+const VDEF = { fs: 15, lh: 1.6, ls: 0, g1: .8, g2: 1.15, nc: '', ni: 0, ds: 'bold', dc: '#3b6fd4', ff: 'sans', ta: 'left' };
+const VNC = ['#6b6b70', '#8a7a6a', '#5b6b82', '#6f7f6a', '#8a6a7c'], VDC = ['#3b6fd4', '#0E865E', '#D04978', '#c2410c', '#7a52c7', '#111111'];
+let VIEW = (() => { try { return JSON.parse(localStorage.getItem('cvd_view') || '{}'); } catch (e) { return {}; } })();
+const vOf = k => VIEW[k] != null ? VIEW[k] : VDEF[k];
+function applyView(el) {
+    el = el || root; if (!el) return;
+    if (el === root && st.idx && st.idx.view && !applyView.mine) VIEW = st.idx.view;
+    const set = (v, x) => x == null ? el.style.removeProperty(v) : el.style.setProperty(v, x);
+    set('--cv-fs', VIEW.fs != null ? VIEW.fs + 'px' : null); set('--cv-lh', VIEW.lh != null ? String(VIEW.lh) : null);
+    set('--cv-ls', VIEW.ls ? VIEW.ls + 'em' : null); set('--cv-g1', VIEW.g1 != null ? VIEW.g1 + 'em' : null); set('--cv-g2', VIEW.g2 != null ? VIEW.g2 + 'em' : null);
+    set('--cv-nc', VIEW.nc || null); set('--cv-dc', vOf('dc'));
+    ['plain', 'color', 'bubble'].forEach(d => el.classList.toggle('cv-vd-' + d, vOf('ds') === d));
+    el.classList.toggle('cv-vn-i', !!VIEW.ni); el.classList.toggle('cv-vf-serif', vOf('ff') === 'serif'); el.classList.toggle('cv-vt-j', vOf('ta') === 'justify');
+}
+const VSAMPLE = '*시온이 커피잔을 내려놓고 창밖을 본다. 햇살이 테이블 위로 길게 늘어진다.*\n*잠깐 말이 없다가, 민정 쪽으로 고개를 돌린다.*\n"오늘은 좀 늦었네."\n"기다렸어. 많이."\n*그가 웃으며 의자를 빼 준다.*';
+function viewSheet() {
+    document.querySelectorAll('.cv-vw').forEach(x => x.remove());
+    const before = JSON.stringify(VIEW), dark = document.documentElement.classList.contains('theme-dark') || document.body.classList.contains('theme-dark');
+    const w = document.createElement('div'); w.className = 'cv-vw' + (dark ? ' dark' : '');
+    const rng = (k, lbl, min, max, step, u) => `<label class="cv-vr"><span>${lbl}</span><input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${vOf(k)}"><em data-o="${k}">${VIEW[k] != null ? (+VIEW[k]).toFixed(step < 1 ? (step < .1 ? 2 : 1) : 0) + u : '기본'}</em></label>`;
+    const seg = (k, lbl, opts) => `<div class="cv-vr"><span>${lbl}</span><div class="cv-vseg">${opts.map(([v, t]) => `<button type="button" data-k="${k}" data-v="${v}"${String(vOf(k)) === String(v) ? ' class="on"' : ''}>${t}</button>`).join('')}</div></div>`;
+    const sw = (k, lbl, list, none) => `<div class="cv-vr"><span>${lbl}</span><div class="cv-vsw">${none ? `<button type="button" class="cv-csw none${!VIEW[k] ? ' on' : ''}" data-k="${k}" data-v="" aria-label="기본"></button>` : ''}${list.map(c => `<button type="button" class="cv-csw${String(vOf(k)).toLowerCase() === c.toLowerCase() ? ' on' : ''}" data-k="${k}" data-v="${c}" style="background:${c}"></button>`).join('')}<label class="cv-csw add"><input type="color" data-k="${k}" value="${/^#[0-9a-f]{6}$/i.test(vOf(k)) ? vOf(k) : '#6b6b70'}"></label></div></div>`;
+    const draw = () => {
+        w.innerHTML = `<div class="cv-vwh"><b>보기 설정</b><span>글 · 원본은 그대로 · 보이는 모양만</span></div>
+            <div class="cv-vprev cv"><div class="cv-t"><div class="cv-x">${fmt(VSAMPLE)}</div></div></div>
+            <div class="cv-vbody">
+                <h4>글자</h4>
+                ${rng('fs', '크기', 12, 21, 0.5, 'px')}
+                ${seg('ff', '글꼴', [['sans', '고딕'], ['serif', '명조']])}
+                ${seg('ta', '정렬', [['left', '왼쪽'], ['justify', '양쪽']])}
+                ${rng('lh', '행간', 1.2, 2.4, 0.05, '')}
+                ${rng('ls', '자간', -0.08, 0.12, 0.01, 'em')}
+                <h4>나레이션</h4>
+                ${sw('nc', '색', VNC, true)}
+                ${seg('ni', '기울임', [[0, '안 함'], [1, '기울임']])}
+                <h4>대사</h4>
+                ${seg('ds', '모양', [['bold', '굵게'], ['plain', '보통'], ['color', '소설형 색'], ['bubble', '말풍선']])}
+                ${vOf('ds') === 'color' || vOf('ds') === 'bubble' ? sw('dc', '색', VDC) : ''}
+                <h4>간격</h4>
+                ${rng('g2', '지문↔대사', 0, 2.5, 0.05, 'em')}
+                ${rng('g1', '연속 줄', 0, 2, 0.05, 'em')}
+            </div>
+            <div class="cv-csb"><button type="button" class="reset">기본으로</button><button type="button" class="ok">완료</button></div>`;
+        applyView(w.querySelector('.cv-vprev'));
+    };
+    const put = (k, v) => { VIEW = Object.assign({}, VIEW, { [k]: v }); if (v === '' || v == null) delete VIEW[k]; applyView.mine = true; applyView(); applyView(w.querySelector('.cv-vprev')); };
+    const close = async () => {
+        w.classList.add('out'); setTimeout(() => w.remove(), 170); document.removeEventListener('pointerdown', away, true);
+        if (JSON.stringify(VIEW) === before) return;
+        try { localStorage.setItem('cvd_view', JSON.stringify(VIEW)); } catch (e) {}
+        if (window.ghdb && window.ghdb.hasToken()) { const v = VIEW; await saveIdx(cur => { cur.view = v; return cur; }, '케덕 백업: 보기 설정').catch(() => {}); }
+        note('보기 설정 저장했어요');
+    };
+    const away = e => { if (!w.contains(e.target)) close(); };
+    w.addEventListener('click', e => {
+        const b = e.target.closest('button[data-k]');
+        if (b) { const k = b.dataset.k, v = b.dataset.v; put(k, k === 'ni' ? +v : v); return draw(); }
+        if (e.target.closest('.reset')) { VIEW = {}; applyView.mine = true; applyView(); return draw(); }
+        if (e.target.closest('.ok')) close();
+    });
+    w.addEventListener('input', e => {
+        const k = e.target.dataset.k; if (!k) return;
+        if (e.target.type === 'color') return put(k, e.target.value);
+        const v = +e.target.value; put(k, v);
+        const o = w.querySelector(`[data-o="${k}"]`), sp = +e.target.step; if (o) o.textContent = v.toFixed(sp < 1 ? (sp < .1 ? 2 : 1) : 0) + ({ fs: 'px', ls: 'em', g1: 'em', g2: 'em' }[k] || '');
+    });
+    w.addEventListener('change', e => { if (e.target.type === 'color') draw(); });
+    draw(); document.body.appendChild(w);
+    setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
+}
 // 꾹 누르기 (0.45초) → 색 고르기 · 그때는 눌림(click) 안 함
 function colInit() {
     let tm = null, x0 = 0, y0 = 0, fired = false;
@@ -1891,7 +1921,7 @@ function sbInit() {
         if (m === 'style') return startStyle();
         if (m === 'edit') return startEdit();
         if (m === 'msel') { root.querySelector('.cv-mems') && (root.querySelector('.cv-mems').open = true); if (st.pick) { st.pick = null; markPick(); } st.msel = new Set(); markSel(); redrawMem(); return note('넣을 턴을 하나씩 눌러요 (여러 개 가능 · 날짜 펼쳐서)'); }
-        if (m === 'dmap') return dayRange();
+        if (m === 'view') return viewSheet();
         if (m === 'dup') return dupClean();
         if (m === 'ep') { if (st.msel) { st.msel = null; markSel(); } st.pane = 'ep'; st.pick = {}; markPick(); redrawTools(); return note('에피소드 시작 턴을 눌러요'); }
     });
@@ -1903,7 +1933,7 @@ export function init() {
     listen();
     kbInit();
     sbInit();
-    colInit(); applyCols();
+    colInit(); applyCols(); applyView();
     root.querySelector('#cv-back').addEventListener('click', () => { st.room = null; st.data = null; st.open = null; st.onlyM = null; st.openFor = null; st.pane = null; st.q = ''; st.res = null; st.pick = null; st.msel = null; st.aiEp = 0; markPick(); markSel(); render(); });
     root.querySelector('#cv-fab').addEventListener('click', e => {
         if (st.editing || st.styling) return work(e.currentTarget, '고친 글 저장 중…', saveEdit);
@@ -2033,18 +2063,10 @@ export function init() {
         if (a === 'ep-del' && ep) { if (!await ask(`에피소드 '${ep.title}'을 지울까요? (턴은 그대로)`)) return; return work(b, '지우는 중…', async () => { await saveRoom(cur => { cur.eps = (cur.eps || []).filter(x => x.id !== ep.id); }, '케덕 백업: 에피소드 지움'); redrawTools(); }); }
         if (['mem', 'mem-undo', 'ltm-go', 'had-go', 'ltm-edit', 'had-edit', 'ltm-cancel', 'ltm-save', 'had-save', 'ltm-hide', 'ltm-unhide', 'mem-del'].includes(a)) { e.preventDefault(); return memAct(a, b); }
         if (a === 'del-turn') { if (!await ask('이 턴(내 말 + 답 + 상태창)을 지울까요?')) return; return work(b, '지우는 중…', async () => { endEdit(true); await delTurns([b.dataset.v]); await again(); }); }
-        if (a === 'day-fix') {
-            const ts = (st.groups && st.groups.get(b.dataset.v)) || []; if (!ts.length) return;
-            const cur = b.dataset.v === '날짜 없음' ? '' : b.dataset.v;
-            const r = await ask({ title: '날짜 고치기', msg: `이 묶음 ${ts.length}턴의 이야기 날짜를 바꿔요 (글은 그대로 · 비우면 원래대로)`, fields: [{ label: '날짜', value: cur, ph: '2026-12-16' }], ok: '저장' });
-            if (!r) return;
-            const v = r[0].trim().replace(/[./]/g, '-').replace(/^(\d{4})-(\d{1,2})-(\d{1,2})$/, (m, y, mo, d) => `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`);
-            if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) return note('날짜는 2026-12-16 처럼 써 주세요');
-            return work(b, '날짜 저장 중…', async () => { await setDays(ts, v); st.onlyM = v ? v.slice(0, 7) : st.onlyM; st.openFor = null; await again(); note(v ? `${ts.length}턴 → ${kDate(v)}` : '원래 날짜로 돌렸어요'); });
-        }
         if (a === 'del-day') { const ts = (st.groups && st.groups.get(b.dataset.v)) || []; if (!ts.length || !await ask(`${b.dataset.v} 의 ${ts.length}턴을 지울까요?`)) return; return work(b, '지우는 중…', async () => { endEdit(true); await delTurns(ts.map(t => t.id)); await again(); }); }
         if (a === 'del-room') { if (!await ask('이 방 백업을 전부 지울까요? (케덕에서 다시 보내면 다시 생겨요)')) return; return work(b, '지우는 중…', async () => { endEdit(true); await delRoom(); await render(); }); }
         try {
+            if (a === 'view') return viewSheet();
             if (a === 'skin-new') return skinForm();
             if (a === 'skin-edit') { const sk = allSkins().find(x => x.id === b.dataset.v); return skinForm(sk && { id: sk.id, name: sk.name, kind: sk.kind, code: sk.code, map: sk.map || {} }); }
             if (a === 'skin-cancel') { root.querySelector('#cv-skform').innerHTML = ''; return; }
