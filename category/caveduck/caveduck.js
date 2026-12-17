@@ -13,6 +13,45 @@ const roomPath = uuid => `minjung/caveduck/${uuid}.json`;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 let root, main, st = { room: null, data: null, idx: null };
 
+/* ---------------- 저장소 ----------------
+   케덕 백업은 따로 저장소(usagiarchiving/caveduck · 비공개)에 · 경로는 같음(minjung/… 라 잠금 규칙도 같음)
+   토큰이 그 저장소에 못 들어가면 예전처럼 사이트 저장소에 (위에 안내) · 처음 들어가면 사이트 저장소에 있던 것을 옮겨 옴 */
+const CAVE_REPO = 'caveduck';
+let repoP = null;
+const R = () => repoP || (repoP = pickRepo().catch(e => { repoP = null; throw e; }));
+async function pickRepo() {
+    const home = window.ghdb.repo();
+    if (!window.ghdb.hasToken()) { st.repoNote = '이 기기에 GitHub 토큰이 없어서 읽기만 돼요'; return home; }
+    const cave = window.ghdb.repo(CAVE_REPO);
+    let ok = null; try { ok = await cave.api('', { allow404: true }); } catch (e) {}
+    if (!ok) { st.repoNote = `토큰이 '${CAVE_REPO}' 저장소에 못 들어가요 · GitHub 토큰 설정에서 ${CAVE_REPO} 저장소를 추가해 주세요 (그때까지는 사이트 저장소에 저장)`; return home; }
+    st.repoNote = '';
+    await moveOld(home, cave);
+    return cave;
+}
+// 사이트 저장소(white)에 있던 케덕 백업 → caveduck 저장소로 한 번 옮기고 white 에서는 지움
+async function moveOld(home, cave) {
+    const oldIdx = await home.readJSON(IDX, null).catch(() => null);
+    if (!oldIdx || !oldIdx.rooms) return;
+    const newIdx = await cave.readJSON(IDX, null).catch(() => null);
+    note('케덕 백업을 따로 저장소로 옮기는 중…');
+    const files = { [IDX]: newIdx ? Object.assign({}, oldIdx, newIdx, { rooms: Object.assign({}, oldIdx.rooms, newIdx.rooms || {}), skins: (newIdx.skins || []).concat((oldIdx.skins || []).filter(x => !(newIdx.skins || []).some(y => y.id === x.id))) }) : oldIdx };
+    for (const id of Object.keys(oldIdx.rooms)) {
+        const room = await home.readJSON(roomPath(id), null).catch(() => null);
+        if (!room) continue;
+        files[roomPath(id)] = room;
+        for (const m of Object.keys(room.months || {})) {
+            const mf = await home.readJSON(monthPath(id, m), null).catch(() => null);
+            if (mf) files[monthPath(id, m)] = mf;
+        }
+    }
+    const j = {}; for (const p in files) j[p] = { fallback: null, mutate: () => files[p] };
+    await cave.commit('케덕 백업: 사이트 저장소에서 옮겨 옴', {}, j);
+    const del = {}; for (const p in files) del[p] = null;
+    await home.commit('케덕 백업: caveduck 저장소로 옮김', del, {});
+    note('케덕 백업을 따로 저장소(caveduck)로 옮겼어요');
+}
+
 /* ---------------- 턴 → 글 (grab.js 와 같게) ---------------- */
 function pick(obj, prefer) {
     if (!obj) return '';
@@ -68,18 +107,26 @@ function slim(d) {
     d = Object.assign({}, d);
     DROP.forEach(k => { delete d[k]; });
     if (d.media && !(d.media.files || []).length) delete d.media;
-    const es = d.environment_state;
-    if (es && Array.isArray(es.characters)) d.environment_state = Object.assign({}, es, { characters: es.characters.map(c => { if (!c || typeof c !== 'object') return c; c = Object.assign({}, c); delete c.memories; return c; }) });
     return d;
 }
-// 장기기억 요약은 앞 턴과 같으면 빼 둠 → 비교할 때는 그 칸 빼고
-const noLtm = d => { const x = Object.assign({}, d || {}); delete x.inline_long_term_memory; return JSON.stringify(x); };
+// 케덕 장기기억 요약 · 장면 인물 기억 목록은 앞 턴과 같으면 빼 둠 (바뀔 때만 남음) → 비교할 때는 그 칸들 빼고
+const noLtm = d => {
+    const x = Object.assign({}, d || {}); delete x.inline_long_term_memory;
+    const es = x.environment_state;
+    if (es && Array.isArray(es.characters)) x.environment_state = Object.assign({}, es, { characters: es.characters.map(c => { if (!c || typeof c !== 'object') return c; c = Object.assign({}, c); delete c.memories; return c; }) });
+    return JSON.stringify(x);
+};
 function dedupeLtm(turns) {
-    let last = null;
+    let last = null; const mem = {};
     for (const t of turns) {
         const v = t.data && t.data.inline_long_term_memory;
-        if (v == null) continue;
-        if (v === last) delete t.data.inline_long_term_memory; else last = v;
+        if (v != null) { if (v === last) delete t.data.inline_long_term_memory; else last = v; }
+        const cs = t.data && t.data.environment_state && t.data.environment_state.characters;
+        if (Array.isArray(cs)) cs.forEach(c => {
+            if (!c || !c.name || c.memories == null) return;
+            const k = JSON.stringify(c.memories);
+            if (mem[c.name] === k) delete c.memories; else mem[c.name] = k;
+        });
     }
 }
 // 한 달 파일에 턴들 합치기 → { added, changed, same }
@@ -89,7 +136,7 @@ function mergeInto(cur, list, now, res) {
         const o = byId.get(String(n.id));
         if (!o) { byId.set(String(n.id), Object.assign({ got: now }, n, { data: n.data })); if (res) res.added++; continue; }
         o.data = slim(o.data);
-        if (noLtm(o.data) === noLtm(n.data)) { if (res) res.same++; if (!o.at && n.at) o.at = n.at; continue; }
+        if (noLtm(o.data) === noLtm(n.data)) { o.data = n.data; if (res) res.same++; if (!o.at && n.at) o.at = n.at; continue; }   // 같은 턴 · 빠졌던 기억 칸은 다시 채움(아래에서 다시 덜어 냄)
         // 케덕에서 고치거나 다시 뽑은 턴 → 새 것으로, 예전 것은 남겨 둠 (최근 3개)
         o.prev = [{ data: o.data, got: o.got }].concat(o.prev || []).slice(0, 3);
         o.data = n.data; o.got = now; if (n.at) o.at = n.at; if (res) res.changed++;
@@ -101,7 +148,7 @@ function mergeInto(cur, list, now, res) {
 async function save(pk) {
     if (!pk || pk.type !== 'cvd-data' || !UUID.test(pk.uuid || '') || !Array.isArray(pk.turns)) throw new Error('케덕 백업 내용이 아니에요');
     if (!window.ghdb || !window.ghdb.hasToken()) throw new Error('이 기기에 GitHub 토큰이 없어요');
-    const repo = window.ghdb.repo(), now = new Date().toISOString(), uuid = pk.uuid;
+    const repo = (await R()), now = new Date().toISOString(), uuid = pk.uuid;
     const resM = {};   // 달별로 따로 셈 (커밋이 다시 시도돼도 두 번 안 셈)
     // 받은 턴 다듬기 (상태창 틀은 방에 하나만)
     const inc = [];
@@ -210,10 +257,10 @@ async function render() {
     if (!st.room) {
         title.textContent = '케덕 백업';
         main.innerHTML = '<p class="cv-empty">불러오는 중…</p>';
-        st.idx = await window.ghdb.repo().readJSON(IDX, { rooms: {} }).catch(() => ({ rooms: {} }));
+        st.idx = await (await R()).readJSON(IDX, { rooms: {} }).catch(() => ({ rooms: {} }));
         if (st.room) return;
         const rooms = Object.entries(st.idx.rooms || {}).sort((a, b) => (b[1].at || '') < (a[1].at || '') ? -1 : 1);
-        main.innerHTML = `
+        main.innerHTML = (st.repoNote ? `<p class="cv-warn">${esc(st.repoNote)}</p>` : '') + `
             <section class="cv-list">${rooms.length ? rooms.map(([id, r]) => `
                 <button class="cv-room" data-room="${esc(id)}"><b>${esc(r.char || '이름 없음')}</b>
                 <span>${r.count || 0}턴 · ${esc(r.first ? (r.first === r.last ? r.first : r.first + ' ~ ' + r.last) : '날짜 없음')}</span></button>`).join('')
@@ -235,12 +282,12 @@ async function render() {
             </details>`;
         return;
     }
-    if (!st.idx) st.idx = await window.ghdb.repo().readJSON(IDX, { rooms: {} }).catch(() => ({ rooms: {} }));
+    if (!st.idx) st.idx = await (await R()).readJSON(IDX, { rooms: {} }).catch(() => ({ rooms: {} }));
     title.textContent = (st.idx.rooms && st.idx.rooms[st.room] && st.idx.rooms[st.room].char) || '케덕 백업';
     if (!st.data) {
         main.innerHTML = '<p class="cv-empty">불러오는 중…</p>';
         const want = st.room;
-        const d = await window.ghdb.repo().readJSON(roomPath(want), null).catch(() => null);
+        const d = await (await R()).readJSON(roomPath(want), null).catch(() => null);
         if (st.room !== want) return;
         st.data = d || {};
         st.mt = {};   // 불러온 달 → 턴들
@@ -255,7 +302,7 @@ async function render() {
     const keys = [...groups.keys()].sort().reverse();   // 이야기 속 날짜 · 최근 날짜가 위
     if (!st.open) st.open = new Set(keys.slice(0, 1));
     unmountSkins();
-    main.innerHTML = skinBar() + (keys.map(k => `
+    main.innerHTML = memBox() + skinBar() + (keys.map(k => `
         <details class="cv-day" data-day="${esc(k)}"${st.open.has(k) ? ' open' : ''}><summary><b>${esc(k === '날짜 없음' ? k : kDate(k))}</b><span>${groups.get(k).length}턴</span></summary>
         ${groups.get(k).map(t => { const x = view(t); return `
             ${x.q && x.q.trim() !== '...' ? `<div class="cv-t me" data-tid="${esc(t.id)}" data-part="q"><i>${esc(user)} · ${storyTime(t) || hm(t.at)}${t.edit && t.edit.q != null ? ' · 고침' : ''}</i><p>${esc(x.q)}</p></div>` : ''}
@@ -269,7 +316,7 @@ async function render() {
 const moreMonths = () => st.legacy || !st.data ? [] : Object.keys(st.data.months || {}).filter(m => !(m in st.mt)).sort().reverse();
 async function loadMonth() {
     const m = moreMonths()[0]; if (!m) return;
-    const d = await window.ghdb.repo().readJSON(monthPath(st.room, m), { turns: [] }).catch(() => ({ turns: [] }));
+    const d = await (await R()).readJSON(monthPath(st.room, m), { turns: [] }).catch(() => ({ turns: [] }));
     st.mt[m] = d.turns || [];
     st.data.turns = Object.values(st.mt).flat().sort((a, b) => tKey(a) < tKey(b) ? -1 : 1);
 }
@@ -412,8 +459,72 @@ async function skinSave(form) {
 }
 async function saveIdx(fn, msg) {
     if (!window.ghdb.hasToken()) throw new Error('이 기기에 GitHub 토큰이 없어요');
-    const out = await window.ghdb.repo().commit(msg, {}, { [IDX]: { fallback: { rooms: {} }, mutate: cur => fn(cur || { rooms: {} }) } });
+    const out = await (await R()).commit(msg, {}, { [IDX]: { fallback: { rooms: {} }, mutate: cur => fn(cur || { rooms: {} }) } });
     st.idx = out[IDX];
+}
+
+/* ---------------- 케덕 메모리 → 시온 기억 ----------------
+   케덕 '대화 메모리'(자동요약 · inline_long_term_memory) 최신본을 [날짜] · [이름] 칸으로 나눠 보여 줌
+   고른 칸만 갠홈 시온 기억(사이트 저장소 minjung/letters.json cave_mem)에 그대로 넣음 (AI 안 씀 · 글 안 바꿈)
+   letter.py memory() 가 '# 케덕에서 있었던 일' 로 시온한테 붙여 줌 */
+const LETTERS = 'minjung/letters.json';
+function latestLtm() {
+    const t = [...(st.data.turns || [])].reverse().find(x => x.data && typeof x.data.inline_long_term_memory === 'string' && x.data.inline_long_term_memory.trim());
+    return t ? t.data.inline_long_term_memory : '';
+}
+function parseLtm(text) {
+    const out = []; let cur = null;
+    const push = (key, title, d) => { cur = { key, title, d, lines: [] }; out.push(cur); };
+    for (const line of String(text || '').split('\n')) {
+        const dm = /^\s*\[(\d{4})[.\-\/](\d{1,2})[.\-\/](\d{1,2})\]\s*$/.exec(line);
+        if (dm) { const d = `${dm[1]}-${dm[2].padStart(2, '0')}-${dm[3].padStart(2, '0')}`; push(d, d, d); continue; }
+        const nm = /^\s*\[([^\]]+)\]\s*(.*)$/.exec(line);
+        if (nm && !/^\d{1,2}:\d{2}$/.test(nm[1].trim())) { push('#' + nm[1].trim(), nm[1].trim(), ''); if (nm[2].trim()) cur.lines.push(line); continue; }
+        if (!cur) push('#앞', '앞부분', '');
+        cur.lines.push(line);
+    }
+    return out.map(x => Object.assign(x, { text: x.lines.join('\n').trim() })).filter(x => x.text);
+}
+function memBox() {
+    const secs = parseLtm(latestLtm());
+    if (!secs.length) return '';
+    const had = st.cm || null;   // 넣어 둔 것 (펼칠 때 불러옴)
+    const row = x => {
+        const h = had && had.find(y => y.key === x.key);
+        const state = !had ? '' : !h ? '' : h.text === x.text ? 'on' : 'diff';
+        const lbl = state === 'on' ? '넣음 ✓' : state === 'diff' ? '바뀜 · 다시 넣기' : '넣기';
+        return `<details class="cv-mem"><summary><b>${esc(x.d ? kDate(x.d) : x.title)}</b><span>${x.lines.length}줄</span>
+            ${had ? `<button class="cv-mb ${state}" data-act="mem" data-v="${esc(x.key)}">${lbl}</button>` : ''}</summary><p>${esc(x.text)}</p></details>`;
+    };
+    return `<details class="cv-box cv-mems"${st.memOpen ? ' open' : ''}><summary>케덕 메모리 → 시온 기억 <span class="cv-hint">· 고른 칸만 갠홈 시온이가 기억해요</span></summary>
+        ${had ? '' : '<p class="cv-hint">불러오는 중…</p>'}${secs.map(row).join('')}
+        ${had && had.length ? `<p class="cv-hint">이 방에서 넣은 것 ${had.length}개 · 넣음 ✓ 을 누르면 빼요</p>` : ''}</details>`;
+}
+async function loadCm() {
+    const L = await window.ghdb.repo().readJSON(LETTERS, {}).catch(() => ({}));
+    st.cm = (L.cave_mem || []).filter(x => x && x.room === st.room);
+}
+async function toggleMem(key) {
+    if (!window.ghdb.hasToken()) return note('이 기기에 GitHub 토큰이 없어요');
+    const sec = parseLtm(latestLtm()).find(x => x.key === key); if (!sec) return;
+    const h = st.cm.find(y => y.key === key), off = h && h.text === sec.text;
+    note('저장 중…');
+    const room = st.room, char = st.data.char || '';
+    const out = await window.ghdb.repo().commit(`케덕 기억 ${off ? '뺌' : '넣음'} ${sec.title}`, {}, { [LETTERS]: { fallback: {}, mutate: cur => {
+        cur = cur || {};
+        const list = (cur.cave_mem || []).filter(x => !(x && x.room === room && x.key === key));
+        if (!off) list.push({ room, char, key, d: sec.d, title: sec.title, text: sec.text, at: new Date().toISOString() });
+        cur.cave_mem = list.sort((a, b) => (a.d || '9') < (b.d || '9') ? -1 : 1);
+        return cur;
+    } } });
+    st.cm = (out[LETTERS].cave_mem || []).filter(x => x && x.room === room);
+    note(off ? `뺐어요 · ${sec.title}` : `시온 기억에 넣었어요 · ${sec.title}`);
+    redrawMem();
+}
+function redrawMem() {
+    const old = root.querySelector('.cv-mems'); if (!old) return;
+    const tmp = document.createElement('div'); tmp.innerHTML = memBox();
+    if (tmp.firstElementChild) old.replaceWith(tmp.firstElementChild);
 }
 
 /* ---------------- 바로 고치기 ----------------
@@ -467,7 +578,7 @@ async function saveEdit() {
             }
             return cur;
         } };
-        const out = await window.ghdb.repo().commit('케덕 백업: 글 고침 ' + ch.length + '곳', {}, j);
+        const out = await (await R()).commit('케덕 백업: 글 고침 ' + ch.length + '곳', {}, j);
         endEdit(true);
         if (st.legacy) st.data = out[roomPath(st.room)];
         else {
@@ -495,14 +606,16 @@ export function init() {
             if (st.editing) d.querySelectorAll('.cv-t p:not([contenteditable])').forEach(p => { p.dataset.orig = p.textContent; try { p.contentEditable = 'plaintext-only'; } catch (er) {} if (p.contentEditable !== 'plaintext-only') p.contentEditable = 'true'; });
         }
         if (d.classList.contains('cv-skins')) st.skinOpen = d.open;
+        if (d.classList.contains('cv-mems')) { st.memOpen = d.open; if (d.open && !st.cm) loadCm().then(redrawMem, er => note('시온 기억을 못 불러왔어요: ' + (er.message || er))); }
     }, true);
     root.addEventListener('click', async e => {
         const room = e.target.closest('[data-room]');
-        if (room) { st.room = room.dataset.room; st.data = null; st.open = null; render(); window.scrollTo(0, 0); return; }
+        if (room) { st.room = room.dataset.room; st.data = null; st.open = null; st.cm = null; render(); window.scrollTo(0, 0); return; }
         const b = e.target.closest('[data-act]'); if (!b) return;
         const a = b.dataset.act;
         const again = async () => { const y = window.scrollY; await render(); window.scrollTo(0, y); };
         try {
+            if (a === 'mem') { e.preventDefault(); await toggleMem(b.dataset.v); return; }
             if (a === 'month') { b.disabled = true; b.textContent = '불러오는 중…'; await loadMonth(); return again(); }
             if (a === 'skin-new') return skinForm();
             if (a === 'skin-edit') { const sk = allSkins().find(x => x.id === b.dataset.v); return skinForm(sk && { id: sk.id, name: sk.name, kind: sk.kind, code: sk.code, map: sk.map || {} }); }

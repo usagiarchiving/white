@@ -1716,6 +1716,18 @@ def memory(store):
     small = [x for x in tl if not (x.get('big') or x.get('pin')) and x.get('d') not in recent]
     dl = lambda d: d[2:].replace('-', '.') if len(d) == 10 else d
     parts = [base] if base else []
+    # 케덕(다른 곳에서 한 이야기)에서 민정이 골라 넣은 기억 · 갠홈 케덕 백업 화면 → letters.json cave_mem (글 그대로)
+    cm = [x for x in store.get('cave_mem') or [] if isinstance(x, dict) and str(x.get('text') or '').strip()]
+    if cm:
+        out, left = [], 6000
+        for x in sorted(cm, key=lambda x: x.get('d') or '9999', reverse=True):   # 최근 것부터 담고 날짜순으로
+            t = (f"[{x.get('title')}]\n" if not x.get('d') else f"[{x['d']}]\n") + str(x['text']).strip()
+            if len(t) > left:
+                continue
+            out.append(t)
+            left -= len(t)
+        if out:
+            parts.append('# 케덕에서 있었던 일 (민정이 골라 넣은 기억)\n' + '\n'.join(reversed(out)))
     if big:
         parts.append('# 큰 일정 (오래 기억)\n' + '\n'.join(f"- {dl(x['d'])} {x['t']}" for x in sorted(big, key=lambda x: x.get('d', ''))[-40:]))
     mo = store.get('months') or {}

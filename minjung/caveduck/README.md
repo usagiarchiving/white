@@ -1,6 +1,12 @@
 # 케덕 백업 형식
 
 케이브덕 대화방에서 북마클릿(`category/caveduck/grab.js`)으로 보낸 대화. 화면: 메뉴 **케덕 백업** (`#caveduck`).
+
+**저장 위치: 따로 저장소 `usagiarchiving/caveduck` (비공개)** — 아래 경로 그대로. 기기 토큰이 그 저장소에 못 들어가면 이 사이트 저장소에 저장되고,
+들어갈 수 있게 되면 화면을 열 때 여기 있던 걸 caveduck 으로 옮기고 여기서는 지움.
+
+갠홈 시온 기억으로 고른 케덕 메모리: 사이트 저장소 `minjung/letters.json` 의 `cave_mem`
+`[{ room, char, key: "2026-12-16" | "#관계", d, title, text: 케덕 대화 메모리 그 칸 글 그대로, at }]` → letter.py `memory()` 가 '# 케덕에서 있었던 일' 로 붙임
 전부 잠금 대상(암호화). 글(내 말 · 답 · 상태창 값)은 케덕 원본 그대로 — 고친 건 `edit` 에 따로.
 
 `minjung/caveduck/index.json` — 방 목록 · 상태창 모양
@@ -25,7 +31,7 @@
 { "turns": [ { "id": 123, "at": "케덕 시각", "got": "받은 시각", "data": { "query": {"ko": ""}, "answer": {"ko": ""}, "player_widget_template_value": {}, "...": "케덕 원본" },
                "edit": { "q": "고친 내 말", "a": "고친 답", "at": "" }, "prev": [ { "data": {}, "got": "" } ] } ] }
 ```
-- 덜어 내는 것(글 아님 · 매 턴 반복): 요청 id, 글자 수 기록, 상태창 틀, `environment_state.characters[].memories`, 빈 `media`
-- `inline_long_term_memory`(케덕 장기기억 요약)는 앞 턴과 바뀔 때만 남김
+- 덜어 내는 것(글 아님 · 매 턴 반복): 요청 id, 글자 수 기록, 상태창 틀, 빈 `media`
+- `inline_long_term_memory`(케덕 대화 메모리 요약) · `environment_state.characters[].memories`(인물 기억)는 앞 턴과 바뀔 때만 남김 (그 달 첫 턴에는 항상)
 - 화면 날짜는 상태창 `날짜`(이야기 속) 기준 · 없으면 앞 턴 날짜
 - `prev`: 케덕에서 고치거나 다시 뽑아서 바뀐 턴의 예전 원본 (최근 3개)

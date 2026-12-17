@@ -247,8 +247,6 @@
         d = Object.assign({}, d);
         DROP.forEach(function (k) { delete d[k]; });
         if (d.media && !(d.media.files || []).length) delete d.media;
-        var es = d.environment_state;
-        if (es && Array.isArray(es.characters)) d.environment_state = Object.assign({}, es, { characters: es.characters.map(function (c) { if (!c || typeof c !== 'object') return c; c = Object.assign({}, c); delete c.memories; return c; }) });
         return d;
     }
     function packet() {
