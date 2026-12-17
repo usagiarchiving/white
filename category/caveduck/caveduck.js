@@ -212,6 +212,7 @@ async function render() {
             ${x.a ? `<div class="cv-t" data-tid="${esc(t.id)}" data-part="a"><i>${esc(x.name || char)}${x.greeting ? ' · 첫 인사' : ''}${t.edit && t.edit.a != null ? ' · 고침' : ''}${t.prev ? ' · 케덕에서 바뀐 적 있음' : ''}</i><p>${esc(x.a)}</p></div>` : ''}
             ${statusHtml(t)}`; }).join('')}
         </details>`).join('') || '<p class="cv-empty">턴이 없어요</p>');
+    watchStatus();
 }
 // 내가 고친 글(edit)이 있으면 그걸로 · 케덕 원본(data)은 그대로 둠
 function view(t) {
@@ -222,38 +223,54 @@ function view(t) {
 
 /* ---------------- 상태창 ----------------
    값: 케덕이 따로 준 player_widget_template_value (+ 내가 고친 edit.st)
-   모양(스킨): 기본 목록 · 케덕 원본(방에 저장된 틀) · 내가 넣은 HTML({{키}}) / JSX(함수 컴포넌트, props ← 키 연결)
-   펼칠 때만 그림 (턴이 많아도 가볍게) · 그림은 shadow 안이라 사이트 모양과 안 섞임 */
+   모양은 자동: 내가 넣은 상태창(HTML {{키}} / JSX props ← 키)과 케덕 원본 중, 그 턴 값에 쓰는 칸이 다 있는 첫 번째로 그림
+                  맞는 게 없으면 기본 목록 (항목 : 값 전부)
+   화면 가까이 올 때만 그림 (턴이 많아도 가볍게) · 그림은 shadow 안이라 사이트 모양과 안 섞임 */
 const stVal = t => Object.assign({}, (t.data && t.data.player_widget_template_value) || {}, (t.edit && t.edit.st) || {});
 function statusHtml(t) {
-    const v = stVal(t);
-    if (!Object.keys(v).length) return '';
-    return `<details class="cv-st" data-st="${esc(t.id)}"><summary>상태창</summary><div class="cv-skin"></div></details>`;
+    if (!Object.keys(stVal(t)).length) return '';
+    return `<div class="cv-st" data-st="${esc(t.id)}"><div class="cv-skin"></div></div>`;
 }
 const skins = () => (st.idx && st.idx.skins) || [];
-function curSkin() {
-    const id = st.idx && st.idx.skin;
-    if (id === 'cave') return st.data && st.data.widget && st.data.widget.template ? { id: 'cave', name: '케덕 원본', kind: 'html', code: st.data.widget.template } : null;
-    return skins().find(x => x.id === id) || null;
+// 내가 넣은 것(나중에 넣은 게 먼저) + 케덕 원본(방에 저장된 틀 · 지우지 않았고 고친 게 없을 때)
+function allSkins() {
+    const out = skins().slice().reverse();
+    const w = st.data && st.data.widget;
+    if (w && w.template && !(st.idx && st.idx.caveOff) && !out.some(x => x.id === 'cave')) out.push({ id: 'cave', name: '케덕 원본', kind: 'html', code: w.template, auto: true });
+    return out;
 }
+// 이 상태창이 쓰는 칸들
+function skinKeys(sk) {
+    if (sk._keys) return sk._keys;
+    let ks;
+    if (sk.kind === 'html') ks = [...new Set([...sk.code.matchAll(/\{\{\s*([^{}]+?)\s*\}\}/g)].map(m => m[1]))];
+    else ks = [...new Set(jsxProps(sk.code).map(p => { const m = sk.map && sk.map[p]; return m && m[0] === '=' ? '' : (m || p); }).filter(Boolean))];
+    Object.defineProperty(sk, '_keys', { value: ks });
+    return ks;
+}
+const fits = (sk, v) => { const ks = skinKeys(sk); return ks.length > 0 && ks.every(k => k in v); };
 function skinBar() {
-    const sk = curSkin();
-    const opt = (id, name, sub) => `<button class="cv-sk${(st.idx.skin || '') === id ? ' on' : ''}" data-act="skin" data-v="${esc(id)}"><b>${esc(name)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</button>`;
-    return `<details class="cv-box cv-skins"${st.skinOpen ? ' open' : ''}><summary>상태창 모양 · <b>${esc(sk ? sk.name : '기본 목록')}</b></summary>
-        <div class="cv-sks">${opt('', '기본 목록', '항목 : 값')}${st.data.widget && st.data.widget.template ? opt('cave', '케덕 원본', 'HTML') : ''}
-        ${skins().map(x => `<div class="cv-skrow">${opt(x.id, x.name, x.kind.toUpperCase())}<button class="cv-skx" data-act="skin-edit" data-v="${esc(x.id)}" aria-label="고치기">✎</button></div>`).join('')}</div>
+    const list = allSkins();
+    return `<details class="cv-box cv-skins"${st.skinOpen ? ' open' : ''}><summary>상태창 <span class="cv-hint">· 칸이 맞으면 자동으로 그 모양 · 아니면 기본 목록</span></summary>
+        <div class="cv-sks">${list.map(x => `<div class="cv-skrow"><div class="cv-sk"><b>${esc(x.name)}</b><span>${x.kind.toUpperCase()} · 칸 ${skinKeys(x).length}개</span></div>
+            <button class="cv-skx" data-act="skin-edit" data-v="${esc(x.id)}" aria-label="고치기">✎</button><button class="cv-skx" data-act="skin-del" data-v="${esc(x.id)}" aria-label="지우기">✕</button></div>`).join('')
+            || '<p class="cv-hint">아직 없어요 · 없으면 기본 목록으로 보여요</p>'}</div>
         <div class="cv-btns"><button data-act="skin-new">＋ 상태창 추가</button></div>
         <div id="cv-skform"></div></details>`;
 }
-// 펼친 상태창에 그리기
 const mounted = [];
-function unmountSkins() { while (mounted.length) { try { mounted.pop().unmount(); } catch (e) {} } }
+let io = null;
+function unmountSkins() { while (mounted.length) { try { mounted.pop().unmount(); } catch (e) {} } if (io) io.disconnect(); }
+function watchStatus() {
+    io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); drawStatus(e.target); } }), { rootMargin: '600px 0px' }) : null;
+    root.querySelectorAll('.cv-day[open] .cv-st').forEach(el => io ? io.observe(el) : drawStatus(el));
+}
 async function drawStatus(det) {
     const box = det.querySelector('.cv-skin');
     if (box.dataset.drawn) return;
     box.dataset.drawn = '1';
     const t = st.data.turns.find(x => String(x.id) === det.dataset.st); if (!t) return;
-    const v = stVal(t), sk = curSkin();
+    const v = stVal(t), sk = allSkins().find(x => fits(x, v));
     if (!sk) { box.innerHTML = `<dl>${Object.entries(v).map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(typeof x === 'string' ? x : JSON.stringify(x))}</dd>`).join('')}</dl>`; return; }
     const sh = box.attachShadow ? box.attachShadow({ mode: 'open' }) : box;
     try {
@@ -309,7 +326,7 @@ function skinForm(sk) {
         <label>이름<input id="cv-skname" value="${esc(sk.name)}" placeholder="예: Petalglass"></label>
         <textarea id="cv-skcode" rows="8" placeholder="HTML ({{키}}) 이나 JSX (function 이름({props}){ return <div>… })">${esc(sk.code)}</textarea>
         <div id="cv-skmap"></div>
-        <div class="cv-btns"><button data-act="skin-save">저장</button><button class="sub" data-act="skin-cancel">취소</button>${sk.id ? '<button class="sub" data-act="skin-del">지우기</button>' : ''}</div></div>`;
+        <div class="cv-btns"><button data-act="skin-save">저장</button><button class="sub" data-act="skin-cancel">취소</button></div></div>`;
     const ta = box.querySelector('#cv-skcode'), mapBox = box.querySelector('#cv-skmap');
     const keys = Object.keys(lastVals());
     const drawMap = () => {
@@ -330,7 +347,7 @@ async function skinSave(form) {
     if (kind === 'jsx' && !jsxName(code)) return note('JSX 에서 컴포넌트 함수를 못 찾았어요');
     const map = {}; form.querySelectorAll('[data-p]').forEach(el => { if (el.value.trim()) map[el.dataset.p] = el.value.trim(); });
     const id = form.dataset.id || 'sk' + Date.now().toString(36);
-    await saveIdx(cur => { cur.skins = (cur.skins || []).filter(x => x.id !== id).concat([{ id, name, kind, code, map }]); cur.skin = id; return cur; }, '케덕 백업: 상태창 ' + name);
+    await saveIdx(cur => { cur.skins = (cur.skins || []).filter(x => x.id !== id).concat([{ id, name, kind, code, map }]); return cur; }, '케덕 백업: 상태창 ' + name);
     note('상태창을 저장했어요 · ' + name);
 }
 async function saveIdx(fn, msg) {
@@ -342,61 +359,52 @@ async function saveIdx(fn, msg) {
 /* ---------------- 바로 고치기 ----------------
    떠 있는 ✎ → 지금 화면 가운데 있는 글을 그 자리에서 고침 → ✓ 저장 (스크롤 그대로)
    고친 글은 turn.edit 에 (케덕 원본 data 는 그대로 · 케덕에서 다시 받아도 내 고침 유지) */
-function pickTurn() {
-    const mid = window.innerHeight / 2;
-    let best = null, bd = 1e9;
-    root.querySelectorAll('.cv-day[open] .cv-t').forEach(el => {
-        const r = el.getBoundingClientRect();
-        if (r.bottom < 0 || r.top > window.innerHeight) return;
-        const d = r.top <= mid && r.bottom >= mid ? 0 : Math.min(Math.abs(r.top - mid), Math.abs(r.bottom - mid));
-        if (d < bd) { bd = d; best = el; }
-    });
-    return best;
-}
 function startEdit() {
-    const el = pickTurn();
-    if (!el) return note('고칠 글이 화면에 없어요 · 날짜를 펼쳐 주세요');
-    const t = st.data.turns.find(x => String(x.id) === el.dataset.tid); if (!t) return;
-    const part = el.dataset.part, p = el.querySelector('p');
-    const ta = document.createElement('textarea'); ta.className = 'cv-edit'; ta.value = view(t)[part];
-    const fit = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
-    ta.addEventListener('input', fit);
-    p.replaceWith(ta); fit();
-    el.classList.add('editing');
-    st.editing = { el, t, part, ta, p };
+    const ps = [...root.querySelectorAll('.cv-day[open] .cv-t p')];
+    if (!ps.length) return note('고칠 글이 없어요 · 날짜를 펼쳐 주세요');
+    ps.forEach(p => { p.dataset.orig = p.textContent; try { p.contentEditable = 'plaintext-only'; } catch (e) {} if (p.contentEditable !== 'plaintext-only') p.contentEditable = 'true'; p.spellcheck = false; });
+    root.classList.add('cv-editing');
+    st.editing = true;
     root.querySelector('#cv-fab').classList.add('on');
     root.querySelector('#cv-fabx').hidden = false;
-    try { ta.focus({ preventScroll: true }); } catch (e) { ta.focus(); }
+    note('글을 눌러서 바로 고치고 ✓');
 }
-function endEdit() {
-    const e = st.editing; if (!e) return;
-    if (e.ta.isConnected) e.ta.replaceWith(e.p);
-    e.el.classList.remove('editing');
-    st.editing = null;
+function endEdit(keep) {
+    if (!st.editing) return;
+    root.querySelectorAll('.cv-t p[contenteditable]').forEach(p => { if (!keep && p.dataset.orig != null) p.textContent = p.dataset.orig; p.removeAttribute('contenteditable'); delete p.dataset.orig; });
+    root.classList.remove('cv-editing');
+    st.editing = false;
     root.querySelector('#cv-fab').classList.remove('on');
     root.querySelector('#cv-fabx').hidden = true;
 }
 async function saveEdit() {
-    const e = st.editing; if (!e) return;
+    if (!st.editing) return;
+    const ch = [];
+    root.querySelectorAll('.cv-t p[contenteditable]').forEach(p => {
+        const val = p.innerText.replace(/\u00a0/g, ' ').replace(/\n$/, '');
+        if (val !== p.dataset.orig) { const el = p.closest('.cv-t'); ch.push({ id: el.dataset.tid, part: el.dataset.part, val }); }
+    });
+    if (!ch.length) { endEdit(); return note(''); }
     if (!window.ghdb.hasToken()) return note('이 기기에 GitHub 토큰이 없어요');
-    const val = e.ta.value, id = String(e.t.id), part = e.part, orig = textOf(e.t.data)[part];
     const y = window.scrollY;
     note('저장 중…');
     try {
-        const out = await window.ghdb.repo().commit('케덕 백업: 글 고침', {}, { [roomPath(st.room)]: { fallback: null, mutate: cur => {
-            const t = cur && cur.turns.find(x => String(x.id) === id);
-            if (!t) throw new Error('그 턴을 못 찾았어요');
-            const ed = Object.assign({}, t.edit || {});
-            if (val === orig) delete ed[part]; else ed[part] = val;
-            ed.at = new Date().toISOString();
-            if (ed.q == null && ed.a == null && !ed.st) delete t.edit; else t.edit = ed;
+        const out = await window.ghdb.repo().commit('케덕 백업: 글 고침 ' + ch.length + '곳', {}, { [roomPath(st.room)]: { fallback: null, mutate: cur => {
+            for (const c of ch) {
+                const t = cur && cur.turns.find(x => String(x.id) === c.id);
+                if (!t) continue;
+                const orig = textOf(t.data)[c.part], ed = Object.assign({}, t.edit || {});
+                if (c.val === orig) delete ed[c.part]; else ed[c.part] = c.val;
+                ed.at = new Date().toISOString();
+                if (ed.q == null && ed.a == null && !ed.st) delete t.edit; else t.edit = ed;
+            }
             return cur;
         } } });
-        st.editing = null;
+        endEdit(true);
         st.data = out[roomPath(st.room)];
         await render();
         window.scrollTo(0, y);
-        note('고쳤어요');
+        note('고쳤어요 · ' + ch.length + '곳');
     } catch (er) { note('저장 실패: ' + (er.message || er)); }
 }
 
@@ -410,7 +418,10 @@ export function init() {
     root.addEventListener('toggle', e => {
         const d = e.target;
         if (d.classList.contains('cv-day')) { if (d.open) st.open.add(d.dataset.day); else st.open.delete(d.dataset.day); }
-        if (d.classList.contains('cv-st') && d.open) drawStatus(d);
+        if (d.classList.contains('cv-day') && d.open) {
+            d.querySelectorAll('.cv-st').forEach(el => io ? io.observe(el) : drawStatus(el));
+            if (st.editing) d.querySelectorAll('.cv-t p:not([contenteditable])').forEach(p => { p.dataset.orig = p.textContent; try { p.contentEditable = 'plaintext-only'; } catch (er) {} if (p.contentEditable !== 'plaintext-only') p.contentEditable = 'true'; });
+        }
         if (d.classList.contains('cv-skins')) st.skinOpen = d.open;
     }, true);
     root.addEventListener('click', async e => {
@@ -420,12 +431,16 @@ export function init() {
         const a = b.dataset.act;
         const again = async () => { const y = window.scrollY; await render(); window.scrollTo(0, y); };
         try {
-            if (a === 'skin') { await saveIdx(cur => { cur.skin = b.dataset.v || null; return cur; }, '케덕 백업: 상태창 고름'); return again(); }
             if (a === 'skin-new') return skinForm();
-            if (a === 'skin-edit') return skinForm(skins().find(x => x.id === b.dataset.v));
+            if (a === 'skin-edit') { const sk = allSkins().find(x => x.id === b.dataset.v); return skinForm(sk && { id: sk.id, name: sk.name, kind: sk.kind, code: sk.code, map: sk.map || {} }); }
             if (a === 'skin-cancel') { root.querySelector('#cv-skform').innerHTML = ''; return; }
             if (a === 'skin-save') { await skinSave(b.closest('.cv-skf')); return again(); }
-            if (a === 'skin-del') { const id = b.closest('.cv-skf').dataset.id; await saveIdx(cur => { cur.skins = (cur.skins || []).filter(x => x.id !== id); if (cur.skin === id) cur.skin = null; return cur; }, '케덕 백업: 상태창 지움'); return again(); }
+            if (a === 'skin-del') {
+                const id = b.dataset.v, sk = allSkins().find(x => x.id === id);
+                if (!confirm(`상태창 '${sk ? sk.name : ''}'을 지울까요?`)) return;
+                await saveIdx(cur => { cur.skins = (cur.skins || []).filter(x => x.id !== id); if (id === 'cave') cur.caveOff = true; return cur; }, '케덕 백업: 상태창 지움');
+                return again();
+            }
         } catch (er) { return note('저장 실패: ' + (er.message || er)); }
         if (a === 'loader') note((await copy(loaderCode())) ? '복사했어요 · 북마크 주소에 붙여넣기' : '복사가 안 됐어요');
         if (a === 'full') { if (!FULL) return note('코드를 받는 중이에요 · 잠깐 뒤에 다시'); note((await copy(FULL)) ? '전체 코드를 복사했어요' : '복사가 안 됐어요'); }

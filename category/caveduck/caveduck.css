@@ -11,7 +11,7 @@
 .cv-top { display: flex; align-items: center; gap: 8px; padding: 6px 0 14px; border-bottom: 1px solid var(--line); margin-bottom: 10px; }
 .cv-top h1 { margin: 0; font-size: var(--fs-xl); font-weight: var(--w-bold); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cv .cv-back { font-size: 26px; line-height: 1; width: 28px; color: var(--ink-2); }
-.cv-msg { background: var(--fill); border-radius: var(--round-s, 8px); padding: 8px 12px; margin-bottom: 10px; font-size: .9em; color: var(--pri); }
+.cv-msg { background: var(--fill); border-radius: var(--round-s, 8px); padding: 8px 12px; margin-bottom: 10px; font-size: .9em; color: var(--ink-2); }
 .cv-empty { color: var(--ink-2); text-align: center; padding: 30px 0; font-size: .9em; }
 .cv-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
 .cv .cv-room { display: flex; flex-direction: column; align-items: flex-start; text-align: left; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--round-m, 12px); }
@@ -49,9 +49,8 @@
 .cv-sks { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .cv-skrow { display: flex; gap: 6px; }
 .cv-skrow .cv-sk { flex: 1; }
-.cv .cv-sk { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--round-s, 10px); text-align: left; }
+.cv .cv-sk { min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid var(--line); border-radius: var(--round-s, 10px); text-align: left; }
 .cv .cv-sk span { font-size: .75em; color: var(--ink-2); }
-.cv .cv-sk.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .cv .cv-skx { width: 40px; border: 1px solid var(--line); border-radius: var(--round-s, 10px); color: var(--ink-2); }
 .cv-skf { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
 .cv-skf label { display: flex; align-items: center; gap: 8px; font-size: .9em; }
@@ -71,5 +70,9 @@
 .cv-fab.on .ok { display: block; }
 .theme-dark .cv .cv-fab { background: #f4f4f5; color: #111; }
 .theme-dark .cv .cv-fabx { background: rgba(30,30,32,.9); color: #f4f4f5; }
-.cv-t.editing i { color: var(--pri); }
-.cv-edit { display: block; width: 100%; border: 1px solid var(--pri); border-radius: var(--round-s, 8px); padding: 8px 10px; background: transparent; color: inherit; font: inherit; font-size: 16px; line-height: 1.6; resize: none; overflow: hidden; }
+/* 고치는 중: 모양은 그대로 · 누른 글만 아주 옅게 */
+.cv-t p[contenteditable] { outline: none; -webkit-user-select: text; user-select: text; cursor: text; border-radius: 4px; transition: background .15s; }
+.cv-t p[contenteditable]:focus { background: rgba(127, 127, 127, .08); box-shadow: 0 0 0 4px rgba(127, 127, 127, .08); }
+.cv-st { margin: 4px 0 14px; }
+.cv-st .cv-skin { margin: 0; }
+.cv-skins summary .cv-hint { font-size: .75em; }
