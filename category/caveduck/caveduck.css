@@ -36,7 +36,9 @@
 .cv-t .cv-x { font-size: var(--cv-fs, calc(.92em + 1px)); line-height: var(--cv-lh, 1.6); letter-spacing: var(--cv-ls, normal); overflow-wrap: anywhere; }
 .cv .cv-x > * { margin: 0; }
 .cv .cv-x > * + * { margin-top: var(--cv-g1, .8em); }
-.cv .cv-x > .t-n + :not(.t-n), .cv .cv-x > :not(.t-n) + .t-n { margin-top: var(--cv-g2, 1.15em); }   /* 나레이션 ↔ 대사 사이는 조금 더 */
+.cv .cv-x > .t-n + .t-n { margin-top: var(--cv-gn, var(--cv-g1, .8em)); }
+.cv .cv-x > :is(.t-d, .t-m, .t-p, .t-o, .cv-bb) + :is(.t-d, .t-m, .t-p, .t-o, .cv-bb) { margin-top: var(--cv-gd, var(--cv-g1, .8em)); }
+.cv .cv-x > .t-n + :not(.t-n), .cv .cv-x > :not(.t-n) + .t-n { margin-top: var(--cv-g2, 1.15em); }   /* 나레이션 ↔ 대사 */
 .cv-x .t-m { color: #1d6f60; font-weight: var(--w-bold, 700); }
 .cv-x .t-p { color: #9b3e61; font-weight: var(--w-bold, 700); }
 .cv-x .t-o { color: #555; font-weight: var(--w-bold, 700); }
@@ -510,3 +512,6 @@
 .cv-crop .cv-csb { width: min(84vw, 360px); }
 .cv-crop .cv-csb button { background: rgba(255,255,255,.16); color: #fff; }
 .cv-crop .cv-csb .ok { background: #fff; color: #111; }
+
+/* 문단 사이 (원문 빈 줄) · 설정했을 때만 */
+.cv.cv-vgp .cv-x > .pb { margin-top: var(--cv-gp); }

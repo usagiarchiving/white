@@ -312,7 +312,7 @@ async function work(btn, label, fn) {
 function grabUrl() { return location.origin + location.pathname.replace(/[^/]*$/, '') + 'category/caveduck/grab.js'; }
 // mode 'all' = 북마크 2 (대화 전부) · 없으면 북마크 1 (최근 턴)
 function loaderCode(mode) {
-    return "javascript:(function(){" + (mode === 'all' ? "window.__cvdMode='all';" : '') + "var s=document.createElement('script');s.src='" + grabUrl() + "?'+Date.now();s.onerror=function(){alert('케덕이 바깥 코드를 막았어요. 갠홈 케덕 백업에서 [전체 코드]로 북마크를 다시 만들어 주세요.')};document.body.appendChild(s)})()";
+    return "javascript:(function(){" + (mode === 'all' || mode === 'new' ? "window.__cvdMode='" + mode + "';" : '') + "var s=document.createElement('script');s.src='" + grabUrl() + "?'+Date.now();s.onerror=function(){alert('케덕이 바깥 코드를 막았어요. 갠홈 케덕 백업에서 [전체 코드]로 북마크를 다시 만들어 주세요.')};document.body.appendChild(s)})()";
 }
 let FULL = '';   // 전체 코드는 미리 받아 둠 (아이폰은 버튼 누른 뒤 기다렸다 복사하면 막힘)
 let PROBE = '';   // 옛날 구조 테스트 (1회용) 코드
@@ -321,7 +321,7 @@ async function fullCode(u) {
     const slim = src.replace(/^\/\*[\s\S]*?\*\/\s*/, '').split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('//')).join('\n');
     return slim;
 }
-const fullOf = mode => 'javascript:' + encodeURIComponent((mode === 'all' ? "window.__cvdMode='all';" : '') + FULL);
+const fullOf = mode => 'javascript:' + encodeURIComponent((mode === 'all' || mode === 'new' ? "window.__cvdMode='" + mode + "';" : '') + FULL);
 // 복사 버튼: 눌린 표시 (✓ 복사됨 · 안 됨) → 잠깐 뒤 원래대로 · ok=null 이면 코드 받는 중 표시
 function flashBtn(b, ok) {
     if (!b) return;
@@ -373,8 +373,9 @@ async function render() {
                 </ol>
                 <div class="cv-bmv"><b>1 · 최근 턴</b><span>기본 10턴 · 20 · 50 · 100 · 더보기 (평소엔 이걸로)</span><div class="cv-btns"><button data-act="loader" data-v="">북마크 1 복사</button><button data-act="full" data-v="" class="sub">전체 코드 1</button></div></div>
                 <div class="cv-bmv"><b>2 · 대화 전부</b><span>처음 백업 · 빠진 거 채울 때 (턴이 많으면 나눠서 저장 · 몇 분)</span><div class="cv-btns"><button data-act="loader" data-v="all">북마크 2 복사</button><button data-act="full" data-v="all" class="sub">전체 코드 2</button></div></div>
+                <div class="cv-bmv"><b>3 · 새 턴만</b><span>이 기기에서 보낸 적 있는 글이 5턴 연속 나오면 그 위는 안 읽어요 · 분기 방도 같은 글에서 멈춤 (처음엔 2로 한 번 보내 두기)</span><div class="cv-btns"><button data-act="loader" data-v="new">북마크 3 복사</button><button data-act="full" data-v="new" class="sub">전체 코드 3</button></div></div>
                 <div class="cv-bmv"><b>옛날 구조 테스트 (1회용)</b><span>대화 전부를 훑어서 시기별 메모리 · 상태창 · 날짜 모양만 요약 (저장 · 전송 안 함) → 결과 복사해서 Claude 한테</span><div class="cv-btns"><button data-act="probe-old" class="sub">테스트 코드 복사</button></div></div>
-                <p class="cv-hint">북마크 코드는 늘 최신 버전을 불러와요. 케덕이 막으면 전체 코드로 (고칠 때마다 다시 붙여넣기). 둘 다 만들어 두고 이름을 '케덕 백업 1' · '케덕 백업 2'로.</p>
+                <p class="cv-hint">북마크 코드는 늘 최신 버전을 불러와요. 케덕이 막으면 전체 코드로 (고칠 때마다 다시 붙여넣기). 둘 다 만들어 두고 이름을 '케덕 백업 1' · '2' · '3'으로.</p>
             </details>
             <details class="cv-box"><summary>붙여넣기로 넣기</summary>
                 <p class="cv-hint">자동으로 못 보냈을 때 북마클릿의 [백업 내용 복사]를 여기에</p>
@@ -543,23 +544,31 @@ function runs(s, i, e, marks) {
 }
 function fmt(s, marks) {
     s = String(s || '');
-    const out = []; let ul = null, pos = 0, prevK = null;
+    const out = []; let ul = null, pos = 0, prevK = null, blank = false;   // blank: 바로 앞이 빈 줄 → 문단 사이 (pb)
     const bub = bubMode();
     const flushUl = () => { if (ul) { out.push(`<ul>${ul.join('')}</ul>`); ul = null; prevK = null; } };
     for (const line of s.split('\n')) {
         const ls = pos, le = pos + line.length; pos = le + 1;
-        if (!line.trim() || EMO.test(line) || /^\s*(<!--[\s\S]*?-->|\{\{\s*img::[^}]*\}\})\s*$/i.test(line)) continue;
+        if (!line.trim()) { if (out.length || ul) blank = true; continue; }
+        if (EMO.test(line) || /^\s*(<!--[\s\S]*?-->|\{\{\s*img::[^}]*\}\})\s*$/i.test(line)) continue;
         const p = lineParts(s, ls, le);
-        if (p.kind === 'hr') { flushUl(); out.push('<hr>'); continue; }
+        if (p.kind === 'hr') { flushUl(); out.push('<hr>'); blank = false; continue; }
         const html = runs(s, p.i, p.e, marks);
         if (!html) continue;
         const body = s.slice(p.i, p.e).trim();
         const cls = p.role ? ROLE_CLS[p.role] : p.narr ? 't-n' : QO.includes(body[0]) ? 't-d' : plainTalk && !/[*"“「『]/.test(body) ? 't-d t-pl' : 't-x';
         const at = ` data-l="${ls}"`;
-        if (p.kind === 'li') { (ul = ul || []).push(`<li class="${cls}"${at}>${html}</li>`); continue; }
+        if (p.kind === 'li') { (ul = ul || []).push(`<li class="${cls}"${at}>${html}</li>`); blank = false; continue; }
         flushUl();
-        const ln = `<p class="${cls}${p.h ? ' h' + p.h : ''}"${at}>${html}</p>`;
-        if (bub && !p.h && /^t-[dmp]\b/.test(cls)) { const k = cls === 't-m' ? 'm' : cls === 't-p' ? 'p' : ''; out.push(bubWrap(ln, k, prevK === k)); prevK = k; }
+        const pb = blank ? ' pb' : ''; blank = false;
+        const ln = `<p class="${cls}${p.h ? ' h' + p.h : ''}${pb}"${at}>${html}</p>`;
+        if (bub && !p.h && /^t-[dmp]\b/.test(cls)) {
+            const k = cls === 't-m' ? 'm' : cls === 't-p' ? 'p' : '';
+            let i2 = p.i, e2 = p.e, h2 = html; while (i2 < e2 && /\s/.test(s[i2])) i2++; while (e2 > i2 && /\s/.test(s[e2 - 1])) e2--;
+            const qi = QO.indexOf(s[i2]);
+            if (qi >= 0 && e2 - i2 > 2 && s[e2 - 1] === QC[qi]) h2 = runs(s, i2 + 1, e2 - 1, marks) || html;   // 말풍선엔 큰따옴표 빼고 (원문 위치는 그대로)
+            out.push(bubWrap(`<p class="${cls}"${at}>${h2}</p>`, k, prevK === k, pb)); prevK = k;
+        }
         else { out.push(ln); prevK = null; }
     }
     flushUl();
@@ -1783,7 +1792,7 @@ function colorSheet(k) {
    대사 주인: 민트:/핑크: 줄은 그대로 · 아니면 케덕 답(시온) = 민트 · 내 말 = 핑크
    프사: 기본 · 일상 두 벌 · 내가 올린 사진(minjung/caveduck/img/ · 1:1 로 잘라서) 중에서 고름 */
 const IBB = { m: 'https://i.ibb.co/VYrHdHd8/IMG-6825.jpg', p: 'https://i.ibb.co/Rkb6NzhF/IMG-0550.jpg' };
-const VDEF = { fs: 15, lh: 1.6, ls: 0, g1: .8, g2: 1.15, nc: '', ni: 0, ds: 'bold', ff: 'sans', ta: 'left', pre: 'base' };
+const VDEF = { fs: 15, lh: 1.6, ls: 0, g1: .8, gn: .8, gd: .8, gp: .8, g2: 1.15, nc: '', ni: 0, ds: 'bold', ff: 'sans', ta: 'left', pre: 'base' };
 const CHDEF = { m: { name: '하시온', nc: '#237768', bt: '#1d6f60', bb: '#eef8f3' }, p: { name: '김민정', nc: '#f5bdcc', bt: '#9b3e61', bb: '#fdf2f6' } };
 const PRES = [['base', '기본'], ['daily', '일상']];
 const VNC = ['#6b6b70', '#8a7a6a', '#5b6b82', '#6f7f6a', '#8a6a7c'];
@@ -1795,28 +1804,28 @@ const LOCALIMG = {};   // 방금 올린 사진 (사이트에 올라가기 전까
 const imgSrc = p => LOCALIMG[p] || p;
 const bubMode = () => /^b[12]$/.test(vOf('ds'));
 // 대사 줄 → 말풍선 틀 (말풍선 모드일 때만) · same: 바로 앞 줄도 같은 사람 대사면 프사 · 이름 생략
-function bubWrap(line, k, same) {
+function bubWrap(line, k, same, pb) {
     const av = same ? '' : `<i class="av"><img class="am" src="${esc(imgSrc(avOf('m')))}" alt="" loading="lazy"><img class="ap" src="${esc(imgSrc(avOf('p')))}" alt="" loading="lazy"></i><span class="nm"><span class="nm-m">${esc(chOf('m').name)}</span><span class="nm-p">${esc(chOf('p').name)}</span></span>`;
-    return `<div class="cv-bb${k ? ' w-' + k : ''}${same ? ' same' : ''}">${av}${line}</div>`;
+    return `<div class="cv-bb${k ? ' w-' + k : ''}${same ? ' same' : ''}${pb || ''}">${av}${line}</div>`;
 }
 function applyView(el) {
     el = el || root; if (!el) return;
     if (el === root && st.idx && st.idx.view && !applyView.mine) VIEW = st.idx.view;
     const set = (v, x) => x == null ? el.style.removeProperty(v) : el.style.setProperty(v, x);
     set('--cv-fs', VIEW.fs != null ? VIEW.fs + 'px' : null); set('--cv-lh', VIEW.lh != null ? String(VIEW.lh) : null);
-    set('--cv-ls', VIEW.ls ? VIEW.ls + 'em' : null); set('--cv-g1', VIEW.g1 != null ? VIEW.g1 + 'em' : null); set('--cv-g2', VIEW.g2 != null ? VIEW.g2 + 'em' : null);
+    set('--cv-ls', VIEW.ls ? VIEW.ls + 'em' : null); ['g1', 'gn', 'gd', 'gp', 'g2'].forEach(k => set('--cv-' + k, VIEW[k] != null ? VIEW[k] + 'em' : null)); el.classList.toggle('cv-vgp', VIEW.gp != null);
     set('--cv-nc', VIEW.nc || null);
     ['m', 'p'].forEach(w => { const c = chOf(w); set(`--cv-${w}-nc`, c.nc); set(`--cv-${w}-bt`, c.bt); set(`--cv-${w}-bb`, c.bb); });
     ['plain', 'color', 'b1', 'b2'].forEach(d => el.classList.toggle('cv-vd-' + d, vOf('ds') === d));
     el.classList.toggle('cv-vn-i', !!VIEW.ni); el.classList.toggle('cv-vf-serif', vOf('ff') === 'serif'); el.classList.toggle('cv-vt-j', vOf('ta') === 'justify');
 }
 const VSAMPLE_Q = '*문을 열고 들어오며 숨을 고른다.*\n"늦어서 미안. 길이 막혀서."';
-const VSAMPLE = '*시온이 커피잔을 내려놓고 창밖을 본다. 햇살이 테이블 위로 길게 늘어진다.*\n*잠깐 말이 없다가, 민정 쪽으로 고개를 돌린다.*\n"오늘은 좀 늦었네."\n"기다렸어. 많이."\n*그가 웃으며 의자를 빼 준다.*';
+const VSAMPLE = '*시온이 커피잔을 내려놓고 창밖을 본다. 햇살이 테이블 위로 길게 늘어진다.*\n*잠깐 말이 없다가, 민정 쪽으로 고개를 돌린다.*\n\n"오늘은 좀 늦었네."\n"기다렸어. 많이."\n*그가 웃으며 의자를 빼 준다.*';
 function viewSheet() {
     document.querySelectorAll('.cv-vw').forEach(x => x.remove());
     const before = JSON.stringify(VIEW), dark = document.documentElement.classList.contains('theme-dark') || document.body.classList.contains('theme-dark');
     const w = document.createElement('div'); w.className = 'cv-vw' + (dark ? ' dark' : '');
-    const num = (k, v) => { const sp = { fs: .5, lh: .05, ls: .01, g1: .05, g2: .05 }[k]; return (+v).toFixed(sp < 1 ? (sp < .1 ? 2 : 1) : 0) + ({ fs: 'px', ls: 'em', g1: 'em', g2: 'em' }[k] || ''); };
+    const num = (k, v) => { const sp = { fs: .5, lh: .05, ls: .01 }[k] || .05; return (+v).toFixed(sp < 1 ? (sp < .1 ? 2 : 1) : 0) + (k === 'fs' ? 'px' : k === 'lh' ? '' : 'em'); };
     const rng = (k, lbl, min, max, step) => `<label class="cv-vr"><span>${lbl}</span><input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${vOf(k)}"><em data-o="${k}">${VIEW[k] != null ? num(k, VIEW[k]) : '기본'}</em></label>`;
     const seg = (k, lbl, opts) => `<div class="cv-vr"><span>${lbl}</span><div class="cv-vseg">${opts.map(([v, t]) => `<button type="button" data-k="${k}" data-v="${v}"${String(vOf(k)) === String(v) ? ' class="on"' : ''}>${t}</button>`).join('')}</div></div>`;
     const sw = (k, lbl, list) => `<div class="cv-vr"><span>${lbl}</span><div class="cv-vsw"><button type="button" class="cv-csw none${!VIEW[k] ? ' on' : ''}" data-k="${k}" data-v="" aria-label="기본"></button>${list.map(c => `<button type="button" class="cv-csw${String(VIEW[k] || '').toLowerCase() === c.toLowerCase() ? ' on' : ''}" data-k="${k}" data-v="${c}" style="background:${c}"></button>`).join('')}<label class="cv-csw add"><input type="color" data-k="${k}" value="${/^#[0-9a-f]{6}$/i.test(VIEW[k] || '') ? VIEW[k] : '#6b6b70'}"></label></div></div>`;
@@ -1844,8 +1853,11 @@ function viewSheet() {
                 ${sw('nc', '색', VNC)}
                 ${seg('ni', '기울임', [[0, '안 함'], [1, '기울임']])}
                 <h4>간격</h4>
-                ${rng('g2', '지문↔대사', 0, 2.5, 0.05)}
-                ${rng('g1', '연속 줄', 0, 2, 0.05)}
+                ${rng('gn', '나레↔나레', 0, 2.5, 0.05)}
+                ${rng('gd', '대사↔대사', 0, 2.5, 0.05)}
+                ${rng('g2', '나레↔대사', 0, 2.5, 0.05)}
+                ${rng('gp', '문단 사이', 0, 3, 0.05)}
+                <p class="cv-hint" style="margin:2px 2px 0;font-size:10.5px">행간 = 한 줄 안에서 넘어간 줄 사이 · 문단 사이 = 원문에 빈 줄이 있던 곳</p>
             </div>
             <div class="cv-csb"><button type="button" class="reset">기본으로</button><button type="button" class="ok">완료</button></div>`;
         applyView(w.querySelector('.cv-vprev'));
@@ -1907,7 +1919,11 @@ function imgPicker(who, pre, done) {
             VIEW = Object.assign({}, VIEW, { imgs: (VIEW.imgs || []).filter(x => x !== src) });
             if (VIEW.av) { const av = JSON.parse(JSON.stringify(VIEW.av)); Object.values(av).forEach(o => Object.keys(o).forEach(k => { if (o[k] === src) delete o[k]; })); VIEW.av = av; }
             applyView.mine = true; draw();
-            if (window.ghdb.hasToken() && !/^https?:/.test(src)) (await R()).commit('케덕 백업: 프사 사진 지움', { [src]: null }, {}).catch(() => {});
+            if (window.ghdb.hasToken() && !/^https?:/.test(src)) {   // 저장소에서도 파일 지우고 색인 view 도 바로 저장
+                const v = VIEW; try { localStorage.setItem('cvd_view', JSON.stringify(v)); } catch (er) {}
+                await work(null, '사진 지우는 중…', () => (async () => { const repo = await R(); await repo.commit('케덕 백업: 프사 사진 지움', { [src]: null }, { [IDX]: { fallback: { rooms: {} }, mutate: cur => { cur = cur || { rooms: {} }; cur.view = v; return cur; } } }); })()).catch(() => note('저장소에서 못 지웠어요'));
+                if (LOCALIMG[src]) { URL.revokeObjectURL(LOCALIMG[src]); delete LOCALIMG[src]; }
+            }
             return;
         }
         const b = e.target.closest('[data-src]'); if (b) { shut(); return done(b.dataset.src); }
@@ -2222,12 +2238,12 @@ export function init() {
                 return work(b, '지우는 중…', async () => { await saveIdx(cur => { cur.skins = (cur.skins || []).filter(x => x.id !== id); if (id === 'cave') cur.caveOff = true; return cur; }, '케덕 백업: 상태창 지움'); await again(); });
             }
         } catch (er) { return note('저장 실패: ' + (er.message || er)); }
-        if (a === 'loader') { const ok = await copy(loaderCode(b.dataset.v)); flashBtn(b, ok); return note(ok ? `북마크 ${b.dataset.v === 'all' ? 2 : 1} 복사했어요 · 북마크 주소에 붙여넣기` : '복사가 안 됐어요'); }
+        if (a === 'loader') { const ok = await copy(loaderCode(b.dataset.v)); flashBtn(b, ok); return note(ok ? `북마크 ${{ all: 2, new: 3 }[b.dataset.v] || 1} 복사했어요 · 북마크 주소에 붙여넣기` : '복사가 안 됐어요'); }
         if (a === 'probe-old' || a === 'full') {
             const code = a === 'full' ? FULL && fullOf(b.dataset.v) : PROBE;
             if (!code) { flashBtn(b, null); return; }   // 아직 코드 받는 중 → 받으면 다시 누르기 (아이폰은 기다렸다 복사하면 막혀서)
             const ok = await copy(code); flashBtn(b, ok);
-            return note(ok ? (a === 'full' ? `전체 코드 ${b.dataset.v === 'all' ? 2 : 1} 복사했어요` : '테스트 코드 복사했어요 · 북마크 주소에 붙여넣고 케덕 대화방에서 한 번 누르기') : '복사가 안 됐어요');
+            return note(ok ? (a === 'full' ? `전체 코드 ${{ all: 2, new: 3 }[b.dataset.v] || 1} 복사했어요` : '테스트 코드 복사했어요 · 북마크 주소에 붙여넣고 케덕 대화방에서 한 번 누르기') : '복사가 안 됐어요');
         }
         if (a === 'paste') {
             const ta = root.querySelector('#cv-paste');

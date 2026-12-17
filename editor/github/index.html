@@ -263,17 +263,31 @@
                     </div>
                     <div style="display: flex; flex-direction: column; gap: 6px;">
                         <div style="display: flex; justify-content: space-between; align-items: center;">
-                            <label style="font-size: 11px; color: var(--text-muted); font-weight: 600;">지문/대사 간격</label>
+                            <label style="font-size: 11px; color: var(--text-muted); font-weight: 600;">나레이션 ↔ 나레이션</label>
+                            <span id="narrGapVal" style="font-size: 11px; color: var(--primary); font-weight: bold; font-family: monospace;">5px</span>
+                        </div>
+                        <input type="range" min="0" max="40" step="1" value="5" id="narrGapSlider" oninput="document.getElementById('narrGapVal').innerText = this.value + 'px'; updateLayoutSetting('narrGap', this.value);" style="accent-color: var(--primary); cursor: pointer;">
+                    </div>
+                    <div style="display: flex; flex-direction: column; gap: 6px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <label style="font-size: 11px; color: var(--text-muted); font-weight: 600;">대사 ↔ 대사 (같은 사람)</label>
+                            <span id="diagGapVal" style="font-size: 11px; color: var(--primary); font-weight: bold; font-family: monospace;">5px</span>
+                        </div>
+                        <input type="range" min="0" max="40" step="1" value="5" id="diagGapSlider" oninput="document.getElementById('diagGapVal').innerText = this.value + 'px'; updateLayoutSetting('diagGap', this.value);" style="accent-color: var(--primary); cursor: pointer;">
+                    </div>
+                    <div style="display: flex; flex-direction: column; gap: 6px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center;">
+                            <label style="font-size: 11px; color: var(--text-muted); font-weight: 600;">나레이션 ↔ 대사 · 화자 바뀔 때</label>
                             <span id="blockGapVal" style="font-size: 11px; color: var(--primary); font-weight: bold; font-family: monospace;">16px</span>
                         </div>
                         <input type="range" min="0" max="40" step="1" value="16" id="blockGapSlider" oninput="document.getElementById('blockGapVal').innerText = this.value + 'px'; updateLayoutSetting('blockGap', this.value);" style="accent-color: var(--primary); cursor: pointer;">
                     </div>
                     <div style="display: flex; flex-direction: column; gap: 6px;">
                         <div style="display: flex; justify-content: space-between; align-items: center;">
-                            <label style="font-size: 11px; color: var(--text-muted); font-weight: 600;">내부 간격 (연속)</label>
-                            <span id="innerGapVal" style="font-size: 11px; color: var(--primary); font-weight: bold; font-family: monospace;">5px</span>
+                            <label style="font-size: 11px; color: var(--text-muted); font-weight: 600;">문단 사이 (블록 안 줄바꿈)</label>
+                            <span id="paraGapVal" style="font-size: 11px; color: var(--primary); font-weight: bold; font-family: monospace;">0px</span>
                         </div>
-                        <input type="range" min="0" max="40" step="1" value="5" id="innerGapSlider" oninput="document.getElementById('innerGapVal').innerText = this.value + 'px'; updateLayoutSetting('innerGap', this.value);" style="accent-color: var(--primary); cursor: pointer;">
+                        <input type="range" min="0" max="30" step="1" value="0" id="paraGapSlider" oninput="document.getElementById('paraGapVal').innerText = this.value + 'px'; updateLayoutSetting('paraGap', this.value);" style="accent-color: var(--primary); cursor: pointer;">
                     </div>
                     <div style="display: flex; flex-direction: column; gap: 6px; grid-column: 1 / -1;">
                         <label style="font-size: 11px; color: var(--text-muted); font-weight: 600;">줄바꿈 방식</label>
@@ -386,8 +400,8 @@
     <button type="button" class="tb-circle" style="background: #ffe5e5; color: #d70015;" onclick="deleteBlockFromPreview()" title="문단 삭제">🗑️</button>
 </div>
 <!-- 분할된 자바스크립트 파일 연결 (순서 엄수) -->
-<script src="script.js"></script>
-<script src="render.js"></script>
+<script src="script.js?v=2"></script>
+<script src="render.js?v=2"></script>
 <script src="toolbar.js"></script>
 </body>
 </html>

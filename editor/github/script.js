@@ -16,7 +16,10 @@ let currentInlineFontSize = 13;
 let currentLineHeight = 1.6;
 let currentLetterSpacing = -0.02; // em
 let currentBlockGap = 16; // 💡 [수정] 기본 문단 간격 (px)
-let currentInnerGap = 5;  // 💡 [수정] 기본 내부 간격 (px) - 연속된 화자/나레이션 등
+let currentInnerGap = 5;  // 💡 [수정] 기본 내부 간격 (px) - 연속된 화자/나레이션 등 (예전 값 · 아래 둘로 나눔)
+let currentNarrGap = 5;   // 나레이션 ↔ 나레이션 (px)
+let currentDiagGap = 5;   // 대사 ↔ 대사 · 같은 사람 연속 (px)
+let currentParaGap = 0;   // 한 블록 안 줄바꿈(문단) 사이 (px) · 0 이면 예전처럼 <br>
 let currentWordBreak = 'break-all'; // 줄바꿈 방식 기본값을 글자 단위로 설정
 
 // == 전체 히스토리(Undo/Redo) 관리를 위한 전역 변수 ==
@@ -232,6 +235,14 @@ function changeFontSize(delta) {
         currentBlockGap = Math.round(currentBlockGap * ratio);
         
         currentInnerGap = Math.round(currentInnerGap * ratio);
+        currentNarrGap = Math.round(currentNarrGap * ratio);
+        currentDiagGap = Math.round(currentDiagGap * ratio);
+        currentParaGap = Math.round(currentParaGap * ratio);
+        [['narrGap', currentNarrGap], ['diagGap', currentDiagGap], ['paraGap', currentParaGap]].forEach(([k, v]) => {
+            let sl = document.getElementById(k + 'Slider'), vl = document.getElementById(k + 'Val');
+            if (sl) sl.value = v;
+            if (vl) vl.innerText = v + 'px';
+        });
         
         let gapSlider = document.getElementById('blockGapSlider');
         let gapVal = document.getElementById('blockGapVal');
@@ -253,6 +264,9 @@ function updateLayoutSetting(key, value) {
     if (key === 'letterSpacing') currentLetterSpacing = parseFloat(value);
     if (key === 'blockGap') currentBlockGap = parseInt(value, 10);
     if (key === 'innerGap') currentInnerGap = parseInt(value, 10);
+    if (key === 'narrGap') currentNarrGap = parseInt(value, 10);
+    if (key === 'diagGap') currentDiagGap = parseInt(value, 10);
+    if (key === 'paraGap') currentParaGap = parseInt(value, 10);
     if (key === 'wordBreak') currentWordBreak = value;
     if (typeof updateOutput === 'function') updateOutput();
 }
