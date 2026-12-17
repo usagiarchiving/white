@@ -42,6 +42,7 @@ jobs:
       VAULT_KEY: ${{ secrets.VAULT_KEY }}
       X_CLIENT_ID: ${{ secrets.X_CLIENT_ID }}
       X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
+      X_REFRESH_TOKEN: ${{ secrets.X_REFRESH_TOKEN }}   # 콘솔 '액세스 토큰 생성'의 갱신 토큰 (처음 한 번 · 바꾸면 다시 그걸로)
     steps:
       # X 코드는 30초 안에 바꿔야 해서 맨 먼저 (저장소 받기 전에)
       - name: 코드 → 토큰

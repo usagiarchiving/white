@@ -259,21 +259,13 @@
         if (!window.ghdb.hasToken()) return needToken();
         try {
             // 매번 Secret 의 Client ID 를 새로 받아 옴 (Secret 을 고쳤으면 바로 반영)
-            connecting = '연결 준비 중… (30초쯤)'; draw();
+            connecting = 'X 연결하는 중… (30초쯤)'; draw();
             var old = data.client_id;
             await runWF({ task: 'hello' });
             await load();
             if (!data.client_id || (data.auth_err && /X_CLIENT_ID/.test(data.auth_err) && data.client_id === old)) { connecting = ''; draw(); return toast(data.auth_err || 'X_CLIENT_ID Secret 을 넣어 주세요'); }
-            var v = new Uint8Array(48); crypto.getRandomValues(v);
-            var verifier = b64url(v), st = new Uint8Array(12); crypto.getRandomValues(st);
-            var state = 'x' + b64url(st);
-            var ch = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
-            var redirect = home();
-            localStorage.setItem('x_oauth', JSON.stringify({ state: state, verifier: verifier, redirect: redirect, at: Date.now() }));
-            location.href = 'https://x.com/i/oauth2/authorize?' + new URLSearchParams({
-                response_type: 'code', client_id: data.client_id, redirect_uri: redirect, scope: SCOPE,
-                state: state, code_challenge: ch, code_challenge_method: 'S256'
-            }).toString();
+            connecting = ''; draw();
+            toast(data.account && data.account.username && !data.auth_err ? '@' + data.account.username + ' 연결됐어요' : (data.auth_err || '연결하지 못했어요'));
         } catch (e) { console.error(e); connecting = ''; draw(); toast('연결을 시작하지 못했어요'); }
     }
     // X 에서 돌아온 직후 (script.js 가 이미 Actions 에 넘김): 끝날 때까지 기다렸다가 결과

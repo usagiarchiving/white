@@ -12,6 +12,7 @@
 """
 import argparse
 import base64
+import hashlib
 import json
 import os
 import re
@@ -169,6 +170,17 @@ def fresh_token(tok, patch):
     return tok
 
 
+def seeded(tok):
+    """콘솔에서 만든 갱신 토큰(Secret X_REFRESH_TOKEN)이 새것이면 그걸로 시작 (한 번 쓰면 바뀌어서 그 뒤로는 data/x-token.json)"""
+    sec = os.environ.get('X_REFRESH_TOKEN', '').strip()
+    tok = tok if isinstance(tok, dict) else {}
+    if sec:
+        h = hashlib.sha256(sec.encode()).hexdigest()[:16]
+        if tok.get('seed') != h:
+            return {'refresh_token': sec, 'seed': h}
+    return tok
+
+
 def bearer(tok):
     return {'Authorization': 'Bearer ' + tok['access_token']}
 
@@ -194,7 +206,18 @@ def cmd_hello(a):
     cid = os.environ.get('X_CLIENT_ID', '')
     if not cid:
         raise XError('저장소 Secrets 에 X_CLIENT_ID 를 넣어 주세요')
-    return {'client_id': cid, 'auth_err': ''}
+    patch = {'client_id': cid, 'auth_err': ''}
+    tok = seeded(load(TOKEN, {}))
+    if not tok.get('refresh_token'):
+        patch['auth_err'] = '콘솔에서 만든 갱신 토큰을 Secret X_REFRESH_TOKEN 에 넣어 주세요'
+        return patch
+    try:
+        tok = fresh_token(tok, patch)
+        me = http('GET', API + '/users/me', headers=bearer(tok)).get('data') or {}
+        patch['account'] = {'username': me.get('username', ''), 'name': me.get('name', ''), 'id': me.get('id', ''), 'at': now()}
+    except Exception as e:   # 새 토큰은 patch 에 남아 있음
+        patch['auth_err'] = f'연결 실패: {e}'
+    return patch
 
 
 def cmd_auth(a):
@@ -215,7 +238,7 @@ def cmd_post(a):
     if not todo:
         print('올릴 글 없음')
         return patch
-    tok = load(TOKEN, {})
+    tok = seeded(load(TOKEN, {}))
     try:
         tok = fresh_token(tok, patch)
     except Exception as e:
