@@ -520,15 +520,12 @@
 .cv-im { display: flex; flex-direction: column; gap: 3px; font-size: .95em; line-height: 1.45; }
 .cv-im .imr { display: flex; align-items: flex-end; gap: 6px; }
 .cv-im .imr.end:not(:last-child) { margin-bottom: 7px; }
-.cv-im .imb { position: relative; max-width: 74%; margin: 0 0 0 6px; padding: 7px 13px; border-radius: 18px; background: #e9e9eb; color: #000; text-align: left; overflow-wrap: anywhere; letter-spacing: -.01em; }
+.cv-im .imb { position: relative; max-width: 74%; margin: 0;   /* 꼬리 없음 (내 것 · 상대 것 둘 다) */ padding: 7px 13px; border-radius: 18px; background: #e9e9eb; color: #000; text-align: left; overflow-wrap: anywhere; letter-spacing: -.01em; }
 .cv-im .imb .r { color: inherit; }
-.cv-im .imr.end .imb::after { content: ''; position: absolute; bottom: 0; left: -5px; width: 10px; height: 16px; background: inherit;
-    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 16'%3E%3Cpath d='M10 0v16H0c5-1.5 8-6 8-12z'/%3E%3C/svg%3E") no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 16'%3E%3Cpath d='M10 0v16H0c5-1.5 8-6 8-12z'/%3E%3C/svg%3E") no-repeat; }
 .cv-im .tm { flex: 0 0 auto; font-size: 10px; line-height: 1.2; color: var(--ink-2, #8e8e93); white-space: nowrap; padding-bottom: 2px; }
 .cv-im .tm:empty::before { content: var(--hm, ''); }
 :is(.cv-t.me .cv-im .imr, .cv-t .cv-im .imr.w-me) { flex-direction: row-reverse; }
 :is(.cv-t.me .cv-im .imr, .cv-t .cv-im .imr.w-me) .imb { margin: 0; background: var(--cv-imc, #007aff); color: var(--cv-imt, #fff); }
-:is(.cv-t.me .cv-im .imr, .cv-t .cv-im .imr.w-me) .imb::after { display: none; }   /* 내 메시지는 꼬리 없음 */
 .theme-dark .cv-im .imb { background: #262628; color: #f4f4f5; }
 .theme-dark :is(.cv-t.me .cv-im .imr, .cv-t .cv-im .imr.w-me) .imb { background: var(--cv-imc, #007aff); color: var(--cv-imt, #fff); }
 /* 말풍선 · 메시지: 아이폰 사파리가 line-break:anywhere 일 때 fit-content 를 너무 좁게 잡음 → 글 너비만큼(줄 끝까지) · 줄바꿈은 낱말 단위 */
