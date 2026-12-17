@@ -1,0 +1,18 @@
+<!-- 케덕 백업 — 케이브덕 대화를 북마클릿(grab.js)으로 받아 날짜별로 보관 (원본 그대로 · 중복은 id 로 합침)
+     데이터: minjung/caveduck/index.json (방 목록) · minjung/caveduck/<세션UUID>.json (턴들) · 형식은 minjung/caveduck/README.md -->
+<link rel="stylesheet" href="category/caveduck/caveduck.css?v=1">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+
+<div class="cv" id="cv">
+    <header class="cv-top">
+        <button class="cv-back" id="cv-back" type="button" aria-label="뒤로" hidden>‹</button>
+        <h1 id="cv-title">케덕 백업</h1>
+    </header>
+    <div class="cv-msg" id="cv-msg" hidden></div>
+    <main id="cv-main"></main>
+</div>
+
+<script type="module">
+    import { init } from './category/caveduck/caveduck.js?v=1';
+    init();
+</script>
