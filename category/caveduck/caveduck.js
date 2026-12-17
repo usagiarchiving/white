@@ -1568,7 +1568,7 @@ function ask(o, msg) {
     const f = o.fields || [], m = /(지울|뺄|버릴)까요/.exec(o.msg || ''), danger = o.danger != null ? o.danger : !!m;
     const ok = o.ok || (m ? { 지울: '지우기', 뺄: '빼기', 버릴: '버리기' }[m[1]] : '확인');
     return new Promise(res => {
-        const w = document.createElement('div'); w.className = 'cv-ask' + (document.documentElement.classList.contains('theme-dark') || document.body.classList.contains('theme-dark') ? ' dark' : '');
+        const w = document.createElement('div'); w.className = 'cv-ask' + (isDark() ? ' dark' : '');
         w.innerHTML = `<div class="cv-askc" role="dialog" aria-modal="true">${o.title ? `<b>${esc(o.title)}</b>` : ''}${o.msg ? `<p>${esc(o.msg)}</p>` : ''}`
             + f.map(x => `<label>${x.label ? `<span>${esc(x.label)}</span>` : ''}<input value="${esc(x.value || '')}" placeholder="${esc(x.ph || '')}">${x.hint ? `<small>${esc(x.hint)}</small>` : ''}</label>`).join('')
             + `<div class="cv-askb"><button type="button" class="no">${esc(o.no || '취소')}</button><button type="button" class="ok${danger ? ' danger' : ''}">${esc(ok)}</button></div></div>`;
@@ -1921,7 +1921,7 @@ function applyCols() {
 }
 function colorSheet(k) {
     document.querySelectorAll('.cv-cs').forEach(x => x.remove());
-    const before = JSON.stringify(COLS[k] || null), dark = document.documentElement.classList.contains('theme-dark') || document.body.classList.contains('theme-dark');
+    const before = JSON.stringify(COLS[k] || null), dark = isDark();
     const w = document.createElement('div'); w.className = 'cv-cs' + (dark ? ' dark' : '');
     const row = (part, lbl) => `<div class="cv-csr" data-part="${part}"><span>${lbl}</span>${SW[part].map(c => `<button type="button" class="cv-csw" data-c="${c}" style="background:${c}"></button>`).join('')}<label class="cv-csw add"><input type="color"></label></div>`;
     const draw = () => {
@@ -2004,7 +2004,7 @@ async function setAct(act, id, redraw) {
     if (!window.ghdb || !window.ghdb.hasToken()) return note('이 기기에 GitHub 토큰이 없어요');
     if (!st.idx) st.idx = await (await R()).readJSON(IDX, { rooms: {} }).catch(() => ({ rooms: {} }));
     const x = vSets().find(s => s.id === id), at = new Date().toISOString();
-    if (act === 'use' && x) { VIEW = Object.assign({}, x.v, { imgs: VIEW.imgs, set: x.id }); if (!VIEW.imgs) delete VIEW.imgs; applyView.mine = true; applyView(); redraw(); return note(`'${x.name}' 설정으로 바꿨어요`); }
+    if (act === 'use' && x) { VIEW = Object.assign({}, x.v, { imgs: VIEW.imgs, set: x.id }); if (!VIEW.imgs) delete VIEW.imgs; redraw(); return note(`'${x.name}' 불러왔어요 · 저장 눌러야 반영`); }
     let msg = '', fn = null;
     if (act === 'add') {
         const r = await ask({ title: '지금 설정 저장', fields: [{ label: '이름', value: '설정 ' + (vSets().length + 1), ph: '예: 말풍선 · 명조' }], ok: '저장' }); if (!r || !r[0].trim()) return;
@@ -2017,10 +2017,13 @@ async function setAct(act, id, redraw) {
     applyView.mine = true;
     await work(null, '설정 저장 중…', async () => { await saveIdx(cur => { cur.viewSets = fn(cur.viewSets || []); return cur; }, '케덕 백업: 보기 설정 ' + msg); redraw(); note('설정 ' + msg + '했어요'); });
 }
-function viewSheet() {
+function isDark() { return document.documentElement.classList.contains('theme-dark') || document.body.classList.contains('theme-dark'); }
+const FONT_OPTS = [['sans', '고딕'], ['serif', '명조']];
+const vsRows = () => '';   // 보기 설정: 이 사이트만 있는 줄 (bang: 내 입력 배경 · 턴 정보)
+function viewSheet(o = {}) {
     document.querySelectorAll('.cv-vw').forEach(x => x.remove());
-    const before = JSON.stringify(VIEW), dark = document.documentElement.classList.contains('theme-dark') || document.body.classList.contains('theme-dark');
-    const w = document.createElement('div'); w.className = 'cv-vw' + (dark ? ' dark' : '');
+    let before = JSON.stringify(VIEW);
+    const w = document.createElement('div'); w.className = 'cv-vw' + (isDark() ? ' dark' : '') + (o.page ? ' page' : '');
     const num = (k, v) => { const sp = { fs: .5, lh: .05, ls: .01 }[k] || .05; return (+v).toFixed(sp < 1 ? (sp < .1 ? 2 : 1) : 0) + (k === 'fs' ? 'px' : k === 'lh' ? '' : 'em'); };
     const rng = (k, lbl, min, max, step) => `<label class="cv-vr"><span>${lbl}</span><input type="range" data-k="${k}" min="${min}" max="${max}" step="${step}" value="${vOf(k)}"><em data-o="${k}">${num(k, vOf(k))}</em></label>`;
     const seg = (k, lbl, opts) => `<div class="cv-vr"><span>${lbl}</span><div class="cv-vseg">${opts.map(([v, t]) => `<button type="button" data-k="${k}" data-v="${v}"${String(vOf(k)) === String(v) ? ' class="on"' : ''}>${t}</button>`).join('')}</div></div>`;
@@ -2031,18 +2034,19 @@ function viewSheet() {
         <div class="cv-vcols">${col(who, 'nc', '소설 색')}${col(who, 'bt', '말풍선 글자')}${col(who, 'bb', '말풍선 배경')}</div></div></div>`; };
     const draw = () => {
         const y = (w.querySelector('.cv-vbody') || {}).scrollTop || 0;
-        w.innerHTML = `<div class="cv-vwh"><b>보기 설정</b><span>글 · 원본은 그대로 · 보이는 모양만</span></div>
+        w.innerHTML = `<div class="cv-vwh"><b>${esc(o.title || '보기 설정')}</b><span>${esc(o.sub || '원본은 그대로 · 보이는 모양만 · 저장 눌러야 반영')}</span></div>
             <div class="cv-vprev cv">${vprevIn()}</div>
             <div class="cv-vbody">
                 <h4>대사</h4>
                 ${seg('ds', '모양', [['bold', '굵게'], ['plain', '보통'], ['color', '소설 색'], ['b1', '말풍선1'], ['b2', '말풍선2']])}
+                ${vsRows(seg)}
                 ${sw('imc', '내 메시지', ['#007aff', '#34c759', '#ffd3df', '#ffe1cc', '#fff1b8', '#d3f1e3', '#d6e8ff', '#e5dcff'])}
                 <h4>캐릭터 <small>답은 민트 · 내 말은 핑크 (민트:/핑크: 줄은 그대로)</small></h4>
                 ${seg('pre', '프사', PRES)}
                 ${chRow('m', '민트')}${chRow('p', '핑크')}
                 <h4>글자</h4>
                 ${rng('fs', '크기', 12, 21, 0.5)}
-                ${seg('ff', '글꼴', [['sans', '고딕'], ['serif', '명조']])}
+                ${seg('ff', '글꼴', FONT_OPTS)}
                 ${seg('ta', '정렬', [['left', '왼쪽'], ['justify', '양쪽']])}
                 ${rng('lh', '행간', 1.2, 2.4, 0.05)}
                 ${rng('ls', '자간', -0.08, 0.12, 0.01)}
@@ -2059,31 +2063,40 @@ function viewSheet() {
                 <div class="cv-vsets">${vSets().map(x => `<div class="cv-vset${x.id === VIEW.set ? ' on' : ''}"><button type="button" data-set="use" data-id="${esc(x.id)}">${esc(x.name)}</button><button type="button" data-set="over" data-id="${esc(x.id)}">덮어쓰기</button><button type="button" data-set="ren" data-id="${esc(x.id)}" aria-label="이름 바꾸기">✎</button><button type="button" data-set="del" data-id="${esc(x.id)}" aria-label="지우기">✕</button></div>`).join('')}
                     <button type="button" class="cv-vsadd" data-set="add">＋ 지금 설정 저장</button></div>
             </div>
-            <div class="cv-csb"><button type="button" class="reset">기본으로</button><button type="button" class="ok">완료</button></div>`;
+            <div class="cv-csb"><button type="button" class="cancel">취소</button><button type="button" class="reset">기본으로</button><button type="button" class="ok">저장</button></div>`;
         applyView(w.querySelector('.cv-vprev'));
         w.querySelector('.cv-vbody').scrollTop = y;
     };
     const prev = () => applyView(w.querySelector('.cv-vprev'));
-    const put = (k, v) => { VIEW = Object.assign({}, VIEW, { [k]: v }); if (v === '' || v == null) delete VIEW[k]; applyView.mine = true; applyView(); prev(); };
-    const putCh = (who, f, v) => { const ch = Object.assign({}, VIEW.ch || {}); ch[who] = Object.assign({}, ch[who] || {}, { [f]: v }); VIEW = Object.assign({}, VIEW, { ch }); applyView.mine = true; applyView(); prev(); };
-    const close = async () => {
+    const put = (k, v) => { VIEW = Object.assign({}, VIEW, { [k]: v }); if (v === '' || v == null) delete VIEW[k]; prev(); };
+    const putCh = (who, f, v) => { const ch = Object.assign({}, VIEW.ch || {}); ch[who] = Object.assign({}, ch[who] || {}, { [f]: v }); VIEW = Object.assign({}, VIEW, { ch }); prev(); };
+    const undo = () => { const im = VIEW.imgs; VIEW = JSON.parse(before); if (im) VIEW.imgs = im; else delete VIEW.imgs; };   // 올린 사진 목록은 남김
+    const shut = () => { if (o.page) return; w.classList.add('out'); setTimeout(() => w.remove(), 170); document.removeEventListener('pointerdown', away, true); };
+    const close = async (save, btn) => {
         if (document.querySelector('.cv-crop, .cv-ipk')) return;
-        w.classList.add('out'); setTimeout(() => w.remove(), 170); document.removeEventListener('pointerdown', away, true);
-        if (JSON.stringify(VIEW) === before) return;
+        if (!save) { undo(); if (o.page) return draw(); shut(); return o.cancel && o.cancel(); }
+        if (o.done) { shut(); const v = VIEW; return work(btn || null, '저장 중…', () => o.done(v)); }
+        if (JSON.stringify(VIEW) === before) { shut(); return note('바뀐 게 없어요'); }
+        const ov = JSON.parse(before || '{}'); before = JSON.stringify(VIEW); shut();
+        applyView.mine = true; applyView();
         try { localStorage.setItem('cvd_view', JSON.stringify(VIEW)); } catch (e) {}
-        const o = JSON.parse(before || '{}');
-        if (st.room && st.data && ['ds', 'ch', 'av', 'pre'].some(k => JSON.stringify(o[k]) !== JSON.stringify(VIEW[k]))) { const y = window.scrollY; await render(); window.scrollTo(0, y); }   // 말풍선 · 프사 · 이름은 다시 그림
-        if (window.ghdb && window.ghdb.hasToken()) { const v = VIEW; await saveIdx(cur => { cur.view = v; return cur; }, '케덕 백업: 보기 설정').catch(() => {}); }
-        note('보기 설정 저장했어요');
+        await work(o.page ? btn : null, '저장 중…', async () => {
+            if (st.room && st.data && ['ds', 'ch', 'av', 'pre'].some(k => JSON.stringify(ov[k]) !== JSON.stringify(VIEW[k]))) { const y = window.scrollY; await render(); window.scrollTo(0, y); }   // 말풍선 · 프사 · 이름은 다시 그림
+            if (window.ghdb && window.ghdb.hasToken()) { const v = VIEW; await saveIdx(cur => { cur.view = v; return cur; }, '케덕 백업: 보기 설정', 1).catch(() => {}); }
+            note('보기 설정 저장했어요');
+        });
     };
-    const away = e => { if (!w.contains(e.target) && !e.target.closest('.cv-crop, .cv-ipk, .cv-ask')) close(); };
+    const away = e => { if (!w.contains(e.target) && !e.target.closest('.cv-crop, .cv-ipk, .cv-ask')) close(false); };
     w.addEventListener('click', e => {
         const sb = e.target.closest('[data-set]'); if (sb) return setAct(sb.dataset.set, sb.dataset.id, draw);
         const pk = e.target.closest('[data-pick]'); if (pk) return imgPicker(pk.dataset.pick, vOf('pre'), src => { const av = Object.assign({}, VIEW.av || {}); av[vOf('pre')] = Object.assign({}, av[vOf('pre')] || {}, { [pk.dataset.pick]: src }); put('av', av); draw(); });
         const b = e.target.closest('button[data-k]');
         if (b) { const k = b.dataset.k, v = b.dataset.v; put(k, k === 'ni' ? +v : v); return draw(); }
-        if (e.target.closest('.reset')) { const keep = { ch: VIEW.ch, av: VIEW.av, imgs: VIEW.imgs }; VIEW = {}; Object.keys(keep).forEach(k => { if (keep[k]) VIEW[k] = keep[k]; }); applyView.mine = true; applyView(); return draw(); }   // 캐릭터 · 프사 · 올린 사진은 남김
-        if (e.target.closest('.ok')) close();
+        const cb = e.target.closest('.cancel, .ok'); if (cb) return close(cb.classList.contains('ok'), cb);
+        if (e.target.closest('.reset')) {   // 글 하나: 모든 글 기본으로 · 아니면 기본값 (캐릭터 · 프사 · 올린 사진은 남김)
+            const keep = o.reset ? JSON.parse(JSON.stringify(o.reset)) : { ch: VIEW.ch, av: VIEW.av };
+            keep.imgs = VIEW.imgs; VIEW = {}; Object.keys(keep).forEach(k => { if (keep[k]) VIEW[k] = keep[k]; }); return draw();
+        }
     });
     w.addEventListener('input', e => {
         const t = e.target;
@@ -2094,13 +2107,13 @@ function viewSheet() {
         const o = w.querySelector(`[data-o="${k}"]`); if (o) o.textContent = num(k, t.value);
     });
     w.addEventListener('change', e => { if (e.target.type === 'color' && e.target.dataset.k) draw(); });
-    draw(); document.body.appendChild(w);
-    setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
+    draw(); (o.page || document.body).appendChild(w);
+    if (!o.page) setTimeout(() => document.addEventListener('pointerdown', away, true), 0);
 }
 // 프사 고르기: 에디터 기본 사진 + 내가 올린 사진 (＋ 올리기 → 1:1 자르기)
 function imgPicker(who, pre, done) {
     document.querySelectorAll('.cv-ipk').forEach(x => x.remove());
-    const dark = document.documentElement.classList.contains('theme-dark') || document.body.classList.contains('theme-dark');
+    const dark = isDark();
     const p = document.createElement('div'); p.className = 'cv-ipk' + (dark ? ' dark' : '');
     const cur = avOf(who, pre), name = chOf(who).name, preName = (PRES.find(x => x[0] === pre) || [, ''])[1];
     const draw = () => {
