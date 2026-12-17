@@ -13,44 +13,8 @@ const roomPath = uuid => `minjung/caveduck/${uuid}.json`;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 let root, main, st = { room: null, data: null, idx: null };
 
-/* ---------------- 저장소 ----------------
-   케덕 백업은 따로 저장소(usagiarchiving/caveduck · 비공개)에 · 경로는 같음(minjung/… 라 잠금 규칙도 같음)
-   토큰이 그 저장소에 못 들어가면 예전처럼 사이트 저장소에 (위에 안내) · 처음 들어가면 사이트 저장소에 있던 것을 옮겨 옴 */
-const CAVE_REPO = 'caveduck';
-let repoP = null;
-const R = () => repoP || (repoP = pickRepo().catch(e => { repoP = null; throw e; }));
-async function pickRepo() {
-    const home = window.ghdb.repo();
-    if (!window.ghdb.hasToken()) { st.repoNote = '이 기기에 GitHub 토큰이 없어서 읽기만 돼요'; return home; }
-    const cave = window.ghdb.repo(CAVE_REPO);
-    let ok = null; try { ok = await cave.api('', { allow404: true }); } catch (e) {}
-    if (!ok) { st.repoNote = `토큰이 '${CAVE_REPO}' 저장소에 못 들어가요 · GitHub 토큰 설정에서 ${CAVE_REPO} 저장소를 추가해 주세요 (그때까지는 사이트 저장소에 저장)`; return home; }
-    st.repoNote = '';
-    await moveOld(home, cave);
-    return cave;
-}
-// 사이트 저장소(white)에 있던 케덕 백업 → caveduck 저장소로 한 번 옮기고 white 에서는 지움
-async function moveOld(home, cave) {
-    const oldIdx = await home.readJSON(IDX, null).catch(() => null);
-    if (!oldIdx || !oldIdx.rooms) return;
-    const newIdx = await cave.readJSON(IDX, null).catch(() => null);
-    note('케덕 백업을 따로 저장소로 옮기는 중…');
-    const files = { [IDX]: newIdx ? Object.assign({}, oldIdx, newIdx, { rooms: Object.assign({}, oldIdx.rooms, newIdx.rooms || {}), skins: (newIdx.skins || []).concat((oldIdx.skins || []).filter(x => !(newIdx.skins || []).some(y => y.id === x.id))) }) : oldIdx };
-    for (const id of Object.keys(oldIdx.rooms)) {
-        const room = await home.readJSON(roomPath(id), null).catch(() => null);
-        if (!room) continue;
-        files[roomPath(id)] = room;
-        for (const m of Object.keys(room.months || {})) {
-            const mf = await home.readJSON(monthPath(id, m), null).catch(() => null);
-            if (mf) files[monthPath(id, m)] = mf;
-        }
-    }
-    const j = {}; for (const p in files) j[p] = { fallback: null, mutate: () => files[p] };
-    await cave.commit('케덕 백업: 사이트 저장소에서 옮겨 옴', {}, j);
-    const del = {}; for (const p in files) del[p] = null;
-    await home.commit('케덕 백업: caveduck 저장소로 옮김', del, {});
-    note('케덕 백업을 따로 저장소(caveduck)로 옮겼어요');
-}
+// 저장소: 사이트 저장소(white)의 minjung/caveduck/ 폴더 (잠금 대상 · 암호화)
+const R = async () => window.ghdb.repo();
 
 /* ---------------- 턴 → 글 (grab.js 와 같게) ---------------- */
 function pick(obj, prefer) {
@@ -214,6 +178,7 @@ function listen() {
         if (e.data.type !== 'cvd-data' || window.__cvdBusy) return;
         window.__cvdBusy = true;
         note('케덕에서 ' + e.data.turns.length + '턴 받는 중…');
+        const ld = root.querySelector('#cv-load'); ld.querySelector('span').textContent = '케덕 백업 저장 중…'; ld.hidden = false;
         try {
             const r = await save(e.data);
             reply(Object.assign({ type: 'cvd-saved' }, r));
@@ -222,12 +187,25 @@ function listen() {
         } catch (er) {
             reply({ type: 'cvd-error', msg: er.message || String(er) });
             note('저장 실패: ' + (er.message || er));
-        } finally { window.__cvdBusy = false; }
+        } finally { window.__cvdBusy = false; ld.hidden = true; }
     });
     // 북마클릿이 연 창이면 먼저 '준비됐어요'
     try { if (window.opener) window.opener.postMessage({ type: 'cvd-ready' }, 'https://caveduck.io'); } catch (e) {}
 }
 function note(t) { const m = root.querySelector('#cv-msg'); m.hidden = !t; m.textContent = t || ''; }
+// 한 번에 하나만: 요청이 끝날 때까지 다른 버튼은 안 먹고, 위에 '저장 중' 동그라미 · 누른 버튼에도 동그라미
+let BUSY = false;
+async function work(btn, label, fn) {
+    if (BUSY) { note('앞에 누른 게 아직 처리 중이에요 · 잠깐만요'); return; }
+    BUSY = true;
+    const ld = root.querySelector('#cv-load');
+    ld.querySelector('span').textContent = label || '저장 중…'; ld.hidden = false;
+    root.classList.add('cv-busy');
+    if (btn) btn.classList.add('busy');
+    try { return await fn(); }
+    catch (er) { note('실패: ' + (er && er.message || er)); }
+    finally { BUSY = false; ld.hidden = true; root.classList.remove('cv-busy'); if (btn && btn.isConnected) btn.classList.remove('busy'); }
+}
 
 /* ---------------- 북마클릿 코드 ---------------- */
 function grabUrl() { return location.origin + location.pathname.replace(/[^/]*$/, '') + 'category/caveduck/grab.js'; }
@@ -260,7 +238,7 @@ async function render() {
         st.idx = await (await R()).readJSON(IDX, { rooms: {} }).catch(() => ({ rooms: {} }));
         if (st.room) return;
         const rooms = Object.entries(st.idx.rooms || {}).sort((a, b) => (b[1].at || '') < (a[1].at || '') ? -1 : 1);
-        main.innerHTML = (st.repoNote ? `<p class="cv-warn">${esc(st.repoNote)}</p>` : '') + `
+        main.innerHTML = `
             <section class="cv-list">${rooms.length ? rooms.map(([id, r]) => `
                 <button class="cv-room" data-room="${esc(id)}"><b>${esc(r.char || '이름 없음')}</b>
                 <span>${r.count || 0}턴 · ${esc(r.first ? (r.first === r.last ? r.first : r.first + ' ~ ' + r.last) : '날짜 없음')}</span></button>`).join('')
@@ -300,16 +278,18 @@ async function render() {
     const sd = storyDays(st.data.turns);
     st.data.turns.forEach((t, i) => { const k = sd[i] || '날짜 없음'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); });
     const keys = [...groups.keys()].sort().reverse();   // 이야기 속 날짜 · 최근 날짜가 위
+    st.groups = groups;
     if (!st.open) st.open = new Set(keys.slice(0, 1));
     unmountSkins();
     main.innerHTML = memBox() + skinBar() + (keys.map(k => `
-        <details class="cv-day" data-day="${esc(k)}"${st.open.has(k) ? ' open' : ''}><summary><b>${esc(k === '날짜 없음' ? k : kDate(k))}</b><span>${groups.get(k).length}턴</span></summary>
+        <details class="cv-day" data-day="${esc(k)}"${st.open.has(k) ? ' open' : ''}><summary><b>${esc(k === '날짜 없음' ? k : kDate(k))}</b><span>${groups.get(k).length}턴</span><button class="cv-del" data-act="del-day" data-v="${esc(k)}">이 날 지우기</button></summary>
         ${groups.get(k).map(t => { const x = view(t); return `
-            ${x.q && x.q.trim() !== '...' ? `<div class="cv-t me" data-tid="${esc(t.id)}" data-part="q"><i>${esc(user)} · ${storyTime(t) || hm(t.at)}${t.edit && t.edit.q != null ? ' · 고침' : ''}</i><p>${esc(x.q)}</p></div>` : ''}
-            ${x.a ? `<div class="cv-t" data-tid="${esc(t.id)}" data-part="a"><i>${esc(x.name || char)}${x.greeting ? ' · 첫 인사' : ''}${t.edit && t.edit.a != null ? ' · 고침' : ''}${t.prev ? ' · 케덕에서 바뀐 적 있음' : ''}</i><p>${esc(x.a)}</p></div>` : ''}
+            ${x.q && x.q.trim() !== '...' ? `<div class="cv-t me" data-tid="${esc(t.id)}" data-part="q"><i>${esc(user)} · ${storyTime(t) || hm(t.at)}${t.edit && t.edit.q != null ? ' · 고침' : ''}<button class="cv-del" data-act="del-turn" data-v="${esc(t.id)}">이 턴 지우기</button></i><p>${esc(x.q)}</p></div>` : ''}
+            ${x.a ? `<div class="cv-t" data-tid="${esc(t.id)}" data-part="a"><i>${esc(x.name || char)}${x.greeting ? ' · 첫 인사' : ''}${t.edit && t.edit.a != null ? ' · 고침' : ''}${t.prev ? ' · 케덕에서 바뀐 적 있음' : ''}${x.q && x.q.trim() !== '...' ? '' : `<button class="cv-del" data-act="del-turn" data-v="${esc(t.id)}">이 턴 지우기</button>`}</i><p>${esc(x.a)}</p></div>` : ''}
             ${statusHtml(t)}`; }).join('')}
         </details>`).join('') || '<p class="cv-empty">턴이 없어요</p>') +
-        (moreMonths().length ? `<div class="cv-btns cv-more"><button class="sub" data-act="month">이전 달 불러오기 · ${esc(moreMonths()[0])}</button></div>` : '');
+        (moreMonths().length ? `<div class="cv-btns cv-more"><button class="sub" data-act="month">이전 달 불러오기 · ${esc(moreMonths()[0])}</button></div>` : '') +
+        `<div class="cv-btns cv-roomdel"><button class="sub" data-act="del-room">이 방 백업 전부 지우기</button></div>`;
     watchStatus();
 }
 // 달별 파일: 최근 달부터 하나씩
@@ -527,6 +507,45 @@ function redrawMem() {
     if (tmp.firstElementChild) old.replaceWith(tmp.firstElementChild);
 }
 
+/* ---------------- 지우기 (테스트용 · 케덕에서 다시 받으면 다시 생김) ---------------- */
+async function delTurns(ids) {
+    ids = ids.map(String);
+    const repo = await R(), uuid = st.room, now = new Date().toISOString();
+    const byPath = {};
+    for (const t of st.data.turns) if (ids.includes(String(t.id))) { const m = st.legacy ? '' : monthOf(t); (byPath[m] = byPath[m] || []).push(String(t.id)); }
+    const j = {}, sums = {};
+    let total = {};
+    if (st.legacy) {
+        j[roomPath(uuid)] = { fallback: null, mutate: cur => { cur.turns = (cur.turns || []).filter(t => !ids.includes(String(t.id))); const d = storyDays(cur.turns).filter(Boolean).sort(); total = { count: cur.turns.length, first: d[0] || '', last: d[d.length - 1] || '' }; return cur; } };
+    } else {
+        for (const m in byPath) j[monthPath(uuid, m)] = { fallback: null, mutate: cur => {
+            cur = cur || { turns: [] }; cur.turns = (cur.turns || []).filter(t => !byPath[m].includes(String(t.id)));
+            const d = storyDays(cur.turns).filter(Boolean).sort(); sums[m] = { count: cur.turns.length, first: d[0] || '', last: d[d.length - 1] || '' };
+            return cur;
+        } };
+        j[roomPath(uuid)] = { fallback: null, mutate: cur => {
+            cur = cur || { uuid }; cur.months = Object.assign({}, cur.months || {}, sums);
+            const ms = Object.values(cur.months), f = ms.map(x => x.first).filter(Boolean).sort(), l = ms.map(x => x.last).filter(Boolean).sort();
+            total = { count: ms.reduce((a, x) => a + (x.count || 0), 0), first: f[0] || '', last: l[l.length - 1] || '' };
+            cur.updated_at = now; return cur;
+        } };
+    }
+    j[IDX] = { fallback: { rooms: {} }, mutate: cur => { cur = cur || { rooms: {} }; if (cur.rooms && cur.rooms[uuid]) Object.assign(cur.rooms[uuid], total); return cur; } };
+    const out = await repo.commit(`케덕 백업: ${ids.length}턴 지움`, {}, j);
+    st.idx = out[IDX];
+    st.data.turns = st.data.turns.filter(t => !ids.includes(String(t.id)));
+    if (!st.legacy) { for (const m in byPath) st.mt[m] = out[monthPath(uuid, m)].turns; st.data.months = out[roomPath(uuid)].months; }
+    note(`${ids.length}턴 지웠어요 · 케덕에서 다시 보내면 다시 들어와요`);
+}
+async function delRoom() {
+    const repo = await R(), uuid = st.room;
+    const files = { [roomPath(uuid)]: null };
+    if (!st.legacy) Object.keys(st.data.months || {}).forEach(m => { files[monthPath(uuid, m)] = null; });
+    await repo.commit('케덕 백업: 방 지움 ' + (st.data.char || uuid.slice(0, 8)), files, { [IDX]: { fallback: { rooms: {} }, mutate: cur => { cur = cur || { rooms: {} }; if (cur.rooms) delete cur.rooms[uuid]; return cur; } } });
+    st.room = null; st.data = null; st.open = null; st.idx = null;
+    note('방 백업을 지웠어요');
+}
+
 /* ---------------- 바로 고치기 ----------------
    떠 있는 ✎ → 지금 화면 가운데 있는 글을 그 자리에서 고침 → ✓ 저장 (스크롤 그대로)
    고친 글은 turn.edit 에 (케덕 원본 data 는 그대로 · 케덕에서 다시 받아도 내 고침 유지) */
@@ -596,7 +615,7 @@ export function init() {
     listen();
     fullCode().then(c => { FULL = c; }, () => {});
     root.querySelector('#cv-back').addEventListener('click', () => { st.room = null; st.data = null; st.open = null; render(); });
-    root.querySelector('#cv-fab').addEventListener('click', () => { if (st.editing) saveEdit(); else startEdit(); });
+    root.querySelector('#cv-fab').addEventListener('click', e => { if (st.editing) work(e.currentTarget, '고친 글 저장 중…', saveEdit); else startEdit(); });
     root.querySelector('#cv-fabx').addEventListener('click', () => endEdit());
     root.addEventListener('toggle', e => {
         const d = e.target;
@@ -614,18 +633,21 @@ export function init() {
         const b = e.target.closest('[data-act]'); if (!b) return;
         const a = b.dataset.act;
         const again = async () => { const y = window.scrollY; await render(); window.scrollTo(0, y); };
+        if (['mem', 'del-day'].includes(a)) e.preventDefault();   // 접는 줄 안 버튼: 펼치고 접히지 않게
+        if (a === 'mem') return work(b, '시온 기억 저장 중…', () => toggleMem(b.dataset.v));
+        if (a === 'month') return work(b, '불러오는 중…', async () => { await loadMonth(); await again(); });
+        if (a === 'del-turn') { if (!confirm('이 턴(내 말 + 답 + 상태창)을 지울까요?')) return; return work(b, '지우는 중…', async () => { endEdit(true); await delTurns([b.dataset.v]); await again(); }); }
+        if (a === 'del-day') { const ts = (st.groups && st.groups.get(b.dataset.v)) || []; if (!ts.length || !confirm(`${b.dataset.v} 의 ${ts.length}턴을 지울까요?`)) return; return work(b, '지우는 중…', async () => { endEdit(true); await delTurns(ts.map(t => t.id)); await again(); }); }
+        if (a === 'del-room') { if (!confirm('이 방 백업을 전부 지울까요? (케덕에서 다시 보내면 다시 생겨요)')) return; return work(b, '지우는 중…', async () => { endEdit(true); await delRoom(); await render(); }); }
         try {
-            if (a === 'mem') { e.preventDefault(); await toggleMem(b.dataset.v); return; }
-            if (a === 'month') { b.disabled = true; b.textContent = '불러오는 중…'; await loadMonth(); return again(); }
             if (a === 'skin-new') return skinForm();
             if (a === 'skin-edit') { const sk = allSkins().find(x => x.id === b.dataset.v); return skinForm(sk && { id: sk.id, name: sk.name, kind: sk.kind, code: sk.code, map: sk.map || {} }); }
             if (a === 'skin-cancel') { root.querySelector('#cv-skform').innerHTML = ''; return; }
-            if (a === 'skin-save') { await skinSave(b.closest('.cv-skf')); return again(); }
+            if (a === 'skin-save') return work(b, '상태창 저장 중…', async () => { await skinSave(b.closest('.cv-skf')); await again(); });
             if (a === 'skin-del') {
                 const id = b.dataset.v, sk = allSkins().find(x => x.id === id);
                 if (!confirm(`상태창 '${sk ? sk.name : ''}'을 지울까요?`)) return;
-                await saveIdx(cur => { cur.skins = (cur.skins || []).filter(x => x.id !== id); if (id === 'cave') cur.caveOff = true; return cur; }, '케덕 백업: 상태창 지움');
-                return again();
+                return work(b, '지우는 중…', async () => { await saveIdx(cur => { cur.skins = (cur.skins || []).filter(x => x.id !== id); if (id === 'cave') cur.caveOff = true; return cur; }, '케덕 백업: 상태창 지움'); await again(); });
             }
         } catch (er) { return note('저장 실패: ' + (er.message || er)); }
         if (a === 'loader') note((await copy(loaderCode())) ? '복사했어요 · 북마크 주소에 붙여넣기' : '복사가 안 됐어요');
@@ -633,9 +655,7 @@ export function init() {
         if (a === 'paste') {
             const ta = root.querySelector('#cv-paste');
             let pk; try { pk = JSON.parse(ta.value.trim()); } catch (er) { return note('케덕 백업 내용이 아니에요'); }
-            note('저장 중…');
-            try { const r = await save(pk); ta.value = ''; note(`저장했어요 · 새로 ${r.added}턴${r.changed ? ` · 바뀐 ${r.changed}턴` : ''} · 중복 ${r.same}턴`); st.room = pk.uuid; st.data = null; render(); }
-            catch (er) { note('저장 실패: ' + (er.message || er)); }
+            return work(b, '케덕 백업 저장 중…', async () => { const r = await save(pk); ta.value = ''; note(`저장했어요 · 새로 ${r.added}턴${r.changed ? ` · 바뀐 ${r.changed}턴` : ''} · 중복 ${r.same}턴`); st.room = pk.uuid; st.data = null; st.open = null; await render(); });
         }
     });
     render();

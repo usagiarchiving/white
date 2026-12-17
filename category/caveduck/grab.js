@@ -263,14 +263,14 @@
         };
     }
     function send() {
-        if (!S.chats.length) return;
-        var pk = packet(), done = false, tries = 0;
+        if (!S.chats.length) { unbusy(); return; }
+        var pk = packet(), done = false, tries = 0, sent = false;
         var w = window.open(SITE + '/#caveduck', 'cvd_home');
-        if (!w) { say('새 창이 막혔어요. 다시 눌러 주세요.'); return; }
-        say('갠홈 여는 중… (잠금이 있으면 풀어 주세요)');
+        if (!w) { unbusy(); say('새 창이 막혔어요. 다시 눌러 주세요.'); return; }
+        say('갠홈 여는 중… (잠금이 있으면 풀어 주세요) · 저장될 때까지 기다려 주세요');
         function onMsg(e) {
             if (e.origin !== SITE || !e.data || typeof e.data !== 'object') return;
-            if (e.data.type === 'cvd-ready' && !done) { e.source.postMessage(pk, SITE); }
+            if (e.data.type === 'cvd-ready' && !done && !sent) { sent = true; e.source.postMessage(pk, SITE); say('갠홈에 보내는 중… 저장될 때까지 기다려 주세요'); }
             if (e.data.type === 'cvd-saved') { done = true; cleanup(); say('갠홈에 저장했어요 · 새로 ' + e.data.added + '턴' + (e.data.changed ? ' · 바뀐 ' + e.data.changed + '턴' : '') + ' · 중복 ' + e.data.same + '턴'); }
             if (e.data.type === 'cvd-error') { done = true; cleanup(); say('저장 실패: ' + e.data.msg); }
         }
@@ -279,7 +279,7 @@
             if (++tries > 400 || w.closed) { cleanup(); if (!done) fallback(); return; }
             try { w.postMessage({ type: 'cvd-hello' }, SITE); } catch (e) {}
         }, 700);
-        function cleanup() { clearInterval(iv); window.removeEventListener('message', onMsg); }
+        function cleanup() { clearInterval(iv); window.removeEventListener('message', onMsg); unbusy(); }
         window.addEventListener('message', onMsg);
         function fallback() {
             // 자동 전달이 안 됐을 때: 백업 내용을 복사해서 갠홈 → 케덕 백업 → 붙여넣기 (복사는 버튼을 눌러야 됨)
@@ -324,6 +324,11 @@
         '.dot{display:none;position:relative;width:52px;height:52px;border-radius:50%;background:#111;color:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.06),0 6px 20px rgba(0,0,0,.18);align-items:center;justify-content:center;animation:in .26s cubic-bezier(.23,1,.32,1)}' +
         '.dot svg{width:22px;height:22px}.dot em{position:absolute;right:-4px;top:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:99px;background:#fff;color:#111;font:700 10.5px/20px Pretendard,-apple-system,sans-serif;font-style:normal;box-shadow:0 0 0 1px rgba(0,0,0,.08)}' +
         '.fold .p{display:none}.fold .dot{display:flex}' +
+        '.busy button:not(.busy):not(.r):not(.dot){opacity:.45}.ic button.busy i{position:relative}.ic button.busy i svg{opacity:0}' +
+        '.ic button.busy i::after,.m.busy::after,.dot::before{content:"";position:absolute;width:18px;height:18px;border-radius:50%;border:2px solid rgba(127,127,127,.3);border-top-color:currentColor;animation:sp .7s linear infinite}' +
+        '.dot::before{display:none;width:58px;height:58px;left:-3px;top:-3px;border-color:transparent;border-top-color:#111}.busy .dot::before{display:block}' +
+        '.m.busy{position:relative;color:transparent}.m.busy::after{left:50%;top:50%;margin:-9px 0 0 -9px;border-top-color:#fff}' +
+        '@keyframes sp{to{transform:rotate(360deg)}}' +
         '</style><div class="w" id="w"><button class="dot" data-a="unfold" aria-label="케덕 백업 펼치기">' + I.send + '<em id="cnt">…</em></button><div class="p">' +
         '<div class="h"><b>케덕 백업</b><button class="r" data-a="fold" aria-label="접기">' + I.fold + '</button><button class="r" data-a="x" aria-label="닫기">' + I.x + '</button></div>' +
         '<div class="st" id="st">준비 중…</div>' +
@@ -360,8 +365,11 @@
     root.addEventListener('click', async function (e) {
         var b = e.target.closest('[data-a]'); if (!b) return;
         var a = b.dataset.a;
+        if (a === 'x') return host.remove();
+        if (S.busy && a !== 'fold' && a !== 'unfold') return say('앞에 누른 게 아직 처리 중이에요 · 잠깐만요');
+        var long = a === 'more' || a === 'send' || a === 'copy' || a === 'file' || a === 'pk' || a === 'probe';
+        if (long) { S.busy = true; S.busyBtn = b; b.classList.add('busy'); $('w').classList.add('busy'); }
         try {
-            if (a === 'x') return host.remove();
             if (a === 'fold' || a === 'unfold') { var f = a === 'fold'; $('w').classList.toggle('fold', f); try { localStorage.setItem('cvd_grab_fold', f ? '1' : ''); } catch (er) {} return; }
             if (a === 'more') return await more();
             if (a === 'pk') return say((await copyText(JSON.stringify(S.pk))) ? '복사했어요 · 갠홈 → 케덕 백업 → 붙여넣기' : '복사가 안 됐어요');
@@ -371,6 +379,8 @@
             if (a === 'send') send();
             if (a === 'probe') say((await copyText(probe())) ? '구조를 복사했어요 · Claude 한테 붙여넣어 주세요' : '복사가 안 됐어요');
         } catch (err) { say('오류: ' + (err && err.message || err)); }
+        finally { if (long && a !== 'send') unbusy(); }   // 갠홈 보내기는 저장이 끝날 때까지
     });
+    function unbusy() { S.busy = false; if (S.busyBtn) S.busyBtn.classList.remove('busy'); S.busyBtn = null; $('w').classList.remove('busy'); }
     load().catch(function (err) { $('st').textContent = err.message || String(err); say(''); });
 })();

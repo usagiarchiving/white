@@ -2,8 +2,6 @@
 
 케이브덕 대화방에서 북마클릿(`category/caveduck/grab.js`)으로 보낸 대화. 화면: 메뉴 **케덕 백업** (`#caveduck`).
 
-**저장 위치: 따로 저장소 `usagiarchiving/caveduck` (비공개)** — 아래 경로 그대로. 기기 토큰이 그 저장소에 못 들어가면 이 사이트 저장소에 저장되고,
-들어갈 수 있게 되면 화면을 열 때 여기 있던 걸 caveduck 으로 옮기고 여기서는 지움.
 
 갠홈 시온 기억으로 고른 케덕 메모리: 사이트 저장소 `minjung/letters.json` 의 `cave_mem`
 `[{ room, char, key: "2026-12-16" | "#관계", d, title, text: 케덕 대화 메모리 그 칸 글 그대로, at }]` → letter.py `memory()` 가 '# 케덕에서 있었던 일' 로 붙임

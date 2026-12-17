@@ -91,3 +91,30 @@
 .cv .cv-mb.on { background: #111; color: #fff; }
 .cv .cv-mb.diff { box-shadow: inset 0 0 0 1px var(--ink); }
 .theme-dark .cv .cv-mb.on { background: #f4f4f5; color: #111; }
+
+/* 처리 중: 위에 떠 있는 알약 + 누른 버튼 동그라미 · 그동안 다른 버튼 막음 */
+.cv-load { position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 9500; display: flex; align-items: center; gap: 8px;
+    padding: 9px 16px 9px 12px; border-radius: 999px; background: #111; color: #fff; font-size: 13px; box-shadow: 0 6px 20px rgba(0,0,0,.18); animation: cvIn .2s cubic-bezier(.23,1,.32,1); }
+.cv-load[hidden] { display: none; }
+.cv-load i, .cv button.busy::after { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); border-top-color: #fff; animation: cvSpin .7s linear infinite; }
+.cv-load i { display: block; }
+.theme-dark .cv-load { background: #f4f4f5; color: #111; }
+.theme-dark .cv-load i { border-color: rgba(0,0,0,.2); border-top-color: #111; }
+@keyframes cvSpin { to { transform: rotate(360deg); } }
+@keyframes cvIn { from { opacity: 0; transform: translate(-50%, -6px); } }
+.cv-busy [data-act], .cv-busy .cv-fab, .cv-busy .cv-fabx, .cv-busy [data-room] { pointer-events: none; }
+.cv-busy [data-act]:not(.busy) { opacity: .55; }
+.cv button.busy { position: relative; color: transparent !important; }
+.cv button.busy::after { content: ""; position: absolute; left: 50%; top: 50%; margin: -9px 0 0 -9px; border-color: rgba(127,127,127,.35); border-top-color: currentColor; color: var(--ink); border-top-color: var(--ink); }
+.cv .cv-fab.busy { color: #fff !important; }
+.cv .cv-fab.busy svg { opacity: 0; }
+.cv .cv-fab.busy::after { border-color: rgba(255,255,255,.35); border-top-color: #fff; }
+
+/* 지우기 버튼: ✎ 고치는 중에만 보임 */
+.cv .cv-del { display: none; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: var(--fill); color: #c0392b; font-size: .9em; font-style: normal; }
+.cv-editing .cv-del { display: inline-block; }
+.cv-day summary .cv-del { font-size: .72em; }
+.cv-editing .cv-day summary span { flex: 1; text-align: right; }
+.cv-roomdel { display: none; justify-content: center; margin-top: 24px; }
+.cv-editing .cv-roomdel { display: flex; }
+.cv .cv-roomdel button { color: #c0392b; }
