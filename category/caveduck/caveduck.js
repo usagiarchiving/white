@@ -615,6 +615,7 @@ function fmt(s, marks) {
         const ls = pos, le = pos + line.length; pos = le + 1;
         if (fence) { if (FENCE.test(line)) { out.push(fenceHtml(fence.lines.join('\n'), ` data-l="${fence.at}"`)); fence = null; } else fence.lines.push(line); continue; }
         if (FENCE.test(line)) { flushIm(); flushUl(); fence = { at: ls, lines: [] }; prevK = null; blank = false; continue; }
+        if (/^\s*(document|markdown|html|code|css)\s*[:：]\s*$/i.test(line) && FENCE.test(LS.slice(li + 1).find(x => x.trim()) || '')) continue;   // 울타리 바로 위 'document:' 같은 이름표 줄은 숨김
         if (!line.trim()) { imCont = null; if (im) continue; if (out.length || ul) blank = true; continue; }
         { const r = imParse(line, imCont);
           if (r) { flushUl(); im = im || []; imCont = r.cont; const h = r.b > r.a ? runs(s, ls + r.a, ls + r.b, marks) : ''; if (h) im.push({ who: r.who, html: h, t: r.t || imT, at: ls }); continue; }

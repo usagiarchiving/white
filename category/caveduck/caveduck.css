@@ -554,5 +554,5 @@
 .cv .cv-sort svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 /* ``` 칸 (예전 로그 상태창 등) */
 .cv .cv-x > .cv-fence { white-space: pre-wrap; font-size: .86em; line-height: 1.55; padding: 10px 12px; border-radius: var(--round-s, 8px); background: var(--fill); color: var(--ink); overflow-x: auto; }
-.cv .cv-x > .cv-fence.html { white-space: normal; padding: 8px; }
+.cv .cv-x > .cv-fence.html { white-space: normal; padding: 0; background: none; border-radius: 0; overflow: visible; }   /* HTML 은 칸 없이 그대로 */
 .cv-skin dd { white-space: pre-wrap; }
