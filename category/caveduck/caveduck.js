@@ -538,7 +538,8 @@ function ltmLine(t) {
     const fit = tm ? xs.filter(x => timeOf(x) && pad(timeOf(x)) <= pad(tm)).pop() : null;
     const x = fit || xs[0];
     const line = x.text.split('\n').map(l => l.replace(/^\s*\[\d{1,2}:\d{2}\]\s*/, '').replace(/^\s*[-*•#>]+\s*/, '').trim()).find(Boolean) || '';
-    return snip(line, 40);
+    const m = /^(.{2,30}?)\s*[:：]\s/.exec(line);   // '[HH:MM] 제목: 행동→…' 이면 제목만
+    return snip(m ? m[1] : line, 40);
 }
 const turnTitle = t => { const x = view(t); return ltmLine(t) || snip(x.a || x.q, 24); };
 // 형광펜 (첫 화면 모음 · index.json hl) → 이 턴 글에서 위치 찾기 (저장한 자리에서 가장 가까운 같은 글)
