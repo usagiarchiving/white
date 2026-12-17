@@ -6,7 +6,7 @@ GitHub Pages 정적 사이트. 빌드·테스트 없음. 데이터는 화면에�
 - `index.html` + 루트 `script.js` `style.css` `theme.css` `ghdb.js` `vault*.js` `site-*.js` — 메인 화면
 - `category/<메뉴>/` — 메뉴별 페이지 (`index.html` + 같은 이름 `.js` `.css`)
   - `category/minjung/minjung.js` (380KB) · `category/minjung/status/` (index.html 320KB) · `category/diary/diary.js` (210KB) — **매우 큼**
-- `editor/` 에디터·스킨 · `apt-sim/` 별도 앱 · `.github/workflows/` 봇(insta·letter·ohaasa·calendar·vault)
+- `editor/` 에디터·스킨 · `apt-sim/` 별도 앱 · `.github/workflows/` 봇(insta·letter·ohaasa·calendar·vault·x)
 - 데이터(코드 아님): `data/` `minjung/*.json` `myhome/*.json` `diary/*.json` `capture/` — 형식은 각 폴더 README.md
 
 ## 토큰 규칙

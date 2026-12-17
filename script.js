@@ -95,6 +95,7 @@ const CAT_ICON = (function () {
         diary: sv('<path d="M6 4.5h10.5a1.5 1.5 0 0 1 1.5 1.5v13.5H7.5A1.5 1.5 0 0 1 6 18z"/><path d="M6 17.5a1.5 1.5 0 0 1 1.5-1.5H18M9.5 8.5h5"/>'),
         javier: sv('<path d="M19 5c-6 0-11 4-12 12l-2 2"/><path d="M7 17c5 0 9-3 10-8"/>'),
         ai: sv('<path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9z"/><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/>'),
+        x: sv('<path d="M5 5l14 14M19 5 5 19"/>'),
         todo: sv('<circle cx="12" cy="12" r="8"/><path d="m8.5 12.3 2.4 2.4 4.6-5"/>'),
         memo: sv('<path d="M6 4h9l3 3v13H6z"/><path d="M15 4v3h3M9 11h6M9 15h4"/>'),
         hasion: sv('<path d="M6 4h9l3 3v13H6z"/><path d="M15 4v3h3M9 11h6M9 15h4"/>'),
@@ -202,6 +203,21 @@ window.goBackCat = function (fallback) {
     else if (location.hash.replace('#', '') !== fallback) loadPageByHash(fallback);
 };
 // 인스타 친구 요청 링크 (#ffreq=코드): 인스타를 열면 insta-friends 가 읽고 주소를 #insta 로 정리
+// X 연결하고 돌아옴 (?state=x…&code=…, category/x): X 코드는 30초짜리라 잠금을 풀기 전에 바로 Actions(x.yml auth)에 넘기고 #x 로
+(function xReturn() {
+    const q = new URLSearchParams(location.search), st = q.get('state') || '';
+    if (!/^x/.test(st) || !(q.get('code') || q.get('error'))) return;
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem('x_oauth') || '{}'); localStorage.removeItem('x_oauth'); } catch (e) {}
+    history.replaceState(null, '', location.pathname + '#x');
+    const put = r => { try { localStorage.setItem('x_oauth_res', JSON.stringify(Object.assign({ at: Date.now() }, r))); } catch (e) {} };
+    if (q.get('error')) return put({ err: '연결을 취소했어요' });
+    if (st !== saved.state) return put({ err: '연결 정보가 맞지 않아요. 같은 브라우저에서 다시 눌러 주세요' });
+    if (!window.ghdb || !window.ghdb.hasToken()) return put({ err: '이 브라우저엔 GitHub 토큰이 없어요. 토큰을 넣은 브라우저에서 연결해 주세요' });
+    put({ pending: true });
+    window.ghdb.repo().api('/actions/workflows/x.yml/dispatches', { method: 'POST', body: { ref: 'main', inputs: { task: 'auth', code: q.get('code'), verifier: saved.verifier, redirect: saved.redirect } } })
+        .then(() => put({}), e => put({ err: e && (e.status === 403 || e.status === 404) ? '토큰에 Actions 읽기·쓰기 권한을 켜 주세요' : '연결을 보내지 못했어요. 다시 눌러 주세요' }));
+})();
 function isFriendReq(h) { return /^#?(ffreq=|access_token=|error_description=)/.test(h || ''); }   // + 공용 서버 로그인하고 돌아옴
 window.addEventListener('hashchange', function () {
     if (!isFriendReq(location.hash) || typeof CATEGORIES === 'undefined') return;
