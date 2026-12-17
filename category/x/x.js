@@ -258,12 +258,12 @@
     async function connect() {
         if (!window.ghdb.hasToken()) return needToken();
         try {
-            if (!data.client_id) {
-                connecting = '연결 준비 중… (30초쯤)'; draw();
-                await runWF({ task: 'hello' });
-                await load();
-                if (!data.client_id) { connecting = ''; draw(); return toast(data.auth_err || 'X_CLIENT_ID Secret 을 넣어 주세요'); }
-            }
+            // 매번 Secret 의 Client ID 를 새로 받아 옴 (Secret 을 고쳤으면 바로 반영)
+            connecting = '연결 준비 중… (30초쯤)'; draw();
+            var old = data.client_id;
+            await runWF({ task: 'hello' });
+            await load();
+            if (!data.client_id || (data.auth_err && /X_CLIENT_ID/.test(data.auth_err) && data.client_id === old)) { connecting = ''; draw(); return toast(data.auth_err || 'X_CLIENT_ID Secret 을 넣어 주세요'); }
             var v = new Uint8Array(48); crypto.getRandomValues(v);
             var verifier = b64url(v), st = new Uint8Array(12); crypto.getRandomValues(st);
             var state = 'x' + b64url(st);
