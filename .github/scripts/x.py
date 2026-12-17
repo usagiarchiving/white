@@ -194,7 +194,7 @@ def cmd_hello(a):
     cid = os.environ.get('X_CLIENT_ID', '')
     if not cid:
         raise XError('저장소 Secrets 에 X_CLIENT_ID 를 넣어 주세요')
-    return {'client_id': cid}
+    return {'client_id': cid, 'auth_err': ''}
 
 
 def cmd_auth(a):
