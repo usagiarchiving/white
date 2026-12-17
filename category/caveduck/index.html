@@ -1,6 +1,6 @@
 <!-- 케덕 백업 — 케이브덕 대화를 북마클릿(grab.js)으로 받아 날짜별로 보관 (원본 그대로 · 중복은 id 로 합침)
      데이터: minjung/caveduck/index.json (방 목록) · minjung/caveduck/<세션UUID>.json (턴들) · 형식은 minjung/caveduck/README.md -->
-<link rel="stylesheet" href="category/caveduck/caveduck.css?v=1">
+<link rel="stylesheet" href="category/caveduck/caveduck.css?v=37">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 
 <div class="cv" id="cv">
@@ -9,10 +9,47 @@
         <h1 id="cv-title">케덕 백업</h1>
     </header>
     <div class="cv-msg" id="cv-msg" hidden></div>
+    <!-- 처리 중 표시: 요청이 끝날 때까지 떠 있음 (그동안 다른 버튼은 안 먹음) -->
+    <div class="cv-load" id="cv-load" hidden><i></i><span>저장 중…</span></div>
     <main id="cv-main"></main>
+    <!-- 바로 고치기: 스크롤 따라 떠 있음 · 누르면 화면 가운데 글을 그 자리에서 고침 → ✓ 저장 -->
+    <button class="cv-fabx" id="cv-fabx" type="button" aria-label="고치기 취소" hidden><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <button class="cv-fab" id="cv-fab" type="button" aria-label="고치기" hidden><svg class="pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg><svg class="ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
+    <!-- 케덕 메모리 글을 드래그하면 뜨는 버튼 · 턴 골라 넣기 막대 -->
+    <div class="cv-sb cv-pop" id="cv-pop" hidden></div>   <!-- 드래그 바: caveduck.js barsHtml 이 채움 -->
+    <div class="cv-selbar" id="cv-selbar" hidden><span>넣을 턴을 눌러요</span><button type="button" class="sub" data-act="msel-off">취소</button><button type="button" data-act="msel-put">시온 기억에 넣기</button></div>
+    <!-- ✎ 누르면 뜨는 메뉴 -->
+    <div class="cv-menu" id="cv-menu" hidden>
+        <button type="button" data-mode="style"><b>꾸미기</b><span>드래그 → 색·형광 · 줄 → 민트/핑크</span></button>
+        <button type="button" data-mode="edit"><b>글 고치기</b><span>키보드로 직접</span></button>
+        <button type="button" data-mode="msel"><b>턴 골라 시온 기억</b><span>제목만 늘 · 얘기 나오면 원문</span></button>
+        <button type="button" data-mode="ep"><b>에피소드 만들기</b><span>시작 턴 → 끝 턴</span></button>
+        <button type="button" data-mode="view"><b>보기 설정</b><span>글자 · 행간 · 대사 모양 · 미리보기</span></button>
+    </div>
+    <!-- 꾸미기: 화면 아래 툴바 (키보드 안 뜸) · 드래그하면 글자 서식, 줄을 누르면 줄 종류 -->
+    <div class="cv-sb" id="cv-sb" hidden></div>   <!-- 꾸미기 툴바: caveduck.js barsHtml 이 채움 -->
+    <!-- 고칠 때 키보드 바로 위 툴바 (글자 기호로 넣음: ** · * · "" · # · *) -->
+    <div class="cv-kb" id="cv-kb" hidden>
+        <button data-k="undo" aria-label="되돌리기"><svg viewBox="0 0 24 24"><path d="M9 7L5 11l4 4"/><path d="M5 11h9a5 5 0 0 1 0 10h-2"/></svg></button>
+        <button data-k="redo" aria-label="다시하기"><svg viewBox="0 0 24 24"><path d="M15 7l4 4-4 4"/><path d="M19 11h-9a5 5 0 0 0 0 10h2"/></svg></button>
+        <i></i>
+        <button data-k="nar">나레</button>
+        <button data-k="mint" class="mi">민트</button>
+        <button data-k="pink" class="pk">핑크</button>
+        <button data-k="talk">대사</button>
+        <button data-k="msg">메시지</button>
+        <button data-k="plain">보통</button>
+        <button data-k="b" aria-label="굵게"><b>B</b></button>
+        <i></i>
+        <button data-k="mob">모브</button>
+        <button data-k="h">제목</button>
+        <button data-k="l">목록</button>
+        <i></i>
+        <button data-k="del" aria-label="이 줄 지우기"><svg viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10.2 10.5v6M13.8 10.5v6"/></svg></button>
+    </div>
 </div>
 
 <script type="module">
-    import { init } from './category/caveduck/caveduck.js?v=1';
+    import { init } from './category/caveduck/caveduck.js?v=44';
     init();
 </script>

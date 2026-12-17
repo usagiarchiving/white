@@ -744,11 +744,17 @@ function syncPreviewToBlocks() {
 function formatBubbleText(text) {
     if (!text) return '';
     let lines = text.split('\n');
-    return lines.map(l => {
+    return joinParas(lines.map(l => {
         let t = l.replace(/\*\*([^*]+)\*\*/g, '<strong style="font-weight: 600;">$1</strong>');
         t = t.replace(/(?<!\*)\*([^*]+)\*(?!\*)/g, '<em style="font-style: italic;">$1</em>');
         return t;
-    }).join('<br>');
+    }));
+}
+// 한 블록 안 줄들 잇기: 문단 간격 0 이면 예전처럼 <br> · 아니면 줄마다 <div margin-top> (다시 불러올 때 <div> → 줄바꿈이라 내용은 같음)
+function joinParas(arr) {
+    const g = (typeof currentParaGap === 'number') ? currentParaGap : 0;
+    if (!g || arr.length < 2) return arr.join('<br>');
+    return arr[0] + arr.slice(1).map(l => `<div style="margin-top: ${g}px;${l ? '' : ' min-height: 1em;'}">${l}</div>`).join('');
 }
 
 function updateOutput(skipPreviewUpdate = false) {
@@ -805,6 +811,8 @@ function updateOutput(skipPreviewUpdate = false) {
     let consecutivePolaroidCount = 0;
     let gapBlock = currentBlockGap + 'px';
     let gapInner = currentInnerGap + 'px';
+    let gapNarr = currentNarrGap + 'px';   // 나레이션 ↔ 나레이션
+    let gapDiag = currentDiagGap + 'px';   // 대사 ↔ 대사 (같은 사람)
     
     blocks.forEach((block, index) => {
         if (!block.content.trim() && !['html', 'bgm', 'empty', 'divider', 'polaroid'].includes(block.type)) return;
@@ -839,9 +847,9 @@ function updateOutput(skipPreviewUpdate = false) {
         if (curr !== 'empty' && curr !== 'divider') {
             if (prevValidType) {
                 if (isPrevDiag && isCurrDiag) {
-                    mt = isSameAsPrev ? gapInner : gapBlock;
+                    mt = isSameAsPrev ? gapDiag : gapBlock;
                 } else if (isPrevNarration && isCurrNarration) {
-                    mt = gapInner;
+                    mt = gapNarr;
                 } else {
                     mt = gapBlock;
                 }
@@ -868,7 +876,7 @@ function updateOutput(skipPreviewUpdate = false) {
             htmlStr = `<div id="preview-block-${index}" data-type="divider" data-style="${dStyle}" onclick="focusAndScrollBlock(${index}, true)" style="width: 100%; margin: 30px 0; padding: 0; display: flex; justify-content: center; align-items: center;">${dividerInner}</div>\n`;
         } else {
             let lines = block.content.split('\n');
-            let divContent = lines.map(l => applyTextStyles(l)).join('<br>');
+            let divContent = joinParas(lines.map(l => applyTextStyles(l)));
             if (block.type === 'title') {
                 htmlStr = `<div id="preview-block-${index}" data-type="title" onclick="focusAndScrollBlock(${index}, true)" style="width: 100%; margin: ${mt} 0 0; padding: 10px 0; font-size: 18pt; font-weight: bold; text-align: left; color: ${cTitle};">${applyTextStyles(block.content)}</div>\n`;
             }

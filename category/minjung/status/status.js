@@ -23,6 +23,8 @@
   document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (!$('#stPop').hidden) closeCard(); else if (openSheet && !(TALK_ONLY && openSheet === 'talk')) closeSheets(); else close(); });
 
   const H = window.HOME;
+  // 메시지 · 대화 공통 함수 (../chat-core.js — 메시지 minjung.js 도 같은 것) · 한 곳 고치면 둘 다
+  const CC = window.ChatCore;
   const SI = 0, MJ = 1;      // 3D 캐릭터 순서: 0 = 시온(고양이, 왼쪽), 1 = 민정(토끼, 오른쪽)
   const pad = n => String(n).padStart(2, '0');
   const DOW = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
@@ -1024,6 +1026,13 @@
     drawCard();
     $('#stPop').hidden = false;
   }
+  // 채팅방 설정 (메시지와 같은 칸): 공감 이모티콘 칸 고치기 · AI 모델 → 바로 저장
+  document.addEventListener('change', e => {
+    const t = e.target; if (!t.matches || !card || card.kind !== 'tset' || !P) return;
+    if (t.matches('.kk-rxe') && P.chatSet) { P.chatSet.rxEdit(t.dataset.rx, t.value); setTimeout(() => { if (card && card.kind === 'tset') drawExtra(); }, 30); }
+    else if (t.matches('.ch-models select') && P.aiQuick) P.aiQuick.change(t).then(ok => { if (ok) say('', '모델을 바꿨어요', -1); });
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches && e.target.matches('#stCard .kk-rxe')) { e.preventDefault(); e.target.blur(); } });
   // 채팅방 설정 → 이모티콘 크기: 밀면 미리보기만 · 저장을 눌러야 저장
   document.addEventListener('input', e => {
     if (!e.target.matches || !e.target.matches('[data-stkw]') || !card || card.kind !== 'tset' || !card.draft) return;
@@ -1079,38 +1088,42 @@
     if (card.kind === 'tset') {
       if (!card.draft) card.draft = { opt: talkOpt(), theme: talkTheme, files: {}, dirty: false, themeDirty: false };
       const d = card.draft, o = d.opt, segB = (k, opts) => `<div class="st-seg">${opts.map(([v, l]) => `<button type="button" data-tset="${k}" data-v="${v}" aria-pressed="${(k === 'theme' ? themeMode(o, d.theme) : String(o[k])) === v}">${esc(l)}</button>`).join('')}</div>`;
-      el.innerHTML = head('대화', '채팅방 설정') + `
-        <div class="st-f col"><span>글꼴 (대화창 전체)</span>${segB('font', [['pretendard', 'Pretendard'], ['system', '시스템'], ['galmuri', '갈무리'], ['mine', '내 글꼴']])}
-          ${o.font === 'mine' ? `<div class="st-seg"><button type="button" data-tfont>${d.theme && d.theme.font ? '글꼴 파일 바꾸기 · ' + esc(d.theme.font.name || '') : '글꼴 파일 넣기 (.ttf · .otf · .woff)'}</button></div>` : ''}</div>
-        <div class="st-f col"><span>글씨 크기</span>${segB('size', [['s', '작게'], ['m', '보통'], ['l', '크게']])}</div>
-        <div class="st-f col"><span>이모티콘 크기 (메시지와 같이 · 모든 기기)</span><label class="st-stkw"><i>작게</i><input type="range" data-stkw min="90" max="220" step="5" value="${d.stk || (P && P.stkW && P.stkW()) || 150}"><i>크게</i><b>${d.stk || (P && P.stkW && P.stkW()) || 150}</b></label></div>
-        <div class="st-f col"><span>대화 상대 · ${esc(P && P.sionProfile ? P.sionProfile.get().name : '시온')}</span>
-          <div class="st-tprof"><span class="st-av">${avatarHtml(d.photoUrl !== undefined ? d.photoUrl : undefined)}</span>
-            <div class="st-seg"><button type="button" data-tphoto="pick">프사 바꾸기</button>${(d.photoUrl !== undefined ? d.photoUrl : (P && P.sionProfile && P.sionProfile.get().photo)) ? '<button type="button" data-tphoto="del">프사 빼기</button>' : ''}</div></div>
-          ${segB('name', [['true', '이름 보이기'], ['false', '이름 숨기기']])}${segB('pic', [['true', '프사 보이기'], ['false', '프사 숨기기']])}
-          <p class="st-hint">프사는 메시지·전화와 같은 사진이에요</p></div>
-        <div class="st-f col"><span>테마</span>${segB('theme', [['msg', '메시지와 같게'], ['mint', '민트초코'], ['own', '따로 넣기']].map(x => x))}
-          ${P && P.talkTheme && P.talkTheme.presets ? `<div class="st-seg st-presets">${P.talkTheme.presets().map(([id, l]) => `<button type="button" data-tpre="${id}" aria-pressed="${themeMode(o, d.theme) === 'own' && !!(d.theme && d.theme.name && d.theme.name.startsWith(l))}">${esc(l)}</button>`).join('')}</div>` : ''}
-          ${themeMode(o, d.theme) === 'own' ? `<div class="st-seg"><button type="button" data-tth="file">${card.busy ? '읽는 중…' : d.theme && d.theme.bubbles ? '바꾸기 · ' + esc(d.theme.name || '카톡 테마') : '테마 파일 넣기'}</button>${d.theme && d.theme.bubbles ? '<button type="button" data-tth="reset">빼기</button>' : ''}</div>` : ''}</div>
-        <div class="st-f col"><span>🐱🐰 행동 줄</span>${segB('act', [['true', '보이기'], ['false', '숨기기']])}</div>
-        <div class="st-f col"><span>날짜 글자색 (자동 = 테마 색)</span>
-          <div class="st-actc"><label class="st-acol"><i>날짜</i><input type="color" data-dc value="${o.dayColor || '#897164'}"><button type="button" data-dcauto aria-pressed="${!o.dayColor}">자동</button></label></div></div>
-        <div class="st-f col"><span>🐱🐰 행동 줄 모양</span>${segB('actStyle', [['pill', '알약'], ['text', '텍스트 (작고 옅게)']])}</div>
-        <div class="st-f col"><span>🐱🐰 행동 줄 색 (알약일 때 · 안쪽만 고르면 테두리·글자는 자동)</span>
-          ${[['si', '시온'], ['mj', '민정']].map(([w, l]) => { const c = actColors(o, w) || Object.assign({ bg: ACT_DEF[w], bdAuto: true, fgAuto: true }, actAuto(ACT_DEF[w]));
-            const one = (k, lab, auto) => `<label class="st-acol"><i>${lab}</i><input type="color" data-ac="${w}.${k}" value="${c[k]}">${k === 'bg' ? '' : `<button type="button" data-acauto="${w}.${k}" aria-pressed="${auto}">자동</button>`}</label>`;
-            return `<div class="st-actc"><b>${l}</b>${one('bg', '안쪽')}${one('bd', '테두리', c.bdAuto)}${one('fg', '글자', c.fgAuto)}${(o.actColor || {})[w] ? `<button type="button" class="st-acreset" data-acreset="${w}">기본</button>` : ''}</div>`; }).join('')}</div>
-        ${P && P.xlock ? `<div class="st-f col"><span>X 비번 맡기기</span><div class="st-seg"><button type="button" data-txlock>${P.xlock.on() ? '시온이 맡고 있어요 🔒' : '시온한테 맡기기'}</button></div></div>` : ''}
-        ${card.err ? `<p class="st-hint" style="color:#d77f9c">${esc(card.err)}</p>` : ''}
-        <p class="st-hint">${card.busy ? '테마 읽는 중… (그림이 많으면 조금 걸려요)' : d.dirty ? '미리보기예요 · 저장을 눌러야 바뀌어요' : '카톡 테마 파일(.ktheme · .apk)도 넣을 수 있어요'}</p>
-        <div class="st-btns"><button class="st-btn ghost" type="button" data-x>취소</button><button class="st-btn main" type="button" data-tsave${d.dirty && !card.busy ? '' : ' disabled'}>저장</button></div>`;
-      el.querySelector('.st-card-h').insertAdjacentHTML('afterend', `<div class="hm-talk kt st-tprev"><div class="st-talk-list">
+      // 메시지와 같은 함수 (chat-core.js settings) — 값과 버튼 속성만 넘기고 누르면 아래 tset 핸들러가 받음
+      const sname = P && P.sionProfile ? P.sionProfile.get().name : '시온', av = avatarHtml(d.photoUrl !== undefined ? d.photoUrl : undefined), mode = themeMode(o, d.theme);
+      const hasPhoto = d.photoUrl !== undefined ? d.photoUrl : (P && P.sionProfile && P.sionProfile.get().photo);
+      const preview = `<div class="hm-talk kt st-tprev"><div class="st-talk-list">
           <p class="st-talk-day">미리보기</p>
-          <div class="st-talk-row si first"><span class="st-av">${avatarHtml(d.photoUrl !== undefined ? d.photoUrl : undefined)}</span><span class="st-nm">${esc(P && P.sionProfile ? P.sionProfile.get().name : '시온')}</span><p class="st-talk-b">여보, 뭐 해요?</p><span class="st-talk-t">20:41</span></div>
-          <div class="st-talk-row si"><p class="st-talk-b">…보고 싶어서.</p><span class="st-talk-t">20:41</span></div>
-          <p class="st-talk-act si"><b>🐱</b>소파에 기대어 민정을 보는 중<span>20:41</span></p>
-          <div class="st-talk-row mj first"><p class="st-talk-b">나도 보고 싶었어</p><span class="st-talk-t">20:42</span></div>
-          <div class="st-talk-row mj"><p class="st-talk-b">금방 갈게 ♡</p><span class="st-talk-t">20:42</span></div></div></div>`);
+          <div class="st-talk-row si first"><span class="st-av">${av}</span><span class="st-nm">${esc(sname)}</span><p class="st-talk-b">여보, 뭐 해요?</p><span class="st-talk-t">오후 8:41</span></div>
+          <div class="st-talk-row si"><p class="st-talk-b">…보고 싶어서.</p><span class="st-talk-t">오후 8:41</span></div>
+          <p class="st-talk-act si"><b>🐱</b>소파에 기대어 민정을 보는 중<span>오후 8:41</span></p>
+          <div class="st-talk-row mj first"><p class="st-talk-b">나도 보고 싶었어</p><span class="st-talk-t">오후 8:42</span></div>
+          <div class="st-talk-row mj"><p class="st-talk-b">금방 갈게 ♡</p><span class="st-talk-t">오후 8:42</span></div></div></div>`;
+      const seg = (k, opts) => `<div class="ch-seg">${opts.map(([v, l]) => `<button type="button" class="${String(o[k]) === v ? 'on' : ''}" data-tset="${k}" data-v="${v}" aria-pressed="${String(o[k]) === v}">${esc(l)}</button>`).join('')}</div>`;
+      const actCol = [['si', '시온'], ['mj', '민정']].map(([w, l]) => { const c = actColors(o, w) || Object.assign({ bg: ACT_DEF[w], bdAuto: true, fgAuto: true }, actAuto(ACT_DEF[w]));
+        const one = (k, lab, auto) => `<label class="st-acol"><i>${lab}</i><input type="color" data-ac="${w}.${k}" value="${c[k]}">${k === 'bg' ? '' : `<button type="button" data-acauto="${w}.${k}" aria-pressed="${auto}">자동</button>`}</label>`;
+        return `<div class="st-actc"><b>${l}</b>${one('bg', '안쪽')}${one('bd', '테두리', c.bdAuto)}${one('fg', '글자', c.fgAuto)}${(o.actColor || {})[w] ? `<button type="button" class="st-acreset" data-acreset="${w}">기본</button>` : ''}</div>`; }).join('');
+      el.innerHTML = head('대화', '채팅방 설정') + CC.settings({
+        preview, dirty: d.dirty, busy: card.busy, err: card.err,
+        models: P && P.chatSet ? P.chatSet.models() : '',
+        font: { cur: o.font, a: k => `data-tset="font" data-v="${k}"`, file: 'data-tfont', fileLabel: d.theme && d.theme.font ? '글꼴 파일 바꾸기 · ' + (d.theme.font.name || '') : '글꼴 파일 넣기 (.ttf · .otf · .woff)' },
+        size: { cur: o.size, a: k => `data-tset="size" data-v="${k}"` },
+        stk: { v: d.stk || (P && P.stkW && P.stkW()) || 150, attr: 'data-stkw' },
+        who: { name: sname, rename: '', avatar: av, photo: [['프사 바꾸기', 'data-tphoto="pick"']].concat(hasPhoto ? [['프사 빼기', 'data-tphoto="del"']] : []),
+          showName: [o.name !== false, `data-tset="name" data-v="${o.name === false}"`], showPic: [o.pic !== false, `data-tset="pic" data-v="${o.pic === false}"`] },
+        theme: { name: mode === 'msg' ? '메시지와 같게' : mode === 'mint' ? '민트초코' : (d.theme && d.theme.name) || '따로 넣기', sub: '카톡 테마 파일을 넣으면 통째로 바뀌어요',
+          modes: [['메시지와 같게', 'data-tset="theme" data-v="msg"', mode === 'msg'], ['민트초코', 'data-tset="theme" data-v="mint"', mode === 'mint'], ['따로 넣기', 'data-tset="theme" data-v="own"', mode === 'own']],
+          file: mode === 'own' ? 'data-tth="file"' : '', fileLabel: card.busy ? '읽는 중…' : d.theme && d.theme.bubbles ? '바꾸기 · ' + (d.theme.name || '카톡 테마') : '테마 파일 넣기',
+          reset: mode === 'own' && d.theme && d.theme.bubbles ? 'data-tth="reset"' : '',
+          presets: P && P.talkTheme && P.talkTheme.presets ? P.talkTheme.presets().map(([id, l]) => [l, `data-tpre="${id}"`, mode === 'own' && !!(d.theme && d.theme.name && d.theme.name.startsWith(l))]) : [] },
+        reacts: reactsNow(),
+        extra: [
+          { t: '🐱🐰 행동 줄', html: seg('act', [['true', '보이기'], ['false', '숨기기']]) + seg('actStyle', [['pill', '알약'], ['text', '텍스트 (작고 옅게)']]) },
+          { t: '🐱🐰 행동 줄 색', note: '알약일 때 · 안쪽만 고르면 테두리·글자는 자동', html: actCol },
+          { t: '날짜 글자색', note: '자동 = 테마 색', html: `<div class="st-actc"><label class="st-acol"><i>날짜</i><input type="color" data-dc value="${o.dayColor || '#897164'}"><button type="button" data-dcauto aria-pressed="${!o.dayColor}">자동</button></label></div>` }
+        ],
+        xlock: P && P.xlock ? { label: P.xlock.on() ? '시온이 맡고 있어요 🔒' : '시온한테 맡기기', attr: 'data-txlock' } : null,
+        cancel: 'data-x', save: 'data-tsave'
+      });
       lookOn(el.querySelector('.st-tprev'), o, effTheme(o, d.theme));
       return;
     }
@@ -1250,6 +1263,16 @@
     }
     if (card.kind === 'tset') {
       const d = card.draft; if (!d || card.busy) return;
+      const rx = e.target.closest('[data-act^="kk-rx-"]');
+      if (rx && P && P.chatSet) {   // 공감 이모티콘 (메시지와 같은 목록 · 바로 저장)
+        const k = rx.dataset.act, v = rx.dataset.v || '', l = reactsNow().slice();
+        if (k === 'kk-rx-mv') { const [i, dd] = v.split(':').map(Number); if (l[i + dd] != null) { [l[i], l[i + dd]] = [l[i + dd], l[i]]; P.chatSet.rxSave(l); } }
+        else if (k === 'kk-rx-del') { l.splice(+v, 1); if (l.length) P.chatSet.rxSave(l); }
+        else if (k === 'kk-rx-add') { const n = $('#stCard').querySelector('.kk-rxe[data-rx="new"]'); if (n) P.chatSet.rxEdit('new', n.value); }
+        else if (k === 'kk-rx-reset') { if (await stConfirm('공감 목록을 기본(❤️ 👍 😆 😮 😢 🥺)으로 돌릴까요?', '기본으로')) P.chatSet.rxSave(P.chatSet.rxDef()); }
+        setTimeout(() => { if (card && card.kind === 'tset') drawExtra(); }, 30);
+        return;
+      }
       if (e.target.closest('[data-txlock]')) { P.xlock.open(document); return; }
       const b = e.target.closest('[data-tset]');
       if (b) { const k = b.dataset.tset; d.opt = Object.assign({}, d.opt, { [k]: b.dataset.v === 'true' ? true : b.dataset.v === 'false' ? false : b.dataset.v }); d.dirty = true; return drawExtra(); }
@@ -1726,30 +1749,19 @@
   // 대화에서 뜨는 메뉴(⋮ · 두 번 누르기)도 대화창 글꼴·크기로
   function talkPickFont(box) {
     if (!box || !SHEETS.talk) return;
-    const ta = SHEETS.talk.querySelector('textarea') || SHEETS.talk;
-    box.style.fontFamily = getComputedStyle(ta).fontFamily; box.classList.add('st-talk-pick');
+    box.style.fontFamily = talkFont(); box.classList.add('st-talk-pick');
   }
+  const talkFont = () => { const t = SHEETS.talk && (SHEETS.talk.querySelector('textarea') || SHEETS.talk); return t ? getComputedStyle(t).fontFamily : ''; };
   // 대화 전체화면 (메시지 창처럼 화면 가득) · 이 기기에서 기억
 
   let talkQ = null, talkFav = false, talkShow = 80;   // 검색어 (null = 검색 안 함) · 하트 모아 보기 · 화면에 그리는 최근 줄 수 (위 '이전 대화 보기'로 늘림)
   let talkWho = null, talkArrive = false, talkChip = false;   // 찾기 물방울 (fav · si · me) — find-fx.js
   // 공감(반응) 이모티콘: 메시지와 같은 목록 · 민정 = fav(❤️) 또는 rm · 시온 = rs (시온 AI가 가끔 민정 말에)
-  const REACT_DEF = ['❤️', '👍', '😆', '😮', '😢', '🥺'];
+  const REACT_DEF = CC.REACT_DEF;
   const reactsNow = () => { try { const l = P && P.reacts && P.reacts(); if (l && l.length) return l; } catch (e) {} return REACT_DEF; };   // 메시지 → 채팅방 설정의 공감 목록
   // 이모티콘은 어느 기기에서든 아이폰(애플) 그림으로 · 못 불러오면 그 기기 글자 이모티콘
-  const EMO_CDN = 'https://cdn.jsdelivr.net/npm/emoji-datasource-apple@15.1.2/img/apple/64/';
-  const emoCode = (e, fe) => [...e].map(c => c.codePointAt(0).toString(16)).filter(h => fe || h !== 'fe0f').join('-');
-  const emoImg = e => `<img class="emo" src="${EMO_CDN + emoCode(e, true)}.png" data-n="${EMO_CDN + emoCode(e, false)}.png" alt="${esc(e)}" draggable="false" onerror="var n=this.dataset.n;if(n&&n!==this.src){this.dataset.n='';this.src=n}else this.replaceWith(this.alt)">`;
-  // 내 폰 이모티콘(키보드)으로 고른 것: 첫 글자 하나 (가족·피부색 같은 합친 이모티콘도 한 글자로)
-  const firstEmo = t => { t = String(t || '').trim(); if (!t) return ''; try { return [...new Intl.Segmenter('ko', { granularity: 'grapheme' }).segment(t)][0].segment; } catch (er) { return [...t][0]; } };
-  const myReact = r => (r && (r.rm || (r.fav ? '❤️' : ''))) || '';
-  function reactPill(r, sname) {
-    const m = myReact(r), s2 = r.rs || '';
-    if (!m && !s2) return '';
-    const who = [m && '나 ' + m, s2 && sname + ' ' + s2].filter(Boolean).join(' · ');
-    const list = [...new Set([s2, m].filter(Boolean))];   // 카톡처럼: 말풍선 밑 회색 알약 [이모티콘 숫자]
-    return `<i class="st-re" title="${esc(who)}" aria-label="${esc(who)}">${list.map(emoImg).join('')}<small>${(m ? 1 : 0) + (s2 ? 1 : 0)}</small></i>`;
-  }
+  const emoImg = e => CC.emoImg(e), firstEmo = t => CC.firstEmo(t), myReact = r => CC.mine(r);   // 공통 (chat-core.js)
+  const reactPill = (r, sname) => CC.pill(r, sname);   // 말풍선 밑 회색 알약 (메시지와 같은 것)
   // 채팅방 설정 (Status 설정 cfg.talk): 글꼴 · 글씨 크기 · 프사 · 행동 줄 보이기
   const TALK_DEF = { font: 'pretendard', size: 'm', pic: true, name: true, act: true, actStyle: 'pill' };
   const talkOpt = () => Object.assign({}, TALK_DEF, cfg.talk || {});
@@ -1867,43 +1879,20 @@
   if (P && P.onData) P.onData(() => { if (thinking) return; if (window.__stFresh) return window.__stFresh(); apply(); if (openSheet === 'talk') drawTalk(); });
   if (P && P.talkTheme) Promise.resolve().then(() => P.talkTheme.load()).then(th => { const nx = th && (th.bubbles || th.font) ? th : null, was = themeKnown; themeKnown = true; if (was && JSON.stringify(nx) === JSON.stringify(talkTheme)) return; if (JSON.stringify(nx) === JSON.stringify(talkTheme) && SHEETS.talk && !SHEETS.talk.__thTok) { SHEETS.talk.classList.remove('th-wait'); return; } talkTheme = nx; talkLook(); }).catch(er => { themeKnown = true; if (SHEETS.talk) SHEETS.talk.classList.remove('th-wait'); console.warn('talk theme', er); }).catch(er => console.warn('talk theme', er));
   // 대화 메뉴 (오른쪽 위 ⋮): AI 설정 · 여러 개 골라서 지우기
-  /* 메시지 · 대화 메뉴 (☰): 두 채팅방이 같은 순서 · 같은 아이콘 — minjung.js 의 chatMenu 와 똑같이 맞춰 둠
-     하트 모아 보기 → 메시지 삭제 → 알림(메시지만) → AI 설정(대화만) → 채팅방 설정 → 건너가기 */
-  const CM_SVG = b => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${b}</svg>`;
-  const CM_ICON = {
-    fav: on => CM_SVG(`<path d="M12 19.5s-7-4.3-7-9.4A3.9 3.9 0 0 1 12 7.8a3.9 3.9 0 0 1 7 2.3c0 5.1-7 9.4-7 9.4z"${on ? ' fill="currentColor"' : ''}/>`),
-    del: () => CM_SVG('<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10.5 10.5v5.5M13.5 10.5v5.5"/>'),
-    act: on => on   // 행동 줄이 보일 때 = 숨기기(눈 감기) · 숨었을 때 = 보이기(눈 뜨기)
-      ? CM_SVG('<path d="M3.5 12s3.2-5.5 8.5-5.5S20.5 12 20.5 12s-3.2 5.5-8.5 5.5S3.5 12 3.5 12z"/><circle cx="12" cy="12" r="2.6"/><path d="M4.5 4.5l15 15"/>')
-      : CM_SVG('<path d="M3.5 12s3.2-5.5 8.5-5.5S20.5 12 20.5 12s-3.2 5.5-8.5 5.5S3.5 12 3.5 12z"/><circle cx="12" cy="12" r="2.6"/>'),
-    ai: () => CM_SVG('<path d="M12 4.5 13.6 9l4.4 1.6-4.4 1.6L12 16.7l-1.6-4.5L6 10.6 10.4 9z"/><path d="M18 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>'),
-    set: () => CM_SVG('<path d="M5 7h9M18 7h1M5 12h3M12 12h7M5 17h11M20 17h-1"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="17" r="2"/>'),
-    cat: () => CM_SVG('<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'),
-    ooc: () => CM_SVG('<path d="M7 5.5h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-5l-4 3v-3H7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z"/><path d="M9 10.5h.01M12 10.5h.01M15 10.5h.01"/>'),
-    go: () => CM_SVG('<path d="M12 4.5c-4.7 0-8.5 2.9-8.5 6.5 0 2.1 1.3 4 3.4 5.2L6.3 19.5l3.8-2.1c.6.1 1.2.2 1.9.2 4.7 0 8.5-2.9 8.5-6.6s-3.8-6.5-8.5-6.5z"/>')
-  };
-  function talkHeadMenu(btn) {
-    const items = [
-      [CM_ICON.fav(talkFav), talkFav ? '하트 모아 보기 닫기' : '하트 모아 보기', () => { talkFav = !talkFav; talkQ = null; talkSel = null; drawTalk(true); }],
-      [CM_ICON.del(), talkSel ? '삭제 그만' : '메시지 삭제', () => { talkSel = talkSel ? null : new Set(); talkQ = null; talkFav = false; drawTalk(); }],
-      [CM_ICON.act(talkOpt().act), '<b class="st-cm-emo">🐱🐰</b>', () => { setCfg({ talk: Object.assign({}, cfg.talk || {}, { act: !talkOpt().act }) }, 'Status: 행동 줄 ' + (talkOpt().act ? '숨기기' : '보이기')); talkLook(); drawTalk(); }],
-      [CM_ICON.ai(), 'AI 설정', () => openExtra('ai')],
-      [CM_ICON.ooc(), 'OOC', talkOocOpen],
-      [CM_ICON.set(), '채팅방 설정', () => openExtra('tset')]];
-    if (P && P.goMessage) items.push([CM_ICON.go(), '메시지로 가기', () => P.goMessage(), 'go']);
+  // ☰ 메뉴 아이콘 · 순서는 chat-core.js (ChatCore.ICON · headItems) — 메시지와 같은 것
+  function talkHeadMenu(btn) {   // 메시지와 같은 함수 (chat-core.js headItems · menu)
     let topW = null; try { topW = window.top !== window && window.top.openSide ? window.top : null; } catch (e) {}
-    if (TALK_ONLY && topW) items.push([CM_ICON.cat(), '카테고리', () => topW.openSide(), 'go']);   // 사이트 다른 화면으로
-    closePick();
-    pickEl = document.createElement('div');
-    pickEl.className = 'st-pick-bg';
-    pickEl.innerHTML = `<div class="st-pick col st-chat-menu">${items.map(([ic, l, , cls], i) => `<button type="button" data-i="${i}"${cls ? ` class="${cls}"` : ''}><span class="st-cm-ic">${ic}</span><span>${l}</span></button>`).join('')}</div>`;
-    document.body.appendChild(pickEl);
-    talkPickFont(pickEl.querySelector('.st-pick'));
-    const box = pickEl.querySelector('.st-pick'), a = btn.getBoundingClientRect();
-    box.style.left = Math.max(8, Math.min(innerWidth - box.offsetWidth - 8, a.right - box.offsetWidth)) + 'px';
-    box.style.top = Math.min(innerHeight - box.offsetHeight - 8, a.bottom + 6) + 'px';
-    if (window.PourFx) PourFx.open(box, btn);   // 메뉴 버튼에서 흘러나오듯 (버튼은 그대로)
-    pickEl.addEventListener('click', e => { const b = e.target.closest('[data-i]'); closePick(); if (b) items[+b.dataset.i][2](); });
+    CC.menu({ anchor: btn, font: talkFont(), items: CC.headItems({
+      fav: [talkFav, () => { talkFav = !talkFav; talkQ = null; talkSel = null; drawTalk(true); }],
+      del: [!!talkSel, () => { talkSel = talkSel ? null : new Set(); talkQ = null; talkFav = false; drawTalk(); }],
+      push: P && P.push ? [P.push.on(), () => P.push.toggle()] : null,
+      act: [talkOpt().act, () => { setCfg({ talk: Object.assign({}, cfg.talk || {}, { act: !talkOpt().act }) }, 'Status: 행동 줄 ' + (talkOpt().act ? '숨기기' : '보이기')); talkLook(); drawTalk(); }],
+      ai: () => openExtra('tset'),
+      ooc: talkOocOpen,
+      set: () => openExtra('tset'),
+      go: P && P.goMessage ? ['메시지로 가기', () => P.goMessage()] : null,
+      cat: TALK_ONLY && topW ? () => topW.openSide() : null
+    }) });
   }
   // 공감 알약을 말풍선 '진짜 테두리' 바로 밑에: 테마 말풍선은 그림(토끼·케이크 등)까지 칸에 들어 있어서,
   // 글자 칸 기준으로 위로 끌어올리고 옆도 글자 시작 쪽에 맞춤 (그림 여백은 안 셈)
@@ -1925,71 +1914,27 @@
     plan.forEach(p => { if (!p) return; p.el.style.marginTop = p.dy + 'px'; if (p.dy < 0) p.el.style.marginBottom = (-p.dy + 4) + 'px';   /* 끌어올린 만큼 아래는 비워 둠 (다음 말풍선이 그림에 안 겹치게) */ if (p.you) p.el.style.paddingLeft = Math.max(0, p.pad) + 'px'; else p.el.style.paddingRight = Math.max(0, p.pad) + 'px'; });
   }
   const TALK_FIND = [{ k: 'fav', icon: '♡', label: '하트' }, { k: 'si', icon: '🐱', label: '시온' }, { k: 'me', icon: '🐰', label: '나' }];
-  function talkMorph(el, html) {
-    const tp = document.createElement('template'); tp.innerHTML = html;
-    const nu = [...tp.content.childNodes], nh = nu.map(n => n.nodeType === 1 ? n.outerHTML : '#' + n.nodeType + n.textContent), old = [...el.childNodes];
-    if (!old.length || old.some(n => n.__h == null)) { el.replaceChildren(...nu); nu.forEach((n, i) => { n.__h = nh[i]; }); return; }
-    let a = 0; while (a < old.length && a < nu.length && old[a].__h === nh[a]) a++;
-    let b = 0; while (b < old.length - a && b < nu.length - a && old[old.length - 1 - b].__h === nh[nu.length - 1 - b]) b++;
-    const ref = old[old.length - b] || null;
-    for (let i = a; i < old.length - b; i++) old[i].remove();
-    for (let i = a; i < nu.length - b; i++) { nu[i].__h = nh[i]; el.insertBefore(nu[i], ref); }
-  }
-  function kbHold(scope) {   // 다시 그리기 전: 입력칸에 커서가 있으면 숨은 칸으로 잠깐 옮김 → 폰 키보드가 안 내려감 (카톡처럼 이어 보내기)
-    const a = document.activeElement;
-    if (!a || !scope || !scope.contains(a) || a.tagName !== 'TEXTAREA') return false;
-    let k = document.getElementById('kb-hold');
-    if (!k) { k = document.createElement('textarea'); k.id = 'kb-hold'; k.tabIndex = -1; k.setAttribute('aria-hidden', 'true'); k.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0;font-size:16px;border:0;padding:0;margin:0;resize:none;pointer-events:none'; document.body.appendChild(k); }
-    k.focus({ preventScroll: true });
-    return true;
-  }
-  function kbBack(t) { if (!t) return; t.focus(); const n = t.value.length; try { t.setSelectionRange(n, n); } catch (e) {} }   // 그냥 focus: 폰이 입력칸을 키보드 위로 다시 올려 줌
+  const talkMorph = (el, html) => CC.morph(el, html), kbHold = s => CC.kbHold(s), kbBack = t => CC.kbBack(t);   // 공통 (chat-core.js)
   /* 시온 말풍선 시간차 도착 (메시지와 같게): 새로 온 말 → 첫 말 바로, 나머지는 ••• 뒤 하나씩 · 오타 고침 · 지운 말은 잠깐 원래 글 */
-  const talkHide = new Set(), talkFlash = new Set(); let talkSeen = null;
-  function talkStagger(list) {
-    if (!talkSeen) { if (list.length) talkSeen = new Set(list.map(r => r.id)); return; }   // 처음 그릴 때는 기준만
-    const now = Date.now(), fresh = list.filter(r => !talkSeen.has(r.id) && r.from === 'ai' && r.kind !== 'act' && now - Date.parse(r.at) < 10 * 60000);
-    list.forEach(r => talkSeen.add(r.id));
-    if (!fresh.length) return;
-    const flash = r => { if (!(r.typo || r.was)) return; talkFlash.add(r.id); setTimeout(() => { talkFlash.delete(r.id); talkRedraw(); }, r.was ? 1500 : 1800); };
-    const pop = r => requestAnimationFrame(() => { const b = SHEETS.talk; if (b) b.querySelectorAll(`[data-tid="${CSS.escape(r.id)}"]`).forEach(e => { e.classList.remove('ch-pop'); void e.offsetWidth; e.classList.add('ch-pop'); }); });   // 톡 튀어오르기
-    flash(fresh[0]); setTimeout(() => pop(fresh[0]), 0);
-    let wait = 0;
-    fresh.slice(1).forEach((r, i, q) => {
-      const prev = i ? q[i - 1] : fresh[0];
-      talkHide.add(r.id);
-      wait += Math.min(3200, 700 + String(r.text || '').length * 55) + ((prev.typo || prev.was) ? 1900 : 0);
-      setTimeout(() => { talkHide.delete(r.id); flash(r); talkRedraw(); pop(r); }, wait);
-    });
+  const talkHide = new Set(), talkFlash = new Set(), talkSeenS = { seen: null, hide: talkHide, flash: talkFlash };
+  function talkStagger(list) {   // 메시지와 같은 함수 (chat-core.js stagger)
+    CC.stagger(talkSeenS, list, { redraw: () => talkRedraw(), pop: id => CC.pop(SHEETS.talk, `[data-tid="${CSS.escape(id)}"]`) });
   }
   // 날짜로 찾기: '12/6' · '12.6' · '12월 6일' · '2026-12-06' · '2026년 12월' · '12월' → 그날(그달) 말 전부 (메시지 snDateQ 와 같음)
-  const talkDateQ = q => {
-    let m = /^(?:(\d{4})\s*[-./년]\s*)?(\d{1,2})\s*[-./월]\s*(\d{1,2})\s*일?$/.exec(q), y, mo, d;
-    if (m) { y = +m[1] || 0; mo = +m[2]; d = +m[3]; }
-    else if ((m = /^(?:(\d{4})\s*[-./년]\s*)?(\d{1,2})\s*월$/.exec(q)) || (m = /^(\d{4})\s*[-./]\s*(\d{1,2})$/.exec(q))) { y = +m[1] || 0; mo = +m[2]; d = 0; }
-    else return null;
-    if (mo < 1 || mo > 12 || d > 31) return null;
-    return at => { const t = new Date(at); if (isNaN(t)) return false; return (!y || t.getFullYear() === y) && t.getMonth() + 1 === mo && (!d || t.getDate() === d); };
-  };
+  const talkDateQ = q => CC.dateQ(q);   // 날짜로 찾기 (메시지와 같은 것)
   // 검색 결과 누르면 → 밑에 '이 위치로 가기' → 검색 닫고 전체 대화에서 그 말로 (가운데 · 깜빡)
-  function talkGoAsk(row) {
+  function talkGoAsk(row) {   // 검색 결과 누르면 → 밑에 '이 위치로 가기' (메시지와 같은 것)
     const box = SHEETS.talk; if (!box) return;
-    box.querySelectorAll('.st-gopop').forEach(x => x.remove()); box.querySelectorAll('.st-picked').forEach(x => x.classList.remove('st-picked'));
     const id = row.dataset.tid, r = (ai().talk || []).find(x => x.id === id); if (!r) return;
-    let last = row; while (last.nextElementSibling && last.nextElementSibling.dataset && last.nextElementSibling.dataset.tid === id) last = last.nextElementSibling;   // 공감 줄까지 지나서
-    row.classList.add('st-picked');
-    const d = new Date(r.at), when = isNaN(d) ? '' : `${d.getMonth() + 1}월 ${d.getDate()}일 ${hm(d)}`;
-    last.insertAdjacentHTML('afterend', `<div class="st-gopop"><span>${esc(when)}</span><button type="button" data-tgo="${esc(id)}">이 위치로 가기</button><button type="button" data-tgo-x aria-label="닫기">✕</button></div>`);
-    const g = last.nextElementSibling; if (g && g.scrollIntoView) g.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    CC.goAsk(row, { root: box, id, at: r.at, attr: 'data-tid' });
   }
   function talkGoTo(id) {
     const box = SHEETS.talk; if (!box) return;
     const all = ai().talk || [], i = all.findIndex(x => x.id === id);
     if (i >= 0) talkShow = Math.max(talkShow, all.length - i + 10);   // 위쪽 옛 말이면 거기까지 그려 둠
-    box.querySelectorAll('.st-gopop').forEach(x => x.remove()); box.querySelectorAll('.st-picked').forEach(x => x.classList.remove('st-picked'));
+    CC.goClear(box);
     talkQ = null; talkWho = null; talkFav = false; drawTalk();
-    const go = () => { const el = box.querySelector(`.st-talk-list [data-tid="${CSS.escape(id)}"]`); if (el) el.scrollIntoView({ block: 'center' }); return el; };
-    setTimeout(() => { const el = go(); if (!el) return; el.classList.remove('st-flash'); void el.offsetWidth; el.classList.add('st-flash'); setTimeout(go, 400); }, 60);   // 맨 아래 붙잡기(ResizeObserver)가 먼저 끝난 뒤
+    CC.goTo(() => box.querySelector(`.st-talk-list [data-tid="${CSS.escape(id)}"]`), () => talkNote('그 말을 못 찾았어요'));
   }
   function drawTalk(jump) {
     const box = SHEETS.talk;
@@ -2001,8 +1946,8 @@
     const today = dayKey({ at: new Date().toISOString() });   // 날짜가 잘못돼 '내일'로 된 줄이 있어도 오늘 것까지 숨기지 않게 (오늘 줄은 늘 보임)
     talkStagger(ai().talk || []);
     let maxDay = 0; const all = (ai().talk || []).filter(r => { if (talkHide.has(r.id)) return false; const k = Math.min(dayKey(r) || 0, today); if (k && k < today && k < maxDay) return false; if (k > maxDay) maxDay = k; return true; });
-    const rows = filtering ? all.filter(r => (!talkFav || r.fav) && (!q || (dq ? dq(r.at) : noOoc(r.text).toLowerCase().includes(q))) && (!who || (who === 'fav' ? r.fav : who === 'me' ? r.from === 'me' : r.from !== 'me'))) : all.slice(-talkShow);
-    const mark = t => { const h = esc(t); if (!q || dq) return h; const qq = esc(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return h.replace(new RegExp(qq, 'gi'), x => `<mark>${x}</mark>`); };
+    const rows = filtering ? CC.find(all, { q, fav: talkFav, who }) : all.slice(-talkShow);   // 찾기 (메시지와 같은 것)
+    const mark = t => CC.mark(t, q);
     const list = box.querySelector('.st-talk-list'), keep = list && list.scrollHeight - list.scrollTop - list.clientHeight < 40;
     let lastDay = '', prev = '';   // prev: 바로 앞 말풍선 보낸 사람 (같은 사람이 이어 말하면 02 말풍선)
     const av = avatarHtml(), sname = P && P.sionProfile ? P.sionProfile.get().name : n.si;
@@ -2018,18 +1963,18 @@
       if (r.from === 'me' && talkPend.has(r.id) && P && P.sendingHtml && Date.now() - Date.parse(r.at) >= 60000) return P.sendingHtml();   // 보내는 중: 1분 넘게 안 들어갔을 때만
       const nx = nextOf[i], showT = filtering || !nx || whoOf(nx) !== whoOf(r) || String(nx.at).slice(0, 16) !== String(r.at).slice(0, 16) || String(nx.at).slice(0, 10) !== String(r.at).slice(0, 10);
       const one = unread(r) ? '<b class="rd">1</b>' : '', edl = r.ed && !r.del && !talkFlash.has(r.id) ? '<i class="sn-ed">수정됨</i>' : '';
-      return showT || one || edl ? `<span class="st-talk-t">${edl}${one}${showT ? hm(d) : ''}</span>` : '';
+      return showT || one || edl ? `<span class="st-talk-t">${edl}${one}${showT ? CC.hm(r.at) : ''}</span>` : '';   // 오후 3:20 (메시지와 같은 것)
     };
     const more = !filtering && all.length > talkShow ? '<button type="button" class="st-talk-more" data-tmore>이전 대화 보기</button>' : '';
     const items = more + rows.map((r, i) => {
-      const d = new Date(r.at), day = `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일`;   // 카톡처럼: 2026년 12월 6일 일요일 >
+      const d = new Date(r.at), day = CC.day(r.at);   // 카톡처럼: 2026년 12월 6일 일요일 > (메시지와 같은 것)
       const sep = day !== lastDay ? `<p class="st-talk-day">${day}<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></p>` : '';
       if (sep) prev = '';
       lastDay = day;
       const me = r.from === 'me', who = me ? 'mj' : 'si';
       if (r.sys) { prev = ''; return `${sep}<p class="sn-sys" data-tid="${esc(r.id)}">${esc(String(r.text || '').replace(/^\(|\)$/g, ''))}</p>`; }   // 송금 받음 · 투표 같은 내 쪽 한 줄
       if (r.del && !talkFlash.has(r.id)) { const w0 = me ? 'mj' : 'si', f0 = prev !== w0; prev = w0; return `${sep}<div class="st-talk-row ${w0}${f0 ? ' first' : ''}" data-tid="${esc(r.id)}"><p class="st-talk-b sn-del"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.3v.2"/></svg>메시지가 삭제되었습니다.</p>${tmOf(r, i, d)}</div>`; }
-      if (r.kind === 'act') { prev = ''; return `${sep}<p class="st-talk-act ${who}" data-tid="${esc(r.id)}"><b>${me ? '🐰' : '🐱'}</b>${mark(r.text || '')}<span>${hm(d)}</span></p>`; }
+      if (r.kind === 'act') { prev = ''; return `${sep}<p class="st-talk-act ${who}" data-tid="${esc(r.id)}"><b>${me ? '🐰' : '🐱'}</b>${mark(r.text || '')}<span>${CC.hm(r.at)}</span></p>`; }
       const first = prev !== who; prev = who;
       const pill = reactPill(r, sname), re = pill ? ' re' : '';
       const reRow = w => pill ? `<div class="st-rerow ${w}" data-tid="${esc(r.id)}">${pill}</div>` : '';
@@ -2053,7 +1998,7 @@
       <div class="st-talk-list"></div>
       <div class="st-talk-rebar" hidden></div>
       <div class="st-emo-pvw"></div>
-      <form class="st-talk-in"><button type="button" class="st-act-btn st-plus" data-tplus aria-label="사진 보내기">+</button><textarea rows="1" maxlength="3000" enterkeyhint="send">${esc(talkDraft)}</textarea><button type="button" class="st-smile" data-temo aria-label="이모티콘"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0"/><circle cx="9" cy="10" r=".6" fill="currentColor"/><circle cx="15" cy="10" r=".6" fill="currentColor"/></svg></button><button type="button" class="st-btn main st-send" aria-label="보내기 (꾹 누르면 행동으로)" title="꾹 누르면 행동으로"${thinking ? ' disabled' : ''}><svg class="i-send" viewBox="0 0 20 20" width="18" height="18" fill="currentColor"><path d="M2.6 9.1 16.5 2.9c.7-.3 1.4.4 1.1 1.1l-6.2 13.9c-.3.7-1.3.7-1.5-.1l-1.4-5.2a1 1 0 0 0-.7-.7L2.7 10.6c-.8-.2-.8-1.2-.1-1.5z"/></svg><svg class="i-act" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><g stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14"/><path d="M5.94 8.5l12.12 7"/><path d="M18.06 8.5l-12.12 7"/></g></svg></button></form>
+      ${CC.inputBar({ draft: talkDraft, plus: 'data-tplus', emoA: 'data-temo', hold: true })}
       <div class="st-emo" hidden></div>`;
     box.querySelector('[data-close]').addEventListener('click', () => { talkSel = null; if (TALK_ONLY) close(); else closeSheets(); });   // 대화 전용: 뒤로 = 대화 화면 나가기
     box.querySelector('.st-talk-menu').addEventListener('click', e => talkHeadMenu(e.currentTarget));
@@ -2075,24 +2020,16 @@
     // 키보드가 올라와 칸이 줄어도 맨 아래 보던 중이면 맨 아래 그대로 (메시지 sionAfterRender 와 같게)
     if (window.ResizeObserver) { let bottom = true; nl.addEventListener('scroll', () => { bottom = nl.scrollHeight - nl.scrollTop - nl.clientHeight < 60; }, { passive: true }); new ResizeObserver(() => { if (bottom) nl.scrollTop = nl.scrollHeight; }).observe(nl); }
     if (kb) kbBack(ta);
-    ta.addEventListener('input', () => { talkDraft = ta.value; });
-    ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendTalk(); } });   // 엔터 = 바로 보내기 (폰도, 줄바꿈은 Shift+Enter)
-    box.querySelector('form').addEventListener('submit', e => { e.preventDefault(); sendTalk(); });
+    ta.addEventListener('input', () => { talkDraft = ta.value; CC.inputFit(ta); });   // 칸 높이 · ↑/# (메시지와 같은 것)
+    CC.inputFit(ta);
+    ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); sendTalk(); CC.inputFit(ta); } });   // 엔터 = 바로 보내기 (폰도, 줄바꿈은 Shift+Enter)
+
     // 보내기: 누르면 말 · 꾹 누르면 ✱ 로 바뀌고 손 떼면 행동(하는 중 메모)으로 · 입력칸 커서는 그대로 (폰 키보드 안 내려감)
-    const sbtn = box.querySelector('.st-send');
-    let holdT = null, held = false;
-    const holdStart = () => { held = false; clearTimeout(holdT); holdT = setTimeout(() => { held = true; sbtn.classList.add('acting'); if (navigator.vibrate) try { navigator.vibrate(12); } catch (er) {} }, 450); };
-    const holdEnd = fire => {
-      clearTimeout(holdT); const a = held; held = false; sbtn.classList.remove('acting');
-      if (fire && !sbtn.disabled) { sendTalk(a); if (document.activeElement !== ta) kbBack(ta); }
-    };
-    sbtn.addEventListener('touchstart', holdStart, { passive: true });
-    sbtn.addEventListener('touchend', e => { e.preventDefault(); holdEnd(true); });
-    sbtn.addEventListener('touchcancel', () => holdEnd(false));
-    sbtn.addEventListener('mousedown', e => { e.preventDefault(); holdStart(); });
-    sbtn.addEventListener('mouseup', () => holdEnd(true));
-    sbtn.addEventListener('mouseleave', () => { if (holdT) holdEnd(false); });
-    sbtn.addEventListener('contextmenu', e => e.preventDefault());
+    // 보내기 (메시지와 같은 버튼 · chat-core.js): 누르면 말 · 꾹 누르면 ✱ → 손 떼면 행동(하는 중 메모) · 빈 칸이면 # = 검색
+    CC.holdSend(box.querySelector('.ch-in-send'), act => {
+      if (!ta.value.trim() && talkEmoPv == null) { box.querySelector('[data-tsearch]').click(); return; }
+      sendTalk(act); CC.inputFit(ta); if (document.activeElement !== ta) kbBack(ta);
+    });
     // + 사진 · 이모티콘 (메시지 입력칸과 같게)
     box.querySelector('[data-tplus]').addEventListener('click', talkPlus);
     box.querySelector('[data-temo]').addEventListener('mousedown', e => e.preventDefault());
@@ -2130,9 +2067,9 @@
     nl.addEventListener('contextmenu', e => { if (e.target.closest('.st-talk-pic')) e.preventDefault(); });
     nl.addEventListener('click', e => {   // 검색 중: 결과 말 누르면 '이 위치로 가기'
       if (talkQ == null || talkSel) return;
-      const gb = e.target.closest('[data-tgo]'); if (gb) { e.preventDefault(); e.stopPropagation(); talkGoTo(gb.dataset.tgo); return; }
-      if (e.target.closest('[data-tgo-x]')) { e.preventDefault(); e.stopPropagation(); nl.querySelectorAll('.st-gopop').forEach(x => x.remove()); nl.querySelectorAll('.st-picked').forEach(x => x.classList.remove('st-picked')); return; }
-      if (e.target.closest('.st-gopop')) return;
+      const gb = e.target.closest('[data-chgo]'); if (gb) { e.preventDefault(); e.stopPropagation(); talkGoTo(gb.dataset.chgo); return; }
+      if (e.target.closest('[data-chgo-x]')) { e.preventDefault(); e.stopPropagation(); CC.goClear(nl); return; }
+      if (e.target.closest('.ch-gopop')) return;
       const row = e.target.closest('[data-tid]'); if (!row || row.classList.contains('st-rerow')) return;
       e.preventDefault(); e.stopPropagation(); talkGoAsk(row);
     }, true);
@@ -2158,14 +2095,14 @@
         const id = (pv.closest('[data-tid]') || {}).dataset?.tid, i = +pv.dataset.v; if (!id) return;
         const v0 = (ai().talk || []).find(r => r.id === id), pick = v0 && v0.card && v0.card.me !== i;
         talkFix(st => { (st.talk || []).forEach(r => { if (r.id !== id || !r.card) return; r.card = Object.assign({}, r.card); if (r.card.me === i) delete r.card.me; else r.card.me = i; r.edited = new Date().toISOString(); }); }, 'Status: 투표');
-        if (pick && v0.from === 'ai') talkSys(`(${names().si} 님의 투표 '${v0.card.t}'에서 '${(v0.card.o || [])[i] || ''}'을(를) 골랐습니다.)`);
+        if (pick && v0.from === 'ai') talkSys(CC.voteSys(names().si, v0.card, i));
         return;
       }
       const qg = e.target.closest('[data-qgo]');
       if (qg) {   // 인용 누르면 원래 말로 (깜빡)
         const o = nl.querySelector(`[data-tid="${CSS.escape(qg.dataset.qgo)}"]`);
         if (!o) { talkNote('원래 말이 너무 위에 있어요'); return; }
-        o.scrollIntoView({ block: 'center', behavior: 'smooth' }); o.classList.remove('st-flash'); void o.offsetWidth; o.classList.add('st-flash');
+        o.scrollIntoView({ block: 'center', behavior: 'smooth' }); CC.flash(o);
         return;
       }
       if (!e.target.closest('[data-tmore]')) return;
@@ -2174,7 +2111,7 @@
     }
     box.classList.add('full'); document.body.classList.add('talk-full');   // 대화는 늘 화면 가득 (대화 전용 화면에서만 열림)
     const nl = box.querySelector('.st-talk-list'), sb = box.querySelector('.st-talk-selbar');
-    { const ps = PS(); if (ps) { ps.css(document); if (ps.slashWatch) ps.slashWatch(document, '.st-talk-in textarea', { hide: ['call'] }); } }   // 카드 모양
+    { const ps = PS(); if (ps) { ps.css(document); if (ps.slashWatch) ps.slashWatch(document, '.ch-in-ta', { hide: ['call'] }); } }   // 카드 모양
     talkMorph(nl, items);   // 안 바뀐 말풍선은 그대로 (그림 다시 안 불러와서 깜빡이지 않게 · 메시지 morph 와 같음)
     nl.querySelectorAll('img[data-tpic]:not([src])').forEach(im => talkPic(im.dataset.tpic).then(u => { if (u) im.src = u; }));
     placeRe(nl);
@@ -2194,7 +2131,7 @@
     }
     talkLook();
     if (talkSel) sb.innerHTML = `<button type="button" class="st-btn ghost" data-sel-x>취소</button><span>${talkSel.size ? talkSel.size + '개 골랐어요' : '지울 메시지를 눌러요'}</span><span class="hm-sp"></span><button type="button" class="st-btn ghost" data-sel-all>전체</button><button type="button" class="st-btn main danger" data-sel-del${talkSel.size ? '' : ' disabled'}>삭제</button>`;
-    box.querySelector('.st-send').disabled = false;
+    box.querySelector('.ch-in-send').disabled = false;
     if (jump || keep) nl.scrollTop = nl.scrollHeight;
   }
   function logTalk(kind, text, msg) {
@@ -2206,7 +2143,7 @@
   }
   // *행동지문* (또는 * 버튼으로 통째로) → 민정 '하는 중' 메모 (etc. 태그, 보이는 건 메모만) · *OOC: …* 는 이번 답에만 따르는 지시 (안 보임)
   const OOC_RE = /\*\s*OOC\s*[:：][\s\S]*?\*/gi;
-  const noOoc = t => String(t || '').replace(OOC_RE, ' ').replace(/[ \t]{2,}/g, ' ').trim();
+  const noOoc = t => CC.noOoc(t);
   // 하는 일 기록(대화의 🐰 줄)은 바꾸기 전 상태를 같이 남겨 둠 → 그 줄을 지우면 하는 일도 그 전으로 돌아감
   const snapMe = () => { const m = ai().me; return m ? JSON.parse(JSON.stringify(m)) : null; };
   const withPrev = (row, prev, me) => { row.prevMe = prev; if (me) me.row = row.id; return row; };
@@ -2252,85 +2189,47 @@
   }
   let pickEl = null;
   function closePick() { if (pickEl) { const el = pickEl; pickEl = null; el.style.pointerEvents = 'none'; if (window.PourFx) PourFx.close(el.querySelector('.st-pick'), () => el.remove()); else el.remove(); } }   // 닫을 땐 누른 자리로 되돌아감
-  function talkMenu(el) {
+  function talkMenu(el) {   // 메시지와 같은 함수 (chat-core.js bubbleItems · menu)
     const id = el.dataset.tid, row = (ai().talk || []).find(x => x.id === id); if (!row) return;
     if (navigator.vibrate) try { navigator.vibrate(10); } catch (er) {}
-    const items = [];
-    if (row.kind !== 'act') items.push(['답장', () => { talkReply = quoteOf(row); drawRebar(); kbBack(SHEETS.talk && SHEETS.talk.querySelector('textarea')); }]);
-    const pw = (() => { try { return parent !== window ? parent : null; } catch (e) { return null; } })();
-    if (row.kind !== 'act' && row.text) items.push(['복사', () => {
-      const t = row.text, cp = pw && pw.__chCopy;
-      (cp ? cp(t) : Promise.resolve(false)).then(ok => talkNote(ok ? '복사했어요' : '복사하지 못했어요'));
-    }]);
-    if (row.kind !== 'act') items.push(['수정', async () => {
-      const ed = pw && pw.__chEdit;
-      if (!ed) { openExtra('tedit', { id, text: row.text || '' }); return; }
-      const r = await ed({ doc: document, who: row.from === 'me' ? '보낸 말' : '받은 말', text: row.text || '', at: row.at, max: 600, hint: '*OOC: …* 는 여기서만 보여요' });
-      if (!r) return;
-      talkFix(st => {
-        const list = st.talk || [], i = list.findIndex(x => x.id === id); if (i < 0) return;
-        const x = list[i];
-        if (r.text != null) { x.text = r.text; x.edited = new Date().toISOString(); }
-        if (r.at) {   // 시간을 바꿨으면 그 시간 자리로 옮김
-          x.at = r.at; list.splice(i, 1);
-          const t = Date.parse(r.at); let j = list.findIndex(y => Date.parse(y.at) > t); if (j < 0) j = list.length;
-          list.splice(j, 0, x);
-        }
-      }, r.at && r.text == null ? 'Status: 대화 시간 고침' : 'Status: 대화 고침');
-    }]);
-    const cur = row.kind !== 'act' ? myReact(row) : null;
-    const react = e => talkFix(st => { (st.talk || []).forEach(r => {
-      if (r.id !== id) return;
-      delete r.rm; r.fav = undefined;   // 같은 걸 다시 누르면 빼기 · ❤️ 는 예전 하트(fav) 그대로
-      if (e !== cur) { if (e === '❤️') r.fav = true; else r.rm = e; }
-      r.edited = new Date().toISOString();
-    }); }, e === cur ? 'Status: 대화 반응 빼기' : 'Status: 대화 반응 ' + e);
-    items.push(['삭제', async () => { if (!await stConfirm(row.kind === 'act' ? '이 기록을 지울까요?\n하는 일도 그 전으로 돌아가요.' : '이 기록을 지울까요?', '삭제', true)) return; talkDelete([id], 'Status: 대화 삭제'); }]);
-    items.push(['선택', () => { talkSel = new Set([id]); drawTalk(); }]);
-    if (row.kind === 'act' && row.mins && row.act) items.unshift(['시간 고치기', () => openExtra('sfix', { id })]);   // 같이 하기 ■ 끝 줄
-    else if (row.kind === 'act' && row.sess) {   // 같이 하기 ▶ 시작 줄: 하는 중이면 지금 것, 끝났으면 그 끝 줄로
+    const act = row.kind === 'act', extra = [];
+    if (act && row.mins && row.act) extra.push({ label: '시간 고치기', run: () => openExtra('sfix', { id }) });   // 같이 하기 ■ 끝 줄
+    else if (act && row.sess) {   // 같이 하기 ▶ 시작 줄: 하는 중이면 지금 것, 끝났으면 그 끝 줄로
       const endRow = (ai().talk || []).find(x => x.prevSess && x.prevSess.at === row.sess && x.mins != null);
-      if (cfg.session && cfg.session.at === row.sess) items.unshift(['시간 고치기', () => openExtra('sfix', { live: true })]);
-      else if (endRow) items.unshift(['시간 고치기', () => openExtra('sfix', { id: endRow.id })]);
+      if (cfg.session && cfg.session.at === row.sess) extra.push({ label: '시간 고치기', run: () => openExtra('sfix', { live: true }) });
+      else if (endRow) extra.push({ label: '시간 고치기', run: () => openExtra('sfix', { id: endRow.id }) });
     }
-    closePick();
-    pickEl = document.createElement('div');
-    pickEl.className = 'st-pick-bg';
-    const btns = items.map(([l], i) => `<button type="button" data-i="${i}">${l}</button>`).join('');
-    pickEl.innerHTML = cur == null ? `<div class="st-pick">${btns}</div>`
-      : `<div class="st-pick re"><div class="st-re-bar">${reactsNow().concat(cur && !reactsNow().includes(cur) ? [cur] : []).map(e => `<button type="button" data-e="${esc(e)}" aria-pressed="${e === cur}" aria-label="${esc(e)}">${emoImg(e)}</button>`).join('')}<button type="button" class="st-re-plus" data-eplus aria-label="내 이모티콘으로"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
-        <form class="st-re-own" hidden><input type="text" inputmode="text" enterkeyhint="done" autocomplete="off" aria-label="이모티콘" placeholder="🙂 키보드에서 이모티콘 골라요"><button type="submit">달기</button></form><div class="st-re-acts">${btns}</div></div>`;
-    document.body.appendChild(pickEl);
-    talkPickFont(pickEl.querySelector('.st-pick'));
-    // 말풍선(글자 부분)을 가리지 않게: 위에 자리 있으면 위, 없으면 아래
-    const bub = el.querySelector('.st-talk-b') || el, a = bub.getBoundingClientRect(), box = pickEl.querySelector('.st-pick'), bw = box.offsetWidth, bh = box.offsetHeight;
-    const cs = getComputedStyle(bub), padT = parseFloat(cs.paddingTop) || 0, padB = parseFloat(cs.paddingBottom) || 0;
-    const top = a.top + Math.max(0, padT - 12), bot = a.bottom - Math.max(0, padB - 12);   // 테마 그림 여백은 빼고 글자 칸 기준
-    box.style.left = Math.max(8, Math.min(innerWidth - bw - 8, (el.classList.contains('mj') ? a.right - bw : a.left))) + 'px';
-    box.style.top = (top - bh - 6 > 8 ? top - bh - 6 : bot + 6 + bh < innerHeight - 8 ? bot + 6 : 8) + 'px';
-    if (window.PourFx) PourFx.open(box, { left: a.left, right: a.right, top, bottom: bot, getBoundingClientRect: null, isConnected: true });   // 말풍선에서 흘러나오듯
-    const own = pickEl.querySelector('.st-re-own');
-    if (own) own.addEventListener('submit', e => { e.preventDefault(); const v = firstEmo(own.querySelector('input').value); closePick(); if (v) react(v); });
-    if (own) own.addEventListener('input', e => { const v = firstEmo(e.target.value); if (!e.isComposing && /\p{Extended_Pictographic}/u.test(v)) { closePick(); react(v); } });   // 이모티콘을 누르면 바로 달림
-    pickEl.addEventListener('click', e => {
-      if (e.target.closest('[data-eplus]')) {   // + : 내 폰 키보드 이모티콘으로 (첫 글자 하나만 달림)
-        own.hidden = false; pickEl.querySelector('.st-re-bar').hidden = true;
-        const inp = own.querySelector('input'); inp.focus();
-        return;
-      }
-      if (e.target.closest('.st-re-own')) return;
-      const em = e.target.closest('[data-e]'), b = e.target.closest('[data-i]');
-      if (!em && !b && e.target.closest('.st-pick')) return;   // 메뉴 안 빈칸
-      closePick(); if (em) react(em.dataset.e); else if (b) items[+b.dataset.i][1]();
+    const items = CC.bubbleItems(row, {
+      reply: act ? null : () => { talkReply = quoteOf(row); drawRebar(); kbBack(SHEETS.talk && SHEETS.talk.querySelector('textarea')); },
+      copy: act ? null : () => CC.copy(row.text).then(ok => talkNote(ok ? '복사했어요' : '복사하지 못했어요')),
+      edit: act ? null : async () => {
+        const pw = (() => { try { return parent !== window ? parent : null; } catch (e) { return null; } })(), ed = pw && pw.__chEdit;
+        if (!ed) { openExtra('tedit', { id, text: row.text || '' }); return; }
+        const r = await ed({ doc: document, who: row.from === 'me' ? '보낸 메시지' : '받은 메시지', text: row.text || '', at: row.at, max: 600, hint: '*OOC: …* 는 여기서만 보여요' });
+        if (!r) return;
+        talkFix(st => {
+          const list = st.talk || [], i = list.findIndex(x => x.id === id); if (i < 0) return;
+          const x = list[i];
+          if (r.text != null) x.text = r.text;
+          x.edited = new Date().toISOString();
+          if (r.at) { x.at = r.at; CC.moveAt(list, i); }   // 시간을 바꿨으면 그 시간 자리로 옮김
+        }, r.at && r.text == null ? 'Status: 대화 시간 고침' : 'Status: 대화 고침');
+      },
+      extra,
+      select: () => { talkSel = new Set([id]); talkQ = null; talkFav = false; drawTalk(); },
+      del: async () => { if (!await stConfirm(act ? '이 기록을 지울까요?\n하는 일도 그 전으로 돌아가요.' : '이 메시지를 지울까요?', '삭제', true)) return; talkDelete([id], 'Status: 대화 삭제'); }
     });
+    const cur = act ? null : myReact(row);
+    CC.menu({ anchor: el, bubble: el.querySelector('.st-talk-b, .st-talk-pic, .st-talk-card') || el, right: row.from === 'me', font: talkFont(), items,
+      react: act ? null : { cur, list: reactsNow(), run: e => talkFix(st => { (st.talk || []).forEach(r => { if (r.id !== id) return; CC.setReact(r, e); r.edited = new Date().toISOString(); }); }, e === cur ? 'Status: 대화 반응 빼기' : 'Status: 대화 반응 ' + e) } });
   }
   function sendTalk(asAct) {
     if (talkEmoPv != null) { const i = talkEmoPv; talkEmoPvSet(null); talkEmoSend(i); }   // 미리보기 이모티콘 먼저
     let text = talkDraft.trim();
     if (!text) return;   // 시온이 생각 중이어도 보낼 수 있음 (다음 답에 같이)
     if (!P || !P.ai || !P.ai.hasToken()) { say('', 'GitHub 토큰이 있어야 시온이랑 대화할 수 있어요.', -1); return; }
-    const ec = /^\/(수정|삭제)(?:\s+([\s\S]*))?$/.exec(text);
-    if (ec) return talkEditCmd(ec[1], (ec[2] || '').trim());   // 메시지와 같은 /수정 · /삭제
+    const ec = CC.editCmd(text);
+    if (ec) return talkEditCmd(ec.k, ec.t);   // 메시지와 같은 /수정 · /삭제
     const ps = PS(), sl = !asAct && ps && ps.slash ? ps.slash(text) : null;
     if (sl && sl.k !== 'call') {   // '/노래 제목' · '/선물하기 …' · 링크만 · 아주 긴 글 → 그 양식으로
       talkDraft = ''; const t1 = SHEETS.talk && SHEETS.talk.querySelector('textarea'); if (t1) t1.value = '';
@@ -2376,7 +2275,7 @@
   let talkReply = null;
   const TPIC = {};   // 사진·이모티콘 그림 주소 (data:) — 한 번 받으면 다시 안 받음
   const talkPic = p => TPIC[p] ? Promise.resolve(TPIC[p]) : P && P.sionProfile ? P.sionProfile.open(p).then(u => { if (u) TPIC[p] = u; return u; }) : Promise.resolve('');
-  const quoteOf = r => ({ id: r.id, from: r.from === 'me' ? 'me' : 'ai', t: r.stk ? '이모티콘' : r.img && !r.text ? '사진' : noOoc(r.text || '').replace(/\s+/g, ' ').slice(0, 60) || '사진' });
+  const quoteOf = r => CC.quoteOf(r);
   const quoteWho = (q, sn) => q.from === 'me' ? '나' : (sn || (P && P.sionProfile ? P.sionProfile.get().name : '시온'));
   const quoteHtml = (q, sn) => `<span class="st-q" data-qgo="${esc(q.id)}"><b>${esc(quoteWho(q, sn))}에게 답장</b><i>${esc(q.t)}</i></span>`;
   function drawRebar() {
@@ -2403,8 +2302,8 @@
   // 내 마지막 말 /수정 · /삭제 (메시지와 같은 명령)
   function talkEditCmd(k, t) {
     const ta = SHEETS.talk && SHEETS.talk.querySelector('textarea');
-    const mine = (ai().talk || []).filter(r => r.from === 'me' && !r.kind && !r.src && !r.del && !r.card && !r.img && !r.sys).pop();
-    if (!mine) { say('', '고칠 내 말이 없어요', -1); return; }
+    const mine = CC.lastMine(ai().talk);   // 메시지와 같은 기준
+    if (!mine) { say('', '고칠 내 메시지가 없어요', -1); return; }
     if (k === '수정' && !t) { talkDraft = '/수정 ' + noOoc(mine.text); if (ta) { ta.value = talkDraft; ta.focus(); } return; }
     talkDraft = ''; if (ta) ta.value = '';
     talkFix(st => { (st.talk || []).forEach(r => { if (r.id !== mine.id) return; if (k === '수정') { r.text = t.slice(0, 600); r.ed = 1; } else { r.text = ''; r.del = 1; delete r.q; } r.edited = new Date().toISOString(); }); }, k === '수정' ? 'Status: 대화 수정' : 'Status: 대화 삭제됨');
@@ -2417,9 +2316,9 @@
   }
   function talkCardAct(id, take) {
     const row = (ai().talk || []).find(r => r.id === id); if (!row || !row.card) return;
-    const c = row.card, what = (c.k === 'money' ? '송금 ' : '선물 ') + c.t;
+    const what = CC.cardWhat(row.card);
     talkFix(st => { (st.talk || []).forEach(r => { if (r.id === id) { r.card = Object.assign({}, r.card, { st: take, stAt: new Date().toISOString() }); r.edited = new Date().toISOString(); } }); }, 'Status: ' + what + (take === 'ok' ? ' 받음' : ' 거절'));
-    talkSys(`(${names().si} 님이 보낸 ${what}${(w => { const c = String(w).trim().slice(-1).charCodeAt(0); return c >= 0xAC00 && c <= 0xD7A3 ? ((c - 0xAC00) % 28 ? '을' : '를') : '을(를)'; })(what)} ${take === 'ok' ? '받았습니다' : '거절했습니다'}.)`);
+    talkSys(CC.cardSys(names().si, row.card, take));   // 메시지와 같은 안내 줄
   }
   const talkPend = new Set(), talkFail = new Set();
   function talkSend(msg, fn, files, ids) {
@@ -2481,6 +2380,7 @@
     if (w) w.querySelectorAll('img[data-tpic]:not([src])').forEach(im => talkPic(im.dataset.tpic).then(u => { if (u) im.src = u; }));
     box.querySelectorAll('.st-emo [data-ei]').forEach(b => b.classList.toggle('pv', +b.dataset.ei === i));
     box.classList.toggle('emo-ready', i != null);
+    const sb = box.querySelector('.ch-in-send'); if (sb) { sb.dataset.force = i != null ? '1' : ''; CC.inputFit(box.querySelector('.ch-in-ta')); }   // 이모티콘 고르면 ↑
   }
   function talkEmoToggle(force) {
     const el = SHEETS.talk && SHEETS.talk.querySelector('.st-emo'); if (!el) return;
