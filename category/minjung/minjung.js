@@ -4696,7 +4696,7 @@ export function init() {
         ['status', 'Status', '같이 있을 때 말 걸기 포함', 'both'], ['etc', '기타', '기억 정리 · 운세 번역 · 영수증', 'light'], ['insta', '인스타', '좋아요 · 댓글 · 답글 · 게시물', 'light'],
         ['emo', '이모티콘', '그림 올릴 때 키워드·모양 정하기 (한 번)', 'emo'], ['tr', '번역', '인스타 외국어 글 · 댓글 → 원문 말투 그대로', 'emo'],
         ['digest', '하루 결산', '기록 보관함 · 일어나서 잠들 때까지 (잠든 때는 AI가 판단)', 'emo'], ['view', '시온의 민정', 'Log → 시온의 민정 · 한 단어 · 시온 일기 (하루 결산 뒤)', 'letter'],
-        ['caveep', '케덕 에피소드', '케덕 백업 · 에피소드 자동 묶기 (글은 안 바꿈)', 'emo']];
+        ['caveep', '케덕 에피소드 · 모은 글', '케덕 백업 · 에피소드 자동 묶기 · 모은 글 분류 (글은 안 바꿈)', 'emo']];
     // 고를 수 있는 Gemini 모델 (확인된 이름만 · 그 밖은 '직접 입력…') · Vertex = Vertex AI(크레딧)에서 됨 (2026-12-04 확인), 무료 = AI Studio 무료 키만
     const GEMINI_MODELS = [
         ['gemini-4-argon', 'Gemini 4 Argon · Vertex'], ['gemini-4-neon', 'Gemini 4 Neon · Vertex'], ['gemini-4-carbon', 'Gemini 4 Carbon · Vertex'], ['gemini-4-hydrogen', 'Gemini 4 Hydrogen · Vertex'],

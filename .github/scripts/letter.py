@@ -1302,6 +1302,61 @@ def apply_caveep(patch):
     write(p, meta)
 
 
+# 사이트 케덕 백업 → 첫 화면 '모은 글 상자' → [AI로 분류] (mode caveclip) · 글은 안 바꾸고 기억/대사 예시 + 짧은 태그만
+CAVE_CLIPS = f'{CAVE_DIR}/clips.json'
+
+
+def make_caveclip(cfg):
+    c = load(CAVE_CLIPS, None) or {}
+    todo = [x for x in c.get('items') or [] if isinstance(x, dict) and not x.get('kind') and not x.get('me') and str(x.get('text') or '').strip()]
+    if not todo:
+        print('[케덕 모은 글] 새로 분류할 글 없음')
+        return {'cave_clip': {'items': []}}
+    system = '너는 롤플레이 채팅에서 골라 둔 글을 분류하는 도우미야. 글은 절대 고치거나 요약해서 바꾸지 말고, 종류와 짧은 태그만 정해.'
+    rule = ('종류\n'
+            '- "mem": 장기기억 — 둘 사이에 있었던 일 · 약속 · 설정 · 관계 · 취향처럼 나중에 기억해야 하는 사실\n'
+            '- "ex": 대사 예시 — 캐릭터의 말투 · 성격이 잘 드러나는 대사 (사실보다 말하는 방식이 중요한 것)\n'
+            '- want 는 민정이 넣을 때 고른 칸이야. 크게 틀리지 않으면 따라.\n'
+            '- tag: 6자 안팎 한국어 (mem 은 무엇에 대한 기억인지, ex 는 어떤 말투·감정인지)\n'
+            'JSON 배열만 출력: [{"id": "...", "kind": "mem", "tag": "..."}]')
+    out = {}
+    for s in range(0, len(todo), 60):
+        rows = '\n'.join(f"id={x['id']} want={x.get('want') or '-'} | {clip(re.sub(r'\s+', ' ', str(x['text'])).strip(), 500)}" for x in todo[s:s + 60])
+        v = None
+        for tr in range(3):
+            try:
+                text, model = gemini(EMO_MODELS, system, rule + '\n\n글\n' + rows, max_tokens=4096, temperature=0.2, json_mode=True, think='low', cat='caveep', cfg=cfg)
+                v = parse_json(text, list)
+            except Exception as er:
+                print(f'[케덕 모은 글] {er}', file=sys.stderr)
+                v = None
+            if v:
+                break
+            time.sleep(5 * (tr + 1))
+        for y in v or []:
+            if isinstance(y, dict) and y.get('id'):
+                out[str(y['id'])] = {'kind': 'ex' if str(y.get('kind')) == 'ex' else 'mem', 'tag': clip(str(y.get('tag') or '').strip(), 12)}
+    print(f'[케덕 모은 글] {len(todo)}개 중 {len(out)}개 분류')
+    return {'cave_clip': {'items': [dict(id=k, **v) for k, v in out.items()]}}
+
+
+def apply_caveclip(patch):
+    """분류 결과 → clips.json (내가 직접 바꾼 것 me:1 은 그대로)"""
+    c = patch.get('cave_clip')
+    if c is None:
+        return
+    cur = load(CAVE_CLIPS, None) or {'items': []}
+    got = {x['id']: x for x in c.get('items') or [] if x.get('id')}
+    for x in cur.get('items') or []:
+        y = got.get(x.get('id'))
+        if y and not x.get('me'):
+            x['kind'] = y['kind']
+            if y.get('tag'):
+                x['tag'] = y['tag']
+    cur['cls_at'] = now().isoformat()
+    write(CAVE_CLIPS, cur)
+
+
 def apply_emotag(patch):
     """이모티콘 키워드·모양 → minjung/sion.json emoticons (잠금 그대로)"""
     tags = {t['img']: t for t in patch.get('emo_tag') or [] if t.get('img')}
@@ -1900,6 +1955,9 @@ def memory(store):
         rt = cave_recall(turns)
         if rt:
             parts.append('# 떠오른 케덕 장면 (원문 그대로)\n' + rt)
+    cl = cave_clips()
+    if cl:
+        parts.append(cl)
     if big:
         parts.append('# 큰 일정 (오래 기억)\n' + '\n'.join(f"- {dl(x['d'])} {x['t']}" for x in sorted(big, key=lambda x: x.get('d', ''))[-40:]))
     mo = store.get('months') or {}
@@ -1940,6 +1998,33 @@ def said_days(hay, today):
     for w in re.findall(r'지난\s*주\s*([월화수목금토일])요일', hay):
         out.append((today - timedelta(days=today.weekday() + 7 - WEEK.index(w))).strftime('%Y-%m-%d'))
     return out
+
+
+def cave_clips():
+    """케덕 백업 '모은 글 상자' (민정이 드래그해서 넣은 글 · 원문 그대로): 기억 / 대사 예시"""
+    c = load(CAVE_CLIPS, None) or {}
+    items = [x for x in c.get('items') or [] if isinstance(x, dict) and str(x.get('text') or '').strip()]
+    if not items:
+        return ''
+    dl = lambda d: d[2:].replace('-', '.') if d and len(d) == 10 else ''
+    def pack(xs, cap, line):
+        out, left = [], cap
+        for x in sorted(xs, key=lambda x: x.get('at') or '', reverse=True):   # 최근 것부터 담고 오래된 순으로
+            t = line(x)
+            if len(t) > left:
+                continue
+            out.append(t)
+            left -= len(t)
+        return '\n'.join(reversed(out))
+    kind = lambda x: x.get('kind') or x.get('want') or 'mem'
+    mem = pack([x for x in items if kind(x) != 'ex'], 3000, lambda x: f"- {dl(x.get('d') or '')} {str(x['text']).strip()}".replace('-  ', '- '))
+    ex = pack([x for x in items if kind(x) == 'ex'], 2500, lambda x: (f"[{x['tag']}] " if x.get('tag') else '') + str(x['text']).strip())
+    parts = []
+    if mem:
+        parts.append('# 케덕에서 민정이 골라 둔 순간 (원문 그대로)\n' + mem)
+    if ex:
+        parts.append('# 시온이 케덕에서 한 말 (말투 참고 · 그대로 따라 하진 말 것)\n' + ex)
+    return '\n\n'.join(parts)
 
 
 def cave_recall(turns):
@@ -4542,7 +4627,7 @@ def vertex_check(cfg):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('mode', choices=['digest', 'letter', 'message', 'chat', 'reply', 'weather', 'tick', 'remind', 'call', 'aftercall', 'receipt', 'status', 'apply', 'notify', 'preview', 'vertexcheck', 'check', 'view', 'msgimg', 'emotag', 'caveep'])
+    ap.add_argument('mode', choices=['digest', 'letter', 'message', 'chat', 'reply', 'weather', 'tick', 'remind', 'call', 'aftercall', 'receipt', 'status', 'apply', 'notify', 'preview', 'vertexcheck', 'check', 'view', 'msgimg', 'emotag', 'caveep', 'caveclip'])
     ap.add_argument('patch', nargs='?')
     ap.add_argument('--date')
     ap.add_argument('--slot', choices=list(SLOTS) + [''], default='')
@@ -4564,7 +4649,8 @@ def main():
         apply_receipt(patch)
         apply_emotag(patch)
         apply_caveep(patch)
-        if set(patch) - {'receipt', 'emo_tag', 'cave_ep'}:
+        apply_caveclip(patch)
+        if set(patch) - {'receipt', 'emo_tag', 'cave_ep', 'cave_clip'}:
             write(STORE, apply(load_store(), patch))
         print('저장했어요.')
         return
@@ -4573,8 +4659,8 @@ def main():
     if not cfg:
         sys.exit(f'{CONFIG}을 읽지 못했어요.')
     reacts_load(cfg)
-    if a.mode == 'caveep':   # 케덕 백업 에피소드 자동 묶기 (대화 기록 · 시온 기억은 안 읽음)
-        patch = make_caveep(cfg, a.id)
+    if a.mode in ('caveep', 'caveclip'):   # 케덕 백업 에피소드 자동 묶기 · 모은 글 분류 (시온 기억은 안 읽음)
+        patch = make_caveep(cfg, a.id) if a.mode == 'caveep' else make_caveclip(cfg)
         if patch and a.out:
             write(a.out, patch)
             print('만들었어요.')

@@ -41,3 +41,8 @@
 - `edit.q/a` 글 기호 (에디터 일괄 입력과 같게 · 드림홈에 글로 넘김): 줄 `*나레이션*` · `민트: "대사"` · `핑크: …` · `모브: …` · `# 제목` · `* 목록`
   / 글자 `**굵게**` `<i>기울임</i>` `++밑줄++` `~~취소~~` `==형광==` `<span style="color:…;background-color:…">`
 - 방 파일 `eps[].auto` AI로 묶은 것 (letter.py caveep · 다시 묶으면 바뀜) · `kind: "info"` OOC 정보 · `ep_ai_at` 마지막으로 묶은 때
+- 턴 `up`: 케덕 쪽 고친 때 (`updated_at`). 다시 받을 때 더 옛날 것이면 안 덮고, 내가 고친 뒤(`edit.at`)에 케덕이 바뀐 경우만 케덕 것으로 바뀜 (내 수정은 `prev`에 남김)
+- 방 파일 `months[달].sm` · 색인 `rooms[방].sm`: 이야기 날짜 달별 턴 수 (첫 화면 달 버튼) · 방 파일 `ltmEdit`/`ltmHide`: 케덕 메모리 칸 고침 · 숨김
+- 색인 `hl[]` 형광펜 `{id, room, char, tid, part, a, text, vis, c: "m"|"p", d, at}` (글은 안 바뀜 · 보이는 표시만)
+- `clips.json` 모은 글 상자 `items[] {id, room, char, tid, part, d, text, want: "mem"|"ex", kind, tag, me, at}` · `cls_at`
+  — letter.py caveclip 이 kind(기억/대사 예시)·tag 만 정함 (me:1 은 내가 바꾼 것 · AI가 안 건드림). 시온 기억에 원문 그대로 붙음

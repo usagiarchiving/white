@@ -1,6 +1,6 @@
 <!-- 케덕 백업 — 케이브덕 대화를 북마클릿(grab.js)으로 받아 날짜별로 보관 (원본 그대로 · 중복은 id 로 합침)
      데이터: minjung/caveduck/index.json (방 목록) · minjung/caveduck/<세션UUID>.json (턴들) · 형식은 minjung/caveduck/README.md -->
-<link rel="stylesheet" href="category/caveduck/caveduck.css?v=11">
+<link rel="stylesheet" href="category/caveduck/caveduck.css?v=12">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 
 <div class="cv" id="cv">
@@ -16,7 +16,10 @@
     <button class="cv-fabx" id="cv-fabx" type="button" aria-label="고치기 취소" hidden><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     <button class="cv-fab" id="cv-fab" type="button" aria-label="고치기" hidden><svg class="pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg><svg class="ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
     <!-- 케덕 메모리 글을 드래그하면 뜨는 버튼 · 턴 골라 넣기 막대 -->
-    <button class="cv-selmem" id="cv-selmem" type="button" data-act="selmem" hidden>고른 글 시온 기억에 넣기</button>
+    <div class="cv-pop" id="cv-pop" hidden>
+        <div data-ctx="mem"><button type="button" data-act="selmem">고른 글 시온 기억에 넣기</button></div>
+        <div data-ctx="turn"><button type="button" data-act="clip" data-v="mem">기억 상자</button><button type="button" data-act="clip" data-v="ex">대사 예시</button><i></i><button type="button" data-act="hlm" class="mi">민트 형광</button><button type="button" data-act="hlp" class="pk">핑크 형광</button></div>
+    </div>
     <div class="cv-selbar" id="cv-selbar" hidden><span>넣을 턴을 눌러요</span><button type="button" class="sub" data-act="msel-off">취소</button><button type="button" data-act="msel-put">시온 기억에 넣기</button></div>
     <!-- ✎ 누르면 뜨는 메뉴 -->
     <div class="cv-menu" id="cv-menu" hidden>
@@ -64,6 +67,6 @@
 </div>
 
 <script type="module">
-    import { init } from './category/caveduck/caveduck.js?v=15';
+    import { init } from './category/caveduck/caveduck.js?v=16';
     init();
 </script>

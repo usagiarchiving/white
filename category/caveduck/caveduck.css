@@ -300,12 +300,12 @@
 .cv-badge { flex: none; font-style: normal; font-size: .68em; padding: 1px 7px; border-radius: 999px; background: var(--fill); color: var(--ink-2); }
 .cv-badge.on { background: #111; color: #fff; }
 .theme-dark .cv-badge.on { background: #f4f4f5; color: #111; }
-.cv-rm { display: none; gap: 4px; padding: 0 0 9px; }
+.cv-rm { display: none; flex-wrap: wrap; gap: 4px; padding: 0 0 8px; }
 .cv-row.open .cv-rm { display: flex; animation: cvPop .16s ease; }
 .cv-row.open > .cv-rb { background: rgba(127,127,127,.06); border-radius: 8px; }
-.cv .cv-ab { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 2px 6px; border-radius: 12px; background: var(--fill); color: var(--ink); }
-.cv-ab svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.cv-ab span { font-size: 10.5px; }
+.cv .cv-ab { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 3px; padding: 4px 8px; border-radius: 99px; background: var(--fill); color: var(--ink); line-height: 1; }
+.cv-ab svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.cv-ab span { font-size: 11px; }
 .cv .cv-ab.on { background: #111; color: #fff; }
 .theme-dark .cv .cv-ab.on { background: #f4f4f5; color: #111; }
 .cv .cv-ab.del { color: #c0392b; }
@@ -317,3 +317,34 @@
 .cv .cv-tmem.on { opacity: 1; color: var(--ink); }
 .cv-tmem.on svg { fill: rgba(127,127,127,.2); }
 .cv-editing .cv-tmem, .cv-styling .cv-tmem { display: none; }
+/* 드래그 팝업 (블러 알약) */
+.cv .cv-pop { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(22px + env(safe-area-inset-bottom)); z-index: 9400; max-width: calc(100vw - 20px); padding: 5px; border-radius: 999px;
+    background: rgba(255,255,255,.75); -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6); box-shadow: 0 0 0 1px rgba(0,0,0,.07), 0 8px 26px rgba(0,0,0,.16); animation: cvPop .16s ease; }
+.cv .cv-pop[hidden], .cv .cv-pop [hidden] { display: none; }
+.cv-pop > div { display: flex; align-items: center; gap: 4px; overflow-x: auto; scrollbar-width: none; }
+.cv .cv-pop button { flex: none; padding: 9px 13px; border-radius: 999px; background: #111; color: #fff; font-size: 13.5px; white-space: nowrap; }
+.cv .cv-pop button.mi { background: #E1F9F1; color: #0E865E; font-weight: 700; }
+.cv .cv-pop button.pk { background: #FDEDF4; color: #D04978; font-weight: 700; }
+.cv-pop i { flex: none; width: 1px; height: 20px; background: rgba(0,0,0,.12); margin: 0 2px; }
+.theme-dark .cv .cv-pop { background: rgba(36,36,38,.75); }
+.theme-dark .cv .cv-pop button:not(.mi):not(.pk) { background: #f4f4f5; color: #111; }
+.cv .cv-pop button.busy::after { border-color: rgba(127,127,127,.3); border-top-color: currentColor; }
+/* 형광펜 (에디터 민트/핑크) */
+.cv-x .r.hm, .cv-hlx.hm { background: #E1F9F1; box-shadow: 0 0 0 1px #E1F9F1; border-radius: 3px; }
+.cv-x .r.hp, .cv-hlx.hp { background: #FDEDF4; box-shadow: 0 0 0 1px #FDEDF4; border-radius: 3px; }
+.theme-dark .cv-x .r.hm, .theme-dark .cv-hlx.hm { background: rgba(14,134,94,.35); box-shadow: none; }
+.theme-dark .cv-x .r.hp, .theme-dark .cv-hlx.hp { background: rgba(208,73,120,.35); box-shadow: none; }
+.cv-hlx { color: var(--ink); }
+.cv .cv-pills button.mi { color: #0E865E; }
+.cv .cv-pills button.pk { color: #D04978; }
+.cv .cv-pills button.mi.on, .cv .cv-pills button.pk.on { color: #fff; }
+.cv-hls .cv-pills, .cv-clips .cv-btns { margin-bottom: 6px; }
+
+/* 홈 방 카드 · 달 버튼 */
+.cv-rcard { border: 1px solid var(--line); border-radius: var(--round-m, 12px); overflow: hidden; }
+.cv .cv-rcard .cv-room { width: 100%; border: 0; border-radius: 0; }
+.cv-mons { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 0 14px 11px; }
+.cv-mons em { font-style: normal; font-size: 10.5px; color: var(--ink-2); margin: 0 2px 0 4px; }
+.cv-mons em:first-child { margin-left: 0; }
+.cv .cv-mons button { display: inline-flex; align-items: baseline; gap: 3px; padding: 3px 9px; border-radius: 99px; background: var(--fill); color: var(--ink); font-size: 12px; line-height: 1.3; }
+.cv-mons button i { font-style: normal; font-size: 10px; color: var(--ink-2); }

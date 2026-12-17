@@ -50,6 +50,34 @@ function storyDate(t) {
     const d = t.data || {}, w = Object.assign({}, d.player_widget_template_value || {}, (t.edit && t.edit.st) || {});
     return pickDate(w['날짜'] || w.date) || pickDate((d.inline_scene_context || {}).date) || pickDate((d.environment_state || {}).time) || pickDate(emoDate(t));
 }
+// 턴 수 · 날짜 범위 · 이야기 달별 턴 수 (홈에서 달 버튼으로 바로 가기)
+function sumOf(turns) {
+    const d = storyDays(turns), sm = {};
+    d.forEach(k => { const m = k ? k.slice(0, 7) : '날짜 없음'; sm[m] = (sm[m] || 0) + 1; });
+    const s = d.filter(Boolean).sort();
+    return { count: turns.length, first: s[0] || '', last: s[s.length - 1] || '', sm };
+}
+function totOf(months) {
+    const ms = Object.values(months || {}), f = ms.map(x => x.first).filter(Boolean).sort(), l = ms.map(x => x.last).filter(Boolean).sort(), sm = {};
+    ms.forEach(x => Object.entries(x.sm || {}).forEach(([m, n]) => { sm[m] = (sm[m] || 0) + n; }));
+    return { count: ms.reduce((a, x) => a + (x.count || 0), 0), first: f[0] || '', last: l[l.length - 1] || '', sm };
+}
+// 홈 방 카드 밑 달 버튼 (누르면 그 달로 바로)
+function monChips(id, r) {
+    let sm = r.sm;
+    if (!sm || !Object.keys(sm).length) {   // 예전 색인: 날짜 범위로 달만
+        sm = {};
+        if (r.first && r.last) for (let y = +r.first.slice(0, 4), m = +r.first.slice(5, 7); y * 12 + m <= +r.last.slice(0, 4) * 12 + +r.last.slice(5, 7); m === 12 ? (y++, m = 1) : m++) sm[y + '-' + String(m).padStart(2, '0')] = 0;
+    }
+    const ms = Object.keys(sm).sort().reverse();
+    if (!ms.length) return '';
+    let py = '';
+    return `<div class="cv-mons">${ms.map(m => {
+        if (m === '날짜 없음') return `<button data-room="${esc(id)}" data-mon="${esc(m)}">날짜 없음${sm[m] ? `<i>${sm[m]}</i>` : ''}</button>`;
+        const y = m.slice(0, 4), yl = y !== py ? `<em>${y}</em>` : ''; py = y;
+        return `${yl}<button data-room="${esc(id)}" data-mon="${esc(m)}">${+m.slice(5, 7)}월${sm[m] ? `<i>${sm[m]}</i>` : ''}</button>`;
+    }).join('')}</div>`;
+}
 function storyDays(turns) {
     let last = '';
     const out = turns.map(t => { const d = storyDate(t); if (d) last = d; return d || last; });
@@ -146,8 +174,7 @@ async function save(pk) {
             cur = cur && Array.isArray(cur.turns) ? cur : { turns: [] };
             if (byMonth[m].legacy.length) mergeInto(cur, byMonth[m].legacy, now, null);
             mergeInto(cur, byMonth[m].inc, now, resM[m] = { added: 0, changed: 0, same: 0 });
-            const days = storyDays(cur.turns).filter(Boolean).sort();
-            sums[m] = { count: cur.turns.length, first: days[0] || '', last: days[days.length - 1] || '' };
+            sums[m] = sumOf(cur.turns);
             return cur;
         } };
     }
@@ -161,8 +188,7 @@ async function save(pk) {
         if (pk.url) cur.url = pk.url;
         if (pk.widget && pk.widget.template) cur.widget = pk.widget;
         cur.updated_at = now;
-        const ms = Object.values(cur.months), f = ms.map(x => x.first).filter(Boolean).sort(), l = ms.map(x => x.last).filter(Boolean).sort();
-        total = { count: ms.reduce((a, x) => a + (x.count || 0), 0), first: f[0] || '', last: l[l.length - 1] || '' };
+        total = totOf(cur.months);
         return cur;
     } };
     j[IDX] = { fallback: { rooms: {} }, mutate(cur) {
@@ -257,9 +283,10 @@ async function render() {
         const rooms = Object.entries(st.idx.rooms || {}).sort((a, b) => (b[1].at || '') < (a[1].at || '') ? -1 : 1);
         main.innerHTML = `
             <section class="cv-list">${rooms.length ? rooms.map(([id, r]) => `
-                <button class="cv-room" data-room="${esc(id)}"><b>${esc(r.char || '이름 없음')}</b>
-                <span>${r.count || 0}턴 · ${esc(r.first ? (r.first === r.last ? r.first : r.first + ' ~ ' + r.last) : '날짜 없음')}</span></button>`).join('')
+                <div class="cv-rcard"><button class="cv-room" data-room="${esc(id)}"><b>${esc(r.char || '이름 없음')}</b>
+                <span>${r.count || 0}턴 · ${esc(r.first ? (r.first === r.last ? r.first : r.first + ' ~ ' + r.last) : '날짜 없음')}</span></button>${monChips(id, r)}</div>`).join('')
                 : '<p class="cv-empty">아직 백업이 없어요.<br>아래 [북마크 만들기]부터 해 주세요.</p>'}</section>
+            ${homeHl()}${homeClips()}
             <details class="cv-box"><summary>북마크 만들기 (아이폰 · 아이패드 사파리)</summary>
                 <ol>
                     <li>아래 <b>[북마크 코드 복사]</b></li>
@@ -275,6 +302,9 @@ async function render() {
                 <textarea id="cv-paste" rows="4" placeholder="여기에 붙여넣기"></textarea>
                 <div class="cv-btns"><button data-act="paste">저장</button></div>
             </details>`;
+        if (st.clipOpen && !st.clips) loadClips().then(() => { if (!st.room) redrawHome('cv-clips', homeClips()); });
+        const tc = +(localStorage.getItem('cvd_aiclip') || 0);
+        if (Date.now() - tc < 5 * 60e3 && !st.aiClip) { st.aiClip = tc; loadClips().then(() => clipPoll((st.clips && st.clips.cls_at) || '')); }
         return;
     }
     if (!st.idx) st.idx = await (await R()).readJSON(IDX, { rooms: {} }).catch(() => ({ rooms: {} }));
@@ -299,6 +329,7 @@ async function render() {
     const keys = [...groups.keys()].sort().reverse();   // 이야기 속 날짜 · 최근 날짜가 위
     st.groups = groups;
     st.sdMap = new Map(st.data.turns.map((t, i) => [String(t.id), sd[i] || '날짜 없음']));
+    if (st.goM) { const k = keys.find(k => (k === '날짜 없음' ? k : k.slice(0, 7)) === st.goM); st.openM = new Set([st.goM]); st.open = new Set(k ? [k] : []); }
     if (!st.open) st.open = new Set(keys.slice(0, 1));
     unmountSkins();
     const hearts = st.data.hearts || {};
@@ -989,21 +1020,150 @@ async function memAct(a, b) {
     if (a === 'ltm-unhide') return work(b, '저장 중…', async () => { const prev = st.data.ltmHide || []; await saveRoom(cur => { cur.ltmHide = []; }, '케덕 메모리 다시 보임'); pushUndo('다시 보기', () => saveRoom(cur => { cur.ltmHide = prev; }, '케덕 메모리 숨김')); redrawMem(); });
     if (a === 'mem-del') { const x = (st.cm || []).find(y => y.key === key); if (!x) return; return work(b, '빼는 중…', async () => { await memPut(x.key, null, x.title); st.rowOpen = null; redrawMem(); redrawTools(); }); }
 }
-// 드래그로 고른 케덕 메모리 글 → 그 부분만
+// 드래그 팝업: 시온 기억 칸 글 → [시온 기억에 넣기] · 턴 글 → [기억 상자] [대사 예시] [민트 형광] [핑크 형광]
 let memSel = null;
-function memSelWatch() {
-    const s = getSelection(), b = root && root.querySelector('#cv-selmem'); if (!b) return;
-    const t = s.rangeCount ? s.toString().trim() : '';
-    const sec = t && s.anchorNode && s.anchorNode.parentElement && s.anchorNode.parentElement.closest('.cv-mems [data-sec]');
-    if (t && sec && st.cm) { memSel = { text: t, sec: sec.dataset.sec, d: sec.dataset.d || '' }; b.hidden = false; }
-    else if (!t) { memSel = null; b.hidden = true; }
+function popShow(ctx) {
+    const pop = root.querySelector('#cv-pop'); if (!pop) return;
+    pop.hidden = !ctx;
+    pop.querySelectorAll('[data-ctx]').forEach(g => { g.hidden = g.dataset.ctx !== ctx; });
 }
+function memSelWatch() {
+    if (!root || !root.querySelector('#cv-pop')) return;
+    if (st.styling || st.editing) return popShow('');
+    const s = getSelection(), t = s.rangeCount ? s.toString().trim() : '';
+    if (!t) { memSel = null; st.tsel = null; return popShow(''); }
+    const an = s.anchorNode && (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement);
+    const sec = an && an.closest && an.closest('.cv-mems [data-sec]');
+    if (sec && st.cm) { memSel = { text: t, sec: sec.dataset.sec, d: sec.dataset.d || '' }; st.tsel = null; return popShow('mem'); }
+    const x = an && an.closest && an.closest('.cv-t .cv-x');
+    if (x && st.room) {
+        const r = s.getRangeAt(0), key = xKey(x), raw = rawKey(key);
+        let a = rawPoint(r.startContainer, r.startOffset), b = x.contains(r.endContainer) ? rawPoint(r.endContainer, r.endOffset) : raw.length;
+        if (a == null || b == null || b <= a) return;
+        while (a < b && /\s/.test(raw[a])) a++;
+        while (b > a && /\s/.test(raw[b - 1])) b--;
+        st.tsel = { key, a, b, vis: t }; memSel = null;
+        return popShow('turn');
+    }
+}
+function popDone() { try { getSelection().removeAllRanges(); } catch (e) {} memSel = null; st.tsel = null; popShow(''); }
 async function memSelPut() {
     if (!memSel) return;
     const x = memSel, title = (x.d ? x.d : x.sec) + ' 일부';
     await memPut('sel:' + Date.now().toString(36), { type: 'ltm', d: x.d, title, text: x.text }, title);
-    getSelection().removeAllRanges(); memSel = null; root.querySelector('#cv-selmem').hidden = true;
+    popDone();
     redrawMem();
+}
+// 모은 글 상자 (minjung/caveduck/clips.json): 기억 · 대사 예시 → 첫 화면에서 AI(무료 키)가 분류 → letter.py 가 시온한테
+const CLIPS = 'minjung/caveduck/clips.json';
+async function addClip(want) {
+    const x = st.tsel; if (!x) return;
+    if (!window.ghdb.hasToken()) throw new Error('이 기기에 GitHub 토큰이 없어요');
+    const [tid, part] = x.key.split('|'), room = st.room, char = st.data.char || '';
+    const it = { id: 'c' + Date.now().toString(36), room, char, tid, part, d: st.sdMap.get(tid) || '', text: x.vis, want, at: new Date().toISOString() };
+    const out = await (await R()).commit('케덕 모은 글 ' + (want === 'ex' ? '대사 예시' : '기억'), {}, { [CLIPS]: { fallback: { items: [] }, mutate: cur => {
+        cur = cur && Array.isArray(cur.items) ? cur : { items: [] };
+        cur.items = cur.items.filter(y => !(y.room === room && y.tid === tid && y.text === it.text)).concat(it);   // 같은 글은 하나만
+        return cur;
+    } } });
+    st.clips = out[CLIPS];
+    popDone();
+    note(`${want === 'ex' ? '대사 예시' : '기억'} 상자에 넣었어요 · 첫 화면 '모은 글 상자'에서 AI가 분류해요`);
+}
+// 형광펜 (index.json hl · 보이는 것만 · 글은 안 바뀜)
+async function addHl(c) {
+    const x = st.tsel; if (!x) return;
+    const [tid, part] = x.key.split('|'), room = st.room, raw = rawKey(x.key), text = raw.slice(x.a, x.b);
+    if (!text.trim()) return;
+    const h = { id: 'h' + Date.now().toString(36), room, char: st.data.char || '', tid, part, a: x.a, text, vis: x.vis, c, d: st.sdMap.get(tid) || '', at: new Date().toISOString() };
+    await saveIdx(cur => { cur.hl = (cur.hl || []).filter(y => !(y.room === room && y.tid === tid && y.part === part && y.text === text)).concat(h); return cur; }, '케덕 형광펜 ' + (c === 'p' ? '핑크' : '민트'));
+    popDone();
+    redrawX(x.key);
+    note((c === 'p' ? '핑크' : '민트') + ' 형광펜 · 첫 화면 형광펜 모음에 있어요');
+}
+function redrawX(key) {
+    const el = xEl(key); if (!el) return;
+    const [tid, part] = key.split('|'), t = st.data.turns.find(y => String(y.id) === tid);
+    if (t) el.innerHTML = fmt(view(t)[part] || '', marksFor(t, part, view(t)[part] || ''));
+}
+async function delHl(id) {
+    const h = ((st.idx && st.idx.hl) || []).find(y => y.id === id);
+    await saveIdx(cur => { cur.hl = (cur.hl || []).filter(y => y.id !== id); return cur; }, '케덕 형광펜 지움');
+    if (h && st.room === h.room) redrawX(h.tid + '|' + h.part);
+}
+// 첫 화면: 형광펜 모음 · 모은 글 상자 → 누르면 메뉴 (턴으로 · 바꾸기 · 삭제)
+function homeHl() {
+    const all = ((st.idx && st.idx.hl) || []).slice().sort((a, b) => (b.at || '') < (a.at || '') ? -1 : 1);
+    const f = st.hlF || '', hs = f ? all.filter(h => h.c === f) : all;
+    const n = c => all.filter(h => h.c === c).length;
+    return `<details class="cv-box cv-hls"${st.hlOpen ? ' open' : ''}><summary>형광펜 <span class="cv-hint">· 턴 글을 드래그해서 칠한 좋았던 부분</span></summary>
+        <div class="cv-pills"><button class="${!f ? 'on' : ''}" data-act="hlf" data-v="">전체 ${all.length}</button><button class="${f === 'm' ? 'on' : ''} mi" data-act="hlf" data-v="m">민트 ${n('m')}</button><button class="${f === 'p' ? 'on' : ''} pk" data-act="hlf" data-v="p">핑크 ${n('p')}</button></div>
+        ${hs.length ? hs.map(h => rowHtml('hl:' + h.id, `<p><span class="cv-hlx ${h.c === 'p' ? 'hp' : 'hm'}">${esc(snip(h.vis || h.text, 140))}</span><br><small>${esc(h.char || '')}${h.d && h.d !== '날짜 없음' ? ' · ' + esc(kDate(h.d)) : ''}</small></p>`,
+            ICB('hl-go', h.id, SVG.go, '턴으로') + ICB('hl-swap', h.id, SVG.swap, h.c === 'p' ? '민트로' : '핑크로') + ICB('hl-del', h.id, SVG.trash, '삭제', 'del'))).join('') : '<p class="cv-hint">방에 들어가서 글을 꾹 눌러 드래그 → 민트/핑크 형광</p>'}
+    </details>`;
+}
+function homeClips() {
+    const c = st.clips, items = c ? (c.items || []).slice().sort((a, b) => (b.at || '') < (a.at || '') ? -1 : 1) : null;
+    const kindL = x => (x.kind || x.want) === 'ex' ? '대사 예시' : '기억';
+    const left = items ? items.filter(x => !x.kind).length : 0, ai = st.aiClip;
+    return `<details class="cv-box cv-clips"${st.clipOpen ? ' open' : ''}><summary>모은 글 상자 <span class="cv-hint">· 드래그로 넣은 기억 · 대사 예시 → 시온이가 참고</span></summary>
+        ${!items ? '<p class="cv-hint">불러오는 중…</p>' : `
+        <div class="cv-btns"><button class="sub${ai ? ' busy' : ''}" data-act="clip-ai">AI로 분류${left ? ` · 새로 ${left}개` : ''}</button></div>
+        ${ai ? '<p class="cv-hint cv-aiing">AI가 분류하는 중… (1~2분 · 다른 거 해도 돼요)</p>' : ''}
+        ${items.length ? items.map(x => rowHtml('clip:' + x.id, `<p>${esc(snip(x.text, 160))}<br><small>${esc(x.char || '')}${x.d && x.d !== '날짜 없음' ? ' · ' + esc(kDate(x.d)) : ''}${x.tag ? ' · ' + esc(x.tag) : ''}</small></p>`,
+            ICB('clip-go', x.id, SVG.go, '턴으로') + ICB('clip-swap', x.id, SVG.swap, (x.kind || x.want) === 'ex' ? '기억으로' : '대사 예시로') + ICB('clip-del', x.id, SVG.trash, '삭제', 'del'),
+            `<em class="cv-badge${x.kind ? ' on' : ''}">${kindL(x)}${x.kind ? '' : ' ?'}</em>`)).join('') : '<p class="cv-hint">방에 들어가서 글을 꾹 눌러 드래그 → 기억 상자 · 대사 예시</p>'}`}
+    </details>`;
+}
+function redrawHome(cls, html) { const old = root.querySelector('.' + cls); if (!old) return; const tmp = document.createElement('div'); tmp.innerHTML = html; old.replaceWith(tmp.firstElementChild); }
+async function loadClips() { st.clips = await (await R()).readJSON(CLIPS, { items: [] }).catch(() => ({ items: [] })); }
+async function openTurn(room, tid) {
+    st.room = room; st.data = null; st.open = null; st.openM = null; st.cm = null; st.pane = null; st.q = ''; st.res = null; st.pick = null; st.msel = null; st.aiEp = 0;
+    await render(); window.scrollTo(0, 0);
+    if (st.room === room) await jump(tid);
+}
+async function clipPoll(prev) {
+    const t0 = Date.now();
+    while (Date.now() - t0 < 5 * 60e3) {
+        await new Promise(r => setTimeout(r, 12000));
+        const c = await (await R()).readJSON(CLIPS, null).catch(() => null);
+        if (c && c.cls_at && c.cls_at !== prev) {
+            st.clips = c; st.aiClip = 0; try { localStorage.removeItem('cvd_aiclip'); } catch (e) {}
+            if (!st.room) redrawHome('cv-clips', homeClips());
+            return note('AI가 모은 글을 분류했어요');
+        }
+    }
+    st.aiClip = 0; if (!st.room) redrawHome('cv-clips', homeClips());
+}
+async function homeAct(a, b) {
+    const id = b.dataset.v;
+    if (a === 'hlf') { st.hlF = id; return redrawHome('cv-hls', homeHl()); }
+    const h = ((st.idx && st.idx.hl) || []).find(y => y.id === id), c = st.clips && (st.clips.items || []).find(y => y.id === id);
+    if (a === 'hl-go' && h) return openTurn(h.room, h.tid);
+    if (a === 'clip-go' && c) return openTurn(c.room, c.tid);
+    if (a === 'hl-del' && h) return work(b, '지우는 중…', async () => { await delHl(id); st.rowOpen = null; redrawHome('cv-hls', homeHl()); });
+    if (a === 'hl-swap' && h) return work(b, '저장 중…', async () => { await saveIdx(cur => { const y = (cur.hl || []).find(z => z.id === id); if (y) y.c = y.c === 'p' ? 'm' : 'p'; return cur; }, '케덕 형광펜 색'); redrawHome('cv-hls', homeHl()); });
+    if ((a === 'clip-del' || a === 'clip-swap') && c) return work(b, '저장 중…', async () => {
+        const out = await (await R()).commit('케덕 모은 글 ' + (a === 'clip-del' ? '지움' : '바꿈'), {}, { [CLIPS]: { fallback: { items: [] }, mutate: cur => {
+            cur = cur && Array.isArray(cur.items) ? cur : { items: [] };
+            if (a === 'clip-del') cur.items = cur.items.filter(y => y.id !== id);
+            else { const y = cur.items.find(z => z.id === id); if (y) { y.kind = (y.kind || y.want) === 'ex' ? 'mem' : 'ex'; y.me = 1; } }   // 내가 바꾼 건 AI가 다시 안 건드림
+            return cur;
+        } } });
+        st.clips = out[CLIPS]; if (a === 'clip-del') st.rowOpen = null; redrawHome('cv-clips', homeClips());
+    });
+    if (a === 'clip-ai') {
+        const t0 = +(localStorage.getItem('cvd_aiclip') || 0);
+        if (st.aiClip || Date.now() - t0 < 5 * 60e3) return note('AI가 이미 분류하는 중이에요');
+        if (!(st.clips && (st.clips.items || []).length)) return note('상자가 비어 있어요');
+        return work(b, 'AI에게 부탁하는 중…', async () => {
+            await (await R()).api('/actions/workflows/letter.yml/dispatches', { method: 'POST', body: { ref: 'main', inputs: { mode: 'caveclip', date: '', id: '' } } });
+            try { localStorage.setItem('cvd_aiclip', String(Date.now())); } catch (er) {}
+            st.aiClip = Date.now(); redrawHome('cv-clips', homeClips());
+            clipPoll(st.clips.cls_at || '');
+            note('AI가 분류하는 중이에요 · 1~2분');
+        });
+    }
 }
 // 턴 골라 넣기: 누를 때마다 골라짐/빠짐 → 아래 막대에서 넣기
 function markSel() {
@@ -1056,17 +1216,16 @@ async function delTurns(ids) {
     const j = {}, sums = {};
     let total = {};
     if (st.legacy) {
-        j[roomPath(uuid)] = { fallback: null, mutate: cur => { cur.turns = (cur.turns || []).filter(t => !ids.includes(String(t.id))); if (cur.hearts) ids.forEach(i => delete cur.hearts[i]); const d = storyDays(cur.turns).filter(Boolean).sort(); total = { count: cur.turns.length, first: d[0] || '', last: d[d.length - 1] || '' }; return cur; } };
+        j[roomPath(uuid)] = { fallback: null, mutate: cur => { cur.turns = (cur.turns || []).filter(t => !ids.includes(String(t.id))); if (cur.hearts) ids.forEach(i => delete cur.hearts[i]); total = sumOf(cur.turns); return cur; } };
     } else {
         for (const m in byPath) j[monthPath(uuid, m)] = { fallback: null, mutate: cur => {
             cur = cur || { turns: [] }; cur.turns = (cur.turns || []).filter(t => !byPath[m].includes(String(t.id)));
-            const d = storyDays(cur.turns).filter(Boolean).sort(); sums[m] = { count: cur.turns.length, first: d[0] || '', last: d[d.length - 1] || '' };
+            sums[m] = sumOf(cur.turns);
             return cur;
         } };
         j[roomPath(uuid)] = { fallback: null, mutate: cur => {
             cur = cur || { uuid }; cur.months = Object.assign({}, cur.months || {}, sums); if (cur.hearts) ids.forEach(i => delete cur.hearts[i]);
-            const ms = Object.values(cur.months), f = ms.map(x => x.first).filter(Boolean).sort(), l = ms.map(x => x.last).filter(Boolean).sort();
-            total = { count: ms.reduce((a, x) => a + (x.count || 0), 0), first: f[0] || '', last: l[l.length - 1] || '' };
+            total = totOf(cur.months);
             cur.updated_at = now; return cur;
         } };
     }
@@ -1262,7 +1421,7 @@ function kbInit() {
     const kb = root.querySelector('#cv-kb');
     ['pointerdown', 'mousedown'].forEach(ev => kb.addEventListener(ev, e => e.preventDefault()));   // 누를 때 글에서 커서 안 빠지게
     kb.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) kbDo(b.dataset.k); });
-    const sm = root.querySelector('#cv-selmem'); ['pointerdown', 'mousedown'].forEach(ev => sm.addEventListener(ev, e => e.preventDefault()));
+    const sm = root.querySelector('#cv-pop'); ['pointerdown', 'mousedown'].forEach(ev => sm.addEventListener(ev, e => { if (e.target.closest('button')) e.preventDefault(); }));
     root.addEventListener('focusin', e => { const el = e.target.closest && e.target.closest('.cv-x[contenteditable]'); if (el) { kbEl = el; kbShow(true); } });
     root.addEventListener('focusout', () => setTimeout(() => { const a = document.activeElement; if (!(a && a.closest && a.closest('.cv-x[contenteditable]'))) kbShow(false); }, 120));
     if (kbInit.once) return; kbInit.once = true;   // 문서 · 화면 크기 듣기는 한 번만 (메뉴 다시 들어와도)
@@ -1428,11 +1587,19 @@ export function init() {
             if (st.editing) d.querySelectorAll('.cv-t .cv-x:not([contenteditable])').forEach(editable);
         }
         if (d.classList.contains('cv-skins')) st.skinOpen = d.open;
+        if (d.classList.contains('cv-hls')) st.hlOpen = d.open;
+        if (d.classList.contains('cv-clips')) { st.clipOpen = d.open; if (d.open && !st.clips) loadClips().then(() => { if (!st.room) redrawHome('cv-clips', homeClips()); }); }
         if (d.classList.contains('cv-mems')) { st.memOpen = d.open; if (d.open && !st.cm) loadCm().then(redrawMem, er => note('시온 기억을 못 불러왔어요: ' + (er.message || er))); }
     }, true);
     root.addEventListener('click', async e => {
         const room = e.target.closest('[data-room]');
-        if (room) { st.room = room.dataset.room; st.data = null; st.open = null; st.openM = null; st.cm = null; st.pane = null; st.q = ''; st.res = null; st.pick = null; st.msel = null; st.aiEp = 0; markSel(); render(); window.scrollTo(0, 0); return; }
+        if (room) {
+            st.room = room.dataset.room; st.data = null; st.open = null; st.openM = null; st.cm = null; st.pane = null; st.q = ''; st.res = null; st.pick = null; st.msel = null; st.aiEp = 0; markSel();
+            const gm = st.goM = room.dataset.mon || null;
+            window.scrollTo(0, 0);
+            render().then(() => { st.goM = null; const el = gm && root.querySelector(`.cv-month[data-month="${CSS.escape(gm)}"]`); if (el) el.scrollIntoView({ block: 'start' }); });
+            return;
+        }
         const b = e.target.closest('[data-act]');
         if (st.styling && !b) {   // 꾸미기: 줄 탭 → 줄 종류 툴바
             const x = e.target.closest('.cv-x'), ln = e.target.closest('.cv-x [data-l]');
@@ -1444,6 +1611,7 @@ export function init() {
             if (row && !e.target.closest('p.ed')) { const id = row.dataset.row, on = !row.classList.contains('open'); root.querySelectorAll('.cv-row.open').forEach(r => r.classList.remove('open')); if (on) row.classList.add('open'); st.rowOpen = on ? id : null; return; }
         }
         if (st.msel && !b) { const tEl = e.target.closest('.cv-t'); if (tEl) { const id = tEl.dataset.tid; st.msel.has(id) ? st.msel.delete(id) : st.msel.add(id); markSel(); } return; }
+        if (!b && !st.pick && !st.editing) { const hEl = e.target.closest('.cv-x [data-h]'); if (hEl && getSelection().isCollapsed) { if (confirm('이 형광펜을 지울까요?')) work(null, '지우는 중…', () => delHl(hEl.dataset.h)); return; } }
         if (st.pick && !b) { const tEl = e.target.closest('.cv-t'); if (tEl) return work(null, '저장 중…', () => pickTurn(tEl.dataset.tid)); return; }
         if (!b) return;
         const a = b.dataset.act;
@@ -1460,6 +1628,9 @@ export function init() {
         if (a === 'msel-put') return work(b, '시온 기억 저장 중…', mselPut);
         if (a === 'msel-off') { st.msel = null; markSel(); redrawMem(); return note(''); }
         if (a === 'selmem') return work(b, '시온 기억 저장 중…', memSelPut);
+        if (a === 'clip') return work(b, '상자에 넣는 중…', () => addClip(b.dataset.v));
+        if (a === 'hlm' || a === 'hlp') return work(b, '형광펜 칠하는 중…', () => addHl(a === 'hlm' ? 'm' : 'p'));
+        if (['hlf', 'hl-go', 'clip-go', 'hl-del', 'hl-swap', 'clip-del', 'clip-swap', 'clip-ai'].includes(a)) return homeAct(a, b);
         if (a === 'tmem') return work(b, '시온 기억 저장 중…', async () => {
             if (!st.cm) await loadCm();
             const id = String(b.dataset.v), t = st.data.turns.find(x => String(x.id) === id); if (!t) return;
