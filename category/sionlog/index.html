@@ -1,13 +1,13 @@
 <!-- 기록 보관함 — 날짜별로 시온이랑 주고받은 것 다시 보기 (읽기만)
      목록: 날짜 + 그날 영수증 한마디 · 본문: 그날 Daily 카드 + 메시지 · 옆에서 · 통화 · 편지 · 인스타 · 하루 결산
      데이터: minjung/letters.json · minjung/archive/ · diary/receipt.json · minjung/insta.json -->
-<link rel="stylesheet" href="category/sionlog/sionlog.css?v=14">
+<link rel="stylesheet" href="category/sionlog/sionlog.css?v=15">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 
 <div class="sl" id="sl">
     <header class="sl-top">
         <h1 class="sl-title">Log</h1>
-        <nav class="sl-seg" role="tablist" aria-label="Log 보기">
+        <nav class="sl-tabs" role="tablist" aria-label="Log 보기">
             <button type="button" role="tab" data-tab="log" aria-label="기록"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4.5h10.5A1.5 1.5 0 0 1 18 6v13.5H7.5A1.5 1.5 0 0 1 6 18z"/><path d="M6 17.5A1.5 1.5 0 0 1 7.5 16H18M9.5 8.5h5"/></g></svg><span class="l"><span>기록</span></span></button>
             <button type="button" role="tab" data-tab="mj" aria-label="시온의 민정"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path d="M12 19.5s-7-4.3-7-9.3A3.9 3.9 0 0 1 12 8a3.9 3.9 0 0 1 7 2.2c0 5-7 9.3-7 9.3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span class="l"><span>시온의 민정</span></span></button>
         </nav>
@@ -24,6 +24,6 @@
 </div>
 
 <script type="module">
-    import { init } from './category/sionlog/sionlog.js?v=14';
+    import { init } from './category/sionlog/sionlog.js?v=15';
     init();
 </script>

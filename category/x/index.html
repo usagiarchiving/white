@@ -1,0 +1,28 @@
+<!-- X(트위터) — 여기서 글을 쓰고 '올리기'를 누른 글만 내 X 계정에 (타임라인은 안 봄)
+     기록 data/x.json (잠금) · 사진 data/images/x/ (잠금) · 올리기 .github/workflows/x.yml · .github/scripts/x.py -->
+<link rel="stylesheet" href="category/x/x.css?v=1">
+<div class="xw" id="x-app">
+    <header class="x-head">
+        <h1 class="x-title" aria-label="X"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17.75 3h3.07l-6.7 7.66L22 21h-6.17l-4.83-6.32L5.47 21H2.4l7.17-8.2L2 3h6.33l4.37 5.77zm-1.08 16.2h1.7L7.4 4.73H5.58z"/></svg></h1>
+        <div class="x-acc" id="x-acc"></div>
+    </header>
+
+    <form class="x-compose" id="x-compose" autocomplete="off">
+        <div class="x-editing" id="x-editing" hidden><span>고치는 중</span><button type="button" data-act="cancel-edit">그만 고치기</button></div>
+        <label for="x-ta" class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">글</label>
+        <textarea class="x-ta" id="x-ta" placeholder="무슨 일이 있었나요?"></textarea>
+        <div class="x-thumbs" id="x-thumbs"></div>
+        <div class="x-bar">
+            <button type="button" class="x-ibtn" id="x-pick" aria-label="사진 넣기 (4장까지)">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 4.5-4 4 3.5 2.5-2 5 4.5"/></svg>
+            </button>
+            <input type="file" id="x-file" accept="image/jpeg,image/png,image/webp,image/heic" multiple hidden>
+            <div class="x-count" id="x-count" aria-live="polite"></div>
+            <button type="submit" class="x-main" id="x-save" disabled>남기기</button>
+        </div>
+    </form>
+    <div class="x-split" id="x-split" hidden></div>
+
+    <section class="x-tl" id="x-tl" aria-label="내가 쓴 글"></section>
+</div>
+<script src="category/x/x.js?v=1"></script>
