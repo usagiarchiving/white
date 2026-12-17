@@ -271,7 +271,8 @@ async function drawStatus(det) {
     box.dataset.drawn = '1';
     const t = st.data.turns.find(x => String(x.id) === det.dataset.st); if (!t) return;
     const v = stVal(t), sk = allSkins().find(x => fits(x, v));
-    if (!sk) { box.innerHTML = `<dl>${Object.entries(v).map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(typeof x === 'string' ? x : JSON.stringify(x))}</dd>`).join('')}</dl>`; return; }
+    // 맞는 모양이 없으면 기본 목록 · 접어 둠 (누르면 펼침)
+    if (!sk) { box.innerHTML = `<details><summary>상태창</summary><dl>${Object.entries(v).map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(typeof x === 'string' ? x : JSON.stringify(x))}</dd>`).join('')}</dl></details>`; return; }
     const sh = box.attachShadow ? box.attachShadow({ mode: 'open' }) : box;
     try {
         if (sk.kind === 'html') { sh.innerHTML = fillHtml(sk.code, v); return; }
