@@ -1,13 +1,16 @@
-<!-- X(트위터) — 여기서 글을 쓰고 '올리기'를 누른 글만 내 X 계정에 (타임라인은 안 봄)
+<!-- X(트위터) — 여기서 글을 써 두고 복사해서 X 앱에 붙여 넣기 (타임라인은 안 봄)
+     'API' 를 켜면 버튼으로 바로 올리기도 (크레딧 씀)
      기록 data/x.json (잠금) · 사진 data/images/x/ (잠금) · 올리기 .github/workflows/x.yml · .github/scripts/x.py -->
-<link rel="stylesheet" href="category/x/x.css?v=2">
+<link rel="stylesheet" href="category/x/x.css?v=3">
 <div class="xw" id="x-app">
     <header class="x-head">
         <h1 class="x-title" aria-label="X"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17.75 3h3.07l-6.7 7.66L22 21h-6.17l-4.83-6.32L5.47 21H2.4l7.17-8.2L2 3h6.33l4.37 5.77zm-1.08 16.2h1.7L7.4 4.73H5.58z"/></svg></h1>
-        <div class="x-acc" id="x-acc"></div>
+        <p class="x-sub">써 두고 복사해서 붙여 넣기 · 꾹 눌러 여러 개 선택</p>
+        <button type="button" class="x-apit" id="x-api" data-act="api" aria-label="API로 바로 올리기 켜기 · 끄기">API</button>
+        <div class="x-acc" id="x-acc" hidden></div>
     </header>
 
-    <nav class="x-tabs" role="tablist" aria-label="보기">
+    <nav class="x-tabs" id="x-tabs" role="tablist" aria-label="보기" hidden>
         <button type="button" role="tab" class="x-tab on" data-act="view" data-v="tl" aria-selected="true">글</button>
         <button type="button" role="tab" class="x-tab" data-act="view" data-v="use" aria-selected="false">사용량</button>
     </nav>
@@ -22,7 +25,7 @@
             <button type="button" class="x-ibtn" id="x-pick" aria-label="사진 넣기 (4장까지)">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m4 17 4.5-4 4 3.5 2.5-2 5 4.5"/></svg>
             </button>
-            <input type="file" id="x-file" accept="image/jpeg,image/png,image/webp,image/heic" multiple hidden>
+            <input type="file" id="x-file" accept="image/*" multiple hidden>
             <div class="x-count" id="x-count" aria-live="polite"></div>
             <button type="submit" class="x-main" id="x-save" disabled>남기기</button>
         </div>
@@ -30,5 +33,14 @@
     <div class="x-split" id="x-split" hidden></div>
 
     <section class="x-tl" id="x-tl" aria-label="내가 쓴 글"></section>
+
+    <div class="x-selbar" id="x-selbar" hidden>
+        <span id="x-seln">0개 선택</span>
+        <button type="button" data-act="sel-all">전체</button>
+        <button type="button" class="x-main" data-act="sel-copy">글 복사</button>
+        <button type="button" class="x-ibtn" data-act="sel-cancel" aria-label="선택 그만">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+    </div>
 </div>
-<script src="category/x/x.js?v=4"></script>
+<script src="category/x/x.js?v=5"></script>

@@ -82,8 +82,97 @@
         open: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 5h5v5M19 5l-8 8M17 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h4"/></svg>',
         edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
         del: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M10 11v6M14 11v6M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M9 7V4h6v3"/></svg>',
-        x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>'
+        x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+        copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8.5" y="8.5" width="11" height="11" rx="2"/><path d="M15.5 8.5V6a1.5 1.5 0 0 0-1.5-1.5H6A1.5 1.5 0 0 0 4.5 6v8A1.5 1.5 0 0 0 6 15.5h2.5"/></svg>',
+        ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>'
     };
+    // API 로 바로 올리기 (x.yml 봇 · 크레딧 씀)는 꺼 두는 게 기본: 머리 오른쪽 'API' 로 켜면 연결 · 올리기 · 사용량이 나옴
+    var api = false;
+    try { api = localStorage.getItem('x_api') === '1'; } catch (e) {}
+
+    /* ---------- 복사 (X 앱에 붙여 넣기) ---------- */
+    var copied = {};   // { 글id: { 조각번호: 1, img0: 1 } } — 이 기기에만
+    try { copied = JSON.parse(localStorage.getItem('x_copied') || '{}') || {}; } catch (e) {}
+    function markCopied(id, k) { (copied[id] = copied[id] || {})[k] = 1; try { localStorage.setItem('x_copied', JSON.stringify(copied)); } catch (e) {} }
+    function copyText(t) {
+        if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(t);
+        return new Promise(function (ok, no) {
+            var el = document.createElement('textarea'); el.value = t; el.setAttribute('readonly', ''); el.style.cssText = 'position:fixed;opacity:0;top:0';
+            document.body.appendChild(el); el.select(); el.setSelectionRange(0, t.length);
+            var r = false; try { r = document.execCommand('copy'); } catch (e) {}
+            el.remove(); r ? ok() : no(new Error('copy'));
+        });
+    }
+    // 사진은 png 로 (아이폰 · 크롬이 클립보드에 받는 형식) — 누른 순간 바로 write 해야 해서 Promise 를 넘김
+    function pngOf(path) {
+        return openImg(path).then(function (u) {
+            return new Promise(function (ok, no) {
+                var im = new Image(); im.crossOrigin = 'anonymous';
+                im.onload = function () { var c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0); c.toBlob(function (b) { b ? ok(b) : no(new Error('png')); }, 'image/png'); };
+                im.onerror = function () { no(new Error('img')); };
+                im.src = u;
+            });
+        });
+    }
+    function copyImg(path) {
+        if (!navigator.clipboard || !navigator.clipboard.write || !window.ClipboardItem) return Promise.reject(new Error('noimg'));
+        return navigator.clipboard.write([new ClipboardItem({ 'image/png': pngOf(path) })]);
+    }
+    function doCopy(id, k, btn) {
+        var p = find(id); if (!p) return;
+        var job, img = /^img/.test(k);
+        if (img) job = copyImg(p.imgs[+k.slice(3)]);
+        else if (k === 'all') job = copyText(String(p.text || '').trim());
+        else job = copyText(splitText(p.text)[+k] || '');
+        job.then(function () {
+            if (k === 'all') splitText(p.text).forEach(function (_, i) { markCopied(id, i); }); else markCopied(id, k);
+            toast(img ? '사진 복사했어요 · X에서 붙여 넣기' : '복사했어요');
+            if (btn) { btn.classList.add('ok'); btn.innerHTML = I.ok + (btn.querySelector('.gl-word') ? '<span class="gl-word">복사함</span>' : ''); }
+            setTimeout(draw, 900);
+        }, function (e) { console.error(e); toast(img ? '이 브라우저는 사진 복사가 안 돼요 · 사진을 꾹 눌러 저장해 주세요' : '복사하지 못했어요'); });
+    }
+
+    /* ---------- 꾹 눌러 여러 개 선택 → 글만 한 번에 복사 ---------- */
+    var sel = null;   // null = 선택 안 하는 중 · {} = 고른 글 id
+    function selDraw() {
+        var bar = $('x-selbar'); bar.hidden = !sel;
+        app.classList.toggle('selecting', !!sel);
+        if (!sel) return;
+        $('x-seln').textContent = Object.keys(sel).length + '개 선택';
+        tl.querySelectorAll('.x-post').forEach(function (el) { el.classList.toggle('picked', !!sel[el.getAttribute('data-id')]); });
+    }
+    function selToggle(id) { if (sel[id]) delete sel[id]; else sel[id] = 1; selDraw(); }
+    function selCopy() {
+        var ids = Object.keys(sel); if (!ids.length) return toast('글을 눌러 골라 주세요');
+        var list = data.posts.filter(function (p) { return sel[p.id]; }).sort(function (a, b) { return String(a.at).localeCompare(String(b.at)); });   // 쓴 순서대로
+        copyText(list.map(function (p) { return String(p.text || '').trim(); }).filter(Boolean).join('\n\n')).then(function () {
+            list.forEach(function (p) { splitText(p.text).forEach(function (_, i) { markCopied(p.id, i); }); });
+            toast(list.length + '개 글 복사했어요'); sel = null; selDraw(); draw();
+        }, function () { toast('복사하지 못했어요'); });
+    }
+    (function longPress() {
+        var t = 0, sx = 0, sy = 0, fired = false;
+        tl.addEventListener('pointerdown', function (e) {
+            var post = e.target.closest('.x-post'); if (!post || e.target.closest('button, a, input')) return;
+            fired = false; sx = e.clientX; sy = e.clientY;
+            clearTimeout(t);
+            t = setTimeout(function () {
+                fired = true;
+                if (!sel) sel = {};
+                sel[post.getAttribute('data-id')] = 1;
+                if (navigator.vibrate) try { navigator.vibrate(12); } catch (er) {}
+                selDraw();
+            }, 450);
+        });
+        tl.addEventListener('pointermove', function (e) { if (Math.abs(e.clientX - sx) > 8 || Math.abs(e.clientY - sy) > 8) clearTimeout(t); });
+        ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { tl.addEventListener(n, function () { clearTimeout(t); }); });
+        tl.addEventListener('contextmenu', function (e) { if (e.target.closest('.x-post') && !e.target.closest('img')) e.preventDefault(); });
+        tl.addEventListener('click', function (e) {
+            if (fired) { fired = false; e.preventDefault(); e.stopPropagation(); return; }
+            if (!sel || e.target.closest('button, a')) return;
+            var post = e.target.closest('.x-post'); if (post) { e.preventDefault(); selToggle(post.getAttribute('data-id')); }
+        }, true);
+    })();
 
     /* ---------- 사진 ---------- */
     function openImg(p) {
@@ -184,7 +273,7 @@
                 ta.value = ''; picks = []; drawThumbs(); grow();
                 try { localStorage.removeItem('x_draft'); } catch (er) {}
                 await save('X: 글 남김', function (d) { if (!d.posts.some(function (p) { return p.id === post.id; })) d.posts.unshift(JSON.parse(JSON.stringify(post))); }, files);
-                toast('남겼어요 · 올리려면 글 아래 ‘X에 올리기’');
+                toast('남겼어요 · 복사해서 X에 붙여 넣으면 돼요');
             }
         } catch (er) { console.error(er); } finally { drawCount(); }
     });
@@ -242,7 +331,7 @@
     }
     function remove(id) {
         var p = find(id); if (!p) return;
-        var msg = p.status === 'posted' ? '사이트에서만 지워요. X에 올라간 글은 그대로 있어요. 지울까요?' : '이 글을 지울까요?';
+        var msg = api && p.status === 'posted' ? '사이트에서만 지워요. X에 올라간 글은 그대로 있어요. 지울까요?' : '이 글을 지울까요?';
         if (!confirm(msg)) return;
         var files = {};
         (p.imgs || []).forEach(function (x) { files[x] = null; });
@@ -290,6 +379,10 @@
 
     /* ---------- 그리기 ---------- */
     function drawAcc() {
+        var tabs = $('x-tabs'); if (tabs) tabs.hidden = !api;
+        var tg = $('x-api'); if (tg) { tg.textContent = api ? 'API 켬' : 'API'; tg.classList.toggle('on', api); }
+        acc.hidden = !api;
+        if (!api) { acc.innerHTML = ''; return; }
         var a = data && data.account, on = a && a.username && !(data.auth_err && data.auth_at > a.at);
         var h = '<span class="x-dot' + (on ? ' on' : '') + '"></span>';
         if (connecting) h += '<span>' + esc(connecting) + '</span>';
@@ -306,26 +399,30 @@
         return '<span class="x-chip">안 올림</span>';
     }
     function postHTML(p) {
-        var parts = splitText(p.text), done = (p.ids || []).length, imgs = (p.imgs || []).slice(0, 4);
-        var body = '<div class="x-body' + (parts.length > 1 ? ' thread' : '') + '">' + parts.map(function (t, i) {
-            return '<div class="x-part' + (i < done ? ' done' : '') + '">' + linkify(t) + '</div>';
+        var parts = splitText(p.text), done = (p.ids || []).length, imgs = (p.imgs || []).slice(0, 4), cp = copied[p.id] || {};
+        var multi = parts.length > 1, allCopied = parts.length && parts.every(function (_, i) { return cp[i]; });
+        var body = '<div class="x-body' + (multi ? ' thread' : '') + '">' + parts.map(function (t, i) {
+            return '<div class="x-part' + (i < done || cp[i] ? ' done' : '') + '"><div class="x-ptext">' + linkify(t) + '</div>' +
+                (multi ? '<button type="button" class="x-cbtn' + (cp[i] ? ' ok' : '') + '" data-act="copy" data-id="' + p.id + '" data-k="' + i + '" aria-label="' + (i + 1) + '번째 복사">' + (cp[i] ? I.ok : I.copy) + '</button>' : '') + '</div>';
         }).join('') + '</div>';
-        var pics = imgs.length ? '<div class="x-imgs n' + imgs.length + '">' + imgs.map(function (x) { return '<div><img alt="" data-img="' + esc(x) + '"' + (opened[x] ? ' src="' + opened[x] + '"' : '') + '></div>'; }).join('') + '</div>' : '';
-        var url = done && data.account ? 'https://x.com/' + encodeURIComponent(data.account.username || 'i') + '/status/' + p.ids[0] : '';
+        var pics = imgs.length ? '<div class="x-imgs n' + imgs.length + '">' + imgs.map(function (x, i) {
+            return '<div><img alt="" data-img="' + esc(x) + '"' + (opened[x] ? ' src="' + opened[x] + '"' : '') + '>' +
+                '<button type="button" class="x-cbtn on-img' + (cp['img' + i] ? ' ok' : '') + '" data-act="copy" data-id="' + p.id + '" data-k="img' + i + '" aria-label="사진 ' + (i + 1) + ' 복사">' + (cp['img' + i] ? I.ok : I.copy) + '</button></div>';
+        }).join('') + '</div>' : '';
         var acts = '';
-        if (p.status === 'posted') {
-            acts = '<span class="gl-body"><a class="gl-item icon-first" href="' + url + '" target="_blank" rel="noopener">' + I.open + '<span class="gl-word">X에서 보기</span></a></span>' +
-                '<span class="gl-body"><button type="button" class="gl-item reveal icon-first danger" data-act="del" data-id="' + p.id + '" aria-label="지우기">' + I.del + '<span class="gl-word">지우기</span></button></span>';
-        } else {
-            var busy = p.status === 'sending' && !!waiting[p.id];   // 멈춘 채 '올리는 중'이면 다시 누를 수 있게
-            acts = '<span class="gl-body ink"><button type="button" class="gl-item icon-first" data-act="send" data-id="' + p.id + '"' + (busy ? ' disabled' : '') + '>' + I.send + '<span class="gl-word">' + (p.status === 'error' ? (done ? '이어서 올리기' : '다시 올리기') : 'X에 올리기') + '</span></button></span>' +
-                '<span class="gl-body">' + (done ? '' : '<button type="button" class="gl-item reveal icon-first" data-act="edit" data-id="' + p.id + '" aria-label="고치기"' + (busy ? ' disabled' : '') + '>' + I.edit + '<span class="gl-word">고치기</span></button>') +
-                '<button type="button" class="gl-item reveal icon-first danger" data-act="del" data-id="' + p.id + '" aria-label="지우기"' + (busy ? ' disabled' : '') + '>' + I.del + '<span class="gl-word">지우기</span></button></span>';
+        if (!multi && parts.length) acts += '<button type="button" class="x-act main' + (cp[0] ? ' ok' : '') + '" data-act="copy" data-id="' + p.id + '" data-k="0">' + (cp[0] ? I.ok : I.copy) + '<span class="gl-word">' + (cp[0] ? '복사함' : '복사') + '</span></button>';
+        if (api && p.status === 'posted' && done && data.account) acts += '<a class="x-act" href="https://x.com/' + encodeURIComponent(data.account.username || 'i') + '/status/' + p.ids[0] + '" target="_blank" rel="noopener" aria-label="X에서 보기">' + I.open + '</a>';
+        else if (api) {
+            var busy = p.status === 'sending' && !!waiting[p.id];
+            acts += '<button type="button" class="x-act" data-act="send" data-id="' + p.id + '"' + (busy ? ' disabled' : '') + '>' + I.send + '<span class="gl-word">' + (p.status === 'error' ? (done ? '이어서' : '다시 올리기') : '올리기') + '</span></button>';
         }
-        return '<article class="x-post" data-id="' + p.id + '"><div class="x-meta"><time datetime="' + esc(p.at) + '">' + esc(when(p.at)) + '</time>' + chip(p) +
-            (parts.length > 1 ? '<span>타래 ' + parts.length + '개</span>' : '') + (p.use ? '<span>' + esc(useText(p.use)) + '</span>' : '') + '</div>' + body + pics +
-            (p.status === 'error' && p.err ? '<p class="x-errmsg">' + esc(p.err) + '</p>' : '') +
-            '<div class="x-acts"><span class="gl-group">' + acts + '</span></div></article>';
+        if (!done) acts += '<button type="button" class="x-act" data-act="edit" data-id="' + p.id + '" aria-label="고치기">' + I.edit + '</button>';
+        acts += '<button type="button" class="x-act danger" data-act="del" data-id="' + p.id + '" aria-label="지우기">' + I.del + '</button>';
+        return '<article class="x-post" data-id="' + p.id + '"><i class="x-check" aria-hidden="true">' + I.ok + '</i><div class="x-meta"><time datetime="' + esc(p.at) + '">' + esc(when(p.at)) + '</time>' +
+            (multi ? '<span>타래 ' + parts.length + '</span>' : '') + (allCopied ? '<span class="x-chip posted">복사함</span>' : '') +
+            (api && p.status && p.status !== 'draft' ? chip(p) : '') + (api && p.use ? '<span>' + esc(useText(p.use)) + '</span>' : '') + '</div>' + body + pics +
+            (api && p.status === 'error' && p.err ? '<p class="x-errmsg">' + esc(p.err) + '</p>' : '') +
+            '<div class="x-acts">' + acts + '</div></article>';
     }
     /* ---------- 사용량: 봇이 X 에 보낸 요청 수 × 콘솔 Billing 의 단가 (X 는 금액을 바로 알려 주는 API 가 없음) ---------- */
     var KINDS = [['post', '글 올리기 (타래 조각마다)'], ['media', '사진 올리기'], ['read', '읽기 (계정 확인)']];
@@ -379,7 +476,8 @@
             return;
         }
         tl.innerHTML = data.posts.length ? data.posts.map(postHTML).join('')
-            : '<div class="x-empty"><b>아직 쓴 글이 없어요</b>위에 쓰고 ‘남기기’ → 올리고 싶은 글만 ‘X에 올리기’</div>';
+            : '<div class="x-empty"><b>아직 쓴 글이 없어요</b>위에 쓰고 ‘남기기’ → 복사해서 X에 붙여 넣기</div>';
+        if (sel) selDraw();
         tl.querySelectorAll('img[data-img]:not([src])').forEach(function (img) {
             openImg(img.getAttribute('data-img')).then(function (u) { img.src = u; }).catch(function () {});
         });
@@ -388,7 +486,16 @@
     app.addEventListener('click', function (e) {
         var b = e.target.closest('[data-act]'); if (!b) return;
         var id = b.getAttribute('data-id'), act = b.getAttribute('data-act');
-        if (act === 'send') send(id);
+        if (act === 'copy') doCopy(id, b.getAttribute('data-k'), b);
+        else if (act === 'sel-copy') selCopy();
+        else if (act === 'sel-all') { sel = {}; data.posts.forEach(function (p) { sel[p.id] = 1; }); selDraw(); }
+        else if (act === 'sel-cancel') { sel = null; selDraw(); }
+        else if (act === 'api') {
+            api = !api; try { localStorage.setItem('x_api', api ? '1' : '0'); } catch (er) {}
+            if (!api && view === 'use') setView('tl');
+            toast(api ? 'API 올리기를 켰어요 · 크레딧이 들어요' : 'API 올리기를 껐어요'); draw();
+        }
+        else if (act === 'send') send(id);
         else if (act === 'del') remove(id);
         else if (act === 'edit') startEdit(id);
         else if (act === 'cancel-edit') endEdit();
