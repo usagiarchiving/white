@@ -348,3 +348,8 @@
 .cv-mons em:first-child { margin-left: 0; }
 .cv .cv-mons button { display: inline-flex; align-items: baseline; gap: 3px; padding: 3px 9px; border-radius: 99px; background: var(--fill); color: var(--ink); font-size: 12px; line-height: 1.3; }
 .cv-mons button i { font-style: normal; font-size: 10px; color: var(--ink-2); }
+.cv-mons.cv-mbar { padding: 10px 0 2px; }
+.cv .cv-mbar button.on { background: var(--ink); color: var(--bg, #fff); }
+.cv-mhead { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--line); padding: 12px 0 8px; margin-top: 8px; }
+.cv-mhead b { font-size: 1.05em; }
+.cv-mhead span { font-size: .78em; color: var(--ink-2); }

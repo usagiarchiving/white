@@ -62,21 +62,21 @@ function totOf(months) {
     ms.forEach(x => Object.entries(x.sm || {}).forEach(([m, n]) => { sm[m] = (sm[m] || 0) + n; }));
     return { count: ms.reduce((a, x) => a + (x.count || 0), 0), first: f[0] || '', last: l[l.length - 1] || '', sm };
 }
-// 홈 방 카드 밑 달 버튼 (누르면 그 달로 바로)
-function monChips(id, r) {
-    let sm = r.sm;
-    if (!sm || !Object.keys(sm).length) {   // 예전 색인: 날짜 범위로 달만
+// 방의 이야기 달들 (색인 sm · 예전 색인은 날짜 범위로)
+function roomMons(r) {
+    let sm = r && r.sm;
+    if (!sm || !Object.keys(sm).length) {
         sm = {};
-        if (r.first && r.last) for (let y = +r.first.slice(0, 4), m = +r.first.slice(5, 7); y * 12 + m <= +r.last.slice(0, 4) * 12 + +r.last.slice(5, 7); m === 12 ? (y++, m = 1) : m++) sm[y + '-' + String(m).padStart(2, '0')] = 0;
+        if (r && r.first && r.last) for (let y = +r.first.slice(0, 4), m = +r.first.slice(5, 7); y * 12 + m <= +r.last.slice(0, 4) * 12 + +r.last.slice(5, 7); m === 12 ? (y++, m = 1) : m++) sm[y + '-' + String(m).padStart(2, '0')] = 0;
     }
-    const ms = Object.keys(sm).sort().reverse();
-    if (!ms.length) return '';
-    let py = '';
-    return `<div class="cv-mons">${ms.map(m => {
-        if (m === '날짜 없음') return `<button data-room="${esc(id)}" data-mon="${esc(m)}">날짜 없음${sm[m] ? `<i>${sm[m]}</i>` : ''}</button>`;
-        const y = m.slice(0, 4), yl = y !== py ? `<em>${y}</em>` : ''; py = y;
-        return `${yl}<button data-room="${esc(id)}" data-mon="${esc(m)}">${+m.slice(5, 7)}월${sm[m] ? `<i>${sm[m]}</i>` : ''}</button>`;
-    }).join('')}</div>`;
+    return sm;
+}
+const monName = m => m === '날짜 없음' ? m : `${+m.slice(0, 4)}년 ${+m.slice(5, 7)}월`;
+// 홈: 달마다 카드 하나 (누르면 그 달 메모리 · 턴)
+function monCards(id, r) {
+    const sm = roomMons(r), ms = Object.keys(sm).sort().reverse();
+    if (!ms.length) return `<button class="cv-room" data-room="${esc(id)}"><b>${esc(r.char || '이름 없음')}</b><span>${r.count || 0}턴</span></button>`;
+    return ms.map(m => `<button class="cv-room" data-room="${esc(id)}" data-mon="${esc(m)}"><b>${monName(m)}</b><span>${esc(r.char || '이름 없음')}${sm[m] ? ` · ${sm[m]}턴` : ''}</span></button>`).join('');
 }
 function storyDays(turns) {
     let last = '';
@@ -282,11 +282,9 @@ async function render() {
         if (st.room) return;
         const rooms = Object.entries(st.idx.rooms || {}).sort((a, b) => (b[1].at || '') < (a[1].at || '') ? -1 : 1);
         main.innerHTML = `
-            <section class="cv-list">${rooms.length ? rooms.map(([id, r]) => `
-                <div class="cv-rcard"><button class="cv-room" data-room="${esc(id)}"><b>${esc(r.char || '이름 없음')}</b>
-                <span>${r.count || 0}턴 · ${esc(r.first ? (r.first === r.last ? r.first : r.first + ' ~ ' + r.last) : '날짜 없음')}</span></button>${monChips(id, r)}</div>`).join('')
+            <section class="cv-list">${rooms.length ? rooms.map(([id, r]) => monCards(id, r)).join('')
                 : '<p class="cv-empty">아직 백업이 없어요.<br>아래 [북마크 만들기]부터 해 주세요.</p>'}</section>
-            ${homeHl()}${homeClips()}
+            ${homeHl()}${homeClips()}${skinBar()}
             <details class="cv-box"><summary>북마크 만들기 (아이폰 · 아이패드 사파리)</summary>
                 <ol>
                     <li>아래 <b>[북마크 코드 복사]</b></li>
@@ -308,7 +306,9 @@ async function render() {
         return;
     }
     if (!st.idx) st.idx = await (await R()).readJSON(IDX, { rooms: {} }).catch(() => ({ rooms: {} }));
-    title.textContent = (st.idx.rooms && st.idx.rooms[st.room] && st.idx.rooms[st.room].char) || '케덕 백업';
+    const rIdx = (st.idx.rooms && st.idx.rooms[st.room]) || {};
+    if (!st.onlyM) st.onlyM = Object.keys(roomMons(rIdx)).sort().reverse()[0] || '';
+    title.textContent = st.onlyM ? monName(st.onlyM) : (rIdx.char || '케덕 백업');
     if (!st.data) {
         main.innerHTML = '<p class="cv-empty">불러오는 중…</p>';
         const want = st.room;
@@ -318,9 +318,13 @@ async function render() {
         st.mt = {};   // 불러온 달 → 턴들
         if (Array.isArray(st.data.turns)) st.legacy = true;   // 예전 형식 (다음 백업 때 달별로 옮겨짐)
         else { st.legacy = false; st.data.turns = []; await loadMonth(); if (st.room !== want) return; }
-        if (d && d.char) title.textContent = d.char;
+        if (d && d.char && !st.onlyM) title.textContent = d.char;
         const t0 = +(localStorage.getItem('cvd_aiep_' + want) || 0);   // AI 에피소드 묶는 중에 나갔다 왔으면 계속 기다림
         if (Date.now() - t0 < 6 * 60e3 && !st.aiEp) { st.aiEp = t0; aiEpPoll(want, st.data.ep_ai_at || ''); }
+    }
+    if (st.onlyM && needFor(st.onlyM).length) {   // 고른 달이 든 파일만 더 불러옴
+        main.innerHTML = '<p class="cv-empty">불러오는 중…</p>';
+        const want = st.room; await loadFor(st.onlyM); if (st.room !== want) return;
     }
     const user = st.data.user || '나', char = st.data.char || '캐릭터';
     const groups = new Map();
@@ -329,7 +333,9 @@ async function render() {
     const keys = [...groups.keys()].sort().reverse();   // 이야기 속 날짜 · 최근 날짜가 위
     st.groups = groups;
     st.sdMap = new Map(st.data.turns.map((t, i) => [String(t.id), sd[i] || '날짜 없음']));
-    if (st.goM) { const k = keys.find(k => (k === '날짜 없음' ? k : k.slice(0, 7)) === st.goM); st.openM = new Set([st.goM]); st.open = new Set(k ? [k] : []); }
+    const mOf = k => k === '날짜 없음' ? k : k.slice(0, 7);
+    if (!st.onlyM && keys.length) st.onlyM = mOf(keys[0]);
+    if (st.openFor !== st.onlyM) { const k = keys.find(k => mOf(k) === st.onlyM); st.open = new Set(k ? [k] : []); st.openFor = st.onlyM; }   // 그 달 마지막 날만 펼침
     if (!st.open) st.open = new Set(keys.slice(0, 1));
     unmountSkins();
     const hearts = st.data.hearts || {};
@@ -348,8 +354,10 @@ async function render() {
         </details>`;
     const monHtml = m => { const ks = keys.filter(k => (k === '날짜 없음' ? k : k.slice(0, 7)) === m), n = ks.reduce((a, k) => a + groups.get(k).length, 0);
         return `<details class="cv-month" data-month="${esc(m)}"${st.openM.has(m) ? ' open' : ''}><summary><b>${m === '날짜 없음' ? m : `${+m.slice(0, 4)}년 ${+m.slice(5, 7)}월`}</b><span>${ks.length}일 · ${n}턴</span></summary>${ks.map(dayHtml).join('')}</details>`; };
-    main.innerHTML = toolsHtml() + memBox() + skinBar() + (months.map(monHtml).join('') || '<p class="cv-empty">턴이 없어요</p>') +
-        (moreMonths().length ? `<div class="cv-btns cv-more"><button class="sub" data-act="month">이전 달 불러오기 · ${esc(moreMonths()[0])}</button></div>` : '') +
+    const allM = [...new Set([...Object.keys(roomMons(rIdx)), ...months, st.onlyM].filter(Boolean))].sort().reverse(), mk = keys.filter(k => mOf(k) === st.onlyM);
+    const bar = allM.length > 1 ? `<div class="cv-mons cv-mbar">${allM.map(m => `<button data-mon="${esc(m)}"${m === st.onlyM ? ' class="on"' : ''}>${m === '날짜 없음' ? m : `${m.slice(2, 4)}.${+m.slice(5, 7)}월`}</button>`).join('')}</div>` : '';
+    main.innerHTML = toolsHtml() + memBox() + bar + `<div class="cv-mhead"><span>${esc(char)} · ${mk.length}일 · ${mk.reduce((a, k) => a + groups.get(k).length, 0)}턴</span></div>` +
+        (mk.map(dayHtml).join('') || '<p class="cv-empty">이 달엔 턴이 없어요</p>') +
         `<div class="cv-btns cv-roomdel"><button class="sub" data-act="del-room">이 방 백업 전부 지우기</button></div>`;
     if (st.pick) markPick();
     if (st.msel) markSel();
@@ -357,6 +365,14 @@ async function render() {
 }
 // 달별 파일: 최근 달부터 하나씩
 const moreMonths = () => st.legacy || !st.data ? [] : Object.keys(st.data.months || {}).filter(m => !(m in st.mt)).sort().reverse();
+// 이야기 달 m 이 든 달 파일들 (sm 이 없는 예전 파일은 다)
+const needFor = m => st.legacy || !st.data ? [] : Object.keys(st.data.months || {}).filter(f => !(f in st.mt) && (!st.data.months[f].sm || m in st.data.months[f].sm));
+async function loadFor(m) {
+    const fs = needFor(m), repo = await R();
+    const ds = await Promise.all(fs.map(f => repo.readJSON(monthPath(st.room, f), { turns: [] }).catch(() => ({ turns: [] }))));
+    fs.forEach((f, i) => { st.mt[f] = ds[i].turns || []; });
+    st.data.turns = Object.values(st.mt).flat().sort((a, b) => tKey(a) < tKey(b) ? -1 : 1);
+}
 async function loadMonth() {
     const m = moreMonths()[0]; if (!m) return;
     const d = await (await R()).readJSON(monthPath(st.room, m), { turns: [] }).catch(() => ({ turns: [] }));
@@ -608,7 +624,8 @@ async function search(q) {
 async function jump(id) {
     id = String(id);
     let el = root.querySelector(`.cv-t[data-tid="${CSS.escape(id)}"]`);
-    if (!el && moreMonths().length) { await work(null, '불러오는 중…', async () => { await loadAll(); await render(); }); el = root.querySelector(`.cv-t[data-tid="${CSS.escape(id)}"]`); }
+    if (!el && moreMonths().length && !(st.sdMap && st.sdMap.has(id))) { await work(null, '불러오는 중…', async () => { await loadAll(); await render(); }); el = root.querySelector(`.cv-t[data-tid="${CSS.escape(id)}"]`); }
+    if (!el && st.sdMap && st.sdMap.has(id)) { const k = st.sdMap.get(id); st.onlyM = k === '날짜 없음' ? k : k.slice(0, 7); await render(); el = root.querySelector(`.cv-t[data-tid="${CSS.escape(id)}"]`); }   // 다른 달이면 그 달로
     if (!el) return note('그 턴을 못 찾았어요 (지워졌을 수 있어요)');
     const day = el.closest('.cv-day'); if (day && !day.open) day.open = true;
     const mon = el.closest('.cv-month'); if (mon && !mon.open) mon.open = true;
@@ -652,7 +669,7 @@ async function pickTurn(id) {
     st.pane = 'ep'; redrawTools();
     note(`에피소드 '${ep.title}' · ${n}턴`);
 }
-const epOf = id => (st.data.eps || []).find(x => x.id === id);
+const epOf = id => st.data ? (st.data.eps || []).find(x => x.id === id) : null;
 async function epTurns(ep) {
     const first = st.data.turns[0];
     if (moreMonths().length && (!first || tKey(first) > ep.k1)) await loadAll();
@@ -712,7 +729,7 @@ const skins = () => (st.idx && st.idx.skins) || [];
 // 내가 넣은 것(나중에 넣은 게 먼저) + 케덕 원본(방에 저장된 틀 · 지우지 않았고 고친 게 없을 때)
 function allSkins() {
     const out = skins().slice().reverse();
-    const w = st.data && st.data.widget;
+    const w = (st.data && st.data.widget) || (!st.room && st.hw);
     if (w && w.template && !(st.idx && st.idx.caveOff) && !out.some(x => x.id === 'cave')) out.push({ id: 'cave', name: '케덕 원본', kind: 'html', code: w.template, auto: true });
     return out;
 }
@@ -796,7 +813,7 @@ const isJsx = code => /<\/?[A-Za-z][^>]*>/.test(code) && /(function\s+\w+\s*\(|=
 const propVal = (m, v, p) => m == null || m === '' ? (v[p] != null ? v[p] : '') : m[0] === '=' ? m.slice(1) : (v[m] != null ? v[m] : '');
 // 자주 쓰는 이름 → 케덕 상태창 키 (처음 연결할 때 자동으로 채움 · 고칠 수 있음)
 const GUESS = { date: '날짜', time: '시간', location: '장소', place: '장소', relation: '관계', dday: '디데이', npc: 'C', char: 'C', npcKaomoji: 'C카오모지', npcThought: 'C생각', npcMind: '속마음', mind: '속마음', pcKaomoji: 'U카오모지', pcThought: 'U생각', npcCall: 'C의호칭', pcCall: 'U의호칭', npcOutfit: 'C복장', npcPose: 'C자세', pcOutfit: 'U복장', pcPose: 'U자세', interviewQ: '질문', interviewA: '답변', scheduleNow: '일정', scheduleNext: '다음일정', promises: '약속', plan: '계획', genreTags: '현재장르', genre: '현재장르', memo: '메모', diary: '일기', tmi: 'TMI', gift: '선물', weather: '날씨', season: '계절', mood: '기분', npcText: 'C문자', pcText: 'U문자', unsent: '미전송', contact: '연락처명' };
-function lastVals() { const t = [...(st.data.turns || [])].reverse().find(x => Object.keys(stVal(x)).length); return t ? stVal(t) : {}; }
+function lastVals() { if (!st.data) return {}; const t = [...(st.data.turns || [])].reverse().find(x => Object.keys(stVal(x)).length); return t ? stVal(t) : {}; }
 function skinForm(sk) {
     sk = sk || { id: '', name: '', kind: 'html', code: '', map: {} };
     const box = root.querySelector('#cv-skform');
@@ -1118,7 +1135,7 @@ function homeClips() {
 function redrawHome(cls, html) { const old = root.querySelector('.' + cls); if (!old) return; const tmp = document.createElement('div'); tmp.innerHTML = html; old.replaceWith(tmp.firstElementChild); }
 async function loadClips() { st.clips = await (await R()).readJSON(CLIPS, { items: [] }).catch(() => ({ items: [] })); }
 async function openTurn(room, tid) {
-    st.room = room; st.data = null; st.open = null; st.openM = null; st.cm = null; st.pane = null; st.q = ''; st.res = null; st.pick = null; st.msel = null; st.aiEp = 0;
+    st.room = room; st.data = null; st.open = null; st.openM = null; st.onlyM = null; st.openFor = null; st.cm = null; st.pane = null; st.q = ''; st.res = null; st.pick = null; st.msel = null; st.aiEp = 0;
     await render(); window.scrollTo(0, 0);
     if (st.room === room) await jump(tid);
 }
@@ -1242,7 +1259,7 @@ async function delRoom() {
     const files = { [roomPath(uuid)]: null };
     if (!st.legacy) Object.keys(st.data.months || {}).forEach(m => { files[monthPath(uuid, m)] = null; });
     await repo.commit('케덕 백업: 방 지움 ' + (st.data.char || uuid.slice(0, 8)), files, { [IDX]: { fallback: { rooms: {} }, mutate: cur => { cur = cur || { rooms: {} }; if (cur.rooms) delete cur.rooms[uuid]; return cur; } } });
-    st.room = null; st.data = null; st.open = null; st.openM = null; st.idx = null;
+    st.room = null; st.data = null; st.open = null; st.openM = null; st.onlyM = null; st.openFor = null; st.idx = null;
     note('방 백업을 지웠어요');
 }
 
@@ -1564,7 +1581,7 @@ export function init() {
     kbInit();
     sbInit();
     fullCode().then(c => { FULL = c; }, () => {});
-    root.querySelector('#cv-back').addEventListener('click', () => { st.room = null; st.data = null; st.open = null; st.openM = null; st.pane = null; st.q = ''; st.res = null; st.pick = null; st.msel = null; st.aiEp = 0; markPick(); markSel(); render(); });
+    root.querySelector('#cv-back').addEventListener('click', () => { st.room = null; st.data = null; st.open = null; st.openM = null; st.onlyM = null; st.openFor = null; st.pane = null; st.q = ''; st.res = null; st.pick = null; st.msel = null; st.aiEp = 0; markPick(); markSel(); render(); });
     root.querySelector('#cv-fab').addEventListener('click', e => {
         if (st.editing || st.styling) return work(e.currentTarget, '고친 글 저장 중…', saveEdit);
         const m = root.querySelector('#cv-menu'); m.hidden = !m.hidden;
@@ -1586,7 +1603,14 @@ export function init() {
             d.querySelectorAll('.cv-st').forEach(el => io ? io.observe(el) : drawStatus(el));
             if (st.editing) d.querySelectorAll('.cv-t .cv-x:not([contenteditable])').forEach(editable);
         }
-        if (d.classList.contains('cv-skins')) st.skinOpen = d.open;
+        if (d.classList.contains('cv-skins')) {
+            st.skinOpen = d.open;
+            if (d.open && !st.room && st.hw === undefined) {   // 첫 화면: 최근 방의 케덕 원본 상태창 틀
+                const r = Object.entries((st.idx && st.idx.rooms) || {}).sort((a, b) => (b[1].at || '') < (a[1].at || '') ? -1 : 1)[0];
+                st.hw = null;
+                if (r) R().then(repo => repo.readJSON(roomPath(r[0]), null)).then(x => { st.hw = (x && x.widget) || null; if (st.hw && !st.room) redrawHome('cv-skins', skinBar()); }).catch(() => {});
+            }
+        }
         if (d.classList.contains('cv-hls')) st.hlOpen = d.open;
         if (d.classList.contains('cv-clips')) { st.clipOpen = d.open; if (d.open && !st.clips) loadClips().then(() => { if (!st.room) redrawHome('cv-clips', homeClips()); }); }
         if (d.classList.contains('cv-mems')) { st.memOpen = d.open; if (d.open && !st.cm) loadCm().then(redrawMem, er => note('시온 기억을 못 불러왔어요: ' + (er.message || er))); }
@@ -1594,12 +1618,13 @@ export function init() {
     root.addEventListener('click', async e => {
         const room = e.target.closest('[data-room]');
         if (room) {
-            st.room = room.dataset.room; st.data = null; st.open = null; st.openM = null; st.cm = null; st.pane = null; st.q = ''; st.res = null; st.pick = null; st.msel = null; st.aiEp = 0; markSel();
-            const gm = st.goM = room.dataset.mon || null;
-            window.scrollTo(0, 0);
-            render().then(() => { st.goM = null; const el = gm && root.querySelector(`.cv-month[data-month="${CSS.escape(gm)}"]`); if (el) el.scrollIntoView({ block: 'start' }); });
+            st.room = room.dataset.room; st.data = null; st.open = null; st.openM = null; st.onlyM = null; st.openFor = null; st.cm = null; st.pane = null; st.q = ''; st.res = null; st.pick = null; st.msel = null; st.aiEp = 0; markSel();
+            st.onlyM = room.dataset.mon || null; st.openFor = null;
+            window.scrollTo(0, 0); render();
             return;
         }
+        const mb = e.target.closest('.cv-mbar [data-mon]');
+        if (mb) { if (mb.dataset.mon === st.onlyM) return; st.onlyM = mb.dataset.mon; endEdit(true); render(); return; }
         const b = e.target.closest('[data-act]');
         if (st.styling && !b) {   // 꾸미기: 줄 탭 → 줄 종류 툴바
             const x = e.target.closest('.cv-x'), ln = e.target.closest('.cv-x [data-l]');
@@ -1699,7 +1724,7 @@ export function init() {
         if (a === 'paste') {
             const ta = root.querySelector('#cv-paste');
             let pk; try { pk = JSON.parse(ta.value.trim()); } catch (er) { return note('케덕 백업 내용이 아니에요'); }
-            return work(b, '케덕 백업 저장 중…', async () => { const r = await save(pk); ta.value = ''; note(`저장했어요 · 새로 ${r.added}턴${r.changed ? ` · 바뀐 ${r.changed}턴` : ''} · 중복 ${r.same}턴`); st.room = pk.uuid; st.data = null; st.open = null; st.openM = null; await render(); });
+            return work(b, '케덕 백업 저장 중…', async () => { const r = await save(pk); ta.value = ''; note(`저장했어요 · 새로 ${r.added}턴${r.changed ? ` · 바뀐 ${r.changed}턴` : ''} · 중복 ${r.same}턴`); st.room = pk.uuid; st.data = null; st.open = null; st.openM = null; st.onlyM = null; st.openFor = null; await render(); });
         }
     });
     render();
