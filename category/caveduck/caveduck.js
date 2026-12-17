@@ -270,8 +270,9 @@ function loaderCode(mode) {
     return "javascript:(function(){" + (mode === 'all' ? "window.__cvdMode='all';" : '') + "var s=document.createElement('script');s.src='" + grabUrl() + "?'+Date.now();s.onerror=function(){alert('케덕이 바깥 코드를 막았어요. 갠홈 케덕 백업에서 [전체 코드]로 북마크를 다시 만들어 주세요.')};document.body.appendChild(s)})()";
 }
 let FULL = '';   // 전체 코드는 미리 받아 둠 (아이폰은 버튼 누른 뒤 기다렸다 복사하면 막힘)
-async function fullCode() {
-    const src = await (await fetch(grabUrl() + '?t=' + Date.now(), { cache: 'no-store' })).text();
+let PROBE = '';   // 옛날 구조 테스트 (1회용) 코드
+async function fullCode(u) {
+    const src = await (await fetch((u || grabUrl()) + '?t=' + Date.now(), { cache: 'no-store' })).text();
     const slim = src.replace(/^\/\*[\s\S]*?\*\/\s*/, '').split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('//')).join('\n');
     return slim;
 }
@@ -311,6 +312,7 @@ async function render() {
                 </ol>
                 <div class="cv-bmv"><b>1 · 최근 턴</b><span>기본 10턴 · 20 · 50 · 100 · 더보기 (평소엔 이걸로)</span><div class="cv-btns"><button data-act="loader" data-v="">북마크 1 복사</button><button data-act="full" data-v="" class="sub">전체 코드 1</button></div></div>
                 <div class="cv-bmv"><b>2 · 대화 전부</b><span>처음 백업 · 빠진 거 채울 때 (턴이 많으면 나눠서 저장 · 몇 분)</span><div class="cv-btns"><button data-act="loader" data-v="all">북마크 2 복사</button><button data-act="full" data-v="all" class="sub">전체 코드 2</button></div></div>
+                <div class="cv-bmv"><b>옛날 구조 테스트 (1회용)</b><span>대화 전부를 훑어서 시기별 메모리 · 상태창 · 날짜 모양만 요약 (저장 · 전송 안 함) → 결과 복사해서 Claude 한테</span><div class="cv-btns"><button data-act="probe-old" class="sub">테스트 코드 복사</button></div></div>
                 <p class="cv-hint">북마크 코드는 늘 최신 버전을 불러와요. 케덕이 막으면 전체 코드로 (고칠 때마다 다시 붙여넣기). 둘 다 만들어 두고 이름을 '케덕 백업 1' · '케덕 백업 2'로.</p>
             </details>
             <details class="cv-box"><summary>붙여넣기로 넣기</summary>
@@ -1833,7 +1835,8 @@ export function init() {
             d.querySelectorAll('.cv-st').forEach(el => io ? io.observe(el) : drawStatus(el));
             if (st.editing) d.querySelectorAll('.cv-t .cv-x:not([contenteditable])').forEach(editable);
         }
-        if (d.classList.contains('cv-bm') && d.open && !FULL) fullCode().then(c => { FULL = c; }, () => {});   // 전체 코드는 이 칸 열 때 미리 받아 둠
+        if (d.classList.contains('cv-bm') && d.open && !FULL) fullCode().then(c => { FULL = c; }, () => {});
+        if (d.classList.contains('cv-bm') && d.open && !PROBE) fullCode(grabUrl().replace('grab.js', 'probe-old.js')).then(c => { PROBE = 'javascript:' + encodeURIComponent(c); }, () => {});   // 전체 코드는 이 칸 열 때 미리 받아 둠
         if (d.classList.contains('cv-skins')) {
             st.skinOpen = d.open;
             if (d.open && !st.room && st.hw === undefined) {   // 첫 화면: 최근 방의 케덕 원본 상태창 틀
@@ -1963,6 +1966,7 @@ export function init() {
             }
         } catch (er) { return note('저장 실패: ' + (er.message || er)); }
         if (a === 'loader') note((await copy(loaderCode(b.dataset.v))) ? `북마크 ${b.dataset.v === 'all' ? 2 : 1} 복사했어요 · 북마크 주소에 붙여넣기` : '복사가 안 됐어요');
+        if (a === 'probe-old') { if (!PROBE) return note('코드를 받는 중이에요 · 잠깐 뒤에 다시'); return note((await copy(PROBE)) ? '테스트 코드 복사했어요 · 북마크 주소에 붙여넣고 케덕 대화방에서 한 번 누르기' : '복사가 안 됐어요'); }
         if (a === 'full') { if (!FULL) return note('코드를 받는 중이에요 · 잠깐 뒤에 다시'); note((await copy(fullOf(b.dataset.v))) ? `전체 코드 ${b.dataset.v === 'all' ? 2 : 1} 복사했어요` : '복사가 안 됐어요'); }
         if (a === 'paste') {
             const ta = root.querySelector('#cv-paste');
