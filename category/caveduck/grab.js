@@ -204,7 +204,13 @@
             type: 'cvd-data', v: 1, uuid: S.uuid, url: location.href,
             charName: opts.charName.trim() || S.charName, userName: opts.userName.trim() || S.userName,
             grabbed_at: new Date().toISOString(),
-            turns: S.chats.map(function (c) { return { id: c.id, at: timeOf(c), data: c.content && c.content.data }; })
+            // 상태창 틀(HTML 2만 자 · 매 턴 같음)은 턴마다 넣지 않고 가장 최근 것 하나만 따로 · 상태창 값은 턴에 그대로
+            widget: S.chats.reduce(function (w, c) { var d = c.content && c.content.data; return d && d.player_widget_template ? { template: d.player_widget_template, labels: d.player_widget_template_labels || null } : w; }, null),
+            turns: S.chats.map(function (c) {
+                var d = c.content && c.content.data;
+                if (d && d.player_widget_template) { d = Object.assign({}, d); delete d.player_widget_template; delete d.player_widget_template_labels; }
+                return { id: c.id, at: timeOf(c), data: d };
+            })
         };
     }
     function send() {

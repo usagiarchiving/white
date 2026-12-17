@@ -55,6 +55,10 @@ async function save(pk) {
             const byId = new Map(cur.turns.map(t => [String(t.id), t]));
             for (const n of pk.turns) {
                 if (n == null || n.id == null || !n.data) continue;
+                if (n.data.player_widget_template) {   // 상태창 틀(HTML)은 방에 하나만 (예전 북마클릿이 보낸 것 대비)
+                    if (!pk.widget) pk.widget = { template: n.data.player_widget_template, labels: n.data.player_widget_template_labels || null };
+                    n.data = Object.assign({}, n.data); delete n.data.player_widget_template; delete n.data.player_widget_template_labels;
+                }
                 const o = byId.get(String(n.id));
                 if (!o) { byId.set(String(n.id), { id: n.id, at: n.at || '', data: n.data, got: now }); res.added++; continue; }
                 if (JSON.stringify(o.data) === JSON.stringify(n.data)) { res.same++; if (!o.at && n.at) o.at = n.at; continue; }
@@ -66,6 +70,7 @@ async function save(pk) {
             if (pk.charName) cur.char = pk.charName;
             if (pk.userName) cur.user = pk.userName;
             if (pk.url) cur.url = pk.url;
+            if (pk.widget && pk.widget.template) cur.widget = pk.widget;
             cur.updated_at = now;
             const days = cur.turns.map(t => dayOf(t.at)).filter(Boolean);
             sum = { count: cur.turns.length, first: days[0] || '', last: days[days.length - 1] || '' };
@@ -181,8 +186,16 @@ async function render() {
         <details class="cv-day"${i === 0 ? ' open' : ''}><summary><b>${esc(k === '날짜 없음' ? k : kDate(k))}</b><span>${groups.get(k).length}턴</span></summary>
         ${groups.get(k).map(t => { const x = textOf(t.data); return `
             ${x.q && x.q.trim() !== '...' ? `<div class="cv-t me"><i>${esc(user)} · ${hm(t.at)}</i><p>${esc(x.q)}</p></div>` : ''}
-            ${x.a ? `<div class="cv-t"><i>${esc(x.name || char)}${x.greeting ? ' · 첫 인사' : ''}${t.prev ? ' · 고친 적 있음' : ''}</i><p>${esc(x.a)}</p></div>` : ''}`; }).join('')}
+            ${x.a ? `<div class="cv-t"><i>${esc(x.name || char)}${x.greeting ? ' · 첫 인사' : ''}${t.prev ? ' · 고친 적 있음' : ''}</i><p>${esc(x.a)}</p></div>` : ''}
+            ${statusHtml(t.data)}`; }).join('')}
         </details>`).join('') || '<p class="cv-empty">턴이 없어요</p>';
+}
+
+// 상태창: 케덕이 따로 준 값(player_widget_template_value) 그대로 · 접어서
+function statusHtml(d) {
+    const v = d && d.player_widget_template_value;
+    if (!v || typeof v !== 'object' || !Object.keys(v).length) return '';
+    return `<details class="cv-st"><summary>상태창</summary><dl>${Object.entries(v).map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(typeof x === 'string' ? x : JSON.stringify(x))}</dd>`).join('')}</dl></details>`;
 }
 
 export function init() {
