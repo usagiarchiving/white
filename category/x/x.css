@@ -34,6 +34,29 @@
 .x-dot.on { background: var(--color-primary); box-shadow: 0 0 0 3px var(--color-select-bg); }
 .x-acc .x-err { color: var(--color-like); width: 100%; }
 
+/* ---------- 보기 탭 (글 · 사용량) ---------- */
+.x-tabs { display: flex; gap: 22px; margin: 0 2px 16px; border-bottom: var(--border); }
+.x-tab { position: relative; border: 0; background: none; padding: 8px 0 11px; cursor: pointer; font-size: var(--fs, 14px); font-weight: var(--w-medium, 500); color: var(--color-font-sub) !important; transition: color var(--transition); }
+.x-tab.on { color: var(--x-ink) !important; font-weight: var(--w-bold, 600); }
+.x-tab::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; border-radius: var(--round-pill); background: var(--x-ink); transform: scaleX(0); transition: transform 260ms var(--ease-out); }
+.x-tab.on::after { transform: scaleX(1); }
+
+/* ---------- 사용량 ---------- */
+.x-use-sum { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.x-stat { border: var(--border); border-radius: var(--round-l); padding: 14px; }
+.x-stat span { display: block; font-size: var(--fs-xs, 11.5px); color: var(--color-font-sub); }
+.x-stat b { display: block; margin-top: 4px; font-size: var(--fs-xl, 19px); font-weight: var(--w-heavy, 700); color: var(--x-ink); font-variant-numeric: tabular-nums; }
+.x-use h2 { margin: 26px 2px 8px; font-size: var(--fs-s, 13px); font-weight: var(--w-bold, 600); color: var(--color-font); }
+.x-utab { width: 100%; border-collapse: collapse; font-size: var(--fs-s, 13px); font-variant-numeric: tabular-nums; }
+.x-utab th, .x-utab td { padding: 10px 2px; border-bottom: var(--border); text-align: right; white-space: nowrap; }
+.x-utab th:first-child, .x-utab td:first-child { text-align: left; white-space: normal; }
+.x-utab th { font-weight: var(--w-medium, 500); color: var(--color-font-sub); font-size: var(--fs-xs, 11.5px); }
+.x-utab tfoot td { font-weight: var(--w-bold, 600); color: var(--x-ink); border-bottom: 0; }
+.x-utab input { width: 86px; height: 32px; padding: 0 8px; border: var(--border); border-radius: var(--round); background: var(--color-bg); font: inherit; font-size: 16px; text-align: right; color: var(--color-font); }
+.x-utab input:focus { outline: 0; border-color: var(--color-link); }
+.x-note { margin: 12px 2px 0; font-size: var(--fs-xs, 11.5px); line-height: var(--line-h-s, 1.5); color: var(--color-font-sub); }
+.x-use-empty { padding: 20px 2px; color: var(--color-font-sub); font-size: var(--fs-s, 13px); }
+
 /* ---------- 글쓰기 ---------- */
 .x-compose { border: var(--border); border-radius: var(--round-l); background: var(--color-bg); padding: 14px 14px 10px; transition: border-color var(--transition), box-shadow var(--transition); }
 .x-compose:focus-within { border-color: #d9dde4; box-shadow: var(--shadow); }

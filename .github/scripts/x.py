@@ -112,6 +112,19 @@ class XError(Exception):
     pass
 
 
+USE = {'post': 0, 'media': 0, 'read': 0, 'token': 0}   # 이번 실행에서 X 에 보낸 요청 (성공한 것만 · 사이트 '사용량'에서 단가를 곱해 봄)
+
+
+def kind_of(method, url):
+    if '/oauth2/token' in url:
+        return 'token'
+    if '/media/upload' in url:
+        return 'media'
+    if method == 'POST' and url.endswith('/tweets'):
+        return 'post'
+    return 'read'
+
+
 def http(method, url, data=None, headers=None, raw=None):
     h = dict(headers or {})
     body = None
@@ -126,6 +139,7 @@ def http(method, url, data=None, headers=None, raw=None):
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
             txt = r.read().decode('utf-8', 'replace')
+            USE[kind_of(method, url)] += 1
             return json.loads(txt) if txt.strip() else {}
     except urllib.error.HTTPError as e:
         txt = e.read().decode('utf-8', 'replace')[:600]
@@ -249,6 +263,7 @@ def cmd_post(a):
         parts = split_text(p.get('text', ''))
         ids = list(p.get('ids') or [])          # 타래 중간에 실패했으면 이어서
         out = {'ids': ids}
+        before = dict(USE)
         try:
             if not parts and not p.get('imgs'):
                 raise XError('빈 글이에요')
@@ -273,6 +288,9 @@ def cmd_post(a):
         except Exception as e:   # 무슨 일이 있어도 새 토큰 · 올린 데까지는 저장
             out.update({'status': 'error', 'err': str(e)})
             print(f'{p["id"]}: {e}')
+        used = {k: USE[k] - before[k] for k in USE if USE[k] - before[k]}
+        if used:   # 이 글 하나 올리는 데 든 요청 (다시 올리면 더해짐)
+            out['use'] = {k: (p.get('use') or {}).get(k, 0) + used.get(k, 0) for k in set(used) | set(p.get('use') or {})}
         patch['posts'][p['id']] = out
     return patch
 
@@ -297,6 +315,10 @@ def cmd_apply(a):
             p.update(ch)
             if not p.get('err'):
                 p.pop('err', None)
+    if patch.get('usage'):
+        u = store.setdefault('usage', [])
+        u.append(patch['usage'])
+        del u[:-1000]
     store['updated_at'] = now()
     os.makedirs(os.path.dirname(STORE), exist_ok=True)
     vault.write_json(STORE, store)
@@ -324,6 +346,8 @@ def main():
         if not patch:
             sys.exit(1)
     with open(a.out, 'w', encoding='utf-8') as f:
+        if any(USE.values()):
+            patch['usage'] = dict({k: v for k, v in USE.items() if v}, at=now(), task=a.cmd)
         json.dump(patch, f, ensure_ascii=False)
 
 

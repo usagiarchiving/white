@@ -323,12 +323,56 @@
                 '<button type="button" class="gl-item reveal icon-first danger" data-act="del" data-id="' + p.id + '" aria-label="지우기"' + (busy ? ' disabled' : '') + '>' + I.del + '<span class="gl-word">지우기</span></button></span>';
         }
         return '<article class="x-post" data-id="' + p.id + '"><div class="x-meta"><time datetime="' + esc(p.at) + '">' + esc(when(p.at)) + '</time>' + chip(p) +
-            (parts.length > 1 ? '<span>타래 ' + parts.length + '개</span>' : '') + '</div>' + body + pics +
+            (parts.length > 1 ? '<span>타래 ' + parts.length + '개</span>' : '') + (p.use ? '<span>' + esc(useText(p.use)) + '</span>' : '') + '</div>' + body + pics +
             (p.status === 'error' && p.err ? '<p class="x-errmsg">' + esc(p.err) + '</p>' : '') +
             '<div class="x-acts"><span class="gl-group">' + acts + '</span></div></article>';
     }
+    /* ---------- 사용량: 봇이 X 에 보낸 요청 수 × 콘솔 Billing 의 단가 (X 는 금액을 바로 알려 주는 API 가 없음) ---------- */
+    var KINDS = [['post', '글 올리기 (타래 조각마다)'], ['media', '사진 올리기'], ['read', '읽기 (계정 확인)']];
+    var view = 'tl';
+    function price(k) { var v = Number(((data && data.prices) || {})[k]); return isFinite(v) && v > 0 ? v : 0; }
+    function cost(u) { return KINDS.reduce(function (a, k) { return a + (u[k[0]] || 0) * price(k[0]); }, 0); }
+    function usd(v) { return '$' + (v >= 1 ? v.toFixed(2) : v.toFixed(v ? 3 : 2)); }
+    function useText(u) {
+        var t = KINDS.filter(function (k) { return u[k[0]]; }).map(function (k) { return k[1].split(' ')[0] + ' ' + u[k[0]]; }).join(' · ');
+        var c = cost(u);
+        return t ? '요청 ' + t + (c ? ' · 약 ' + usd(c) : '') : '';
+    }
+    function drawUse() {
+        var box = $('x-use'), list = (data && data.usage) || [];
+        var ym = new Date().toISOString().slice(0, 7), lm = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 15).toISOString().slice(0, 7);
+        function sum(f) { var o = {}; list.filter(f).forEach(function (u) { KINDS.forEach(function (k) { o[k[0]] = (o[k[0]] || 0) + (u[k[0]] || 0); }); }); return o; }
+        var mon = sum(function (u) { return String(u.at || '').slice(0, 7) === ym; }), last = sum(function (u) { return String(u.at || '').slice(0, 7) === lm; }), all = sum(function () { return true; });
+        var noPrice = !KINDS.some(function (k) { return price(k[0]); });
+        var rows = KINDS.map(function (k) {
+            return '<tr><td>' + k[1] + '</td><td>' + (mon[k[0]] || 0) + '</td><td><input type="number" inputmode="decimal" step="any" min="0" placeholder="0" data-price="' + k[0] + '" value="' + (price(k[0]) || '') + '" aria-label="' + k[1] + ' 단가 (달러)"></td><td>' + usd((mon[k[0]] || 0) * price(k[0])) + '</td></tr>';
+        }).join('');
+        var recent = list.slice(-15).reverse().map(function (u) {
+            return '<tr><td>' + esc(when(u.at)) + '</td><td>' + KINDS.map(function (k) { return u[k[0]] || 0; }).join(' / ') + '</td><td>' + (noPrice ? '-' : usd(cost(u))) + '</td></tr>';
+        }).join('');
+        box.innerHTML = '<div class="x-use-sum"><div class="x-stat"><span>이번 달 (예상)</span><b>' + (noPrice ? '단가 필요' : usd(cost(mon))) + '</b></div>' +
+            '<div class="x-stat"><span>지금까지 전체' + (noPrice ? '' : ' · 지난달 ' + usd(cost(last))) + '</span><b>' + (noPrice ? '-' : usd(cost(all))) + '</b></div></div>' +
+            '<h2>이번 달</h2><table class="x-utab"><thead><tr><th>종류</th><th>횟수</th><th>단가 ($)</th><th>금액</th></tr></thead><tbody>' + rows +
+            '</tbody><tfoot><tr><td>합계</td><td></td><td></td><td>' + usd(cost(mon)) + '</td></tr></tfoot></table>' +
+            '<p class="x-note">X는 금액을 바로 알려 주지 않아서, 봇이 보낸 요청 횟수에 단가를 곱해 계산해요. 단가는 console.x.com → Billing 에 나온 값(요청 1번당 달러)을 넣어 주세요. 실제 청구 금액과 남은 크레딧은 콘솔에서 확인해요. 토큰 갱신은 횟수에 안 넣어요.</p>' +
+            '<h2>최근 실행</h2>' + (recent ? '<table class="x-utab"><thead><tr><th>언제</th><th>글 / 사진 / 읽기</th><th>금액</th></tr></thead><tbody>' + recent + '</tbody></table>' : '<p class="x-use-empty">아직 X에 보낸 요청이 없어요</p>');
+    }
+    function setView(v) {
+        view = v;
+        app.querySelectorAll('.x-tab').forEach(function (t) { var on = t.getAttribute('data-v') === v; t.classList.toggle('on', on); t.setAttribute('aria-selected', on); });
+        $('x-use').hidden = v !== 'use';
+        [$('x-compose'), tl].forEach(function (el) { el.hidden = v === 'use'; });
+        if (v === 'use') { split.hidden = true; drawUse(); } else drawCount();
+    }
+    app.addEventListener('change', function (e) {
+        var k = e.target.getAttribute && e.target.getAttribute('data-price'); if (!k) return;
+        var v = Math.max(0, Number(e.target.value) || 0);
+        save('X: 단가', function (d) { d.prices = Object.assign({}, d.prices || {}); d.prices[k] = v; }).catch(function () {});
+    });
+
     function draw() {
         drawAcc();
+        if (view === 'use' && data) drawUse();
         if (!data) {
             tl.innerHTML = loadErr ? '<div class="x-empty"><b>글을 불러오지 못했어요</b>인터넷이나 잠금을 확인해 주세요<br><span class="gl-group"><span class="gl-body"><button type="button" class="gl-item" data-act="reload">다시 불러오기</button></span></span></div>'
                 : '<div class="x-skel"><i></i><i></i><i></i></div><div class="x-skel"><i></i><i></i><i></i></div>';
@@ -349,6 +393,7 @@
         else if (act === 'edit') startEdit(id);
         else if (act === 'cancel-edit') endEdit();
         else if (act === 'connect') connect();
+        else if (act === 'view') setView(b.getAttribute('data-v'));
         else if (act === 'reload') { loadErr = null; draw(); load(); }
         else if (act === 'unpick') { var i = +b.getAttribute('data-i'); URL.revokeObjectURL(picks[i].url); picks.splice(i, 1); drawThumbs(); }
     });
