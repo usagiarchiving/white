@@ -95,7 +95,7 @@
 
     /* ---------- 상태 ---------- */
     var S = { uuid: '', chats: [], hasMore: false, oldest: null, size: 20, how: '', userName: '', charName: '', others: [] };
-    var opts = Object.assign({ userName: '', charName: '', greeting: true, holder: true, comments: false, sep: false }, (function () { try { return JSON.parse(localStorage.getItem(OPT_KEY)) || {}; } catch (e) { return {}; } })());
+    var opts = Object.assign({ userName: '', charName: '', greeting: true, holder: true, comments: false, sep: false, status: true }, (function () { try { return JSON.parse(localStorage.getItem(OPT_KEY)) || {}; } catch (e) { return {}; } })());
     function saveOpts() { try { localStorage.setItem(OPT_KEY, JSON.stringify(Object.assign({}, opts, { charName: '' }))); } catch (e) {} }
 
     async function load() {
@@ -157,6 +157,28 @@
     }
 
     /* ---------- 글로 만들기 (복사 · 파일) ---------- */
+    // 이야기 속 날짜: 상태창 '날짜' → 장면 정보 date → (없으면) 앞 턴의 날짜 이어받기 → 맨 앞은 실제 저장 날짜
+    function pickDate(x) {
+        var m = /(\d{4})\s*[-.\/년]\s*(\d{1,2})\s*[-.\/월]\s*(\d{1,2})/.exec(String(x || ''));
+        return m ? m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2) : '';
+    }
+    function storyDate(c) {
+        var d = (c.content && c.content.data) || {}, w = d.player_widget_template_value || {};
+        return pickDate(w['날짜'] || w.date || w.Date) || pickDate((d.inline_scene_context || {}).date) || pickDate((d.environment_state || {}).time);
+    }
+    function storyDates() {
+        var out = [], last = '';
+        S.chats.forEach(function (c) { var d = storyDate(c); if (d) last = d; out.push(d || last); });
+        var first = out.find(Boolean) || '';   // 앞쪽에 날짜 없는 턴은 처음 나온 날짜로
+        return out.map(function (d, i) { return d || first || kstDate(timeOf(S.chats[i])); });
+    }
+    // 상태창 → 글 (키: 값 · 여러 줄 값은 그대로)
+    function statusText(c) {
+        var w = c.content && c.content.data && c.content.data.player_widget_template_value;
+        if (!w || typeof w !== 'object') return '';
+        var ks = Object.keys(w).filter(function (k) { return w[k] != null && String(w[k]).trim() !== ''; });
+        return ks.length ? ks.map(function (k) { var v = typeof w[k] === 'string' ? w[k] : JSON.stringify(w[k]); return k + ': ' + v; }).join('\n') : '';
+    }
     function transcript() {
         var user = opts.userName.trim() || S.userName || '나', char = opts.charName.trim() || S.charName || '캐릭터';
         var fix = function (t) {
@@ -165,20 +187,23 @@
             if (opts.holder) t = t.replace(/\{\{\s*user\s*\}\}/gi, user).replace(/\{\{\s*char\s*\}\}/gi, char);
             return t;
         };
-        var out = [], day = '';
-        S.chats.forEach(function (c) {
-            var t = textOf(c), d = kstDate(timeOf(c));
+        var out = [], day = '', days = storyDates();
+        S.chats.forEach(function (c, i) {
+            var t = textOf(c), d = days[i];
             if (t.greeting && !opts.greeting) return;
             var q = fix(t.q), a = fix(t.a);
             if (!q && !a) return;
             if (d && d !== day) { day = d; out.push('=== ' + d + ' ===', ''); }
             if (q && q !== '...') { out.push('[' + user + ']', q, ''); if (opts.sep) out.push('-----', ''); }
-            if (a) { out.push('[' + (opts.charName.trim() || t.name || char) + ']', a, ''); if (opts.sep) out.push('-----', ''); }
+            if (a) { out.push('[' + (opts.charName.trim() || t.name || char) + ']', a, ''); }
+            var stx = opts.status ? statusText(c) : '';
+            if (stx) out.push('[상태창]', stx, '');
+            if (a && opts.sep) out.push('-----', '');
         });
         return out.join('\n').trim() + '\n';
     }
     function fname() {
-        var dates = S.chats.map(function (c) { return kstDate(timeOf(c)); }).filter(Boolean);
+        var dates = storyDates().filter(Boolean).sort();
         var n = (opts.charName.trim() || S.charName || 'caveduck').replace(/[\\/:*?"<>|\r\n]+/g, '_');
         return n + '_' + (dates.length ? dates[0] + '~' + dates[dates.length - 1] : kstDate(new Date().toISOString())) + '.txt';
     }
@@ -302,6 +327,7 @@
         '<label>첫 인사말 포함<input type="checkbox" data-o="greeting"></label>' +
         '<label><span><code>{{user}}</code> <code>{{char}}</code> 이름으로</span><input type="checkbox" data-o="holder"></label>' +
         '<label><span>주석 <code>&lt;!-- --&gt;</code> 포함</span><input type="checkbox" data-o="comments"></label>' +
+        '<label><span>상태창 포함</span><input type="checkbox" data-o="status"></label>' +
         '<label><span>구분선 <code>-----</code></span><input type="checkbox" data-o="sep"></label>' +
         '<small style="display:block;color:#8a8a8e;font-size:10.5px;padding:2px">옵션은 복사·파일에만 · 갠홈에는 원본 그대로</small>' +
         '</details></div></div>';
@@ -310,10 +336,10 @@
     var $ = function (id) { return root.querySelector('#' + id); };
     function say(t) { $('msg').textContent = t || ''; }
     function render() {
-        var dates = S.chats.map(function (c) { return kstDate(timeOf(c)); }).filter(Boolean);
+        var dates = storyDates().filter(Boolean).sort();
         var range = dates.length ? (dates[0] === dates[dates.length - 1] ? dates[0] : dates[0] + ' ~ ' + dates[dates.length - 1]) : '날짜 정보 없음';
         $('cnt').textContent = S.chats.length;
-        $('st').innerHTML = '<b>' + S.chats.length + '턴</b>' + (S.charName ? ' <span style="color:#8a8a8e">· ' + esc(S.charName) + '</span>' : '') + '<small>' + esc(range) + ' · ' + S.how + '</small>' +
+        $('st').innerHTML = '<b>' + S.chats.length + '턴</b>' + (S.charName ? ' <span style="color:#8a8a8e">· ' + esc(S.charName) + '</span>' : '') + '<small>' + esc(range) + ' · ' + S.how + ' · 날짜는 상태창 기준</small>' +
             (S.hasMore ? '<button class="m" data-a="more">↑ 위로 한 번 더</button>' : '');
         say('');
     }

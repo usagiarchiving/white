@@ -38,6 +38,22 @@ function kst(t) {
 const dayOf = t => kst(t).slice(0, 10);
 const hm = t => kst(t).slice(11, 16);
 const kDate = k => { const [y, m, d] = k.split('-').map(Number); return `${y}. ${m}. ${d} (${KDOW[new Date(y, m - 1, d).getDay()]})`; };
+// 이야기 속 날짜 (grab.js 와 같게): 상태창 '날짜' → 장면 date → 앞 턴 이어받기 → 맨 앞은 실제 저장 날짜
+function pickDate(x) {
+    const m = /(\d{4})\s*[-.\/년]\s*(\d{1,2})\s*[-.\/월]\s*(\d{1,2})/.exec(String(x || ''));
+    return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : '';
+}
+function storyDate(t) {
+    const d = t.data || {}, w = Object.assign({}, d.player_widget_template_value || {}, (t.edit && t.edit.st) || {});
+    return pickDate(w['날짜'] || w.date) || pickDate((d.inline_scene_context || {}).date) || pickDate((d.environment_state || {}).time);
+}
+function storyDays(turns) {
+    let last = '';
+    const out = turns.map(t => { const d = storyDate(t); if (d) last = d; return d || last; });
+    const first = out.find(Boolean) || '';
+    return out.map((d, i) => d || first || dayOf(turns[i].at));
+}
+const storyTime = t => { const w = (t.data && t.data.player_widget_template_value) || {}; const m = /(\d{1,2}):(\d{2})/.exec(String(w['시간'] || (t.data && t.data.inline_scene_context || {}).time || '')); return m ? m[1].padStart(2, '0') + ':' + m[2] : ''; };
 const tKey = t => { const s = kst(t.at); return (s || '9999') + '|' + String(t.id).padStart(16, '0'); };
 
 /* ---------------- 저장 (합치기) ---------------- */
@@ -73,7 +89,7 @@ async function save(pk) {
             if (pk.url) cur.url = pk.url;
             if (pk.widget && pk.widget.template) cur.widget = pk.widget;
             cur.updated_at = now;
-            const days = cur.turns.map(t => dayOf(t.at)).filter(Boolean);
+            const days = storyDays(cur.turns).filter(Boolean).sort();
             sum = { count: cur.turns.length, first: days[0] || '', last: days[days.length - 1] || '' };
             return cur;
         }
@@ -184,14 +200,15 @@ async function render() {
     }
     const user = st.data.user || '나', char = st.data.char || '캐릭터';
     const groups = new Map();
-    for (const t of st.data.turns) { const k = dayOf(t.at) || '날짜 없음'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); }
-    const keys = [...groups.keys()].reverse();   // 최근 날짜가 위
+    const sd = storyDays(st.data.turns);
+    st.data.turns.forEach((t, i) => { const k = sd[i] || '날짜 없음'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); });
+    const keys = [...groups.keys()].sort().reverse();   // 이야기 속 날짜 · 최근 날짜가 위
     if (!st.open) st.open = new Set(keys.slice(0, 1));
     unmountSkins();
     main.innerHTML = skinBar() + (keys.map(k => `
         <details class="cv-day" data-day="${esc(k)}"${st.open.has(k) ? ' open' : ''}><summary><b>${esc(k === '날짜 없음' ? k : kDate(k))}</b><span>${groups.get(k).length}턴</span></summary>
         ${groups.get(k).map(t => { const x = view(t); return `
-            ${x.q && x.q.trim() !== '...' ? `<div class="cv-t me" data-tid="${esc(t.id)}" data-part="q"><i>${esc(user)} · ${hm(t.at)}${t.edit && t.edit.q != null ? ' · 고침' : ''}</i><p>${esc(x.q)}</p></div>` : ''}
+            ${x.q && x.q.trim() !== '...' ? `<div class="cv-t me" data-tid="${esc(t.id)}" data-part="q"><i>${esc(user)} · ${storyTime(t) || hm(t.at)}${t.edit && t.edit.q != null ? ' · 고침' : ''}</i><p>${esc(x.q)}</p></div>` : ''}
             ${x.a ? `<div class="cv-t" data-tid="${esc(t.id)}" data-part="a"><i>${esc(x.name || char)}${x.greeting ? ' · 첫 인사' : ''}${t.edit && t.edit.a != null ? ' · 고침' : ''}${t.prev ? ' · 케덕에서 바뀐 적 있음' : ''}</i><p>${esc(x.a)}</p></div>` : ''}
             ${statusHtml(t)}`; }).join('')}
         </details>`).join('') || '<p class="cv-empty">턴이 없어요</p>');
