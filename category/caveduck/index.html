@@ -1,6 +1,6 @@
 <!-- 케덕 백업 — 케이브덕 대화를 북마클릿(grab.js)으로 받아 날짜별로 보관 (원본 그대로 · 중복은 id 로 합침)
      데이터: minjung/caveduck/index.json (방 목록) · minjung/caveduck/<세션UUID>.json (턴들) · 형식은 minjung/caveduck/README.md -->
-<link rel="stylesheet" href="category/caveduck/caveduck.css?v=2">
+<link rel="stylesheet" href="category/caveduck/caveduck.css?v=3">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 
 <div class="cv" id="cv">
@@ -10,9 +10,12 @@
     </header>
     <div class="cv-msg" id="cv-msg" hidden></div>
     <main id="cv-main"></main>
+    <!-- 바로 고치기: 스크롤 따라 떠 있음 · 누르면 화면 가운데 글을 그 자리에서 고침 → ✓ 저장 -->
+    <button class="cv-fabx" id="cv-fabx" type="button" aria-label="고치기 취소" hidden><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <button class="cv-fab" id="cv-fab" type="button" aria-label="고치기" hidden><svg class="pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg><svg class="ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>
 </div>
 
 <script type="module">
-    import { init } from './category/caveduck/caveduck.js?v=3';
+    import { init } from './category/caveduck/caveduck.js?v=4';
     init();
 </script>

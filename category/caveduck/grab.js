@@ -127,8 +127,24 @@
         S.hasMore = !!page.has_next;
         S.chats = all.reverse();   // 오래된 순
         if (!S.userName) try { S.userName = ((await getJson(API + 'chat/chat-session/asker-info/' + S.uuid, 1)) || {}).asker_name || ''; } catch (e) {}
-        if (!S.charName) S.charName = (S.chats.map(function (c) { return textOf(c).name; }).find(Boolean)) || '';
+        if (!S.charName) S.charName = findChar();
         render();
+    }
+    // 캐릭터 이름: 대화 속 화자 → 상태창 'C' 칸 → 장면 인물 중 유저 아닌 가장 비중 큰 사람
+    function findChar() {
+        var d = S.chats.map(function (c) { return (c.content && c.content.data) || {}; }).reverse();
+        var n = S.chats.map(function (c) { return textOf(c).name; }).find(Boolean);
+        if (n) return n;
+        for (var i = 0; i < d.length; i++) { var w = d[i].player_widget_template_value; if (w && typeof w.C === 'string' && w.C.trim() && w.C.trim().length < 20) return w.C.trim(); }
+        var u = (opts.userName.trim() || S.userName || '').replace(/\s/g, ''), cnt = {};
+        d.forEach(function (x) {
+            var cs = ((x.environment_state || {}).characters || []).filter(function (c) {
+                var nm = (c && c.name || '').replace(/\s/g, '');
+                return nm && c.role !== 'protagonist' && !(u && (nm.indexOf(u) > -1 || u.indexOf(nm) > -1));
+            }).sort(function (a, b) { return (b.importance || 0) - (a.importance || 0); });
+            if (cs[0]) cnt[cs[0].name] = (cnt[cs[0].name] || 0) + 1;
+        });
+        return Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; })[0] || '';
     }
     async function more() {
         if (!S.chats.length) return;
@@ -248,44 +264,56 @@
         send: '<svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M12 19v-7M9 15l3-3 3 3"/></svg>',
         file: '<svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 19h14"/></svg>',
         probe: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg>',
+        fold: '<svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg>',
         x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>'
     };
+    // 브금 창처럼: 하얀 카드 · 검은 알약 버튼 · 접으면 동그라미 (누르면 다시 펼침)
     root.innerHTML = '<style>' +
-        ':host{all:initial}*{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif}' +
-        '.p{width:min(300px,calc(100vw - 20px));background:#fff;color:#222;border-radius:14px;box-shadow:0 6px 30px rgba(0,0,0,.25);padding:12px;font-size:14px;line-height:1.4}' +
-        '.h{display:flex;align-items:center;gap:6px;margin-bottom:8px}.h b{flex:1;font-size:15px}' +
-        '.st{background:#f4f1ee;border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:13px}.st small{display:block;color:#888;margin-top:2px}' +
-        '.ic{display:flex;gap:6px;margin-bottom:8px}.ic button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 0;border:0;border-radius:10px;background:#f4f1ee;color:#333;font-size:11px}' +
-        '.ic button:active{background:#e6e0da}.ic button[disabled]{opacity:.4}' +
-        'svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}' +
-        '.x{border:0;background:none;padding:4px;color:#888}.x svg{width:18px;height:18px}' +
-        '.m{border:0;background:#f4f1ee;border-radius:8px;padding:5px 8px;font-size:12px;color:#444;margin-top:6px}' +
-        'details summary{font-size:13px;color:#666;padding:4px 0}' +
-        'label{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;font-size:13px}' +
-        'input[type=text]{width:58%;border:1px solid #ddd;border-radius:8px;padding:5px 7px;font-size:14px}' +
-        'code{background:#f4f1ee;border-radius:4px;padding:0 3px;font-size:12px}' +
-        '.msg{font-size:12px;color:#7a5;min-height:16px;word-break:keep-all}' +
-        '</style><div class="p">' +
-        '<div class="h"><b>케덕 백업</b><button class="x" data-a="x" aria-label="닫기">' + I.x + '</button></div>' +
+        ':host{all:initial}*{box-sizing:border-box;font-family:Pretendard,-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif;letter-spacing:-.01em}' +
+        'button{appearance:none;border:0;background:none;color:inherit;padding:0;margin:0;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .14s cubic-bezier(.23,1,.32,1)}button:active{transform:scale(.92)}' +
+        '.p{width:min(288px,calc(100vw - 20px));background:#fff;color:#111;border-radius:22px;box-shadow:0 0 0 1px rgba(0,0,0,.06),0 6px 20px rgba(0,0,0,.10);padding:14px;font-size:13px;line-height:1.4;animation:in .26s cubic-bezier(.23,1,.32,1)}' +
+        '@keyframes in{from{opacity:.4;transform:scale(.94)}}' +
+        '.h{display:flex;align-items:center;gap:6px;margin-bottom:10px}.h b{flex:1;font-size:14px;font-weight:700}' +
+        '.r{width:26px;height:26px;padding:5px;border-radius:50%;color:#8a8a8e}.r:active{background:rgba(127,127,127,.12)}' +
+        '.st{padding:0 2px 10px}.st b{font-size:20px;font-weight:700;letter-spacing:-.02em}.st small{display:block;color:#8a8a8e;font-size:11px;margin-top:1px}' +
+        '.ic{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:6px}.ic button{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:10.5px;color:#111}' +
+        '.ic i{display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;background:rgba(127,127,127,.12)}.ic .main i{background:#111;color:#fff}' +
+        'svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;display:block}' +
+        '.m{display:inline-block;background:#111;color:#fff;border-radius:999px;padding:6px 12px;font-size:11.5px;font-weight:600;margin-top:8px}' +
+        '.msg{font-size:11.5px;color:#8a8a8e;min-height:16px;padding:4px 2px;word-break:keep-all}.msg .m{margin:4px 0}' +
+        'details{border-top:1px solid rgba(0,0,0,.06);margin-top:4px;padding-top:6px}details summary{font-size:12px;color:#8a8a8e;padding:4px 2px;list-style:none;cursor:pointer}details summary::-webkit-details-marker{display:none}details[open] summary{color:#111}' +
+        'label{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 2px;font-size:12.5px}' +
+        'input[type=text]{width:56%;border:0;border-radius:10px;background:rgba(127,127,127,.12);padding:7px 9px;font-size:16px;color:#111;outline:none}' +
+        'input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;width:36px;height:22px;border-radius:99px;background:rgba(127,127,127,.25);position:relative;transition:background .2s;margin:0}' +
+        'input[type=checkbox]::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.2);transition:transform .2s cubic-bezier(.23,1,.32,1)}' +
+        'input[type=checkbox]:checked{background:#111}input[type=checkbox]:checked::after{transform:translateX(14px)}' +
+        'code{background:rgba(127,127,127,.12);border-radius:5px;padding:0 4px;font-size:11px;font-family:ui-monospace,monospace}' +
+        '.dot{display:none;position:relative;width:52px;height:52px;border-radius:50%;background:#111;color:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.06),0 6px 20px rgba(0,0,0,.18);align-items:center;justify-content:center;animation:in .26s cubic-bezier(.23,1,.32,1)}' +
+        '.dot svg{width:22px;height:22px}.dot em{position:absolute;right:-4px;top:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:99px;background:#fff;color:#111;font:700 10.5px/20px Pretendard,-apple-system,sans-serif;font-style:normal;box-shadow:0 0 0 1px rgba(0,0,0,.08)}' +
+        '.fold .p{display:none}.fold .dot{display:flex}' +
+        '</style><div class="w" id="w"><button class="dot" data-a="unfold" aria-label="케덕 백업 펼치기">' + I.send + '<em id="cnt">…</em></button><div class="p">' +
+        '<div class="h"><b>케덕 백업</b><button class="r" data-a="fold" aria-label="접기">' + I.fold + '</button><button class="r" data-a="x" aria-label="닫기">' + I.x + '</button></div>' +
         '<div class="st" id="st">준비 중…</div>' +
-        '<div class="ic"><button data-a="copy">' + I.copy + '복사</button><button data-a="send">' + I.send + '갠홈 보내기</button><button data-a="file">' + I.file + '파일</button><button data-a="probe">' + I.probe + '구조 확인</button></div>' +
+        '<div class="ic"><button data-a="copy"><i>' + I.copy + '</i>복사</button><button data-a="send" class="main"><i>' + I.send + '</i>갠홈 보내기</button><button data-a="file"><i>' + I.file + '</i>파일</button><button data-a="probe"><i>' + I.probe + '</i>구조 확인</button></div>' +
         '<div class="msg" id="msg"></div>' +
-        '<details><summary>옵션</summary>' +
+        '<details><summary>옵션 ›</summary>' +
         '<label>유저 이름<input type="text" data-o="userName" placeholder="비우면 페르소나"></label>' +
         '<label>캐릭터 이름<input type="text" data-o="charName" placeholder="비우면 자동"></label>' +
         '<label>첫 인사말 포함<input type="checkbox" data-o="greeting"></label>' +
         '<label><span><code>{{user}}</code> <code>{{char}}</code> 이름으로</span><input type="checkbox" data-o="holder"></label>' +
         '<label><span>주석 <code>&lt;!-- --&gt;</code> 포함</span><input type="checkbox" data-o="comments"></label>' +
         '<label><span>구분선 <code>-----</code></span><input type="checkbox" data-o="sep"></label>' +
-        '<small style="color:#999;font-size:11px">옵션은 복사·파일에만 적용 · 갠홈에는 원본 그대로</small>' +
-        '</details></div>';
+        '<small style="display:block;color:#8a8a8e;font-size:10.5px;padding:2px">옵션은 복사·파일에만 · 갠홈에는 원본 그대로</small>' +
+        '</details></div></div>';
     document.body.appendChild(host);
+    try { if (localStorage.getItem('cvd_grab_fold')) root.querySelector('#w').classList.add('fold'); } catch (e) {}
     var $ = function (id) { return root.querySelector('#' + id); };
     function say(t) { $('msg').textContent = t || ''; }
     function render() {
         var dates = S.chats.map(function (c) { return kstDate(timeOf(c)); }).filter(Boolean);
         var range = dates.length ? (dates[0] === dates[dates.length - 1] ? dates[0] : dates[0] + ' ~ ' + dates[dates.length - 1]) : '날짜 정보 없음';
-        $('st').innerHTML = '<b>' + S.chats.length + '턴</b> · ' + (S.charName ? esc(S.charName) : '') + '<small>' + esc(range) + ' · ' + S.how + '</small>' +
+        $('cnt').textContent = S.chats.length;
+        $('st').innerHTML = '<b>' + S.chats.length + '턴</b>' + (S.charName ? ' <span style="color:#8a8a8e">· ' + esc(S.charName) + '</span>' : '') + '<small>' + esc(range) + ' · ' + S.how + '</small>' +
             (S.hasMore ? '<button class="m" data-a="more">↑ 위로 한 번 더</button>' : '');
         say('');
     }
@@ -300,6 +328,7 @@
         var a = b.dataset.a;
         try {
             if (a === 'x') return host.remove();
+            if (a === 'fold' || a === 'unfold') { var f = a === 'fold'; $('w').classList.toggle('fold', f); try { localStorage.setItem('cvd_grab_fold', f ? '1' : ''); } catch (er) {} return; }
             if (a === 'more') return await more();
             if (a === 'pk') return say((await copyText(JSON.stringify(S.pk))) ? '복사했어요 · 갠홈 → 케덕 백업 → 붙여넣기' : '복사가 안 됐어요');
             if (!S.chats.length) return say('받은 대화가 없어요');
