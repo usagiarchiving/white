@@ -413,7 +413,7 @@ async function render() {
     const user = st.data.user || '나', char = st.data.char || '캐릭터';
     const groups = new Map();
     const sd = chatDays(st.data.turns), story = storyDays(st.data.turns);
-    st.data.turns.forEach((t, i) => { const k = sd[i] || '날짜 없음'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); });
+    st.data.turns.forEach((t, i) => { if (st.epOnly && !epIn(t)) return; const k = sd[i] || '날짜 없음'; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); });
     const keys = [...groups.keys()].sort().reverse();   // 채팅한 날짜 · 최근 날짜가 위
     st.groups = groups;
     st.sdMap = new Map(st.data.turns.map((t, i) => [String(t.id), sd[i] || '날짜 없음']));
@@ -422,6 +422,7 @@ async function render() {
     if (!st.onlyM && keys.length) st.onlyM = mOf(keys[0]);
     if (st.openFor !== st.onlyM) { const k = keys.find(k => mOf(k) === st.onlyM); st.open = new Set(k ? [k] : []); st.openFor = st.onlyM; }   // 그 달 마지막 날만 펼침
     if (!st.open) st.open = new Set(keys.slice(0, 1));
+    if (st.epOnly) st.open = new Set(keys);   // 에피소드만: 다 펼침
     unmountSkins();
     const hearts = st.data.hearts || {};
     // 몇 번째 턴인지 (방 전체 · 앞 달 턴 수 + 이 달 안 순서) · 누르면 그 턴 원문(JSON) 복사
@@ -429,7 +430,7 @@ async function render() {
     if (st.legacy) st.data.turns.forEach((t, i) => tno.set(String(t.id), i + 1));
     else { let base = 0; Object.keys(st.data.months || {}).sort().forEach(m => { const ts = st.mt[m]; if (ts) ts.slice().sort((a, b) => tKey(a) < tKey(b) ? -1 : 1).forEach((t, i) => tno.set(String(t.id), base + i + 1)); base += ts ? ts.length : ((st.data.months[m] || {}).count || 0); }); }
     const noB = t => tno.has(String(t.id)) ? `<button class="cv-tno" data-act="tno" data-v="${esc(t.id)}" aria-label="${tno.get(String(t.id))}번째 턴 · 원문 복사">#${tno.get(String(t.id))}</button>` : '';
-    const tools = (t, hasA) => `<button class="cv-plc${plainOn(t.id) ? ' on' : ''}" data-act="plain-t" data-v="${esc(t.id)}" aria-label="이 턴 따옴표 없는 줄도 대사">따옴표 없어도 대사</button>`
+    const tools = (t, hasA) => `<button class="cv-plc" data-act="plain-t" data-v="${esc(t.id)}" aria-label="따옴표 없는 줄 대사로 바꾸기 (이 턴 · 그 날 · 그 달 · 에피소드)">따옴표 없어도 대사</button>`
         + `<button class="cv-ic cv-tmem${tmemOn(t.id) ? ' on' : ''}" data-act="tmem" data-v="${esc(t.id)}" aria-label="이 턴 시온 기억에">${SVG.mem}</button>`
         + `<button class="cv-ic cv-heart${hearts[t.id] ? ' on' : ''}" data-act="heart" data-v="${esc(t.id)}" aria-label="하트">${SVG.heart}</button>`
         + `<button class="cv-ic cv-del" data-act="del-turn" data-v="${esc(t.id)}" aria-label="이 턴 지우기">${SVG.trash}</button>`;
@@ -438,13 +439,13 @@ async function render() {
     const dayHtml = k => `
         <details class="cv-day" data-day="${esc(k)}"${st.open.has(k) ? ' open' : ''}><summary><b>${esc(k === '날짜 없음' ? k : kDate(k))}</b><span>${groups.get(k).length}턴</span><button class="cv-ic cv-del" data-act="del-day" data-v="${esc(k)}" aria-label="이 날 지우기">${SVG.trash}</button></summary>
         ${groups.get(k).map(t => { const x = view(t), hasQ = x.q && x.q.trim() !== '...'; return `
-            ${hasQ ? `<div class="cv-t me" data-tid="${esc(t.id)}" data-part="q" style="--hm:'${hm(t.at)}'"><i><span>${esc(user)} · ${epD(k)}${hm(t.at) || storyTime(t)}${noB(t)}${t.edit && t.edit.q != null ? ' · 고침' : ''}</span>${tools(t)}</i><div class="cv-x">${fmtOf(t.id, x.q, marksFor(t, 'q', x.q))}</div></div>` : ''}
-            ${x.a ? `<div class="cv-t" data-tid="${esc(t.id)}" data-part="a" style="--hm:'${hm(t.at)}'"><i><span>${esc(x.name || char)}${x.greeting ? ' · 첫 인사' : ''}${t.edit && t.edit.a != null ? ' · 고침' : ''}${t.prev ? ' · 케덕에서 바뀐 적 있음' : ''}${!hasQ ? ' · ' + epD(k) + (hm(t.at) || storyTime(t)) : ''}${hasQ ? '' : noB(t)}</span>${hasQ ? '' : tools(t)}</i><div class="cv-x">${fmtOf(t.id, x.a, marksFor(t, 'a', x.a))}</div></div>` : ''}
+            ${hasQ ? `<div class="cv-t me" data-tid="${esc(t.id)}" data-part="q" style="--hm:'${hm(t.at)}'"><i><span>${esc(user)} · ${epD(k)}${hm(t.at) || storyTime(t)}${noB(t)}${t.edit && t.edit.q != null ? ' · 고침' : ''}</span>${tools(t)}</i><div class="cv-x">${fmt(x.q, marksFor(t, 'q', x.q))}</div></div>` : ''}
+            ${x.a ? `<div class="cv-t" data-tid="${esc(t.id)}" data-part="a" style="--hm:'${hm(t.at)}'"><i><span>${esc(x.name || char)}${x.greeting ? ' · 첫 인사' : ''}${t.edit && t.edit.a != null ? ' · 고침' : ''}${t.prev ? ' · 케덕에서 바뀐 적 있음' : ''}${!hasQ ? ' · ' + epD(k) + (hm(t.at) || storyTime(t)) : ''}${hasQ ? '' : noB(t)}</span>${hasQ ? '' : tools(t)}</i><div class="cv-x">${fmt(x.a, marksFor(t, 'a', x.a))}</div></div>` : ''}
             ${statusHtml(t) || emoHtml(x)}`; }).join('')}
         </details>`;
-    const allM = [...new Set([...(fileM.length ? fileM : Object.keys(roomMons(rIdx))), ...months, st.onlyM].filter(Boolean))].sort().reverse(), mk = keys.filter(k => mOf(k) === st.onlyM);
-    const bar = allM.length > 1 ? `<div class="cv-mons cv-mbar">${allM.map(m => `<button data-mon="${esc(m)}"${m === st.onlyM ? ' class="on"' : ''}>${m === '날짜 없음' ? m : `${m.slice(2, 4)}.${+m.slice(5, 7)}월`}</button>`).join('')}</div>` : '';
-    main.innerHTML = toolsHtml() + memBox() + bar + dupBar() + `<div class="cv-mhead"><span>${esc(char)} · ${mk.length}일 · ${mk.reduce((a, k) => a + groups.get(k).length, 0)}턴</span><button class="cv-sort" data-act="sort" aria-label="정렬 바꾸기">${SVG.sort}<b>${sortOld() ? '오래된순' : '최신순'}</b></button></div>` +
+    const allM = [...new Set([...(fileM.length ? fileM : Object.keys(roomMons(rIdx))), ...months, st.onlyM].filter(Boolean))].sort().reverse(), mk = st.epOnly ? keys : keys.filter(k => mOf(k) === st.onlyM);
+    const bar = !st.epOnly && allM.length > 1 ? `<div class="cv-mons cv-mbar">${allM.map(m => `<button data-mon="${esc(m)}"${m === st.onlyM ? ' class="on"' : ''}>${m === '날짜 없음' ? m : `${m.slice(2, 4)}.${+m.slice(5, 7)}월`}</button>`).join('')}</div>` : '';
+    main.innerHTML = toolsHtml() + memBox() + bar + epHead() + dupBar() + `<div class="cv-mhead"><span>${esc(char)} · ${mk.length}일 · ${mk.reduce((a, k) => a + groups.get(k).length, 0)}턴</span><button class="cv-sort" data-act="sort" aria-label="정렬 바꾸기">${SVG.sort}<b>${sortOld() ? '오래된순' : '최신순'}</b></button></div>` +
         ((sortOld() ? mk.slice().reverse() : mk).map(dayHtml).join('') || '<p class="cv-empty">이 달엔 턴이 없어요</p>') +
         `<div class="cv-btns cv-roomdel"><button class="sub" data-act="del-room">이 방 백업 전부 지우기</button></div>`;
     if (st.pick) markPick();
@@ -490,19 +491,38 @@ function emoHtml(x) {
 }
 const PLAIN = 'cvd_plain_talk';   // 따옴표 없는 줄도 대사로 볼지 (이 기기만)
 let plainTalk = (() => { try { return localStorage.getItem(PLAIN) === '1'; } catch (e) { return false; } })();
-// 턴마다 '따옴표 없는 줄도 대사' (방 파일 plain {턴 id: 1} · 위 plainTalk 는 이 기기 전체)
-let PLT = false;
-const plainOn = id => !!(st.data && (st.data.plain || {})[String(id)]);
-function fmtOf(id, s, marks) { PLT = plainOn(id); try { return fmt(s, marks); } finally { PLT = false; } }
-const fmtEl = (el, s, marks) => fmtOf(((el && el.closest('.cv-t[data-tid]')) || { dataset: {} }).dataset.tid, s, marks);
-async function togglePlain(id, btn, rec) {
-    id = String(id); const on = !plainOn(id);
-    await work(btn || null, '저장 중…', async () => {
-        await saveRoom(cur => { const p = Object.assign({}, cur.plain || {}); if (on) p[id] = 1; else delete p[id]; if (Object.keys(p).length) cur.plain = p; else delete cur.plain; }, '케덕 백업: 따옴표 없는 줄도 대사');
-        root.querySelectorAll(`.cv-t[data-tid="${CSS.escape(id)}"]`).forEach(x => { redrawX(id + '|' + x.dataset.part); x.querySelectorAll('[data-act="plain-t"]').forEach(c => c.classList.toggle('on', on)); });
-        if (rec) popRec('따옴표 없는 줄도 대사', () => togglePlain(id), () => togglePlain(id));
-        note(on ? '이 턴은 따옴표 없는 줄도 대사로 봐요' : '이 턴 따옴표 없는 줄은 다시 보통');
+// 따옴표 없는 줄 → 대사 ("…" 붙임 · 원본은 그대로 · 고친 글로 저장 · 되돌리기 됨) · 이 턴 / 그 날 / 그 달 / 에피소드
+const plainLine = l => { if (!l.trim() || msgOf(l) != null || EMO.test(l)) return false; const x = lineSplit(l); return !x.role && !isNarr(x.body) && !/^([#>|<`~=+-]|\d+\.\s|```)/.test(x.body) && !/[*"“”「」『』[\]]/.test(x.body); };
+const toTalk = s => s.split('\n').map(l => plainLine(l) ? setRole(l, 'talk', true) : l).join('\n');
+async function plainConv(tid, btn) {
+    if (String(tid) === 'post') return note('글에선 줄을 누르고 대사 버튼을 써요');
+    if (st.editing || (st.styling && st.dirty.size)) return note('고친 것 먼저 ✓ 저장하고 눌러요');
+    if (st.styling) endStyle();
+    let t = st.data.turns.find(x => String(x.id) === String(tid)); if (!t) return;
+    const d = st.sdMap.get(String(t.id)) || '', eps = (st.data.eps || []).concat(memEps()).filter(e => e.n && tKey(t) >= e.k1 && tKey(t) <= e.k2);
+    const scope = await ask({ title: '따옴표 없는 줄 → 대사', msg: '어디까지 바꿀까요? (원본은 그대로 · 되돌리기 됨)', choices: [['t', '이 턴']].concat(d && d !== '날짜 없음' ? [['d', '그 날'], ['m', '그 달']] : [], eps.map(e => ['e' + e.id, '에피소드 · ' + e.title])) });
+    if (!scope) return;
+    const ep = scope[0] === 'e' && eps.find(e => 'e' + e.id === scope);
+    if (ep && moreMonths().length) await work(btn, '불러오는 중…', async () => { await loadAll(); await render(); });
+    t = st.data.turns.find(x => String(x.id) === String(tid)) || t;
+    const dOf = x => st.sdMap.get(String(x.id)) || '';
+    const ts = st.data.turns.filter(x => scope === 't' ? x === t : scope === 'd' ? dOf(x) === d : scope === 'm' ? dOf(x).slice(0, 7) === d.slice(0, 7) : ep && tKey(x) >= ep.k1 && tKey(x) <= ep.k2);
+    const ch = [], old = [];
+    ts.forEach(x => { const v = view(x); ['q', 'a'].forEach(part => { const s = v[part]; if (!s || s.trim() === '...') return; const nv = toTalk(s); if (nv !== s) { ch.push({ id: String(x.id), part, val: nv }); old.push({ id: String(x.id), part, val: s }); } }); });
+    if (!ch.length) return note('바꿀 줄이 없어요 (따옴표 없는 줄 없음)');
+    const put = async (c, msg) => { await saveTexts(c, msg); const y = window.scrollY; await render(); window.scrollTo(0, y); };
+    await work(btn, '대사로 바꾸는 중…', async () => {
+        await put(ch, '케덕 백업: 대사로');
+        popRec(`대사로 · ${ch.length}곳`, () => put(old, '케덕 백업: 대사로 되돌림'), () => put(ch, '케덕 백업: 대사로'));
+        note(`따옴표 없는 줄을 대사로 바꿨어요 · ${ch.length}곳`);
     });
+}
+// 한 일 → 아래 잠깐 '되돌리기 · 다시하기' (드래그 바 · 툴바와 같은 기록)
+function undoToast(label) {
+    if (!root || !root.isConnected) return;
+    let u = root.querySelector('#cv-undo'); if (!u) { u = document.createElement('div'); u.id = 'cv-undo'; root.appendChild(u); }
+    u.innerHTML = `<span>${esc(label)}</span><button type="button" data-act="pundo"${POPH.back.length ? '' : ' disabled'}>${IC_UNDO}되돌리기</button><button type="button" data-act="predo"${POPH.fwd.length ? '' : ' disabled'}>${IC_REDO}다시하기</button><button type="button" class="x" data-act="undo-x" aria-label="닫기">✕</button>`;
+    u.hidden = false; clearTimeout(undoToast.t); undoToast.t = setTimeout(() => { u.hidden = true; }, 8000);
 }
 // 글이 똑같은 턴 (불러온 것 중) · 있으면 방 위에 '정리' 줄 (가져올 땐 늘 자동으로 걸러짐 · 예전에 들어온 것만)
 function dupCount() {
@@ -707,7 +727,7 @@ function fmt(s, marks) {
         const html = runs(s, p.i, p.e, marks);
         if (!html) continue;
         const body = s.slice(p.i, p.e).trim();
-        const cls = p.role ? ROLE_CLS[p.role] : p.narr ? 't-n' : QO.includes(body[0]) ? 't-d' : (plainTalk || PLT) && !/[*"“「『]/.test(body) ? 't-d t-pl' : 't-x';
+        const cls = p.role ? ROLE_CLS[p.role] : p.narr ? 't-n' : QO.includes(body[0]) ? 't-d' : plainTalk && !/[*"“「『]/.test(body) ? 't-d t-pl' : 't-x';
         const at = ` data-l="${ls}"` + (sub ? ` data-e="${le}"` : '');   // 나눠 보인 줄: 줄 끝 (꾸미기 줄 종류 바꾸기가 그 조각만)
         if (p.kind === 'li') { (ul = ul || []).push(`<li class="${cls}"${at}>${html}</li>`); blank = false; continue; }
         flushUl();
@@ -857,15 +877,15 @@ function paneHtml() {
             <div class="cv-btns"><button data-act="ep-new">${st.pick ? '만들기 취소' : '+ 턴 골라서 만들기'}</button><button class="sub${st.aiEp ? ' busy' : ''}" data-act="ep-ai">AI로 묶기</button></div>
             ${st.aiEp ? '<p class="cv-hint cv-aiing">AI가 묶는 중… (1~3분 · 다른 거 해도 돼요)</p>' : ''}
             ${me.length ? `<div class="cv-mh"><b>케덕 메모리 에피소드 ${me.length}개</b><span>메모리의 [EP] 줄로 자동 · AI 안 씀</span></div>` + me.map(ep => `<div class="cv-ep">
-                <button class="cv-hit" data-act="jump" data-v="${esc(ep.from)}"${ep.n ? '' : ' disabled'}><i>${esc(ep.d1 === ep.d2 ? kDate(ep.d1) : kDate(ep.d1) + ' ~ ' + kDate(ep.d2))} · ${ep.n}턴</i><span>${ep.kind === 'info' ? '<em class="cv-tag">정보 · OOC</em> ' : '<em class="cv-tag">메모리</em> '}<b>${esc(ep.title)}</b></span></button>
-                ${ep.n ? `<div class="cv-epb"><button data-act="ep-copy" data-v="${esc(ep.id)}">글 복사</button><button class="${mem(ep.id)}" data-act="ep-mem" data-v="${esc(ep.id)}">${mem(ep.id) ? '시온 기억 ✓' : '시온 기억에 넣기'}</button></div>` : ''}
+                <button class="cv-hit" data-act="jump" data-v="${esc(ep.from)}" data-ep="${esc(ep.id)}"${ep.n ? '' : ' disabled'}><i>${esc(ep.d1 === ep.d2 ? kDate(ep.d1) : kDate(ep.d1) + ' ~ ' + kDate(ep.d2))} · ${ep.n}턴</i><span>${ep.kind === 'info' ? '<em class="cv-tag">정보 · OOC</em> ' : '<em class="cv-tag">메모리</em> '}<b>${esc(ep.title)}</b></span></button>
+                ${ep.n ? `<div class="cv-epb"><button data-act="ep-copy" data-v="${esc(ep.id)}">글 복사</button><button data-act="ep-send" data-v="${esc(ep.id)}">${sendLbl(ep)}</button><button class="${mem(ep.id)}" data-act="ep-mem" data-v="${esc(ep.id)}">${mem(ep.id) ? '시온 기억 ✓' : '시온 기억에 넣기'}</button></div>` : ''}
             </div>`).join('') + (eps.length ? '<div class="cv-mh"><b>직접 · AI로 만든 에피소드</b></div>' : '') : ''}
             ${eps.map(ep => `<div class="cv-ep">
-                <button class="cv-hit" data-act="jump" data-v="${esc(ep.from)}"><i>${esc(ep.d1 === ep.d2 ? kDate(ep.d1) : kDate(ep.d1) + ' ~ ' + kDate(ep.d2))} · ${ep.n}턴</i><span>${ep.kind === 'info' ? '<em class="cv-tag">정보 · OOC</em> ' : ''}${ep.auto ? '<em class="cv-tag">AI</em> ' : ''}<b>${esc(ep.title)}</b>${ep.memo ? `<br><small>${esc(ep.memo)}</small>` : ''}</span></button>
-                <div class="cv-epb"><button data-act="ep-copy" data-v="${esc(ep.id)}">글 복사</button><button data-act="ep-memo" data-v="${esc(ep.id)}">메모 · 이름</button><button class="${mem(ep.id)}" data-act="ep-mem" data-v="${esc(ep.id)}">${mem(ep.id) ? '시온 기억 ✓' : '시온 기억에 넣기'}</button><button class="cv-ic" data-act="ep-del" data-v="${esc(ep.id)}" aria-label="에피소드 지우기">${SVG.trash}</button></div>
+                <button class="cv-hit" data-act="jump" data-v="${esc(ep.from)}" data-ep="${esc(ep.id)}"><i>${esc(ep.d1 === ep.d2 ? kDate(ep.d1) : kDate(ep.d1) + ' ~ ' + kDate(ep.d2))} · ${ep.n}턴</i><span>${ep.kind === 'info' ? '<em class="cv-tag">정보 · OOC</em> ' : ''}${ep.auto ? '<em class="cv-tag">AI</em> ' : ''}<b>${esc(ep.title)}</b>${ep.memo ? `<br><small>${esc(ep.memo)}</small>` : ''}</span></button>
+                <div class="cv-epb"><button data-act="ep-copy" data-v="${esc(ep.id)}">글 복사</button><button data-act="ep-send" data-v="${esc(ep.id)}">${sendLbl(ep)}</button><button data-act="ep-memo" data-v="${esc(ep.id)}">메모 · 이름</button><button class="${mem(ep.id)}" data-act="ep-mem" data-v="${esc(ep.id)}">${mem(ep.id) ? '시온 기억 ✓' : '시온 기억에 넣기'}</button><button class="cv-ic" data-act="ep-del" data-v="${esc(ep.id)}" aria-label="에피소드 지우기">${SVG.trash}</button></div>
             </div>`).join('')}
             ${st.copyBox ? `<textarea class="cv-copybox" readonly rows="6">${esc(st.copyBox)}</textarea>` : ''}
-            <p class="cv-hint">에피소드는 턴 범위에 붙인 이름표예요 · 글은 그대로</p>`;
+            <p class="cv-hint">에피소드는 턴 범위에 붙인 이름표예요 · 글은 그대로 · 꾹 누르면 그 턴만 보기</p>`;
     }
     return '';
 }
@@ -893,6 +913,7 @@ async function search(q) {
 }
 async function jump(id, q) {
     id = String(id);
+    if (st.epOnly) { const tt = st.data.turns.find(x => String(x.id) === id); if (!tt || !epIn(tt)) { st.epOnly = null; await render(); } }
     if (q) { findClear(); st.sfind = { id, q }; }
     let el = root.querySelector(`.cv-t[data-tid="${CSS.escape(id)}"]`);
     if (!el && moreMonths().length && !(st.sdMap && st.sdMap.has(id))) { await work(null, '불러오는 중…', async () => { await loadAll(); await render(); }); el = root.querySelector(`.cv-t[data-tid="${CSS.escape(id)}"]`); }
@@ -932,7 +953,7 @@ async function saveRoom(fn, msg) {
     if (!window.ghdb.hasToken()) throw new Error('이 기기에 GitHub 토큰이 없어요');
     const p = roomPath(st.room), uuid = st.room;
     const out = await (await R()).commit(msg, {}, { [p]: { fallback: null, mutate: cur => { cur = cur || { uuid }; fn(cur); return cur; } } });
-    ['hearts', 'eps', 'ltmEdit', 'ltmHide', 'plain'].forEach(k => { st.data[k] = out[p][k]; });
+    ['hearts', 'eps', 'ltmEdit', 'ltmHide'].forEach(k => { st.data[k] = out[p][k]; });
 }
 async function toggleHeart(id) {
     id = String(id);
@@ -942,27 +963,79 @@ async function toggleHeart(id) {
     root.querySelectorAll(`.cv-heart[data-v="${CSS.escape(id)}"]`).forEach(b => b.classList.toggle('on', on));
     redrawTools();
 }
-// 에피소드 만들기: 시작 턴 → 끝 턴 누르기 → 이름
+// 턴 범위 고르기 (에피소드 · 미분류함 화): 시작 턴 → 끝 턴 (다시 누르면 끝만 바뀜) → 아래 바 '날짜 ~ 날짜 · n턴 선택' 누르면 이름
+function pickRange() {
+    const p = st.pick; if (!p || !p.from || !st.data) return null;
+    const byId = i => st.data.turns.find(x => String(x.id) === String(i));
+    let a = byId(p.from), b = byId(p.to || p.from); if (!a || !b) return null;
+    if (tKey(b) < tKey(a)) [a, b] = [b, a];
+    const k1 = tKey(a), k2 = tKey(b);
+    return { a, b, k1, k2, ts: st.data.turns.filter(t => { const k = tKey(t); return k >= k1 && k <= k2; }) };
+}
 function markPick() {
     root.querySelectorAll('.cv-t.pk').forEach(x => x.classList.remove('pk'));
-    if (st.pick && st.pick.from) root.querySelectorAll(`.cv-t[data-tid="${CSS.escape(st.pick.from)}"]`).forEach(x => x.classList.add('pk'));
+    const r = pickRange();
+    if (r) r.ts.forEach(t => root.querySelectorAll(`.cv-t[data-tid="${CSS.escape(String(t.id))}"]`).forEach(x => x.classList.add('pk')));
     root.classList.toggle('cv-picking', !!st.pick);
+    let bar = root.querySelector('#cv-pickbar');
+    if (!st.pick) { if (bar) bar.remove(); return; }
+    if (!bar) { bar = document.createElement('div'); bar.id = 'cv-pickbar'; root.appendChild(bar); }
+    const dd = t => { const d = st.sdMap && st.sdMap.get(String(t.id)); return d && d !== '날짜 없음' ? kDate(d) : ''; }, x = '<button type="button" class="x" data-act="pick-x" aria-label="고르기 취소">✕</button>';
+    bar.innerHTML = r ? `<button type="button" class="go" data-act="pick-go"><b>${esc([dd(r.a), dd(r.b)].filter((v, i, l) => v && l.indexOf(v) === i).join(' ~ '))}${dd(r.a) ? ' · ' : ''}${r.ts.length}턴 선택</b><small>${st.pick.to ? '누르면 이름 정하기 · 끝 턴 다시 누르면 바뀜' : '끝 턴을 눌러요 · 한 턴이면 여기 누르기'}</small></button>${x}`
+        : `<span>시작 턴을 눌러요</span>${x}`;
 }
-async function pickTurn(id) {
-    if (!st.pick.from) { st.pick.from = id; markPick(); return note('이제 끝 턴을 눌러요'); }
-    const byId = i => st.data.turns.find(x => String(x.id) === String(i));
-    let a = byId(st.pick.from), b = byId(id);
-    if (!a || !b) return;
-    if (tKey(b) < tKey(a)) [a, b] = [b, a];
-    const r = await ask({ title: '에피소드 이름', fields: [{ value: turnTitle(a), ph: '예: 바다 데이트' }], ok: '만들기' }), title = r && r[0];
-    if (title == null || !title.trim()) { st.pick = null; markPick(); redrawTools(); return note(''); }
-    const k1 = tKey(a), k2 = tKey(b), n = st.data.turns.filter(t => tKey(t) >= k1 && tKey(t) <= k2).length;
-    const ep = { id: Date.now().toString(36), title: title.trim(), from: String(a.id), to: String(b.id), k1, k2, d1: st.sdMap.get(String(a.id)) || '', d2: st.sdMap.get(String(b.id)) || '', n, at: new Date().toISOString() };
-    st.pick = null; markPick();
-    await saveRoom(cur => { cur.eps = (cur.eps || []).filter(x => !(x.from === ep.from && x.to === ep.to)).concat(ep).sort((x, y) => x.k1 < y.k1 ? 1 : -1); }, '케덕 백업: 에피소드 ' + ep.title);
-    st.pane = 'ep'; redrawTools();
-    note(`에피소드 '${ep.title}' · ${n}턴`);
+function pickTurn(id) { if (!st.pick.from) st.pick.from = String(id); else st.pick.to = String(id); markPick(); }
+async function pickGo(btn) {
+    const r = pickRange(); if (!r) return;
+    if (pickHook(r.a, r.b)) return;
+    const ex = (st.data.eps || []).find(x => x.k1 === r.k1 && x.k2 === r.k2);
+    if (ex) return note(`같은 범위 에피소드가 벌써 있어요 · '${ex.title}'`);   // 중복 막기
+    const res = await ask({ title: '에피소드 이름', fields: [{ value: turnTitle(r.a), ph: '예: 바다 데이트' }], ok: '만들기' }), title = res && res[0];
+    if (title == null || !title.trim()) return;   // 취소: 고른 범위는 그대로
+    const ep = { id: Date.now().toString(36), title: title.trim(), from: String(r.a.id), to: String(r.b.id), k1: r.k1, k2: r.k2, d1: st.sdMap.get(String(r.a.id)) || '', d2: st.sdMap.get(String(r.b.id)) || '', n: r.ts.length, at: new Date().toISOString() };
+    await work(btn, '저장 중…', async () => {
+        await saveRoom(cur => { cur.eps = (cur.eps || []).filter(x => !(x.k1 === ep.k1 && x.k2 === ep.k2)).concat(ep).sort((x, y) => x.k1 < y.k1 ? 1 : -1); }, '케덕 백업: 에피소드');
+        st.pick = null; markPick(); st.pane = 'ep'; redrawTools();
+        const del = async () => { await saveRoom(cur => { cur.eps = (cur.eps || []).filter(x => x.id !== ep.id); }, '케덕 백업: 에피소드 지움'); redrawTools(); }, add = async () => { await saveRoom(cur => { cur.eps = (cur.eps || []).filter(x => !(x.k1 === ep.k1 && x.k2 === ep.k2)).concat(ep).sort((x, y) => x.k1 < y.k1 ? 1 : -1); }, '케덕 백업: 에피소드'); redrawTools(); };
+        popRec('에피소드 만듦', del, add);
+        note(`에피소드 '${ep.title}' · ${ep.n}턴 · 꾹 누르면 그 턴만 보여요`);
+    });
 }
+// 에피소드 꾹 → 그 턴만 보기 (위에 제목 · 전체 보기) · 뒤로 = 케덕 백업 첫 화면
+const epIn = t => { const k = tKey(t); return k >= st.epOnly.k1 && k <= st.epOnly.k2; };
+async function epShow(ep) {
+    if (!ep || !ep.n) return;
+    histPush();
+    st.epOnly = { id: ep.id, title: ep.title, k1: ep.k1, k2: ep.k2 }; st.pane = null;
+    await work(null, '불러오는 중…', async () => { if (moreMonths().length) await loadAll(); await render(); window.scrollTo(0, 0); });
+}
+const epHead = () => st.epOnly ? `<div class="cv-eponly"><b>${esc(st.epOnly.title)}</b><span>에피소드만 보는 중</span><button type="button" data-act="ep-all">전체 보기</button></div>` : '';
+function epLong() {
+    let tm = 0, fired = false, x0 = 0, y0 = 0;
+    const stop = () => { clearTimeout(tm); tm = 0; };
+    root.addEventListener('pointerdown', e => {
+        const h = e.target.closest('.cv-ep .cv-hit[data-ep]'); if (!h) return;
+        fired = false; x0 = e.clientX; y0 = e.clientY; stop();
+        tm = setTimeout(() => { tm = 0; fired = true; if (navigator.vibrate) navigator.vibrate(15); epShow(epOf(h.dataset.ep)); }, 520);
+    });
+    root.addEventListener('pointermove', e => { if (tm && Math.hypot(e.clientX - x0, e.clientY - y0) > 10) stop(); });
+    ['pointerup', 'pointercancel'].forEach(k => root.addEventListener(k, stop));
+    root.addEventListener('click', e => { if (fired && e.target.closest('.cv-ep .cv-hit')) { fired = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+    root.addEventListener('contextmenu', e => { if (e.target.closest('.cv-ep .cv-hit')) e.preventDefault(); });
+}
+// 브라우저 뒤로: 방 · 에피소드만 보기 → 케덕 백업 첫 화면 (사이트 밖으로 안 나감)
+function histPush() { try { if (!(history.state && history.state.cv)) history.pushState({ cv: 1 }, '', location.href); } catch (e) {} }
+function histInit() {
+    if (histInit.on) return; histInit.on = true;
+    window.addEventListener('popstate', () => { if (root && root.isConnected && (st.room || st.epOnly)) goBack(); });
+}
+const pickHook = () => false;   // (bang 미분류함은 화로 묶기)
+function goBack() {   // 뒤로 (버튼 · 브라우저) → 케덕 백업 첫 화면
+    Object.assign(st, { room: null, data: null, open: null, onlyM: null, openFor: null, pane: null, q: '', res: null, pick: null, msel: null, aiEp: 0, epOnly: null }); markPick(); markSel(); render();
+}
+// 드림홈(뱅.love)으로: 주소에 방 · 에피소드 id 만 (제목 · 글은 안 실음) → 거기서 카테고리 · 시리즈 골라 화로 (글 복사 없이 턴 범위만)
+const sendLbl = () => '드림홈으로';
+function sendEp(ep) { if (!ep || !ep.n) return; window.open('https://xn--oi3b.love/#sendep=' + encodeURIComponent(st.room + '/' + ep.id), '_blank', 'noopener'); note('드림홈에서 카테고리 · 시리즈 고르면 화로 들어가요'); }
 const epOf = id => st.data ? (st.data.eps || []).concat(memEps()).find(x => x.id === id) : null;
 // 케덕 메모리의 [EP] 이름 줄 → 에피소드 (AI 없이 · 그 시간부터 다음 [EP] 전까지의 턴)
 function memEps() {
@@ -1407,12 +1480,12 @@ async function memAct(a, b) {
 let memSel = null;
 // 드래그 팝업 되돌리기 · 다시하기 (형광 · ♥ · M P · 상자) — 바로 저장되는 것들이라 반대로 한 번 더 저장
 const POPH = { back: [], fwd: [] };
-function popRec(label, undo, redo) { POPH.back.push({ label, undo, redo }); if (POPH.back.length > 30) POPH.back.shift(); POPH.fwd = []; }
+function popRec(label, undo, redo) { POPH.back.push({ label, undo, redo }); if (POPH.back.length > 30) POPH.back.shift(); POPH.fwd = []; undoToast(label); }
 async function popHist(dir) {
     const from = dir ? POPH.fwd : POPH.back, to = dir ? POPH.back : POPH.fwd, h = from.pop();
     if (!h) return note(dir ? '다시 할 게 없어요' : '되돌릴 게 없어요');
     try { await (dir ? h.redo : h.undo)(); } catch (e) { from.push(h); throw e; }
-    to.push(h); note((dir ? '다시 했어요 · ' : '되돌렸어요 · ') + h.label);
+    to.push(h); note((dir ? '다시 했어요 · ' : '되돌렸어요 · ') + h.label); undoToast((dir ? '다시 함 · ' : '되돌림 · ') + h.label);
 }
 // 드래그 팝업 M · P: 고른 글에 색 (글이 바뀌니까 바로 저장 · 되돌리기 됨)
 async function popMP(k) {
@@ -1506,7 +1579,7 @@ function redrawX(key) {
     const el = xEl(key); if (!el) return;
     const [tid, part] = key.split('|'), t = st.data.turns.find(y => String(y.id) === tid);
     const txt = st.styling ? rawKey(key) : (t ? view(t)[part] || '' : '');
-    if (t) paint(el, fmtOf(tid, txt, marksFor(t, part, txt)));
+    if (t) paint(el, fmt(txt, marksFor(t, part, txt)));
 }
 async function delHl(id) {
     const h = ((st.idx && st.idx.hl) || []).find(y => y.id === id);
@@ -1621,13 +1694,14 @@ function ask(o, msg) {
         const w = document.createElement('div'); w.className = 'cv-ask' + (isDark() ? ' dark' : '');
         w.innerHTML = `<div class="cv-askc" role="dialog" aria-modal="true">${o.title ? `<b>${esc(o.title)}</b>` : ''}${o.msg ? `<p>${esc(o.msg)}</p>` : ''}`
             + f.map(x => `<label>${x.label ? `<span>${esc(x.label)}</span>` : ''}<input value="${esc(x.value || '')}" placeholder="${esc(x.ph || '')}">${x.hint ? `<small>${esc(x.hint)}</small>` : ''}</label>`).join('')
-            + `<div class="cv-askb"><button type="button" class="no">${esc(o.no || '취소')}</button><button type="button" class="ok${danger ? ' danger' : ''}">${esc(ok)}</button></div></div>`;
+            + (o.choices ? `<div class="cv-askch">${o.choices.map(([v, l]) => `<button type="button" data-ch="${esc(v)}">${esc(l)}</button>`).join('')}</div>` : '')   // 고르기: 누른 것의 값으로 끝
+            + `<div class="cv-askb"><button type="button" class="no">${esc(o.no || '취소')}</button>${o.choices ? '' : `<button type="button" class="ok${danger ? ' danger' : ''}">${esc(ok)}</button>`}</div></div>`;
         document.body.appendChild(w);
         const val = () => f.length ? [...w.querySelectorAll('input')].map(i => i.value) : true;
-        const key = e => { if (e.key === 'Escape') { e.preventDefault(); done(null); } else if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); done(val()); } };
+        const key = e => { if (e.key === 'Escape') { e.preventDefault(); done(null); } else if (e.key === 'Enter' && !e.isComposing && !o.choices) { e.preventDefault(); done(val()); } };
         const done = v => { document.removeEventListener('keydown', key, true); w.classList.add('out'); setTimeout(() => w.remove(), 180); res(v); };
         document.addEventListener('keydown', key, true);
-        w.addEventListener('click', e => { if (e.target === w || e.target.closest('.no')) done(null); else if (e.target.closest('.ok')) done(val()); });
+        w.addEventListener('click', e => { const c = e.target.closest('[data-ch]'); if (c) done(c.dataset.ch); else if (e.target === w || e.target.closest('.no')) done(null); else if (e.target.closest('.ok')) done(val()); });
         const first = w.querySelector('input'); if (first) setTimeout(() => { first.focus(); first.select(); }, 60);
     });
 }
@@ -1719,7 +1793,7 @@ function startEdit() {
 }
 function endEdit(keep) {
     if (!st.editing) return;
-    root.querySelectorAll('.cv-t .cv-x[contenteditable]').forEach(el => { el.innerHTML = fmtEl(el, keep ? el.innerText : el.dataset.orig); el.removeAttribute('contenteditable'); delete el.dataset.orig; });
+    root.querySelectorAll('.cv-t .cv-x[contenteditable]').forEach(el => { el.innerHTML = fmt(keep ? el.innerText : el.dataset.orig); el.removeAttribute('contenteditable'); delete el.dataset.orig; });
     root.classList.remove('cv-editing');
     st.editing = false;
     root.querySelector('#cv-fab').classList.remove('on');
@@ -1916,7 +1990,7 @@ function startStyle() {
 }
 function endStyle(keep) {
     if (!st.styling) return;
-    if (!keep) st.dirty.forEach((raw, key) => { const el = xEl(key); if (el) el.innerHTML = fmtEl(el, origOf(key)); });
+    if (!keep) st.dirty.forEach((raw, key) => { const el = xEl(key); if (el) el.innerHTML = fmt(origOf(key)); });
     st.styling = false; st.sr = null; st.sl = null;
     root.classList.remove('cv-styling');
     root.querySelectorAll('.cv-x .on-l').forEach(x => x.classList.remove('on-l'));
@@ -1938,7 +2012,7 @@ function setRaw(key, raw) {
     const prev = rawKey(key); if (prev === raw) return;
     st.hist.push([key, prev]); st.fut = [];
     st.dirty.set(key, raw);
-    const el = xEl(key); if (el) paint(el, fmtEl(el, raw));
+    const el = xEl(key); if (el) paint(el, fmt(raw));
 }
 function styleSel() {
     if (!st.styling) return;
@@ -2355,7 +2429,7 @@ function styleOp(k, val) {
         const h = from.pop(); if (!h) return note(k === 'undo' ? '되돌릴 게 없어요' : '다시 할 게 없어요');
         const [key, prev] = h; to.push([key, rawKey(key)]);
         if (prev === origOf(key)) st.dirty.delete(key); else st.dirty.set(key, prev);
-        const el = xEl(key); if (el) paint(el, fmtEl(el, prev));
+        const el = xEl(key); if (el) paint(el, fmt(prev));
         markLine(); return;
     }
     if (/^t?hl[mp]$/.test(k)) return work(null, '형광펜 칠하는 중…', () => styleHl(k));   // 민트 · 핑크 형광 (표시만 · 글은 그대로)
@@ -2473,8 +2547,8 @@ export function init() {
     listen();
     kbInit();
     sbInit();
-    colInit(); applyCols(); applyView(); fabScroll();
-    root.querySelector('#cv-back').addEventListener('click', () => { st.room = null; st.data = null; st.open = null; st.onlyM = null; st.openFor = null; st.pane = null; st.q = ''; st.res = null; st.pick = null; st.msel = null; st.aiEp = 0; markPick(); markSel(); render(); });
+    colInit(); applyCols(); applyView(); fabScroll(); epLong(); histInit();
+    root.querySelector('#cv-back').addEventListener('click', () => { if (history.state && history.state.cv) return history.back(); goBack(); });   // 방 열 때 쌓은 기록 하나 → 브라우저 뒤로와 같게
     root.querySelector('#cv-fab').addEventListener('click', e => {
         if (st.editing || st.styling) return work(e.currentTarget, '고친 글 저장 중…', saveEdit);
         const m = root.querySelector('#cv-menu'); m.hidden = !m.hidden;
@@ -2512,7 +2586,8 @@ export function init() {
     root.addEventListener('click', async e => {
         const room = e.target.closest('[data-room]');
         if (room) {
-            st.room = room.dataset.room; st.data = null; st.open = null; st.onlyM = null; st.openFor = null; st.cm = null; st.pane = null; st.q = ''; st.res = null; st.pick = null; st.msel = null; st.aiEp = 0; markSel();
+            st.room = room.dataset.room; st.data = null; st.open = null; st.onlyM = null; st.openFor = null; st.cm = null; st.pane = null; st.q = ''; st.res = null; st.pick = null; st.msel = null; st.aiEp = 0; st.epOnly = null; markSel();
+            histPush();
             st.onlyM = room.dataset.mon || null; st.openFor = null;
             window.scrollTo(0, 0); render();
             return;
@@ -2530,8 +2605,8 @@ export function init() {
             if (row && !e.target.closest('p.ed')) { const id = row.dataset.row, on = !row.classList.contains('open'); root.querySelectorAll('.cv-row.open').forEach(r => r.classList.remove('open')); if (on) row.classList.add('open'); st.rowOpen = on ? id : null; return; }
         }
         if (st.msel && !b) { const tEl = e.target.closest('.cv-t'); if (tEl) { const id = tEl.dataset.tid; st.msel.has(id) ? st.msel.delete(id) : st.msel.add(id); markSel(); } return; }
-        if (!b && !st.pick && !st.editing) { const hEl = e.target.closest('.cv-x [data-h]'); if (hEl && getSelection().isCollapsed) { if (await ask('이 형광펜을 지울까요?')) work(null, '지우는 중…', () => delHl(hEl.dataset.h)); return; } }
-        if (st.pick && !b) { const tEl = e.target.closest('.cv-t'); if (tEl) return work(null, '저장 중…', () => pickTurn(tEl.dataset.tid)); return; }
+        if (!b && !st.pick && !st.editing) { const hEl = e.target.closest('.cv-x [data-h]'); if (hEl && getSelection().isCollapsed) { if (await ask('이 형광펜을 지울까요?')) { const id = hEl.dataset.h, hs = ((st.idx && st.idx.hl) || []).filter(y => y.id === id); work(null, '지우는 중…', async () => { await delHls([id]); popRec('형광펜 지움', () => addHls(null, null, hs), () => delHls([id])); }); } return; } }
+        if (st.pick && !b) { const tEl = e.target.closest('.cv-t'); if (tEl) return pickTurn(tEl.dataset.tid); return; }
         if (!b) return;
         const a = b.dataset.act;
         const again = async () => { const y = window.scrollY; await render(); window.scrollTo(0, y); };
@@ -2550,6 +2625,7 @@ export function init() {
         if (a === 'clip') return work(b, '상자에 넣는 중…', () => addClip(b.dataset.v));
         if (a === 'theart') { const x = st.tsel; if (!x) return; const tid = x.key.split('|')[0]; return work(b, '저장 중…', async () => { await toggleHeart(tid); popRec('♥', () => toggleHeart(tid), () => toggleHeart(tid)); popDone(); note((st.data.hearts || {})[tid] ? '이 턴에 ♥ · 위 ♥ 칸에 모여요' : '♥ 뺐어요'); }); }
         if (a === 'hlm' || a === 'hlp') return work(b, '형광펜 칠하는 중…', async () => { const hs = await addHl(a === 'hlm' ? 'm' : 'p'); if (hs.length) popRec(a === 'hlm' ? '민트 형광' : '핑크 형광', () => delHls(hs.map(h => h.id)), () => addHls(null, null, hs)); });
+        if (a === 'undo-x') { b.closest('#cv-undo').hidden = true; return; }
         if (a === 'pundo' || a === 'predo') return work(b, a === 'pundo' ? '되돌리는 중…' : '다시 하는 중…', () => popHist(a === 'predo'));
         if (a === 'pm' || a === 'pp') return work(b, '저장 중…', () => popMP(a === 'pm' ? 'm' : 'p'));
         if (['hlf', 'hl-go', 'clip-go', 'hl-del', 'hl-swap', 'clip-del', 'clip-swap', 'clip-ai'].includes(a)) return homeAct(a, b);
@@ -2562,9 +2638,9 @@ export function init() {
             redrawMem();
         });
         if (a === 'tno') { const t = st.data.turns.find(x => String(x.id) === b.dataset.v); if (!t) return; const no = (b.dataset.lbl || b.textContent).replace(/\D/g, ''), ok = await copy(JSON.stringify({ id: t.id, at: t.at, edit: t.edit, data: t.data }, null, 1)); flashBtn(b, ok); return note(ok ? `${no}번째 턴 원문 복사했어요 · Claude 한테 붙여넣기` : '복사가 안 됐어요'); }
-        if (a === 'heart') return work(b, '저장 중…', () => toggleHeart(b.dataset.v));
-        if (a === 'plain-t') return togglePlain(b.dataset.v, b);
-        if (a === 'tplain') { const x = st.tsel || st.sl; if (!x) return note('턴 안의 글을 고르거나 줄을 눌러요'); return togglePlain(x.key.split('|')[0], b, !!st.tsel); }
+        if (a === 'heart') { const id = b.dataset.v; return work(b, '저장 중…', async () => { await toggleHeart(id); popRec('하트', () => toggleHeart(id), () => toggleHeart(id)); }); }
+        if (a === 'plain-t') return plainConv(b.dataset.v, b);
+        if (a === 'tplain') { const x = st.tsel || st.sl; if (!x) return note('턴 안의 글을 고르거나 줄을 눌러요'); popDone && st.tsel && popDone(); return plainConv(x.key.split('|')[0], b); }
         if (a === 'dup') return dupClean();
         if (a === 'pane') {
             st.pane = st.pane === b.dataset.v ? null : (b.dataset.v || null); st.copyBox = null;
@@ -2581,7 +2657,11 @@ export function init() {
             if (st.pick) { st.pick = null; markPick(); redrawTools(); return note(''); }
             st.pick = {}; markPick(); redrawTools(); return note('에피소드 시작 턴을 눌러요 (아무 데나)');
         }
+        if (a === 'pick-go') return pickGo(b);
+        if (a === 'pick-x') { st.pick = null; markPick(); redrawTools(); return note(''); }
+        if (a === 'ep-all') { st.epOnly = null; return render(); }
         const ep = b.dataset.v && epOf(b.dataset.v);
+        if (a === 'ep-send' && ep) return sendEp(ep, b);
         if (a === 'ep-copy' && ep) return work(b, '글 모으는 중…', async () => {
             const n0 = st.data.turns.length, t = await epText(ep), ok = await copy(t);
             st.copyBox = ok ? null : t;
@@ -2606,7 +2686,7 @@ export function init() {
             });
         }
         if (a === 'ep-mem' && ep) return work(b, '시온 기억 저장 중…', () => epMem(ep));
-        if (a === 'ep-del' && ep) { if (!await ask(`에피소드 '${ep.title}'을 지울까요? (턴은 그대로)`)) return; return work(b, '지우는 중…', async () => { await saveRoom(cur => { cur.eps = (cur.eps || []).filter(x => x.id !== ep.id); }, '케덕 백업: 에피소드 지움'); redrawTools(); }); }
+        if (a === 'ep-del' && ep) { if (!await ask(`에피소드 '${ep.title}'을 지울까요? (턴은 그대로)`)) return; return work(b, '지우는 중…', async () => { const epDel = async () => { await saveRoom(cur => { cur.eps = (cur.eps || []).filter(x => x.id !== ep.id); }, '케덕 백업: 에피소드 지움'); redrawTools(); }, epAdd = async () => { await saveRoom(cur => { cur.eps = (cur.eps || []).filter(x => x.id !== ep.id).concat(ep).sort((x, y) => x.k1 < y.k1 ? 1 : -1); }, '케덕 백업: 에피소드'); redrawTools(); }; await epDel(); popRec('에피소드 지움', epAdd, epDel); }); }
         if (['mem', 'mem-undo', 'ltm-go', 'had-go', 'ltm-edit', 'had-edit', 'ltm-cancel', 'ltm-save', 'had-save', 'ltm-hide', 'ltm-unhide', 'mem-del'].includes(a)) { e.preventDefault(); return memAct(a, b); }
         if (a === 'del-turn') { if (!await ask('이 턴(내 말 + 답 + 상태창)을 지울까요?')) return; return work(b, '지우는 중…', async () => { endEdit(true); await delTurns([b.dataset.v]); await again(); }); }
         if (a === 'sort') { try { localStorage.setItem('cvd_sort', sortOld() ? 'new' : 'old'); } catch (er) {} return again(); }
