@@ -254,7 +254,7 @@ async function branchOf(pk) {
     const rooms = idx.rooms || {};
     let to = (idx.alias || {})[pk.uuid];
     if (!to && !rooms[pk.uuid]) {
-        const list = Object.entries(rooms).filter(([id]) => !GONE.includes(id)).sort((a, b) => (b[1].count || 0) - (a[1].count || 0));   // 턴 제일 많은 방 = 메인
+        const list = Object.entries(rooms).sort((a, b) => (b[1].count || 0) - (a[1].count || 0));   // 턴 제일 많은 방 = 메인
         const same = list.filter(([, r]) => r.char && pk.charName && r.char === pk.charName), cand = (same.length ? same : list.filter(([, r]) => !r.char || !pk.charName))[0];
         if (cand) {
             to = cand[0];
@@ -358,7 +358,6 @@ async function render() {
         main.innerHTML = '<p class="cv-empty">불러오는 중…</p>';
         st.idx = await (await R()).readJSON(IDX, { rooms: {} }).catch(() => ({ rooms: {} }));
         if (st.room) return;
-        if (GONE.some(u => st.idx.rooms && st.idx.rooms[u])) { GONE.forEach(u => { delete st.idx.rooms[u]; }); dropGone(); }
         const rooms = Object.entries(st.idx.rooms || {}).sort((a, b) => (b[1].at || '') < (a[1].at || '') ? -1 : 1);
         main.innerHTML = `
             <section class="cv-list">${rooms.length ? homeCards(rooms)
@@ -1508,20 +1507,6 @@ async function delTurns(ids) {
     if (!st.legacy) { for (const m in byPath) st.mt[m] = out[monthPath(uuid, m)].turns; st.data.months = out[roomPath(uuid)].months; }
     st.data.hearts = out[roomPath(uuid)].hearts;
     note(`${ids.length}턴 지웠어요 · 케덕에서 다시 보내면 다시 들어와요`);
-}
-// 테스트로 넣었던 방 · 첫 화면 열 때 한 번 지움 (색인이 잠겨 있어서 사이트에서)
-const GONE = ['ee808c04-9397-4086-9136-a9594fcabdf7'];
-async function dropGone() {
-    if (!window.ghdb || !window.ghdb.hasToken()) return;
-    try {
-        const repo = await R(), files = {};
-        for (const u of GONE) {
-            const d = await repo.readJSON(roomPath(u), null).catch(() => null); if (!d) continue;
-            files[roomPath(u)] = null;
-            if (!Array.isArray(d.turns)) Object.keys(d.months || {}).forEach(m => { files[monthPath(u, m)] = null; });
-        }
-        await repo.commit('케덕 백업: 테스트 방 지움', files, { [IDX]: { fallback: { rooms: {} }, mutate: cur => { cur = cur || { rooms: {} }; GONE.forEach(u => { if (cur.rooms) delete cur.rooms[u]; }); return cur; } } });
-    } catch (e) { console.warn(e); }
 }
 async function delRoom() {
     const repo = await R(), uuid = st.room;
