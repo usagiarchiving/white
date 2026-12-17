@@ -88,6 +88,12 @@ function monCards(id, r) {
     if (!ms.length) return `<button class="cv-room" data-room="${esc(id)}"><b>${esc(r.char || '이름 없음')}</b><span>${r.count || 0}턴</span></button>`;
     return ms.map(m => `<button class="cv-room" data-room="${esc(id)}" data-mon="${esc(m)}"><b>${monName(m)}</b><span>${esc(r.char || '이름 없음')}${sm[m] ? ` · ${sm[m]}턴` : ''}</span></button>`).join('');
 }
+// 홈: 방 가리지 않고 달(채팅한 날) 순서로 한 줄 (최근 달이 위)
+function homeCards(rooms) {
+    const all = [];
+    rooms.forEach(([id, r]) => { const sm = roomMons(r), ms = Object.keys(sm); if (!ms.length) all.push(['', monCards(id, r)]); ms.forEach(m => all.push([m === '날짜 없음' ? '0' : m, `<button class="cv-room" data-room="${esc(id)}" data-mon="${esc(m)}"><b>${monName(m)}</b><span>${esc(r.char || '이름 없음')}${sm[m] ? ` · ${sm[m]}턴` : ''}</span></button>`])); });
+    return all.sort((a, b) => a[0] < b[0] ? 1 : a[0] > b[0] ? -1 : 0).map(x => x[1]).join('');
+}
 function storyDays(turns) {
     let last = '';
     const out = turns.map(t => { const d = storyDate(t); if (d) last = d; return d || last; });
@@ -242,16 +248,17 @@ async function saveIn(pk, onProg) {
 
 /* ---------------- 분기 (케덕에서 갈래를 판 방들) ----------------
    처음 보는 방이면 기존 방에 합칠지 물어봄 → 색인 alias {갈래 uuid: 합칠 방} · 같은 글은 저장할 때 하나로 */
+// 분기 방(케덕 uuid 가 달라도) → 같은 캐릭터 메인 방 하나로 자동 합침 (같은 글은 저장할 때 하나로 · 분기 정리는 드림홈에서)
 async function branchOf(pk) {
     const idx = await (await R()).readJSON(IDX, { rooms: {} }).catch(() => ({ rooms: {} }));
     const rooms = idx.rooms || {};
     let to = (idx.alias || {})[pk.uuid];
     if (!to && !rooms[pk.uuid]) {
-        const list = Object.entries(rooms).sort((a, b) => (b[1].at || '') < (a[1].at || '') ? -1 : 1);
-        const same = list.filter(([, r]) => r.char && pk.charName && r.char === pk.charName), cand = (same.length ? same : list)[0];
-        if (cand && await ask({ title: '처음 보는 방 (분기?)', msg: `케덕에서 처음 받는 방이에요 · ${pk.turns.length}턴\n기존 '${cand[1].char || '이름 없음'}' 방(${cand[1].count || 0}턴)에 합칠까요?\n같은 글은 하나로 합쳐지고, 다음부터 이 방은 자동으로 거기에 들어가요.`, ok: '합치기', no: '새 방으로' })) {
+        const list = Object.entries(rooms).filter(([id]) => !GONE.includes(id)).sort((a, b) => (b[1].count || 0) - (a[1].count || 0));   // 턴 제일 많은 방 = 메인
+        const same = list.filter(([, r]) => r.char && pk.charName && r.char === pk.charName), cand = (same.length ? same : list.filter(([, r]) => !r.char || !pk.charName))[0];
+        if (cand) {
             to = cand[0];
-            await saveIdx(cur => { cur.alias = Object.assign({}, cur.alias || {}, { [pk.uuid]: to }); return cur; }, '케덕 백업: 분기 방 합침');
+            await saveIdx(cur => { cur.alias = Object.assign({}, cur.alias || {}, { [pk.uuid]: to }); return cur; }, '케덕 백업: 분기 방 → 메인 방');
         }
     }
     return to && to !== pk.uuid ? Object.assign({}, pk, { uuid: to, from: pk.uuid }) : pk;
@@ -315,6 +322,21 @@ async function fullCode(u) {
     return slim;
 }
 const fullOf = mode => 'javascript:' + encodeURIComponent((mode === 'all' ? "window.__cvdMode='all';" : '') + FULL);
+// 복사 버튼: 눌린 표시 (✓ 복사됨 · 안 됨) → 잠깐 뒤 원래대로 · ok=null 이면 코드 받는 중 표시
+function flashBtn(b, ok) {
+    if (!b) return;
+    if (b.dataset.lbl == null) b.dataset.lbl = b.textContent;
+    clearTimeout(b._ft); b.classList.remove('cv-ok', 'cv-no', 'cv-wait');
+    if (ok === null) {
+        b.classList.add('cv-wait'); b.textContent = '받는 중…';
+        const p = !FULL ? fullCode().then(c => { FULL = c; }) : Promise.resolve();
+        const q = !PROBE ? fullCode(grabUrl().replace('grab.js', 'probe-old.js')).then(c => { PROBE = 'javascript:' + encodeURIComponent(c); }) : Promise.resolve();
+        Promise.all([p, q]).catch(() => {}).then(() => { b.classList.remove('cv-wait'); b.classList.add('cv-ok'); b.textContent = '준비됐어요 · 다시 눌러요'; b._ft = setTimeout(() => { b.classList.remove('cv-ok'); b.textContent = b.dataset.lbl; }, 2500); });
+        return;
+    }
+    b.classList.add(ok ? 'cv-ok' : 'cv-no'); b.textContent = ok ? '✓ 복사됨' : '✕ 안 됐어요';
+    b._ft = setTimeout(() => { b.classList.remove('cv-ok', 'cv-no'); b.textContent = b.dataset.lbl; }, 2000);
+}
 async function copy(t) {
     try { await navigator.clipboard.writeText(t); return true; } catch (e) {}
     const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
@@ -339,7 +361,7 @@ async function render() {
         if (GONE.some(u => st.idx.rooms && st.idx.rooms[u])) { GONE.forEach(u => { delete st.idx.rooms[u]; }); dropGone(); }
         const rooms = Object.entries(st.idx.rooms || {}).sort((a, b) => (b[1].at || '') < (a[1].at || '') ? -1 : 1);
         main.innerHTML = `
-            <section class="cv-list">${rooms.length ? rooms.map(([id, r]) => monCards(id, r)).join('')
+            <section class="cv-list">${rooms.length ? homeCards(rooms)
                 : '<p class="cv-empty">아직 백업이 없어요.<br>아래 [북마크 만들기]부터 해 주세요.</p>'}</section>
             ${homeHl()}${homeClips()}<button type="button" class="cv-box cv-vbtn" data-act="view"><b>보기 설정</b><span>글자 크기 · 행간 · 자간 · 대사 모양 · 간격</span><i>›</i></button>${skinBar()}
             <details class="cv-box cv-bm"><summary>북마크 만들기 (아이폰 · 아이패드 사파리)</summary>
@@ -2077,9 +2099,13 @@ export function init() {
                 return work(b, '지우는 중…', async () => { await saveIdx(cur => { cur.skins = (cur.skins || []).filter(x => x.id !== id); if (id === 'cave') cur.caveOff = true; return cur; }, '케덕 백업: 상태창 지움'); await again(); });
             }
         } catch (er) { return note('저장 실패: ' + (er.message || er)); }
-        if (a === 'loader') note((await copy(loaderCode(b.dataset.v))) ? `북마크 ${b.dataset.v === 'all' ? 2 : 1} 복사했어요 · 북마크 주소에 붙여넣기` : '복사가 안 됐어요');
-        if (a === 'probe-old') { if (!PROBE) return note('코드를 받는 중이에요 · 잠깐 뒤에 다시'); return note((await copy(PROBE)) ? '테스트 코드 복사했어요 · 북마크 주소에 붙여넣고 케덕 대화방에서 한 번 누르기' : '복사가 안 됐어요'); }
-        if (a === 'full') { if (!FULL) return note('코드를 받는 중이에요 · 잠깐 뒤에 다시'); note((await copy(fullOf(b.dataset.v))) ? `전체 코드 ${b.dataset.v === 'all' ? 2 : 1} 복사했어요` : '복사가 안 됐어요'); }
+        if (a === 'loader') { const ok = await copy(loaderCode(b.dataset.v)); flashBtn(b, ok); return note(ok ? `북마크 ${b.dataset.v === 'all' ? 2 : 1} 복사했어요 · 북마크 주소에 붙여넣기` : '복사가 안 됐어요'); }
+        if (a === 'probe-old' || a === 'full') {
+            const code = a === 'full' ? FULL && fullOf(b.dataset.v) : PROBE;
+            if (!code) { flashBtn(b, null); return; }   // 아직 코드 받는 중 → 받으면 다시 누르기 (아이폰은 기다렸다 복사하면 막혀서)
+            const ok = await copy(code); flashBtn(b, ok);
+            return note(ok ? (a === 'full' ? `전체 코드 ${b.dataset.v === 'all' ? 2 : 1} 복사했어요` : '테스트 코드 복사했어요 · 북마크 주소에 붙여넣고 케덕 대화방에서 한 번 누르기') : '복사가 안 됐어요');
+        }
         if (a === 'paste') {
             const ta = root.querySelector('#cv-paste');
             let pk; try { pk = JSON.parse(ta.value.trim()); } catch (er) { return note('케덕 백업 내용이 아니에요'); }

@@ -430,3 +430,10 @@
 .cv-vw.dark .cv-csb button { color: #f4f4f5; }
 .cv-vw.dark .cv-csb .ok { background: #f4f4f5; color: #111; }
 .cv-vw.dark .cv-csw.on { box-shadow: 0 0 0 2px #242426, 0 0 0 3.5px #f4f4f5; }
+/* 복사 버튼 눌림 표시 */
+.cv .cv-btns button { transition: background .2s, color .2s, transform .1s; }
+.cv .cv-btns button:active { transform: scale(.96); }
+.cv .cv-btns button.cv-ok { background: var(--ink); color: var(--color-bg, #fff); }
+.cv .cv-btns button.cv-no { background: #e5484d; color: #fff; }
+.cv .cv-btns button.cv-wait { opacity: .6; animation: cvWait 1s ease-in-out infinite alternate; }
+@keyframes cvWait { to { opacity: .35; } }
