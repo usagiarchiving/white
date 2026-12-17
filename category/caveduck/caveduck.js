@@ -1861,13 +1861,23 @@ function bubWrap(line, k, same, pb) {
     const av = same ? '' : `<i class="av"><img class="am" src="${esc(imgSrc(avOf('m')))}" alt="" loading="lazy"><img class="ap" src="${esc(imgSrc(avOf('p')))}" alt="" loading="lazy"></i><span class="nm"><span class="nm-m">${esc(chOf('m').name)}</span><span class="nm-p">${esc(chOf('p').name)}</span></span>`;
     return `<div class="cv-bb${k ? ' w-' + k : ''}${same ? ' same' : ''}${pb || ''}">${av}${line}</div>`;
 }
+// 말풍선 색 → 글자 색 (옅은 색이면 같은 계열 진한 색 · 진하면 흰색)
+function inkOn(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); if (!m) return '#fff';
+    const n = parseInt(m[1], 16), r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+    let h = 0; if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h = Math.round(h * 60 + 360) % 360;
+    const sat = d ? d / (1 - Math.abs(2 * l - 1)) : 0, lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    return lum > 0.6 ? `hsl(${h}, ${Math.round(Math.min(1, Math.max(.35, sat)) * 55)}%, 30%)` : '#fff';
+}
 function applyView(el) {
     el = el || root; if (!el) return;
     if (el === root && st.idx && st.idx.view && !applyView.mine) VIEW = st.idx.view;
     const set = (v, x) => x == null ? el.style.removeProperty(v) : el.style.setProperty(v, x);
     set('--cv-fs', VIEW.fs != null ? VIEW.fs + 'px' : null); set('--cv-lh', VIEW.lh != null ? String(VIEW.lh) : null);
     set('--cv-ls', VIEW.ls ? VIEW.ls + 'em' : null); ['g1', 'gn', 'gd', 'gp', 'g2'].forEach(k => set('--cv-' + k, VIEW[k] != null ? VIEW[k] + 'em' : null)); el.classList.toggle('cv-vgp', VIEW.gp != null);
-    set('--cv-nc', VIEW.nc || null); set('--cv-imc', VIEW.imc || null);
+    set('--cv-nc', VIEW.nc || null); set('--cv-imc', VIEW.imc || null); set('--cv-imt', VIEW.imc ? inkOn(VIEW.imc) : null);
     ['m', 'p'].forEach(w => { const c = chOf(w); set(`--cv-${w}-nc`, c.nc); set(`--cv-${w}-bt`, c.bt); set(`--cv-${w}-bb`, c.bb); });
     ['plain', 'color', 'b1', 'b2'].forEach(d => el.classList.toggle('cv-vd-' + d, vOf('ds') === d));
     el.classList.toggle('cv-vn-i', !!VIEW.ni); el.classList.toggle('cv-vf-serif', vOf('ff') === 'serif'); el.classList.toggle('cv-vt-j', vOf('ta') === 'justify');
@@ -1914,7 +1924,7 @@ function viewSheet() {
             <div class="cv-vbody">
                 <h4>대사</h4>
                 ${seg('ds', '모양', [['bold', '굵게'], ['plain', '보통'], ['color', '소설 색'], ['b1', '말풍선1'], ['b2', '말풍선2']])}
-                ${sw('imc', '내 메시지', ['#007aff', '#34c759', '#ff6b9a', '#9b3e61', '#1d6f60', '#5e5ce6'])}
+                ${sw('imc', '내 메시지', ['#007aff', '#34c759', '#ffd3df', '#ffe1cc', '#fff1b8', '#d3f1e3', '#d6e8ff', '#e5dcff'])}
                 <h4>캐릭터 <small>답은 민트 · 내 말은 핑크 (민트:/핑크: 줄은 그대로)</small></h4>
                 ${seg('pre', '프사', PRES)}
                 ${chRow('m', '민트')}${chRow('p', '핑크')}

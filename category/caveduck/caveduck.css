@@ -527,10 +527,10 @@
 .cv-im .tm { flex: 0 0 auto; font-size: 10px; line-height: 1.2; color: var(--ink-2, #8e8e93); white-space: nowrap; padding-bottom: 2px; }
 .cv-im .tm:empty::before { content: var(--hm, ''); }
 :is(.cv-t.me .cv-im .imr, .cv-t .cv-im .imr.w-me) { flex-direction: row-reverse; }
-:is(.cv-t.me .cv-im .imr, .cv-t .cv-im .imr.w-me) .imb { margin: 0 6px 0 0; background: var(--cv-imc, #007aff); color: #fff; }
-:is(.cv-t.me .cv-im .imr, .cv-t .cv-im .imr.w-me).end .imb::after { left: auto; right: -5px; transform: scaleX(-1); }
+:is(.cv-t.me .cv-im .imr, .cv-t .cv-im .imr.w-me) .imb { margin: 0; background: var(--cv-imc, #007aff); color: var(--cv-imt, #fff); }
+:is(.cv-t.me .cv-im .imr, .cv-t .cv-im .imr.w-me) .imb::after { display: none; }   /* 내 메시지는 꼬리 없음 */
 .theme-dark .cv-im .imb { background: #262628; color: #f4f4f5; }
-.theme-dark :is(.cv-t.me .cv-im .imr, .cv-t .cv-im .imr.w-me) .imb { background: var(--cv-imc, #007aff); color: #fff; }
+.theme-dark :is(.cv-t.me .cv-im .imr, .cv-t .cv-im .imr.w-me) .imb { background: var(--cv-imc, #007aff); color: var(--cv-imt, #fff); }
 /* 말풍선 · 메시지: 아이폰 사파리가 line-break:anywhere 일 때 fit-content 를 너무 좁게 잡음 → 글 너비만큼(줄 끝까지) · 줄바꿈은 낱말 단위 */
 .cv-t .cv-x .cv-bb > p, .cv-t .cv-x .cv-im .imb { width: -webkit-max-content; width: max-content; line-break: auto; word-break: keep-all; overflow-wrap: anywhere; }
 .cv-t .cv-x .cv-bb > p { max-width: 100%; }
