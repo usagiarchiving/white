@@ -1,6 +1,6 @@
 /* 케이브덕 → 갠홈 백업 (북마클릿)
    케이브덕 대화방에서 북마크를 누르면 오른쪽 위에 패널이 뜸.
-   - 범위: 북마크 1 = 최근 턴 (10 · 20 · 50 · 100 · 더보기) / 북마크 2 = 대화 전부 (window.__cvdMode='all')
+   - 범위: 북마크 1 = 최근 턴 (기본 10턴 · 케덕 화면에서 위로 올려 불러온 만큼은 그만큼 · [+10 더보기] 누를 때마다 더) / 북마크 2 = 대화 전부 (window.__cvdMode='all')
      / 북마크 3 = 새 턴만 (window.__cvdMode='new'): 이 기기에서 갠홈에 보낸 적 있는 글(지문)이 5턴 연속 나오면 그 위(옛날)는 안 읽음 · 분기 방도 같은 글이면 멈춤
    - 복사 · 갠홈 보내기 · 파일 내보내기 · 구조 확인
    - 글은 고치지 않음: 갠홈으로는 케이브덕이 준 원본(content.data)을 그대로 보냄
@@ -13,7 +13,7 @@
     var OPT_KEY = 'cvd_grab_opts';
     if (!/(^|\.)caveduck\.io$/.test(location.hostname)) { alert('케이브덕 대화방에서 눌러 주세요.'); return; }
     var old = document.getElementById('cvd-grab'); if (old) old.remove();
-    // 북마크 1: 최근 턴만 (기본 10턴 · 20 · 50 · 100 · 더보기) / 북마크 2: 대화 전부
+    // 북마크 1: 최근 턴만 (기본 10턴 · 화면에 불러온 만큼 · 더보기) / 북마크 2: 대화 전부
     var MODE = window.__cvdMode === 'all' ? 'all' : window.__cvdMode === 'new' ? 'new' : 'recent'; window.__cvdMode = undefined;
     // 보낸 턴 기억 (케이브덕 이 기기 localStorage · 글 지문 = 내 말 + 답 · 방(uuid)이 달라도 글이 같으면 같은 턴)
     var SIG_KEY = 'cvd_sent_sigs', STOP_RUN = 5;
@@ -109,10 +109,12 @@
         say('대화방 확인 중…');
         var f = await findSession();
         S.uuid = f.uuid; S.others = f.others; S.size = f.req.size || 20;
+        // 케덕 화면에서 위로 올려 더 불러왔으면 화면에 나온 만큼 (첫 묶음 + 위로 불러온 묶음들) · 아니면 10턴
+        S.screen = f.req.older ? (f.req.size || 20) * (1 + f.req.older) : 0;
         // 같은 턴은 갠홈에서 하나로 합쳐지니까 겹쳐 받아도 괜찮음
         S.page = f.first; S.pool = []; S.seen = {};
         poolPut(f.first);
-        if (MODE === 'all') await fillAll(); else if (MODE === 'new') await fillNew(); else await fillN(S.want = 10);
+        if (MODE === 'all') await fillAll(); else if (MODE === 'new') await fillNew(); else await fillN(S.want = Math.max(10, S.screen || 0));
         if (!S.userName) try { S.userName = ((await getJson(API + 'chat/chat-session/asker-info/' + S.uuid, 1)) || {}).asker_name || ''; } catch (e) {}
         if (!S.charName) S.charName = findChar();
         render();
@@ -376,8 +378,9 @@
         $('st').innerHTML = '<b>' + S.chats.length + '턴</b>' + (S.charName ? ' <span style="color:#8a8a8e">· ' + esc(S.charName) + '</span>' : '') + '<small>' + esc(range) + ' · ' + S.how + ' · 날짜는 상태창 기준</small>' +
             '';
         var ch = $('ch'); ch.hidden = MODE !== 'recent';
-        if (MODE === 'recent') ch.innerHTML = [10, 20, 50, 100].map(function (n) { return '<button data-a="n" data-n="' + n + '"' + (S.want === n ? ' class="on"' : '') + '>' + n + '</button>'; }).join('') +
-            (S.end ? '<span>끝까지 받았어요</span>' : '<button data-a="more">더보기 +50</button>');
+        if (MODE === 'recent') ch.innerHTML = '<span>' + (S.screen && S.want === Math.max(10, S.screen) ? '화면에 불러온 만큼' : '최근') + ' ' + S.chats.length + '턴</span>' +
+            (S.chats.length > 10 ? '<button data-a="less">−10</button>' : '') +
+            (S.end ? '<span>끝까지 받았어요</span>' : '<button data-a="more" class="on">+10 더보기</button>');
         say('');
     }
     function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -391,12 +394,13 @@
         var a = b.dataset.a;
         if (a === 'x') return host.remove();
         if (S.busy && a !== 'fold' && a !== 'unfold') return say('앞에 누른 게 아직 처리 중이에요 · 잠깐만요');
-        var long = a === 'n' || a === 'more' || a === 'send' || a === 'copy' || a === 'file' || a === 'pk' || a === 'probe';
+        var long = a === 'n' || a === 'more' || a === 'less' || a === 'send' || a === 'copy' || a === 'file' || a === 'pk' || a === 'probe';
         if (long) { S.busy = true; S.busyBtn = b; b.classList.add('busy'); $('w').classList.add('busy'); }
         try {
             if (a === 'fold' || a === 'unfold') { var f = a === 'fold'; $('w').classList.toggle('fold', f); try { localStorage.setItem('cvd_grab_fold', f ? '1' : ''); } catch (er) {} return; }
             if (a === 'n') { await fillN(S.want = +b.dataset.n); return render(); }
-            if (a === 'more') { await fillN(S.want = S.chats.length + 50); return render(); }
+            if (a === 'more') { await fillN(S.want = S.chats.length + 10); return render(); }
+            if (a === 'less') { await fillN(S.want = Math.max(10, S.chats.length - 10)); return render(); }
             if (a === 'pk') return say((await copyText(JSON.stringify(S.pk))) ? '복사했어요 · 갠홈 → 케덕 백업 → 붙여넣기' : '복사가 안 됐어요');
             if (!S.chats.length) return say('받은 대화가 없어요');
             if (a === 'copy') say((await copyText(transcript())) ? '복사했어요 · ' + S.chats.length + '턴' : '복사가 안 됐어요');

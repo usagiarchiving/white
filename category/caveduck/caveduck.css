@@ -560,3 +560,7 @@
 /* 꾸미기 툴바가 몇 줄이든 ✓ · ✕ 는 그 위로 (모바일 겹침) */
 .cv-styling .cv-fab { bottom: calc(var(--cv-sbh, 112px) + 12px); }
 .cv-styling .cv-fabx { bottom: calc(var(--cv-sbh, 112px) + 64px); }
+
+/* 스크롤 내리면 ✎ 숨김 · 올리면 다시 (caveduck.js fabScroll) */
+.cv .cv-fab { transition: transform .25s ease, opacity .25s ease; }
+.cv.cv-sdown .cv-fab:not(.on) { transform: translateY(calc(100% + 40px)); opacity: 0; pointer-events: none; }
