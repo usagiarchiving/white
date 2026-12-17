@@ -324,14 +324,14 @@ def gemini(models, system, prompt, max_tokens=4096, temperature=0.95, json_mode=
     if cat and cfg is not None:   # 카테고리별 키·모델·생각 단계·유저 노트 (BANG → AI)
         models = MODELS(cfg, cat, models)
         think = TH(cfg, cat)
-        if cat not in ('etc', 'emo', 'tr'):
+        if cat not in ('etc', 'emo', 'tr', 'caveep'):
             note_of = lambda m: NOTE(cfg, m)
         key_first, paid_first = KEY_OF(cfg, cat, key_first)
         keys = api_keys(key_first, paid_first)
     else:
         keys = api_keys(key_first)
     gen = {}
-    if cat and cat not in ('etc', 'emo', 'tr') and cfg is not None:   # BANG → AI → 생성 옵션 (비우면 기본값)
+    if cat and cat not in ('etc', 'emo', 'tr', 'caveep') and cfg is not None:   # BANG → AI → 생성 옵션 (비우면 기본값)
         t, tp, tk, mx = AI(cfg, 'gen_temp'), AI(cfg, 'gen_top_p'), AI(cfg, 'gen_top_k'), AI(cfg, 'gen_max')
         if t is not None and not json_mode:
             temperature = max(0.0, min(2.0, num(t, temperature)))
@@ -493,7 +493,7 @@ def usage_reason(code, msg):
 
 
 # BANG → AI 칸에서 고치는 설정 (minjung/sion.json 의 ai)
-THINK_DEFAULT = {'chat': 'high', 'proactive': 'high', 'letter': 'high', 'reply': 'high', 'call': 'medium', 'status': 'medium', 'etc': 'medium', 'insta': 'medium', 'emo': 'low', 'tr': 'low', 'digest': 'medium', 'view': 'medium'}
+THINK_DEFAULT = {'caveep': 'low', 'chat': 'high', 'proactive': 'high', 'letter': 'high', 'reply': 'high', 'call': 'medium', 'status': 'medium', 'etc': 'medium', 'insta': 'medium', 'emo': 'low', 'tr': 'low', 'digest': 'medium', 'view': 'medium'}
 THINK_LEVELS = ('low', 'medium', 'high')
 THINK_BUDGET = {'low': 1024, 'medium': 8192, 'high': 24576}   # gemini-2.x 용
 
@@ -535,13 +535,13 @@ def slot_on(cfg, slot):
 # 카테고리별 메인 키·모델 (BANG → AI → 카테고리별). 사이트 minjung.js 의 AI_CATS 와 같은 이름
 #   chat 메시지 답장·전화 뒤 메시지 · proactive 선톡·아침 알림·일정 알림 · letter 편지 · reply 편지 답글
 #   call 전화 · status Status(같이 있을 때 말 걸기 포함) · etc 기억 정리·운세 번역·영수증 · insta 인스타(insta.py)
-AI_CATS = ['chat', 'proactive', 'letter', 'reply', 'call', 'status', 'etc', 'insta', 'emo', 'tr', 'digest', 'view']   # view 시온의 민정 (한 단어 · 시온 일기)
+AI_CATS = ['chat', 'proactive', 'letter', 'reply', 'call', 'status', 'etc', 'insta', 'emo', 'tr', 'digest', 'view', 'caveep']   # caveep 케덕 백업 에피소드 묶기 (기본: 무료 키만)   # view 시온의 민정 (한 단어 · 시온 일기)
 #   # digest 하루 결산 (기본: 무료 키만)   # tr 인스타 번역 (기본: 무료 키만)
 # emo 이모티콘 키워드 (기본: 무료 키만)
 LEGACY_KEY = {'call': ('call_key', '4'), 'status': ('status_key', '3')}   # 예전 '몇 번 키부터' 설정
 
 
-FREE_CATS = ('emo', 'tr', 'digest')   # 기본이 무료 키만인 기능
+FREE_CATS = ('emo', 'tr', 'digest', 'caveep')   # 기본이 무료 키만인 기능
 
 
 def KEY_OF(cfg, cat, fallback=None):
@@ -1138,6 +1138,168 @@ def make_emotag(cfg, img=''):
             out[-1]['name'] = clip(str(v['name']).strip(), 10)
         print(f"[이모티콘] {e['name']}: {', '.join(kw)} / {out[-1]['look']} ({model})")
     return {'emo_tag': out} if out else None
+
+
+# ---------------------------------------------------------------- 케덕 백업 → 에피소드 자동 묶기
+# 사이트 케덕 백업 → 에피소드 → [AI로 묶기] (mode caveep --id <방UUID>) · 기본 무료 키 (BANG → AI → 케덕 에피소드)
+# 글은 절대 안 바꿈: AI는 턴 번호 범위 · 제목 · 종류(이야기 ep / OOC 정보 info)만 정함 → 방 파일 eps (auto: true)
+CAVE_DIR = 'minjung/caveduck'
+
+
+def cave_text(v, prefer='ko'):
+    if isinstance(v, str):
+        return v
+    if isinstance(v, dict):
+        if isinstance(v.get(prefer), str) and v[prefer].strip():
+            return v[prefer]
+        return next((x for x in v.values() if isinstance(x, str) and x.strip()), '')
+    return ''
+
+
+def cave_kst(at):
+    """사이트 caveduck.js kst() 와 같은 글자 (정렬 키 tKey 에 씀)"""
+    try:
+        if isinstance(at, (int, float)):
+            dt = datetime.fromtimestamp(at if at < 1e12 else at / 1000, timezone.utc)
+        else:
+            s = str(at or '')
+            if not s:
+                return ''
+            if not re.search(r'Z|[+-]\d\d:?\d\d$', s):
+                s += 'Z'
+            dt = datetime.fromisoformat(s.replace('Z', '+00:00'))
+        k = dt.astimezone(timezone.utc) + timedelta(hours=9)
+        return k.strftime('%Y-%m-%dT%H:%M:%S.') + f'{k.microsecond // 1000:03d}Z'
+    except (ValueError, OverflowError, OSError):
+        return ''
+
+
+def cave_key(t):
+    return (cave_kst(t.get('at')) or '9999') + '|' + str(t.get('id')).rjust(16, '0')
+
+
+def cave_date(t):
+    d = t.get('data') or {}
+    w = dict(d.get('player_widget_template_value') or {})
+    w.update((t.get('edit') or {}).get('st') or {})
+    a = (t.get('edit') or {}).get('a') or cave_text(d.get('answer'))
+    emo = next((l for l in str(a).split('\n') if l.strip().startswith('🗓')), '')
+    out = []
+    for x in (w.get('날짜') or w.get('date'), (d.get('inline_scene_context') or {}).get('date'), (d.get('environment_state') or {}).get('time'), emo):
+        m = re.search(r'(\d{4})\s*[-./년]\s*(\d{1,2})\s*[-./월]\s*(\d{1,2})', str(x or ''))
+        if m:
+            out.append(f'{m[1]}-{int(m[2]):02d}-{int(m[3]):02d}')
+            break
+    tm = re.search(r'(\d{1,2}):(\d{2})', str(w.get('시간') or (d.get('inline_scene_context') or {}).get('time') or emo))
+    return (out[0] if out else ''), (f'{int(tm[1]):02d}:{tm[2]}' if tm else '')
+
+
+def make_caveep(cfg, room):
+    if not re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', room or ''):
+        sys.exit('케덕 방 id(--id)가 없어요.')
+    meta = load(f'{CAVE_DIR}/{room}.json', None)
+    if not meta:
+        sys.exit('케덕 방 파일을 못 읽었어요.')
+    turns = list(meta.get('turns') or [])
+    for m in sorted(meta.get('months') or {}):
+        turns += (load(f'{CAVE_DIR}/{room}/{m}.json', {}) or {}).get('turns') or []
+    turns = [t for t in turns if isinstance(t, dict) and t.get('id') is not None]
+    turns.sort(key=cave_key)
+    if not turns:
+        return None
+    days, last = [], ''
+    for t in turns:   # 이야기 속 날짜 (없으면 앞 턴 이어받기 · 맨 앞은 처음 나온 날짜)
+        d, tm = cave_date(t)
+        last = d or last
+        days.append((last, tm))
+    first = next((d for d, _ in days if d), '')
+    days = [(d or first, tm) for d, tm in days]
+    flat = lambda s, n: clip(re.sub(r'\s+', ' ', re.sub(r'\{\{img::[^}]*\}\}|<!--[\s\S]*?-->', '', str(s or ''))).strip(), n)
+    user, char = meta.get('user') or '나', meta.get('char') or '캐릭터'
+    rows = []
+    for i, t in enumerate(turns):
+        d = t.get('data') or {}
+        e = t.get('edit') or {}
+        q = e.get('q') if e.get('q') is not None else ('' if d.get('greeting') else cave_text(d.get('query')))
+        a = e.get('a') if e.get('a') is not None else cave_text(d.get('answer'))
+        rows.append(f"#{i + 1} [{days[i][0]} {days[i][1]}] {user}: {flat(q, 220) or '-'} / {char}: {flat(a, 260) or '-'}")
+    system = '너는 롤플레이 채팅 기록을 에피소드로 나누는 도우미야. 기록의 글은 절대 고치거나 새로 지어내지 않고, 턴 번호로 범위만 정해.'
+    rule = ('규칙\n'
+            '- 이야기 속 날짜·시간이 크게 바뀌는 곳, 장면·장소가 바뀌는 곳, 사건 흐름이 끝나는 곳에서 나눠.\n'
+            f"- {user}의 입력에 '새 에피소드', '다음 에피소드', '에피소드 시작', '시간 넘김', 'OOC' 같은 말이 있으면 거기가 경계야.\n"
+            f"- OOC 모드(괄호·OOC로 이야기 밖에서 설정·정보를 묻고 답하는 턴들)는 이야기에 섞지 말고 kind \"info\" 로 따로 묶어. 이야기는 kind \"ep\".\n"
+            '- 모든 턴이 빠짐없이 순서대로 정확히 한 번씩 들어가게. 이야기 에피소드는 보통 5~40턴.\n'
+            '- title: 그 범위에서 실제로 일어난 일을 12자 안팎 한국어로 (없는 사건 지어내지 말 것). info 는 무엇에 대한 정보인지.\n'
+            'JSON 배열만 출력: [{"from": 시작턴번호, "to": 끝턴번호, "kind": "ep", "title": "..."}]')
+    out = []
+    CH = 300
+    for s in range(0, len(rows), CH):   # 길면 300턴씩 (앞 조각 마지막 제목을 알려 줘서 이어지게)
+        chunk = rows[s:s + CH]
+        prev = f"\n(바로 앞 에피소드: {out[-1]['title']} — 이어지면 그 흐름을 생각해서 나눠)" if out else ''
+        prompt = rule + prev + '\n\n기록\n' + '\n'.join(chunk)
+        v = None
+        for tr in range(3):
+            try:
+                text, model = gemini(EMO_MODELS, system, prompt, max_tokens=8192, temperature=0.2, json_mode=True, think='low', cat='caveep', cfg=cfg)
+                v = parse_json(text, list)
+            except Exception as er:
+                print(f'[케덕 에피소드] {er}', file=sys.stderr)
+                v = None
+            if v:
+                break
+            time.sleep(5 * (tr + 1))
+        if not v:
+            sys.exit('에피소드를 못 나눴어요 (AI 응답 없음).')
+        lo, hi = s + 1, s + len(chunk)
+        segs = []
+        for x in v:
+            try:
+                a, b = int(x.get('from')), int(x.get('to'))
+            except (TypeError, ValueError, AttributeError):
+                continue
+            a, b = max(lo, min(a, b)), min(hi, max(a, b))
+            if a <= b:
+                segs.append((a, b, 'info' if str(x.get('kind')) == 'info' else 'ep', clip(str(x.get('title') or '').strip(), 30) or '에피소드'))
+        segs.sort()
+        cur = lo   # 겹침 · 빈틈 정리: 빈틈은 앞 에피소드에 붙임
+        fixed = []
+        for a, b, k, ti in segs:
+            if b < cur:
+                continue
+            a = cur if not fixed else max(a, cur)
+            if fixed and a > cur:
+                fixed[-1][1] = a - 1
+            fixed.append([a, b, k, ti])
+            cur = b + 1
+        if not fixed:
+            fixed = [[lo, hi, 'ep', '에피소드']]
+        fixed[-1][1] = hi
+        fixed[0][0] = lo
+        out += [{'a': a, 'b': b, 'kind': k, 'title': ti} for a, b, k, ti in fixed]
+    stamp = now().strftime('%Y%m%d%H%M%S')
+    eps = []
+    for n, x in enumerate(out):
+        ta, tb = turns[x['a'] - 1], turns[x['b'] - 1]
+        eps.append({'id': f'ai{stamp}{n}', 'title': x['title'], 'kind': x['kind'], 'auto': True,
+                    'from': str(ta['id']), 'to': str(tb['id']), 'k1': cave_key(ta), 'k2': cave_key(tb),
+                    'd1': days[x['a'] - 1][0], 'd2': days[x['b'] - 1][0], 'n': x['b'] - x['a'] + 1, 'at': now().isoformat()})
+    print(f'[케덕 에피소드] {len(turns)}턴 → {len(eps)}개')
+    return {'cave_ep': {'room': room, 'eps': eps}}
+
+
+def apply_caveep(patch):
+    """AI로 묶은 에피소드 → 방 파일 eps (내가 만든 것은 그대로 · 예전 AI 것만 바꿈)"""
+    c = patch.get('cave_ep')
+    if not c or not c.get('room'):
+        return
+    p = f"{CAVE_DIR}/{c['room']}.json"
+    meta = load(p, None)
+    if not meta:
+        return
+    mine = [e for e in meta.get('eps') or [] if isinstance(e, dict) and not e.get('auto')]
+    meta['eps'] = sorted(mine + list(c.get('eps') or []), key=lambda e: e.get('k1') or '', reverse=True)
+    meta['ep_ai_at'] = now().isoformat()
+    write(p, meta)
 
 
 def apply_emotag(patch):
@@ -4380,7 +4542,7 @@ def vertex_check(cfg):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('mode', choices=['digest', 'letter', 'message', 'chat', 'reply', 'weather', 'tick', 'remind', 'call', 'aftercall', 'receipt', 'status', 'apply', 'notify', 'preview', 'vertexcheck', 'check', 'view', 'msgimg', 'emotag'])
+    ap.add_argument('mode', choices=['digest', 'letter', 'message', 'chat', 'reply', 'weather', 'tick', 'remind', 'call', 'aftercall', 'receipt', 'status', 'apply', 'notify', 'preview', 'vertexcheck', 'check', 'view', 'msgimg', 'emotag', 'caveep'])
     ap.add_argument('patch', nargs='?')
     ap.add_argument('--date')
     ap.add_argument('--slot', choices=list(SLOTS) + [''], default='')
@@ -4401,7 +4563,8 @@ def main():
         reacts_load(load(CONFIG, None))   # 공감 목록 (채팅방 설정)
         apply_receipt(patch)
         apply_emotag(patch)
-        if set(patch) - {'receipt', 'emo_tag'}:
+        apply_caveep(patch)
+        if set(patch) - {'receipt', 'emo_tag', 'cave_ep'}:
             write(STORE, apply(load_store(), patch))
         print('저장했어요.')
         return
@@ -4410,6 +4573,12 @@ def main():
     if not cfg:
         sys.exit(f'{CONFIG}을 읽지 못했어요.')
     reacts_load(cfg)
+    if a.mode == 'caveep':   # 케덕 백업 에피소드 자동 묶기 (대화 기록 · 시온 기억은 안 읽음)
+        patch = make_caveep(cfg, a.id)
+        if patch and a.out:
+            write(a.out, patch)
+            print('만들었어요.')
+        return
     if a.mode not in ('vertexcheck', 'notify') and ai_paused(cfg):
         print('AI 멈춤 중 (AI 설정 맨 아래) → 아무것도 안 함')
         return

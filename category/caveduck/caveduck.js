@@ -235,6 +235,8 @@ async function render() {
     back.hidden = !st.room;
     root.querySelector('#cv-fab').hidden = !st.room;
     if (st.editing) endEdit();
+    if (st.styling) endStyle();
+    root.querySelector('#cv-menu').hidden = true;
     if (!st.room) {
         title.textContent = '케덕 백업';
         main.innerHTML = '<p class="cv-empty">불러오는 중…</p>';
@@ -275,6 +277,8 @@ async function render() {
         if (Array.isArray(st.data.turns)) st.legacy = true;   // 예전 형식 (다음 백업 때 달별로 옮겨짐)
         else { st.legacy = false; st.data.turns = []; await loadMonth(); if (st.room !== want) return; }
         if (d && d.char) title.textContent = d.char;
+        const t0 = +(localStorage.getItem('cvd_aiep_' + want) || 0);   // AI 에피소드 묶는 중에 나갔다 왔으면 계속 기다림
+        if (Date.now() - t0 < 6 * 60e3 && !st.aiEp) { st.aiEp = t0; aiEpPoll(want, st.data.ep_ai_at || ''); }
     }
     const user = st.data.user || '나', char = st.data.char || '캐릭터';
     const groups = new Map();
@@ -329,30 +333,125 @@ function emoHtml(x) {
 }
 const PLAIN = 'cvd_plain_talk';   // 따옴표 없는 줄도 대사로 볼지 (이 기기만)
 let plainTalk = (() => { try { return localStorage.getItem(PLAIN) === '1'; } catch (e) { return false; } })();
-const QO = '"“「『';
-function inl(s) {
-    return esc(s)
-        .replace(/\*\*([^*\n]+?)\*\*/g, '<b>$1</b>')
-        .replace(/\*([^*\n]+?)\*/g, '<span class="n">$1</span>')
-        .replace(/(&quot;|“|「|『)(.*?)(&quot;|”|」|』)/g, '<b class="q">$1$2$3</b>');
+const QO = '"“「『', QC = '"”」』';
+const ROLE = /^(민트|핑크|모브)\s*[:：]\s*/, ROLE_CLS = { 민트: 't-m', 핑크: 't-p', 모브: 't-o' };
+// 줄 전체가 나레이션인지: **굵게** 를 빼고 보면 *…* 하나
+const isNarr = b => /^\*[^*]+\*$/.test(String(b).replace(/\*\*([^*]*)\*\*/g, '$1'));
+const OK_CSS = /^(color|background-color|background|font-size|font-weight|padding|border-radius)$/;
+function safeStyle(st) {
+    return String(st || '').split(';').map(x => x.split(':')).filter(x => x.length === 2 && OK_CSS.test(x[0].trim()) && /^[#\w\s.,()%-]+$/.test(x[1].trim())).map(x => x[0].trim() + ':' + x[1].trim()).join(';');
 }
-function fmt(s) {
-    const out = []; let ul = null, m;
-    const flush = () => { if (ul) { out.push(`<ul>${ul.join('')}</ul>`); ul = null; } };
-    for (let l of clean(s).split('\n')) {
-        l = l.trim();
-        if (!l || EMO.test(l)) continue;
-        if (/^(-{3,}|\*{3,}|_{3,})$/.test(l)) { flush(); out.push('<hr>'); continue; }
-        if ((m = /^[*\-•]\s+(.+)$/.exec(l))) { (ul = ul || []).push(`<li>${inl(m[1])}</li>`); continue; }
-        flush();
-        if ((m = /^(#{1,3})\s+(.+)$/.exec(l))) out.push(`<p class="h${m[1].length}">${inl(m[2])}</p>`);
-        else if ((m = /^\*([^*]+)\*$/.exec(l))) out.push(`<p class="n">${inl(m[1])}</p>`);
-        else if (QO.includes(l[0])) out.push(`<p class="d">${inl(l)}</p>`);
-        else if (plainTalk && !/[*"“「『]/.test(l)) out.push(`<p class="d"><b class="q">${inl(l)}</b></p>`);
-        else out.push(`<p>${inl(l)}</p>`);
+// 줄 앞 숨는 부분(제목 # · 목록 * · 민트: · 나레이션 별표)과 보이는 범위 — 꾸미기에서 글 위치 셀 때도 씀
+function lineParts(s, ls, le) {
+    let i = ls, e = le, m;
+    while (i < e && /\s/.test(s[i])) i++;
+    while (e > i && /\s/.test(s[e - 1])) e--;
+    const body = s.slice(i, e), out = { ls, le, i, e, kind: '', role: '', h: 0, narr: false };
+    if (!body) return out;
+    if (/^(-{3,}|\*{3,}|_{3,})$/.test(body)) { out.kind = 'hr'; return out; }
+    if ((m = /^#{1,3}\s+/.exec(body))) { out.h = m[0].trim().length; i += m[0].length; }
+    else if ((m = /^[*\-•]\s+/.exec(body)) && !isNarr(body)) { out.kind = 'li'; i += m[0].length; }
+    if ((m = ROLE.exec(s.slice(i, e)))) { out.role = m[1]; i += m[0].length; }
+    if (isNarr(s.slice(i, e))) { out.narr = true; i++; e--; }
+    out.i = i; out.e = e;
+    return out;
+}
+// 글 한 줄 → 보이는 조각들 (숨는 기호는 빼고, 조각마다 원문 위치 data-o)
+function runs(s, i, e) {
+    const out = []; let st = { b: 0, i: 0, u: 0, s: 0, hl: 0, q: '' }, spans = [], buf = '', at = i;
+    const flush = () => {
+        if (buf) {
+            const cls = ['r', st.b || st.q ? 'b' : '', st.i ? 'i' : '', st.u ? 'u' : '', st.s ? 's' : '', st.hl ? 'hl' : ''].filter(Boolean).join(' ');
+            const css = spans.filter(Boolean).join(';');
+            out.push(`<span class="${cls}"${css ? ` style="${esc(css)}"` : ''} data-o="${at}">${esc(buf)}</span>`);
+        }
+        buf = '';
+    };
+    let k = i;
+    while (k < e) {
+        const r = s.slice(k, Math.min(e, k + 300));
+        let m;
+        const hid = (n, fn) => { flush(); if (fn) fn(); k += n; at = k; };
+        if (r.startsWith('<!--')) { const j = s.indexOf('-->', k); hid(j < 0 || j + 3 > e ? e - k : j + 3 - k); continue; }
+        if ((m = /^\{\{\s*img::[^}]*\}\}/i.exec(r))) { hid(m[0].length); continue; }
+        if (r.startsWith('**')) { hid(2, () => { st.b ^= 1; }); continue; }
+        if (r.startsWith('++')) { hid(2, () => { st.u ^= 1; }); continue; }
+        if (r.startsWith('~~')) { hid(2, () => { st.s ^= 1; }); continue; }
+        if (r.startsWith('==')) { hid(2, () => { st.hl ^= 1; }); continue; }
+        if (r[0] === '*') { hid(1); continue; }   // 안쪽 나레이션 별표: 숨기기만
+        if (r[0] === '\r') { hid(1); continue; }
+        if ((m = /^<span\s+style\s*=\s*["']([^"']*)["']\s*>/i.exec(r))) { hid(m[0].length, () => spans.push(safeStyle(m[1]))); continue; }
+        if ((m = /^<\/span\s*>/i.exec(r))) { hid(m[0].length, () => spans.pop()); continue; }
+        if ((m = /^<(\/?)(b|i|u|s|strong|em)\s*>/i.exec(r))) { const t = { strong: 'b', em: 'i' }[m[2].toLowerCase()] || m[2].toLowerCase(); hid(m[0].length, () => { st[t] = m[1] ? 0 : 1; }); continue; }
+        const c = r[0];
+        if (!st.q && QO.includes(c)) { flush(); at = k; st.q = QC[QO.indexOf(c)]; buf = c; k++; continue; }
+        if (st.q && c === st.q) { buf += c; k++; flush(); st.q = ''; at = k; continue; }
+        buf += c; k++;
     }
     flush();
     return out.join('');
+}
+function fmt(s) {
+    s = String(s || '');
+    const out = []; let ul = null, pos = 0;
+    const flushUl = () => { if (ul) { out.push(`<ul>${ul.join('')}</ul>`); ul = null; } };
+    for (const line of s.split('\n')) {
+        const ls = pos, le = pos + line.length; pos = le + 1;
+        if (!line.trim() || EMO.test(line) || /^\s*(<!--[\s\S]*?-->|\{\{\s*img::[^}]*\}\})\s*$/i.test(line)) continue;
+        const p = lineParts(s, ls, le);
+        if (p.kind === 'hr') { flushUl(); out.push('<hr>'); continue; }
+        const html = runs(s, p.i, p.e);
+        if (!html) continue;
+        const body = s.slice(p.i, p.e).trim();
+        const cls = p.role ? ROLE_CLS[p.role] : p.narr ? 't-n' : QO.includes(body[0]) ? 't-d' : plainTalk && !/[*"“「『]/.test(body) ? 't-d t-pl' : 't-x';
+        const at = ` data-l="${ls}"`;
+        if (p.kind === 'li') { (ul = ul || []).push(`<li class="${cls}"${at}>${html}</li>`); continue; }
+        flushUl();
+        out.push(`<p class="${cls}${p.h ? ' h' + p.h : ''}"${at}>${html}</p>`);
+    }
+    flushUl();
+    return out.join('');
+}
+// 화면 위치(꾸미기에서 드래그한 곳) → 원문 글자 위치
+function rawPoint(node, off) {
+    if (node.nodeType === 3) { const r = node.parentElement && node.parentElement.closest('.r'); return r ? +r.dataset.o + Math.min(off, node.data.length) : null; }
+    const kids = node.childNodes;
+    const firstRun = el => el && (el.classList && el.classList.contains('r') ? el : el.querySelector && el.querySelector('.r'));
+    for (let j = off; j < kids.length; j++) { const r = firstRun(kids[j]); if (r) return +r.dataset.o; }
+    for (let j = Math.min(off, kids.length) - 1; j >= 0; j--) { const rs = kids[j].querySelectorAll ? kids[j].querySelectorAll('.r') : []; const r = rs.length ? rs[rs.length - 1] : (kids[j].classList && kids[j].classList.contains('r') ? kids[j] : null); if (r) return +r.dataset.o + r.textContent.length; }
+    return null;
+}
+// 줄 종류 바꾸기 (나레이션 · 민트 · 핑크 · 모브 · 대사 · 보통) — 키보드 툴바 · 꾸미기 같이 씀
+const NAME = { mint: '민트', pink: '핑크', mob: '모브' };
+function lineSplit(l) {
+    const lead = (/^\s*/.exec(l) || [''])[0];
+    let body = l.trim().replace(/^#{1,3}\s+/, '').replace(/^[\-•]\s+/, '');
+    if (/^\*\s+/.test(body) && !isNarr(body)) body = body.replace(/^\*\s+/, '');
+    const r = ROLE.exec(body);
+    return { lead, role: r ? r[1] : '', body: r ? body.slice(r[0].length) : body };
+}
+const unNarr = b => isNarr(b) ? b.slice(1, -1).trim() : b;
+const unQuote = b => { const m = /^["“「『]([\s\S]*)["”」』]$/.exec(b); return m ? m[1].trim() : b; };
+function hasRole(l, k) {
+    const x = lineSplit(l);
+    if (k === 'nar') return !x.role && isNarr(x.body);
+    if (NAME[k]) return x.role === NAME[k];
+    if (k === 'talk') return QO.includes(x.body[0]);
+    return false;
+}
+function setRole(l, k, on) {
+    if (!l.trim()) return l;
+    const x = lineSplit(l), pre = x.role ? x.role + ': ' : '';
+    if (k === 'plain') return x.lead + unQuote(unNarr(x.body));
+    if (k === 'nar') return x.lead + (on ? `*${unQuote(unNarr(x.body))}*` : unNarr(x.body));
+    if (NAME[k]) return x.lead + (on ? `${NAME[k]}: ${unNarr(x.body)}` : x.body);
+    if (k === 'talk') { const b = unNarr(x.body); return x.lead + pre + (on ? (QO.includes(b[0]) ? b : `"${b}"`) : unQuote(b)); }
+    return l;
+}
+function roleLines(text, k) {
+    const has = text.split('\n').filter(l => l.trim());
+    const all = k !== 'plain' && has.length && has.every(l => hasRole(l, k));
+    return text.split('\n').map(l => l.trim() ? setRole(l, k, !all) : l).join('\n');
 }
 // 내보내기 글: 원문 그대로 + 줄마다 한 칸 띄움 (이모지 상태창 줄은 붙여 둠)
 function spaced(s) {
@@ -401,9 +500,10 @@ function paneHtml() {
         const eps = st.data.eps || [];
         const mem = id => { const h = st.cm && st.cm.find(y => y.key === 'ep:' + id); return h ? 'on' : ''; };
         return `<div class="cv-ph"><b>에피소드 ${eps.length}개</b><button data-act="pane" data-v="">닫기</button></div>
-            <div class="cv-btns"><button data-act="ep-new">${st.pick ? '만들기 취소' : '+ 턴 골라서 만들기'}</button></div>
+            <div class="cv-btns"><button data-act="ep-new">${st.pick ? '만들기 취소' : '+ 턴 골라서 만들기'}</button><button class="sub${st.aiEp ? ' busy' : ''}" data-act="ep-ai">AI로 묶기</button></div>
+            ${st.aiEp ? '<p class="cv-hint cv-aiing">AI가 묶는 중… (1~3분 · 다른 거 해도 돼요)</p>' : ''}
             ${eps.map(ep => `<div class="cv-ep">
-                <button class="cv-hit" data-act="jump" data-v="${esc(ep.from)}"><i>${esc(ep.d1 === ep.d2 ? kDate(ep.d1) : kDate(ep.d1) + ' ~ ' + kDate(ep.d2))} · ${ep.n}턴</i><span><b>${esc(ep.title)}</b>${ep.memo ? `<br><small>${esc(ep.memo)}</small>` : ''}</span></button>
+                <button class="cv-hit" data-act="jump" data-v="${esc(ep.from)}"><i>${esc(ep.d1 === ep.d2 ? kDate(ep.d1) : kDate(ep.d1) + ' ~ ' + kDate(ep.d2))} · ${ep.n}턴</i><span>${ep.kind === 'info' ? '<em class="cv-tag">정보 · OOC</em> ' : ''}${ep.auto ? '<em class="cv-tag">AI</em> ' : ''}<b>${esc(ep.title)}</b>${ep.memo ? `<br><small>${esc(ep.memo)}</small>` : ''}</span></button>
                 <div class="cv-epb"><button data-act="ep-copy" data-v="${esc(ep.id)}">글 복사</button><button data-act="ep-memo" data-v="${esc(ep.id)}">메모 · 이름</button><button class="${mem(ep.id)}" data-act="ep-mem" data-v="${esc(ep.id)}">${mem(ep.id) ? '시온 기억 ✓' : '시온 기억에 넣기'}</button><button class="cv-ic" data-act="ep-del" data-v="${esc(ep.id)}" aria-label="에피소드 지우기">${SVG.trash}</button></div>
             </div>`).join('')}
             ${st.copyBox ? `<textarea class="cv-copybox" readonly rows="6">${esc(st.copyBox)}</textarea>` : ''}
@@ -499,6 +599,22 @@ async function epText(ep) {
         if (ks.length) out.push('[상태창]', ks.map(k => `${k}: ${typeof v[k] === 'object' ? JSON.stringify(v[k]) : v[k]}`).join('\n'), '');
     }
     return out.join('\n').trim() + '\n';
+}
+async function aiEpPoll(room, prev) {
+    const t0 = Date.now();
+    while (st.room === room && Date.now() - t0 < 6 * 60e3) {
+        await new Promise(r => setTimeout(r, 12000));
+        if (st.room !== room) break;
+        const d = await (await R()).readJSON(roomPath(room), null).catch(() => null);
+        if (d && d.ep_ai_at && d.ep_ai_at !== prev) {
+            st.data.eps = d.eps; st.data.ep_ai_at = d.ep_ai_at; st.aiEp = 0;
+            try { localStorage.removeItem('cvd_aiep_' + room); } catch (e) {}
+            st.pane = 'ep'; redrawTools();
+            return note(`AI가 에피소드 ${(d.eps || []).filter(e => e.auto).length}개로 묶었어요`);
+        }
+    }
+    st.aiEp = 0;
+    if (st.room === room) { redrawTools(); note('AI 묶기가 아직 안 끝났어요 · 조금 뒤 다시 들어와 보세요'); }
 }
 async function epMem(ep) {
     if (!st.cm) await loadCm();
@@ -880,13 +996,14 @@ function endEdit(keep) {
 }
 const valOf = el => flat(el).replace(/\u00a0/g, ' ').replace(/\n$/, '');
 async function saveEdit() {
-    if (!st.editing) return;
+    if (!st.editing && !st.styling) return;
     const ch = [];
-    root.querySelectorAll('.cv-t .cv-x[contenteditable]').forEach(el => {
+    if (st.styling) st.dirty.forEach((val, key) => { const [id, part] = key.split('|'); if (val !== origOf(key)) ch.push({ id, part, val }); });
+    else root.querySelectorAll('.cv-t .cv-x[contenteditable]').forEach(el => {
         const val = valOf(el);
         if (val !== el.dataset.orig) { const w = el.closest('.cv-t'); ch.push({ id: w.dataset.tid, part: w.dataset.part, val }); }
     });
-    if (!ch.length) { endEdit(); return note(''); }
+    if (!ch.length) { endEdit(); endStyle(); return note(''); }
     if (!window.ghdb.hasToken()) return note('이 기기에 GitHub 토큰이 없어요');
     const y = window.scrollY;
     note('저장 중…');
@@ -910,7 +1027,7 @@ async function saveEdit() {
             return cur;
         } };
         const out = await (await R()).commit('케덕 백업: 글 고침 ' + ch.length + '곳', {}, j);
-        endEdit(true);
+        endEdit(true); endStyle(true);
         if (st.legacy) st.data = out[roomPath(st.room)];
         else {
             for (const path in out) { const m = path.split('/').pop().replace('.json', ''); st.mt[m] = out[path].turns; }
@@ -966,13 +1083,6 @@ function putText(el, a, b, txt) {
     try { ok = txt ? document.execCommand('insertText', false, txt) : document.execCommand('delete'); } catch (e) {}
     if (!ok || flat(el) === before && before.slice(a, b) !== txt) el.textContent = before.slice(0, a) + txt + before.slice(b);
 }
-const NARR = /^\*[^*].*\*$|^\*\*$/, TALK = /^["“「『].*["”」』]$/;
-function core(l) {
-    let m; l = l.trim().replace(/^#{1,3}\s+/, '').replace(/^[\-•]\s+/, '').replace(/^\*\s+/, '');
-    if ((m = /^\*([^*]+)\*$/.exec(l))) return m[1].trim();
-    if ((m = /^["“「『](.*)["”」』]$/.exec(l))) return m[1].trim();
-    return l;
-}
 let kbEl = null, kbRange = null;
 function kbDo(k) {
     const el = kbEl; if (!el || !el.isConnected) return;
@@ -994,15 +1104,16 @@ function kbDo(k) {
         const [x, y] = le < full.length ? [ls, le + 1] : ls > 0 ? [ls - 1, le] : [ls, le];
         putText(el, x, y, ''); setSel(el, Math.min(x, flat(el).length), Math.min(x, flat(el).length)); return;
     }
-    const lines = full.slice(ls, le).split('\n'), has = lines.filter(l => l.trim());
-    let f;
-    if (k === 'n') f = has.every(l => NARR.test(l.trim())) ? core : l => `*${core(l)}*`;
-    else if (k === 'd') f = has.every(l => TALK.test(l.trim())) ? core : l => `"${core(l)}"`;
-    else if (k === 'p') f = core;
-    else if (k === 'h') { const lv = (/^(#{1,3})\s/.exec(has[0] || '') || ['', ''])[1].length; f = l => { const r = l.trim().replace(/^#{1,3}\s+/, ''); return lv >= 3 ? r : '#'.repeat(lv + 1) + ' ' + r; }; }
-    else if (k === 'l') f = has.every(l => /^[*\-•]\s+/.test(l.trim())) ? l => l.trim().replace(/^[*\-•]\s+/, '') : l => '* ' + l.trim().replace(/^#{1,3}\s+/, '');
-    if (!f) return;
-    const nt = lines.map(l => l.trim() ? f(l) : l).join('\n');
+    if (k === 'h' || k === 'l') {
+        const lines = full.slice(ls, le).split('\n'), has = lines.filter(l => l.trim());
+        let f;
+        if (k === 'h') { const lv = (/^(#{1,3})\s/.exec((has[0] || '').trim()) || ['', ''])[1].length; f = l => { const r = l.trim().replace(/^#{1,3}\s+/, ''); return lv >= 3 ? r : '#'.repeat(lv + 1) + ' ' + r; }; }
+        else f = has.every(l => /^[*\-•]\s+/.test(l.trim())) ? l => l.trim().replace(/^[*\-•]\s+/, '') : l => '* ' + l.trim().replace(/^#{1,3}\s+/, '');
+        const nt = lines.map(l => l.trim() ? f(l) : l).join('\n');
+        if (nt !== full.slice(ls, le)) { putText(el, ls, le, nt); setSel(el, ls, ls + nt.length); }
+        return;
+    }
+    const nt = roleLines(full.slice(ls, le), k);   // nar · mint · pink · mob · talk · plain
     if (nt === full.slice(ls, le)) return;
     putText(el, ls, le, nt); setSel(el, ls, ls + nt.length);
 }
@@ -1026,7 +1137,7 @@ function kbInit() {
     root.addEventListener('focusin', e => { const el = e.target.closest && e.target.closest('.cv-x[contenteditable]'); if (el) { kbEl = el; kbShow(true); } });
     root.addEventListener('focusout', () => setTimeout(() => { const a = document.activeElement; if (!(a && a.closest && a.closest('.cv-x[contenteditable]'))) kbShow(false); }, 120));
     if (kbInit.once) return; kbInit.once = true;   // 문서 · 화면 크기 듣기는 한 번만 (메뉴 다시 들어와도)
-    document.addEventListener('selectionchange', () => { if (root && root.isConnected) memSelWatch(); });
+    document.addEventListener('selectionchange', () => { if (root && root.isConnected) { memSelWatch(); styleSel(); } });
     document.addEventListener('selectionchange', () => {
         const s = getSelection(); if (!s.rangeCount || !kbEl) return;
         const r = s.getRangeAt(0); if (kbEl.contains(r.startContainer)) kbRange = r.cloneRange();
@@ -1034,14 +1145,143 @@ function kbInit() {
     if (window.visualViewport) { visualViewport.addEventListener('resize', kbPlace); visualViewport.addEventListener('scroll', kbPlace); }
 }
 
+/* ---- 꾸미기 (키보드 없이) ----
+   글을 꾹 눌러 드래그 → 아래 툴바: B I U S · M P(민트/핑크 글자) · 형광 · 글자색 · 배경색 · 지우개
+   줄을 탭 → 아래 툴바: 나레 · 민트 · 핑크 · 모브 · 대사 · 보통 · 이 턴 대사 전부 민트/핑크 · 줄 지우기
+   전부 글자 기호로 들어감 (**, ++, ~~, ==, <i>, <span style>, 민트: …) — 원본은 그대로, 고친 글만 edit 에 */
+const xKey = el => { const w = el.closest('.cv-t'); return w ? w.dataset.tid + '|' + w.dataset.part : ''; };
+const xEl = key => { const [tid, part] = key.split('|'); return root.querySelector(`.cv-t[data-tid="${CSS.escape(tid)}"][data-part="${part}"] .cv-x`); };
+function origOf(key) { const [tid, part] = key.split('|'); const t = st.data.turns.find(x => String(x.id) === tid); return t ? (view(t)[part] || '') : ''; }
+const rawKey = key => st.dirty && st.dirty.has(key) ? st.dirty.get(key) : origOf(key);
+function startStyle() {
+    if (!root.querySelector('.cv-day[open] .cv-t .cv-x')) return note('꾸밀 글이 없어요 · 날짜를 펼쳐 주세요');
+    if (st.pick) { st.pick = null; markPick(); }
+    if (st.msel) { st.msel = null; markSel(); }
+    st.styling = true; st.dirty = new Map(); st.hist = []; st.sr = null; st.sl = null;
+    root.classList.add('cv-styling');
+    root.querySelector('#cv-fab').classList.add('on');
+    root.querySelector('#cv-fabx').hidden = false;
+    sbMode('none');
+    note('글을 꾹 눌러 드래그하면 글자 서식 · 줄을 누르면 민트/핑크 · 다 하면 ✓');
+}
+function endStyle(keep) {
+    if (!st.styling) return;
+    if (!keep) st.dirty.forEach((raw, key) => { const el = xEl(key); if (el) el.innerHTML = fmt(origOf(key)); });
+    st.styling = false; st.sr = null; st.sl = null;
+    root.classList.remove('cv-styling');
+    root.querySelectorAll('.cv-x .on-l').forEach(x => x.classList.remove('on-l'));
+    root.querySelector('#cv-sb').hidden = true;
+    root.querySelector('#cv-fab').classList.remove('on');
+    root.querySelector('#cv-fabx').hidden = true;
+}
+function sbMode(m) {
+    const sb = root.querySelector('#cv-sb'); sb.hidden = false;
+    sb.querySelectorAll('.cv-sbr').forEach(r => { r.hidden = r.dataset.for !== m; });
+}
+function markLine() {
+    root.querySelectorAll('.cv-x .on-l').forEach(x => x.classList.remove('on-l'));
+    if (!st.sl) return;
+    const el = xEl(st.sl.key), ln = el && el.querySelector(`[data-l="${st.sl.ls}"]`);
+    if (ln) ln.classList.add('on-l'); else { st.sl = null; sbMode('none'); }
+}
+function setRaw(key, raw) {
+    const prev = rawKey(key); if (prev === raw) return;
+    st.hist.push([key, prev]);
+    st.dirty.set(key, raw);
+    const el = xEl(key); if (el) el.innerHTML = fmt(raw);
+}
+function styleSel() {
+    if (!st.styling) return;
+    const s = getSelection(); if (!s.rangeCount || s.isCollapsed) return;
+    const r = s.getRangeAt(0), x1 = r.startContainer.parentElement && r.startContainer.parentElement.closest('.cv-x');
+    const n1 = r.startContainer.nodeType === 1 ? r.startContainer.closest && r.startContainer.closest('.cv-x') : x1;
+    if (!n1 || !root.contains(n1)) return;
+    const key = xKey(n1); if (!key) return;
+    let a = rawPoint(r.startContainer, r.startOffset), b = n1.contains(r.endContainer) ? rawPoint(r.endContainer, r.endOffset) : rawKey(key).length;
+    if (a == null || b == null || b <= a) return;
+    st.sr = { key, a, b }; st.sl = null; markLine(); sbMode('sel');
+}
+const MP = { m: 'color:#1d6f60;background-color:#eef8f3;padding:0 2px;border-radius:3px', p: 'color:#9b3e61;background-color:#fdf2f6;padding:0 2px;border-radius:3px' };
+const WRAP = { b: ['**', '**'], i: ['<i>', '</i>'], u: ['++', '++'], s: ['~~', '~~'], hl: ['==', '=='], m: [`<span style="${MP.m}">`, '</span>'], p: [`<span style="${MP.p}">`, '</span>'] };
+const MARKUP = /\*\*|\+\+|~~|==|<span\b[^>]*>|<\/span\s*>|<\/?(?:b|i|u|s|strong|em)\s*>/gi;
+function eachLine(raw, fn) {   // 줄마다 (뒤에서부터 · 위치 안 꼬이게)
+    const ls = []; let pos = 0;
+    for (const line of raw.split('\n')) { ls.push([pos, pos + line.length]); pos += line.length + 1; }
+    for (let j = ls.length - 1; j >= 0; j--) raw = fn(raw, ls[j][0], ls[j][1]);
+    return raw;
+}
+function styleOp(k, val) {
+    if (k === 'undo') {
+        const h = st.hist.pop(); if (!h) return note('되돌릴 게 없어요');
+        const [key, prev] = h;
+        if (prev === origOf(key)) st.dirty.delete(key); else st.dirty.set(key, prev);
+        const el = xEl(key); if (el) el.innerHTML = fmt(prev);
+        markLine(); return;
+    }
+    if (st.sr && (WRAP[k] || k === 'fg' || k === 'bg' || k === 'clear')) {
+        const { key, a, b } = st.sr, before = rawKey(key);
+        const w = k === 'fg' ? [`<span style="color:${val}">`, '</span>'] : k === 'bg' ? [`<span style="background-color:${val};padding:0 2px;border-radius:2px">`, '</span>'] : WRAP[k];
+        const raw = eachLine(before, (raw, ls, le) => {
+            const p = lineParts(raw, ls, le);
+            let x = Math.max(a, p.i), y = Math.min(b, p.e);
+            while (x < y && /\s/.test(raw[x])) x++;
+            while (y > x && /\s/.test(raw[y - 1])) y--;
+            if (x >= y) return raw;
+            if (k === 'clear') { const L = lineParts(raw, ls, le); return raw.slice(0, L.i) + raw.slice(L.i, L.e).replace(MARKUP, '') + raw.slice(L.e); }
+            if (raw.slice(x - w[0].length, x) === w[0] && raw.slice(y, y + w[1].length) === w[1]) return raw.slice(0, x - w[0].length) + raw.slice(x, y) + raw.slice(y + w[1].length);   // 이미 그 서식이면 풂
+            return raw.slice(0, x) + w[0] + raw.slice(x, y) + w[1] + raw.slice(y);
+        });
+        setRaw(key, raw);
+        st.sr = null; try { getSelection().removeAllRanges(); } catch (e) {}
+        return sbMode('none');
+    }
+    if (st.sl) {
+        const { key } = st.sl, raw = rawKey(key), ls = st.sl.ls;
+        let le = raw.indexOf('\n', ls); if (le < 0) le = raw.length;
+        if (k === 'del') {
+            const [x, y] = le < raw.length ? [ls, le + 1] : ls > 0 ? [ls - 1, le] : [ls, le];
+            setRaw(key, raw.slice(0, x) + raw.slice(y)); st.sl = null; markLine(); return sbMode('none');
+        }
+        if (k === 'allmint' || k === 'allpink') {
+            const rk = k === 'allmint' ? 'mint' : 'pink';
+            setRaw(key, raw.split('\n').map(l => { const x = lineSplit(l); return l.trim() && (x.role || QO.includes(x.body[0])) ? setRole(l, rk, true) : l; }).join('\n'));
+            return markLine();
+        }
+        if (['nar', 'mint', 'pink', 'mob', 'talk', 'plain'].includes(k)) { setRaw(key, raw.slice(0, ls) + roleLines(raw.slice(ls, le), k) + raw.slice(le)); return markLine(); }
+    }
+    note('글을 드래그하거나 줄을 먼저 눌러 주세요');
+}
+function sbInit() {
+    const sb = root.querySelector('#cv-sb');
+    ['pointerdown', 'mousedown'].forEach(ev => sb.addEventListener(ev, e => { if (e.target.closest('button')) e.preventDefault(); }));   // 드래그한 글 안 풀리게 (색 고르기 칸은 그대로)
+    sb.addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (b) styleOp(b.dataset.s); });
+    sb.addEventListener('change', e => { const t = e.target; if (t.dataset && t.dataset.s) styleOp(t.dataset.s, t.value); });
+    // ✎ 메뉴
+    const menu = root.querySelector('#cv-menu');
+    menu.addEventListener('click', e => {
+        const b = e.target.closest('[data-mode]'); if (!b) return;
+        menu.hidden = true;
+        const m = b.dataset.mode;
+        if (m === 'style') return startStyle();
+        if (m === 'edit') return startEdit();
+        if (m === 'msel') { root.querySelector('.cv-mems') && (root.querySelector('.cv-mems').open = true); if (st.pick) { st.pick = null; markPick(); } st.msel = new Set(); markSel(); redrawMem(); return note('넣을 턴을 하나씩 눌러요 (여러 개 가능 · 날짜 펼쳐서)'); }
+        if (m === 'ep') { if (st.msel) { st.msel = null; markSel(); } st.pane = 'ep'; st.pick = {}; markPick(); redrawTools(); return note('에피소드 시작 턴을 눌러요'); }
+    });
+    document.addEventListener('click', e => { if (!menu.hidden && !e.target.closest('#cv-menu, #cv-fab')) menu.hidden = true; }, true);
+}
+
 export function init() {
     root = document.getElementById('cv'); main = root.querySelector('#cv-main');
     listen();
     kbInit();
+    sbInit();
     fullCode().then(c => { FULL = c; }, () => {});
-    root.querySelector('#cv-back').addEventListener('click', () => { st.room = null; st.data = null; st.open = null; st.pane = null; st.q = ''; st.res = null; st.pick = null; st.msel = null; markPick(); markSel(); render(); });
-    root.querySelector('#cv-fab').addEventListener('click', e => { if (st.editing) work(e.currentTarget, '고친 글 저장 중…', saveEdit); else startEdit(); });
-    root.querySelector('#cv-fabx').addEventListener('click', () => endEdit());
+    root.querySelector('#cv-back').addEventListener('click', () => { st.room = null; st.data = null; st.open = null; st.pane = null; st.q = ''; st.res = null; st.pick = null; st.msel = null; st.aiEp = 0; markPick(); markSel(); render(); });
+    root.querySelector('#cv-fab').addEventListener('click', e => {
+        if (st.editing || st.styling) return work(e.currentTarget, '고친 글 저장 중…', saveEdit);
+        const m = root.querySelector('#cv-menu'); m.hidden = !m.hidden;
+    });
+    root.querySelector('#cv-fabx').addEventListener('click', () => { if (st.styling && st.dirty.size && !confirm('꾸민 것을 버릴까요?')) return; endEdit(); endStyle(); note(''); });
     root.addEventListener('submit', e => {
         if (!e.target.matches('[data-form="search"]')) return;
         e.preventDefault();
@@ -1062,15 +1302,20 @@ export function init() {
     }, true);
     root.addEventListener('click', async e => {
         const room = e.target.closest('[data-room]');
-        if (room) { st.room = room.dataset.room; st.data = null; st.open = null; st.cm = null; st.pane = null; st.q = ''; st.res = null; st.pick = null; st.msel = null; markSel(); render(); window.scrollTo(0, 0); return; }
+        if (room) { st.room = room.dataset.room; st.data = null; st.open = null; st.cm = null; st.pane = null; st.q = ''; st.res = null; st.pick = null; st.msel = null; st.aiEp = 0; markSel(); render(); window.scrollTo(0, 0); return; }
         const b = e.target.closest('[data-act]');
+        if (st.styling && !b) {   // 꾸미기: 줄 탭 → 줄 종류 툴바
+            const x = e.target.closest('.cv-x'), ln = e.target.closest('.cv-x [data-l]');
+            if (x && ln && getSelection().isCollapsed) { st.sl = { key: xKey(x), ls: +ln.dataset.l }; st.sr = null; markLine(); sbMode('line'); }
+            return;
+        }
         if (st.msel && !b) { const tEl = e.target.closest('.cv-t'); if (tEl) { const id = tEl.dataset.tid; st.msel.has(id) ? st.msel.delete(id) : st.msel.add(id); markSel(); } return; }
         if (st.pick && !b) { const tEl = e.target.closest('.cv-t'); if (tEl) return work(null, '저장 중…', () => pickTurn(tEl.dataset.tid)); return; }
         if (!b) return;
         const a = b.dataset.act;
         const again = async () => { const y = window.scrollY; await render(); window.scrollTo(0, y); };
         if (['mem', 'del-day'].includes(a)) e.preventDefault();   // 접는 줄 안 버튼: 펼치고 접히지 않게
-        if (st.editing && ['msel', 'heart', 'pane', 'plain', 'jump', 'ep-new', 'ep-copy', 'ep-memo', 'ep-mem', 'ep-del'].includes(a)) return note('고치는 중이에요 · ✓ 저장이나 ✕ 하고 눌러 주세요');
+        if ((st.editing || st.styling) && ['msel', 'heart', 'pane', 'plain', 'jump', 'ep-new', 'ep-copy', 'ep-memo', 'ep-mem', 'ep-del'].includes(a)) return note('고치는 중이에요 · ✓ 저장이나 ✕ 하고 눌러 주세요');
         if (a === 'msel') {
             if (st.msel) { st.msel = null; markSel(); return redrawMem(); }
             if (st.pick) { st.pick = null; markPick(); }
@@ -1106,6 +1351,18 @@ export function init() {
             const title = prompt('에피소드 이름', ep.title); if (title == null) return;
             const memo = prompt('메모 (시온 기억에 넣으면 제목 옆에 늘 붙는 한 줄)', ep.memo || ''); if (memo == null) return;
             return work(b, '저장 중…', async () => { await saveRoom(cur => { const e = (cur.eps || []).find(x => x.id === ep.id); if (e) { e.title = title.trim() || e.title; e.memo = memo.trim(); } }, '케덕 백업: 에피소드 고침'); redrawTools(); });
+        }
+        if (a === 'ep-ai') {
+            const lk = 'cvd_aiep_' + st.room, t0 = +(localStorage.getItem(lk) || 0);
+            if (st.aiEp || Date.now() - t0 < 6 * 60e3) return note('AI가 이미 묶는 중이에요 · 1~3분');
+            if (!confirm('AI(무료 키)가 이 방 턴들을 시간대 · 내용 · 내 입력(새 에피소드 · OOC)을 보고 에피소드로 묶어요.\n글은 안 바꾸고 범위 · 제목만 정해요. OOC 는 "정보"로 따로.\n예전에 AI가 묶은 건 새로 바뀌고, 내가 만든 건 그대로예요.')) return;
+            return work(b, 'AI에게 부탁하는 중…', async () => {
+                await (await R()).api('/actions/workflows/letter.yml/dispatches', { method: 'POST', body: { ref: 'main', inputs: { mode: 'caveep', date: '', id: st.room } } });
+                try { localStorage.setItem(lk, String(Date.now())); } catch (er) {}
+                st.aiEp = Date.now(); redrawTools();
+                aiEpPoll(st.room, st.data.ep_ai_at || '');
+                note('AI가 묶는 중이에요 · 1~3분 (끝나면 여기 나와요)');
+            });
         }
         if (a === 'ep-mem' && ep) return work(b, '시온 기억 저장 중…', () => epMem(ep));
         if (a === 'ep-del' && ep) { if (!confirm(`에피소드 '${ep.title}'을 지울까요? (턴은 그대로)`)) return; return work(b, '지우는 중…', async () => { await saveRoom(cur => { cur.eps = (cur.eps || []).filter(x => x.id !== ep.id); }, '케덕 백업: 에피소드 지움'); redrawTools(); }); }

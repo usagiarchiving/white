@@ -1,6 +1,6 @@
 <!-- 케덕 백업 — 케이브덕 대화를 북마클릿(grab.js)으로 받아 날짜별로 보관 (원본 그대로 · 중복은 id 로 합침)
      데이터: minjung/caveduck/index.json (방 목록) · minjung/caveduck/<세션UUID>.json (턴들) · 형식은 minjung/caveduck/README.md -->
-<link rel="stylesheet" href="category/caveduck/caveduck.css?v=9">
+<link rel="stylesheet" href="category/caveduck/caveduck.css?v=10">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 
 <div class="cv" id="cv">
@@ -18,15 +18,44 @@
     <!-- 케덕 메모리 글을 드래그하면 뜨는 버튼 · 턴 골라 넣기 막대 -->
     <button class="cv-selmem" id="cv-selmem" type="button" data-act="selmem" hidden>고른 글 시온 기억에 넣기</button>
     <div class="cv-selbar" id="cv-selbar" hidden><span>넣을 턴을 눌러요</span><button type="button" class="sub" data-act="msel-off">취소</button><button type="button" data-act="msel-put">시온 기억에 넣기</button></div>
+    <!-- ✎ 누르면 뜨는 메뉴 -->
+    <div class="cv-menu" id="cv-menu" hidden>
+        <button type="button" data-mode="style"><b>꾸미기</b><span>드래그해서 색·형광 · 줄 눌러 민트/핑크 (키보드 없이)</span></button>
+        <button type="button" data-mode="edit"><b>글 고치기</b><span>키보드로 직접</span></button>
+        <button type="button" data-mode="msel"><b>턴 골라 시온 기억</b><span>제목만 늘 · 얘기 나오면 원문</span></button>
+        <button type="button" data-mode="ep"><b>에피소드 만들기</b><span>시작 턴 → 끝 턴</span></button>
+    </div>
+    <!-- 꾸미기: 화면 아래 툴바 (키보드 안 뜸) · 드래그하면 글자 서식, 줄을 누르면 줄 종류 -->
+    <div class="cv-sb" id="cv-sb" hidden>
+        <div class="cv-sbr" data-for="none"><button data-s="undo" aria-label="되돌리기"><svg viewBox="0 0 24 24"><path d="M9 7L5 11l4 4"/><path d="M5 11h9a5 5 0 0 1 0 10h-2"/></svg></button><span>글을 꾹 눌러 드래그하거나 줄을 눌러요</span></div>
+        <div class="cv-sbr" data-for="sel">
+            <button data-s="undo" aria-label="되돌리기"><svg viewBox="0 0 24 24"><path d="M9 7L5 11l4 4"/><path d="M5 11h9a5 5 0 0 1 0 10h-2"/></svg></button><i></i>
+            <button data-s="b"><b>B</b></button><button data-s="i"><em>I</em></button><button data-s="u"><u>U</u></button><button data-s="s"><s>S</s></button><i></i>
+            <button data-s="m" class="mi">M</button><button data-s="p" class="pk">P</button><button data-s="hl" class="hlb">형광</button><b class="cv-br"></b>
+            <span class="cv-sbt">색</span><label class="cv-col"><span class="a">A</span><input type="color" data-s="fg" value="#d04978"></label>
+            <label class="cv-col"><span class="bgc"></span><input type="color" data-s="bg" value="#fff3a8"></label><i></i>
+            <button data-s="clear">지우개</button>
+        </div>
+        <div class="cv-sbr" data-for="line">
+            <button data-s="undo" aria-label="되돌리기"><svg viewBox="0 0 24 24"><path d="M9 7L5 11l4 4"/><path d="M5 11h9a5 5 0 0 1 0 10h-2"/></svg></button><i></i>
+            <button data-s="nar">나레</button><button data-s="mint" class="mi">민트</button><button data-s="pink" class="pk">핑크</button><button data-s="mob">모브</button><button data-s="talk">대사</button><button data-s="plain">보통</button>
+            <button data-s="del" class="del" aria-label="이 줄 지우기"><svg viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10.2 10.5v6M13.8 10.5v6"/></svg></button>
+            <b class="cv-br"></b><span class="cv-sbt">이 턴 대사 전부</span><button data-s="allmint" class="mi">민트로</button><button data-s="allpink" class="pk">핑크로</button>
+        </div>
+    </div>
     <!-- 고칠 때 키보드 바로 위 툴바 (글자 기호로 넣음: ** · * · "" · # · *) -->
     <div class="cv-kb" id="cv-kb" hidden>
         <button data-k="undo" aria-label="되돌리기"><svg viewBox="0 0 24 24"><path d="M9 7L5 11l4 4"/><path d="M5 11h9a5 5 0 0 1 0 10h-2"/></svg></button>
         <button data-k="redo" aria-label="다시하기"><svg viewBox="0 0 24 24"><path d="M15 7l4 4-4 4"/><path d="M19 11h-9a5 5 0 0 0 0 10h2"/></svg></button>
         <i></i>
+        <button data-k="nar">나레</button>
+        <button data-k="mint" class="mi">민트</button>
+        <button data-k="pink" class="pk">핑크</button>
+        <button data-k="talk">대사</button>
+        <button data-k="plain">보통</button>
         <button data-k="b" aria-label="굵게"><b>B</b></button>
-        <button data-k="n">나레</button>
-        <button data-k="d">대사</button>
-        <button data-k="p">보통</button>
+        <i></i>
+        <button data-k="mob">모브</button>
         <button data-k="h">제목</button>
         <button data-k="l">목록</button>
         <i></i>
@@ -35,6 +64,6 @@
 </div>
 
 <script type="module">
-    import { init } from './category/caveduck/caveduck.js?v=13';
+    import { init } from './category/caveduck/caveduck.js?v=14';
     init();
 </script>
