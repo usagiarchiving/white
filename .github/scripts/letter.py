@@ -116,40 +116,92 @@ def date_label(day):
     return f'{d.year}년 {d.month}월 {d.day}일 {WEEK[d.weekday()]}요일'
 
 
+# ---------------------------------------------------------------- Record: 시온이 보는 민정의 기록 (AI → Log → Record · minjung.js REC_ITEMS 와 같게)
+# cfg.ai.rec_<키> = now 바로 반응 · mem 기억 (나중에 먼저 꺼내도 됨) · know 알고만 (민정이 꺼내기 전엔 말 안 함) · off 비밀 (안 넘김)
+REC_NOW = ('cond', 'line', 'sess', 'chore', 'cook')   # 기본 now (예전부터 바로 반응하던 기록) · 나머지 기본 mem
+REC_KNOW = ' (알고만 있기: 민정이 먼저 꺼내기 전엔 이 얘기를 먼저 하지 마)'
+
+
+def rec_levels(cfg=None):
+    ai = ((cfg if cfg is not None else load(CONFIG, {})) or {}).get('ai') or {}
+    def lv(k):
+        v = str(ai.get('rec_' + k) or '')
+        return v if v in ('now', 'mem', 'know', 'off') else ('now' if k in REC_NOW else 'mem')
+    return lv
+
+
+def cal_load():
+    """diary/calendar.json — Record 비밀이면 그 일정은 빼고 (cal: 아이폰·내 일정 → 일정 알림·선톡도 안 함 · at: ATracker)"""
+    cal = load('diary/calendar.json', {}) or {}
+    lv = rec_levels()
+    if lv('cal') == 'off' or lv('at') == 'off':
+        cal = dict(cal, events=[e for e in cal.get('events') or [] if lv('at' if str(e.get('cal', '')).startswith('AT') else 'cal') != 'off'])
+    return cal
+
+
+def rec_key(r):
+    """Status 대화 줄 → Record 키 (기록에서 온 줄만 · 아니면 None) — rk: ghdb.js sionRecord · calendar_sync.py --tell 이 붙임"""
+    if r.get('rk'):
+        return r['rk']
+    if r.get('kind') == 'line':
+        return 'line'
+    if r.get('src') == 'myhome':
+        return 'cook' if (r.get('ref') or {}).get('o') == 'cook' else 'chore'
+    if r.get('src') == 'record':
+        return 'sess' if r.get('prevSess') or r.get('mins') else 'cond'
+    return None
+
+
 # ---------------------------------------------------------------- 민정의 하루 기록 모으기
 def gather(day, upto=None):
-    """day 하루 동안 민정이 남긴 기록을 글로. upto(HH:MM)가 있으면 그 시각까지만"""
+    """day 하루 동안 민정이 남긴 기록을 글로. upto(HH:MM)가 있으면 그 시각까지만 · Record 단계대로 (비밀은 빼고, 알고만은 표시)"""
     out = []
+    lv = rec_levels()
 
     def ok_time(t):
         return not upto or not t or t <= upto
 
-    def add(title, lines):
+    def add(title, lines, key=None):
         lines = [l for l in lines if l]
+        if lines and key and lv(key) == 'off':
+            return
         if lines:
-            out.append(f'## {title}\n' + '\n'.join(lines))
+            out.append(f'## {title}{REC_KNOW if key and lv(key) == "know" else ""}\n' + '\n'.join(lines))
 
     mj = load('minjung/minjung.json', {})
     on = lambda arr: sorted([x for x in (arr or []) if isinstance(x, dict) and x.get('date') == day and ok_time(x.get('time'))],
                             key=lambda x: x.get('time') or '')
-    add('혼잣말', [f"- {x.get('time','')} {clip(x.get('text'), 300)}" for x in on(mj.get('lines'))])
-    add('일기', [f"- {x.get('time','')} {('['+x['title']+'] ') if x.get('title') else ''}{clip(x.get('body'), 1500)}" for x in on(mj.get('diary'))])
+    add('혼잣말', [f"- {x.get('time','')} {clip(x.get('text'), 300)}" for x in on(mj.get('lines'))], 'lines')
+    add('일기', [f"- {x.get('time','')} {('['+x['title']+'] ') if x.get('title') else ''}{clip(x.get('body'), 1500)}" for x in on(mj.get('diary'))], 'diary')
     slot_ko = {'breakfast': '아침', 'lunch': '점심', 'dinner': '저녁', 'snack': '간식', 'night': '야식'}
     type_ko = {'meal': '식사', 'mood': '기분', 'symptom': '증상', 'medicine': '약'}
+
+    # 식사: 끼니 시간대에 안 맞는 시각에 적은 건 (저녁에 아침·점심 등) 몰아서 적은 것 → 시각 빼고 '먹음'
+    meal_win = {'breakfast': (4, 12), 'lunch': (10, 16), 'dinner': (16, 24), 'night': (20, 29)}
+
+    def meal_late(x):
+        w, m = meal_win.get(x.get('slot')), re.match(r'(\d{1,2}):(\d{2})', str(x.get('time') or ''))
+        if not w or not m:
+            return False
+        h = int(m.group(1)) + int(m.group(2)) / 60
+        h = h + 24 if h < 5 and w[1] > 24 else h
+        return not (w[0] <= h < w[1])
 
     def cond(x):
         t = x.get('type')
         head = slot_ko.get(x.get('slot'), '식사') if t == 'meal' else type_ko.get(t, t or '')
         extra = [x.get('mood'), ', '.join(x.get('tags') or []), x.get('name'), clip(x.get('memo'), 200)]
+        if t == 'meal':
+            return (f"- {head} (먹음 · 나중에 몰아서 적음): " if meal_late(x) else f"- {x.get('time','')} {head} (먹음): ") + ' / '.join(e for e in extra if e)
         return f"- {x.get('time','')} {head}: " + ' / '.join(e for e in extra if e)
-    add('컨디션·식사', [cond(x) for x in on(mj.get('condition'))])
-    add('기력(HP, 1~5)', [f"- {x.get('time','')} {x.get('v')}" for x in on(mj.get('hp'))])
-    add('스킨케어', [f"- {x.get('time','')} {', '.join(x.get('steps') or [])}" for x in on(mj.get('beauty'))])
-    add('옷', ['- 오늘의 옷 사진을 남김' for _ in on(mj.get('outfit'))][:1])
+    add('컨디션·식사 (여기 적힌 끼니는 이미 먹은 거야 — 그 끼니를 먹었냐고 묻지 마)', [cond(x) for x in on(mj.get('condition'))], 'cond')
+    add('기력(HP, 1~5)', [f"- {x.get('time','')} {x.get('v')}" for x in on(mj.get('hp'))], 'hp')
+    add('스킨케어', [f"- {x.get('time','')} {', '.join(x.get('steps') or [])}" for x in on(mj.get('beauty'))], 'beauty')
+    add('옷', ['- 오늘의 옷 사진을 남김' for _ in on(mj.get('outfit'))][:1], 'outfit')
     qlog = (mj.get('quest_log') or {}).get(day) or {}
     qname = {q.get('id'): q.get('title') for q in mj.get('quests') or []}
     if isinstance(qlog, dict):
-        add('오늘의 퀘스트', [f"- {qname.get(k, k)}: {'완료' if v else '미완'}" for k, v in qlog.items()])
+        add('오늘의 퀘스트', [f"- {qname.get(k, k)}: {'완료' if v else '미완'}" for k, v in qlog.items()], 'quest')
 
     todos = load('data/todos.json', [])
     tl = []
@@ -157,18 +209,19 @@ def gather(day, upto=None):
         if t.get('target_date') == day or t.get('completed_date') == day:
             subs = [s.get('content') for s in t.get('subtasks') or [] if s.get('is_completed')]
             tl.append(f"- [{'x' if t.get('is_completed') else ' '}] {t.get('content')}" + (f" (한 것: {', '.join(subs)})" if subs else ''))
-    add('할 일', tl)
+    add('할 일', tl, 'todo')
 
-    cal = load('diary/calendar.json', {})
+    cal = cal_load()
     ev = [e for e in cal.get('events') or [] if (e.get('date') or '') <= day <= (e.get('endDate') or e.get('date') or '') and ok_time(e.get('start'))]
     ev.sort(key=lambda e: e.get('start') or '')
-    add('일정·활동(ATracker는 실제로 한 활동 기록)', [
-        f"- {(e.get('start','')+'~'+e.get('end','')) if e.get('start') else '종일'} [{e.get('cal')}] {e.get('title')}{'' if str(e.get('cal', '')).startswith('AT') else wtag(e)}"
-        + (f" ({clip(e['note'], 80)})" if e.get('note') and 'Hash ID' not in e['note'] else '') for e in ev])
+    evl = lambda e: (f"- {(e.get('start','')+'~'+e.get('end','')) if e.get('start') else '종일'} [{e.get('cal')}] {e.get('title')}{'' if str(e.get('cal', '')).startswith('AT') else wtag(e)}"
+                     + (f" ({clip(e['note'], 80)})" if e.get('note') and 'Hash ID' not in e['note'] else ''))
+    add('일정', [evl(e) for e in ev if not str(e.get('cal', '')).startswith('AT')], 'cal')
+    add('활동(ATracker: 실제로 한 활동 기록)', [evl(e) for e in ev if str(e.get('cal', '')).startswith('AT')], 'at')
 
     dy = load('diary/diary.json', {})
     d = (dy.get('days') or {}).get(day) or {}
-    dl = []
+    dl, ddl = [], []
     for k, v in d.items():
         if k in ('photo', 'thumb', 'sticker') or (isinstance(v, str) and v.startswith('diary/')):
             continue
@@ -181,22 +234,24 @@ def gather(day, upto=None):
         except (KeyError, ValueError):
             continue
         if 0 <= left <= 14:
-            dl.append(f"- D-{left if left else 'DAY'}: {dd.get('title')} ({dd['date']})")
-    add('다이어리', dl)
+            ddl.append(f"- D-{left if left else 'DAY'}: {dd.get('title')} ({dd['date']})")
+    add('다이어리', dl, 'dcell')
+    add('D-day', ddl, 'dday')
 
     memos = load('diary/memos.json', {})
     add('메모', [f"- {x.get('time','')} {('['+x['title']+'] ') if x.get('title') else ''}{clip(strip_html(x.get('html')), 600)}"
-               for x in memos.get('items') or [] if x.get('date') == day and ok_time(x.get('time'))])
+               for x in memos.get('items') or [] if x.get('date') == day and ok_time(x.get('time'))], 'memo')
 
     mh = load('myhome/myhome.json', {})
     objs = mh.get('objects') or {}
-    hl = []
+    hl, cl = [], []
     for oid, days in (mh.get('log') or {}).items():
         r = (days or {}).get(day)
         if r and r.get('count'):
             o = objs.get(oid) or {}
-            hl.append(f"- {o.get('name', oid)} {o.get('act','')} {r['count']}번" + (f" — {r['memo']}" if r.get('memo') else ''))
-    add('집안일', hl)
+            (cl if oid == 'cook' else hl).append(f"- {o.get('name', oid)} {o.get('act','')} {r['count']}번" + (f" — {r['memo']}" if r.get('memo') else ''))
+    add('집안일', hl, 'chore')
+    add('요리', cl, 'cook')
 
     # Status: 같이 한 일(■ 끝 줄의 시간) · 민정이 직접 남긴 하는 일 기록
     st = (load(STORE, {}) or {}).get('status') or {}
@@ -215,8 +270,8 @@ def gather(day, upto=None):
             sl.append(f"- {t.strftime('%H:%M')}부터 {r.get('name') or r['act']} ({r['act']}) {r['mins']}분 — 시온이랑 같이")
         elif r.get('src') not in ('record', 'myhome'):
             al.append(f"- {t.strftime('%H:%M')} {clip(r.get('text'), 80)}")
-    add('Status 같이 한 일', sl)
-    add('Status 하는 일 기록', al)
+    add('Status 같이 한 일', sl, 'sess')
+    add('Status 하는 일 기록', al, 'act')
     return '\n\n'.join(out)
 
 
@@ -263,7 +318,7 @@ def api_keys(first=None, paid_first=True):
     return out
 
 
-def gemini(models, system, prompt, max_tokens=4096, temperature=0.95, json_mode=False, think='high', key_first=None, fast=False, images=None, cat=None, cfg=None):
+def gemini(models, system, prompt, max_tokens=4096, temperature=0.95, json_mode=False, think='high', key_first=None, fast=False, images=None, cat=None, cfg=None, videos=None):
     """좋은 모델부터, 키를 차례로 써 봄. 한도가 차면(429) 다음 키로, 그 모델을 모든 키가 못 쓰면 다음 모델로"""
     note_of = lambda m: ''
     if cat and cfg is not None:   # 카테고리별 키·모델·생각 단계·유저 노트 (BANG → AI)
@@ -290,12 +345,15 @@ def gemini(models, system, prompt, max_tokens=4096, temperature=0.95, json_mode=
         sys.exit('GEMINI_API_KEY가 없어요. 저장소 Settings → Secrets and variables → Actions에 넣어 주세요.')
     body = {
         'systemInstruction': {'parts': [{'text': system}]},
-        'contents': [{'role': 'user', 'parts': [{'text': prompt}] + [{'inlineData': {'mimeType': m, 'data': d}} for m, d in images or []]}],
+        'contents': [{'role': 'user', 'parts': [{'text': prompt}] + [{'inlineData': {'mimeType': m, 'data': d}} for m, d in images or []]
+                      + [{'fileData': {'fileUri': u, 'mimeType': 'video/*'}, 'videoMetadata': {'endOffset': f'{YT_MAX_SEC}s'}} for u in videos or []]}],   # 유튜브: 앞 10분만
         'generationConfig': dict({'temperature': temperature, 'maxOutputTokens': max_tokens}, **gen),
         'safetySettings': SAFETY,
     }
     if json_mode:
         body['generationConfig']['responseMimeType'] = 'application/json'
+    if videos:
+        body['generationConfig']['mediaResolution'] = 'MEDIA_RESOLUTION_LOW'   # 영상은 낮은 화질로 (토큰 절약)
     # 생각(thinking)은 높게. 모델이 thinkingLevel 을 모르면 빼고 다시
     errors = []
     ask = ask_of(prompt)
@@ -435,7 +493,7 @@ def usage_reason(code, msg):
 
 
 # BANG → AI 칸에서 고치는 설정 (minjung/sion.json 의 ai)
-THINK_DEFAULT = {'chat': 'high', 'proactive': 'high', 'letter': 'high', 'reply': 'high', 'call': 'medium', 'status': 'medium', 'etc': 'medium', 'insta': 'medium', 'emo': 'low', 'tr': 'low', 'digest': 'medium'}
+THINK_DEFAULT = {'chat': 'high', 'proactive': 'high', 'letter': 'high', 'reply': 'high', 'call': 'medium', 'status': 'medium', 'etc': 'medium', 'insta': 'medium', 'emo': 'low', 'tr': 'low', 'digest': 'medium', 'view': 'medium'}
 THINK_LEVELS = ('low', 'medium', 'high')
 THINK_BUDGET = {'low': 1024, 'medium': 8192, 'high': 24576}   # gemini-2.x 용
 
@@ -477,7 +535,8 @@ def slot_on(cfg, slot):
 # 카테고리별 메인 키·모델 (BANG → AI → 카테고리별). 사이트 minjung.js 의 AI_CATS 와 같은 이름
 #   chat 메시지 답장·전화 뒤 메시지 · proactive 선톡·아침 알림·일정 알림 · letter 편지 · reply 편지 답글
 #   call 전화 · status Status(같이 있을 때 말 걸기 포함) · etc 기억 정리·운세 번역·영수증 · insta 인스타(insta.py)
-AI_CATS = ['chat', 'proactive', 'letter', 'reply', 'call', 'status', 'etc', 'insta', 'emo', 'tr', 'digest']   # digest 하루 결산 (기본: 무료 키만)   # tr 인스타 번역 (기본: 무료 키만)
+AI_CATS = ['chat', 'proactive', 'letter', 'reply', 'call', 'status', 'etc', 'insta', 'emo', 'tr', 'digest', 'view']   # view 시온의 민정 (한 단어 · 시온 일기)
+#   # digest 하루 결산 (기본: 무료 키만)   # tr 인스타 번역 (기본: 무료 키만)
 # emo 이모티콘 키워드 (기본: 무료 키만)
 LEGACY_KEY = {'call': ('call_key', '4'), 'status': ('status_key', '3')}   # 예전 '몇 번 키부터' 설정
 
@@ -754,6 +813,40 @@ def link_meta(u):
 CARD_SPLIT = re.compile(r'\(\s*(?:선물|송금|노래|영화|드라마|책|위치|일정|링크|글)\s*[:：]\s*[^()\n]+?\)')   # 말풍선 나눌 때 (투표는 안에 괄호가 있어서 빼고)
 
 
+SONG_JUNK = re.compile(r'karaoke|노래방|originally performed|in the style of|instrumental|\bmr\b|반주|cover|커버|tribute|lullaby|오르골|music box|remix|sped up|slowed', re.I)
+
+
+def song_pick(title, artist=''):
+    """iTunes 에서 그 노래 원곡 고르기: 제목 · 가수(한글 ↔ 영어 별명도) 맞는 것 · 노래방 · 커버 뒤로"""
+    nz = lambda x: re.sub(r"[\s\-_.·'’()\[\]]", '', str(x or '').lower())
+    names = {nz(artist)} if artist else set()
+    if artist:   # MusicBrainz 가수 별명 (방탄소년단 = BTS · 베스티 = BESTie)
+        try:
+            q = urllib.parse.quote(f'alias:"{artist}" OR artist:"{artist}"')
+            req = urllib.request.Request(f'https://musicbrainz.org/ws/2/artist?fmt=json&limit=3&query={q}', headers={'User-Agent': 'white-site/1.0 (personal)', 'Accept': 'application/json'})
+            with urllib.request.urlopen(req, timeout=10) as r:
+                for a in json.loads(r.read().decode()).get('artists') or []:
+                    ns = [a.get('name'), a.get('sort-name')] + [x.get('name') for x in a.get('aliases') or []]
+                    if any(nz(n) == nz(artist) for n in ns if n):
+                        names |= {nz(n) for n in ns if n}
+        except Exception as e:
+            print(f'[가수 별명 못 찾음] {e}')
+    hits = []
+    for term in dict.fromkeys([f'{title} {artist}'.strip(), title]):
+        try:
+            with urllib.request.urlopen(f'https://itunes.apple.com/search?term={urllib.parse.quote(term)}&media=music&entity=song&limit=15&country=KR', timeout=15) as r:
+                hits += json.loads(r.read().decode('utf-8')).get('results') or []
+        except Exception as e:
+            print(f'[노래 찾기] {e}')
+    def sc(h):
+        t, a = nz(h.get('trackName')), nz(h.get('artistName'))
+        v = (60 if t == nz(title) else 15 if nz(title) in t else 0)
+        v += 80 if a and any(n and (n in a or a in n) for n in names) else 0
+        v -= 120 if SONG_JUNK.search(' '.join(str(h.get(k) or '') for k in ('trackName', 'collectionName', 'artistName'))) else 0
+        return v
+    return max(hits, key=sc) if hits else None
+
+
 def card_of(t):
     """시온 말풍선 '(노래: 제목 - 가수)' → 카드 (노래는 iTunes 에서 앨범 그림 · 미리듣기)"""
     m = CARD_RE.fullmatch((slash_card(t) or t).strip())
@@ -792,9 +885,7 @@ def card_of(t):
         c['t'], c['a'] = [x.strip() for x in v.split(' - ', 1)]
     if k == 'music':
         try:
-            q = urllib.parse.quote(f"{c['t']} {c.get('a', '')}".strip())
-            with urllib.request.urlopen(f'https://itunes.apple.com/search?term={q}&media=music&entity=song&limit=1&country=KR', timeout=15) as r:
-                hit = (json.loads(r.read().decode('utf-8')).get('results') or [None])[0]
+            hit = song_pick(c['t'], c.get('a', ''))
             if hit:
                 c.update({'t': hit.get('trackName') or c['t'], 'a': hit.get('artistName') or c.get('a', ''),
                           'art': (hit.get('artworkUrl100') or '').replace('100x100', '300x300'), 'pv': hit.get('previewUrl') or ''})
@@ -1102,8 +1193,17 @@ def photo_rule(cfg, proactive=False):
 # 민정 반응 = fav(❤️) 또는 rm · 시온 반응 = rs (시온이 가끔 민정 말에 닮)
 REACTS = ['❤️', '👍', '😆', '😮', '😢', '🥺']
 REACT_RULE = ('- 민정의 방금 말이 정말 마음에 닿을 때만, 아주 가끔(답장 네다섯 번에 한 번 이하) 카톡 공감처럼 그 말풍선에 이모티콘 하나를 달 수 있어. '
-              '고를 수 있는 것: ' + ' '.join(REACTS) + ' (❤️ 사랑스러움·고마움 · 👍 잘했어·좋아 · 😆 웃김 · 😮 놀람 · 😢 슬픔·안쓰러움 · 🥺 귀여움·애틋함). '
               '안 달아도 돼. 달아도 답장은 평소처럼 해.')
+REACT_DESC = {'❤️': '사랑스러움·고마움', '👍': '잘했어·좋아', '😆': '웃김', '😮': '놀람', '😢': '슬픔·안쓰러움', '🥺': '귀여움·애틋함'}
+
+
+def reacts_load(cfg):
+    """공감 목록: 메시지 → 채팅방 설정에서 고친 것 (sion.json reacts) · 없으면 기본 6개"""
+    lst = [str(x).strip() for x in ((cfg or {}).get('reacts') or []) if str(x).strip()]
+    if lst:
+        REACTS[:] = list(dict.fromkeys(lst))[:12]
+
+
 REACT_WORDS = {'♥': '❤️', '♡': '❤️', '❤': '❤️', '하트': '❤️', '좋아요': '👍', '웃': '😆', '놀람': '😮', '슬픔': '😢', '애틋': '🥺'}
 
 
@@ -1120,8 +1220,43 @@ def react_ok(rows):
     return random.random() < REACT_CHANCE
 
 
-def react_rule(cfg):
-    return P(cfg, 'react', REACT_RULE)
+# 답하는 방식 (메시지 · 대화): 평소 답장 / 이모티콘만 / 공감만 / 읽씹 / 안 읽음 — 시온 마음대로
+REPLY_MODES = ('talk', 'emo', 'react', 'seen', 'unread')
+REPLY_FREE = ('- 답하는 방식은 시온 마음대로 골라 (지금 기분 · 상황 · 민정 말에 맞게). 대부분은 평소처럼 말로 답하고, 가끔만 다르게 — 매번 같은 방식은 말고.\n'
+              '- 이모티콘만: 말 대신 그림 하나로 충분할 때 (장난 · 애정 표현 · 대충 대답)\n'
+              '- 공감만: 따로 할 말은 없지만 마음은 표시하고 싶을 때\n'
+              '- 읽씹: 바빠서 · 삐져서 · 할 말이 없어서 · 장난으로\n'
+              '- 안 읽음: 자는 중 · 일하는 중 · 폰을 안 볼 때')
+REPLY_NAMES = {'talk': '말로 답장', 'emo': '이모티콘만', 'react': '공감만', 'seen': '읽고 답 안 함', 'unread': '못 봄(안 읽음)'}
+
+
+def reply_opts(store, cfg, where):
+    """이번에 고를 수 있는 방식: 이모티콘이 없으면 emo 빼고 · 바로 전에 읽씹/안 읽음 했으면 또 하지 않게"""
+    last = ((store.get('reply_mode') or {}).get(where) or {}).get('m')
+    return [m for m in REPLY_MODES if not (m == 'emo' and not emoticons(cfg)) and not (m in ('seen', 'unread') and last in ('seen', 'unread'))]
+
+
+def reply_rule(cfg, opts, store, where, how):
+    last = ((store.get('reply_mode') or {}).get(where) or {}).get('m')
+    prev = {'seen': '지난번 민정 말엔 시온이 읽고 답을 안 했어 (읽씹). ', 'unread': '지난번 민정 말은 시온이 못 봤어 (안 읽음 · 지금 몰아서 봄). ',
+            'emo': '지난번엔 이모티콘만 보냈어. ', 'react': '지난번엔 공감만 달았어. '}.get(last, '')
+    rule = P(cfg, 'reply_free', REPLY_FREE)
+    return (f"{rule}\n  {prev}" + ' · '.join(f'{m}={REPLY_NAMES[m]}' for m in opts)
+            + f"\n  (emo=말 없이 이모티콘 하나만 · react=말 없이 공감만 (고를 수 있는 것: {' '.join(REACTS)}) · seen=읽음 표시만 남고 답 없음 · unread='1' 그대로)\n  {how}")
+
+
+def reply_mode_of(v, opts):
+    t = str(v or '').strip().lower()
+    for m in REPLY_MODES:
+        if m in t and m in opts:
+            return m
+    ko = {'읽씹': 'seen', '안읽': 'unread', '안 읽': 'unread', '못 봄': 'unread', '공감': 'react', '이모티콘': 'emo'}
+    return next((m for w, m in ko.items() if w in t and m in opts), 'talk')
+
+
+def react_rule(cfg):   # 프롬프트(글) + 지금 공감 목록 (채팅방 설정)
+    return (P(cfg, 'react', REACT_RULE) + '\n  고를 수 있는 공감: '
+            + ' · '.join(f'{e} {REACT_DESC[e]}' if e in REACT_DESC else e for e in REACTS))
 
 
 def react_of(v):
@@ -1396,7 +1531,7 @@ def upcoming(day, days=3):
     d0 = datetime.strptime(day, '%Y-%m-%d').date()
     keys = [(d0 + timedelta(days=i)).isoformat() for i in range(1, days + 1)]
     out = []
-    cal = load('diary/calendar.json', {})
+    cal = cal_load()
     for e in sorted(cal.get('events') or [], key=lambda e: (e.get('date') or '', e.get('start') or '')):
         if (e.get('date') in keys) and not str(e.get('cal', '')).startswith('AT'):
             out.append(f"- {e['date'][5:]} {e.get('start') or '종일'} {e.get('title')}{wtag(e)}")
@@ -1425,7 +1560,7 @@ def trip_on(day):
     - 여러 날에 걸친 일정(캠핑 1박 등) → 그 기간
     - 가는 비행기와 돌아오는 비행기(2주 안) → 그 사이
     - 하루짜리 일정 → 그날 (할 일 · 다이어리에 적힌 것도)"""
-    cal = load('diary/calendar.json', {})
+    cal = cal_load()
     evs = [e for e in cal.get('events') or [] if not str(e.get('cal', '')).startswith('AT') and TRIP_KW.search(str(e.get('title', '')))]
     for e in evs:
         if (e.get('date') or '') <= day <= (e.get('endDate') or e.get('date') or ''):
@@ -1520,7 +1655,7 @@ def fortune(day):
 
 
 def schedule_today(day):
-    cal = load('diary/calendar.json', {})
+    cal = cal_load()
     ev = [e for e in cal.get('events') or [] if (e.get('date') or '') <= day <= (e.get('endDate') or e.get('date') or '')
           and not str(e.get('cal', '')).startswith('AT')]
     ev.sort(key=lambda e: e.get('start') or '')
@@ -1709,7 +1844,7 @@ def day_talk(store, day, start=None, end=None):
         for x in c.get('lines') or []:
             t = kst_of(x.get('at') or c.get('at'))
             if _in(t) and x.get('text'):
-                rows.append((t, f"(통화) {who(x)}: {clip(x['text'], 300)}"))
+                rows.append((t, f"(통화) {who(x)}: {tone_of(x)}{clip(x['text'], 300)}"))
     rows.sort(key=lambda x: x[0])
     return '\n'.join(f"[{t.strftime('%H:%M')}] {line}" for t, line in rows)
 
@@ -1767,6 +1902,49 @@ def src_marks(convo, rec):
     """결산 재료 줄마다 짧은 지문 — 나중에 민정이 지우거나 고친 줄을 찾으려고 (forget_pass)"""
     import hashlib
     return sorted({hashlib.md5(l.strip().encode()).hexdigest()[:5] for l in f'{convo}\n{rec}'.split('\n') if l.strip() and not l.startswith('## ')})
+
+
+VIEW_DEF = ('- 하시온이 하루를 마치고 혼자 쓰는 비밀 일기. 주인공은 민정 — 오늘 민정을 보며 느낀 것, 알게 된 것, 귀여웠던 것, 걱정되는 것, 서운했던 것까지 솔직하게.\n'
+            '- 민정한테 보내는 글이 아니야 (민정이 볼 줄 모르고 씀). 그래서 평소보다 속마음이 더 드러나도 돼. 시온 말투 그대로 1인칭.\n'
+            '- 있었던 일을 나열하지 말고, 한두 장면을 골라 그때 민정이 어땠는지 · 시온 마음이 어땠는지 위주로. 6~12문장.\n'
+            '- 한 단어: 지금 시온에게 민정은 어떤 존재인지 딱 한 단어 (명사 · 별명 · 비유 다 됨, 예: 햇볕, 고양이, 숙제, 내 전부). 오늘 일로 조금씩 바뀌어도 됨.')
+
+
+def make_view(store, cfg, day, force=False):
+    """시온의 민정: 그날 시온이 민정을 보고 쓴 일기 + 지금 민정은 한 단어 (Log → 시온의 민정)"""
+    v = store.get('view') or {}
+    if day in (v.get('days') or {}) and not force:
+        print(f'{day} 시온 일기는 이미 있어요.')
+        return None
+    dg = ((store.get('days') or {}).get(day) or {}).get('text') or ''
+    if not dg:
+        start, end, _ = day_span(store, cfg, day)
+        dg = clip(day_talk(store, day, start, end), 6000)
+    rec = clip(gather(day), 2000)
+    if not dg.strip() and not rec.strip():
+        print(f'{day} 은 기록이 없어서 시온 일기 안 씀')
+        return None
+    past = [(k, x) for k, x in sorted((v.get('days') or {}).items()) if k < day][-7:]
+    prev = '\n'.join(f"- {k}: {x.get('word', '')}" for k, x in past) or '(처음)'
+    last_txt = clip(past[-1][1].get('text', ''), 600) if past else ''
+    prompt = (f"{date_label(day)} 하루가 끝났어.\n\n"
+              f"# 쓰는 법\n{P(cfg, 'view', VIEW_DEF)}\n\n"
+              f"# 기억\n{memory(store)}\n\n"
+              f"# 오늘 민정과 있었던 일 (메시지 · 대화 · 통화)\n{dg or '(오늘은 거의 말 못 함)'}\n\n"
+              f"# 오늘 민정의 기록\n{rec or '(없음)'}\n\n"
+              f"# 지난 한 단어 (최근 순서대로)\n{prev}\n"
+              + (f"\n# 어제 쓴 일기 (같은 말 되풀이 금지)\n{last_txt}\n" if last_txt else '')
+              + '\nJSON 으로만: {"word": "한 단어", "why": "왜 그 단어인지 한 줄 (시온 말투)", "text": "일기 본문"}')
+    out, model = gemini(cfg['models']['letter'], system_prompt(cfg), prompt, max_tokens=4096, json_mode=True, cat='view', cfg=cfg)
+    try:
+        j = json.loads(re.sub(r'^```(?:json)?|```$', '', out.strip()).strip())
+    except ValueError:
+        print('[시온 일기] JSON 아님')
+        return None
+    word, text = str(j.get('word') or '').strip()[:20], str(j.get('text') or '').strip()
+    if not word or not text:
+        return None
+    return {'view': {'date': day, 'word': word, 'why': clip(str(j.get('why') or '').strip(), 120), 'text': text, 'at': stamp(), 'model': model}}
 
 
 def make_digest(store, cfg, day, force):
@@ -1965,7 +2143,7 @@ def together():
 
 def mj_at_work(st=None):
     """캘린더에 지금 알바(출근·근무) 일정 — Status 와 같게: 직접 고른 위치가 알바 시작보다 나중이면 그게 먼저"""
-    cal = load('diary/calendar.json', {}) or {}
+    cal = cal_load() or {}
     t, pad = now(), timedelta(minutes=10)
     for e in cal.get('events') or []:
         if e.get('allDay') or not e.get('start') or str(e.get('cal', '')).startswith('AT'):
@@ -2128,7 +2306,7 @@ def due_events(store, t, cfg=None):
     """앞으로 REMIND_AHEAD 분 안에 '5분 전'이 오는 일정 (아직 알리지 않은 것)"""
     day = t.strftime('%Y-%m-%d')
     done = set(store.get('reminded') or [])
-    cal = load('diary/calendar.json', {})
+    cal = cal_load()
     out = []
     soon = lambda f: f > t and (f - t).total_seconds() <= REMIND_AHEAD * 60
     for e in cal.get('events') or []:
@@ -2160,6 +2338,32 @@ def due_events(store, t, cfg=None):
     return sorted(out, key=lambda x: x[0])
 
 
+END_SAID_RE = re.compile(r'끝났|끝남|끝냈|끝내고|마쳤|마치고|마침|퇴근|하교|끝[!~.ㅎ]|탈출|해방|다\s?했|나왔어|나와요|일찍\s?끝')
+
+
+def end_known(store, group, day):
+    """일정 '끝났어요?' 보낼 필요 없는지: 민정이 일정 시작 뒤로 끝났다고 이미 말함 · 아니면 방금(20분 안) 대화 중이라 그 흐름에서 이미 얘기함"""
+    def at_of(v):
+        try:
+            return datetime.fromisoformat(str(v)).astimezone(KST)
+        except ValueError:
+            return None
+    starts = []
+    for _, _, _, e in group:
+        try:
+            starts.append(datetime.strptime(day + ' ' + str(e.get('start') or '')[:5], '%Y-%m-%d %H:%M').replace(tzinfo=KST))
+        except ValueError:
+            pass
+    since = min(starts) if starts else now() - timedelta(hours=3)
+    mine = [r for r in list(store.get('chat') or []) + list((store.get('status') or {}).get('talk') or [])
+            if r.get('from') == 'me' and not r.get('src') and r.get('kind') in (None,) and at_of(r.get('at')) and at_of(r.get('at')) >= since]
+    if any(END_SAID_RE.search(str(r.get('text') or '')) for r in mine):
+        return '민정이 이미 끝났다고 말함'
+    if any(at_of(r.get('at')) >= now() - timedelta(minutes=20) for r in mine):
+        return '방금 대화 중 (그 흐름에서 얘기함)'
+    return ''
+
+
 def make_remind(store, cfg):
     """정해진 시각까지 기다렸다가 딱 맞춰 메시지: 일정 n분 전 · 일정 끝나고 "끝났어요?" · 기념일 자정 (15분 안에 이어지는 건 한 번에)"""
     due = due_events(store, now(), cfg)
@@ -2177,9 +2381,12 @@ def make_remind(store, cfg):
         head = (f"지금은 {date_label(day)} 00:00 — 자정이 막 지났어. 오늘은 {sp}. 날짜가 바뀌자마자 누구보다 먼저 보내는 메시지야.\n"
                 f"{P(cfg, 'midnight', '자정 땡 하자마자 보내는 진심. 생일이면 제일 먼저 축하하고 싶었던 마음, 기념일이면 둘이 지나온 날. 기억에 있는 둘만의 일을 하나 꺼내도 좋아. 말풍선 2~4개.')}\n")
         rule, nb, slot = photo_rule(cfg, True), 4, 'midnight'
+    elif kind == 'end' and end_known(store, group, day):   # 이미 끝난 걸 아는데 또 '끝났어요?' 묻지 않게
+        print(f"일정 끝 메시지 생략: {end_known(store, group, day)}")
+        return {'reminded': [k for _, k, _, _ in group]}
     elif kind == 'end':
         lines = '\n'.join(f"- {e.get('start', '')[:5]}~{e.get('end', '')[:5]} {e.get('title')}{note(e)}" for _, _, _, e in group)
-        head = (f"민정의 일정이 방금 끝났어. 끝나는 시각에 맞춰 먼저 연락하는 거야.\n# 방금 끝난 일정\n{lines}\n\n"
+        head = (f"민정의 일정이 방금 끝났어. 끝나는 시각에 맞춰 먼저 연락하는 거야. (아래 최근 메시지에 민정이 이미 끝났다거나 그 일 얘기를 했으면 처음 듣는 것처럼 끝났냐고 묻지 말고 이어서 말해)\n# 방금 끝난 일정\n{lines}\n\n"
                 f"{P(cfg, 'after', '끝났어요? 하고 먼저 묻는 말. 시험·면접·발표처럼 힘든 일이면 수고했다는 마음과 어땠는지 궁금함, 평범한 일이면 가볍게. 결과를 단정하지 말고.')}\n")
         rule, nb, slot = '- 말풍선 1~3개. 말풍선마다 줄을 바꿔. 메시지 본문만.\n' + CARD_RULE, 3, 'after'
     else:
@@ -2249,6 +2456,74 @@ def nudge_plan(store, cfg, t, wx):
     return None
 
 
+def tone_of(r):
+    """통화 내 말 톤 (통화 화면 톤 칩): '(속삭이며) '"""
+    t = str(r.get('tone') or '').strip() if r.get('from') == 'me' else ''
+    return f'({t[:20]}) ' if t else ''
+
+
+def ai_paused(cfg, t=None):
+    """AI 카테고리 → AI 탭 맨 아래 '멈추기': sion.json ai_pause {on, from, until} (ISO · 비면 끝 없음)"""
+    p = (cfg or {}).get('ai_pause') or {}
+    if not p.get('on'):
+        return False
+    t = (t or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    try:
+        f = datetime.fromisoformat(str(p['from']).replace('Z', '+00:00')) if p.get('from') else None
+        u = datetime.fromisoformat(str(p['until']).replace('Z', '+00:00')) if p.get('until') else None
+    except ValueError:
+        return True
+    return (not f or f <= t) and (not u or t < u)
+
+
+def pending_reply(store, cfg, t, lo=3, hi=6 * 60):
+    """민정이 보낸 말 중 아직 답 안 온 것 → {'chat', 'status'} (마지막 내 말이 lo~hi 분 전일 때만)"""
+    def age(r):
+        try:
+            return (t - datetime.fromisoformat(str(r.get('at'))).astimezone(KST)).total_seconds() / 60
+        except ValueError:
+            return -1
+    out = set()
+    chat = [r for r in store.get('chat') or [] if r.get('kind') != 'call']
+    rm = (store.get('reply_mode') or {}).get('chat') or {}
+    chose = chat and str(rm.get('at') or '') >= str(chat[-1].get('at')) and (
+        rm.get('m') in ('seen', 'react') or (rm.get('m') == 'unread' and 0 <= age(rm) < 30))   # 시온이 일부러 읽씹 · 공감만 · (잠깐) 안 읽음 고른 것
+    if chat and chat[-1].get('from') == 'me' and lo <= age(chat[-1]) <= hi and not chose:
+        out.add('chat')
+    st = store.get('status') or {}
+    rlv = rec_levels(cfg)
+    says = [r for r in st.get('talk') or [] if (r.get('kind') in (None, 'line') or r.get('src') in ('myhome', 'record'))
+            and not (r.get('from') == 'me' and rec_key(r) and rlv(rec_key(r)) != 'now')]   # make_status 가 반응하는 것과 같게
+    last, si = (says[-1] if says else None), (st.get('sion') or {})
+    if (last and last.get('from') == 'me' and lo <= age(last) <= hi
+            and si.get('re') != last.get('id') and str(si.get('at') or '') < str(last.get('at'))):
+        out.add('status')
+    return out
+
+
+def unanswered_reply(store, cfg, t):
+    """민정이 보낸 말에 답이 안 온 채로 남아 있으면 (사이트가 답장을 부르기 전에 앱을 닫음) 서버가 대신 답장"""
+    out = {}
+    need = pending_reply(store, cfg, t)
+    if 'chat' in need:
+        print('[못 간 답장] 메시지')
+        try:
+            out = make_chat(store, cfg) or {}   # 사진 · 이모티콘 마무리는 main 의 finish_chat 이 한 번
+        except SystemExit as e:
+            print(f'[못 간 답장 실패] {e}')
+    if 'status' in need:
+        print('[못 간 답장] 대화 · Status')
+        try:
+            for k, v in (make_status(store, cfg) or {}).items():
+                if isinstance(v, list):
+                    out.setdefault(k, []).extend(v)
+                else:
+                    out[k] = v
+        except SystemExit as e:
+            print(f'[못 간 대화 답 실패] {e}')
+    return out
+
+
 def make_tick(store, cfg):
     """30분마다: 날씨 확인 + (오늘 알림이 없으면 8시 이후 만들기) + 시간 창 안에서 랜덤하게 선톡 하나"""
     import random
@@ -2263,6 +2538,12 @@ def make_tick(store, cfg):
     w = make_weather(store, cfg)
     if w:
         patch.update(w)
+    # 웹앱을 닫아서 답장 부르기가 못 간 말: 3분 넘게 답 없는 메시지 · 대화가 있으면 여기서 대신 답함
+    for k, v in (unanswered_reply(store, cfg, t) or {}).items():
+        if isinstance(v, list):
+            patch.setdefault(k, []).extend(v)
+        else:
+            patch[k] = v
     # 밤 11시~새벽 5시: 그날 다이어리 영수증 한 줄 코멘트가 아직 없으면 남김
     if h >= 23 or h < 5:
         try:
@@ -2281,6 +2562,16 @@ def make_tick(store, cfg):
                     patch.update(dg)
             except SystemExit as e:
                 print(f'[하루 결산 실패] {e}')
+        # 결산이 생긴 날: 시온의 민정 (한 단어 · 시온 일기)
+        if (yday in (store.get('days') or {}) or (patch.get('digest') or {}).get('date') == yday) and yday not in ((store.get('view') or {}).get('days') or {}):
+            if patch.get('digest'):
+                store.setdefault('days', {})[yday] = patch['digest']
+            try:
+                vw = make_view(store, cfg, yday)
+                if vw:
+                    patch.update(vw)
+            except SystemExit as e:
+                print(f'[시온 일기 실패] {e}')
     # 지운 건 기억 안 함: 지우거나 고친 메시지 · 대화 · 기록이 있으면 그날 결산 · 기억 · 연표에서도 빼기
     if 'digest' not in patch and 'memory' not in patch:
         try:
@@ -2544,6 +2835,169 @@ def parse_json(text, kind):
 
 
 # ---------------------------------------------------------------- 내 메시지에 답장
+# 유튜브: 민정이 보낸 영상 링크 → 시온이 직접 봄 (Gemini 가 유튜브 링크를 영상으로 읽음) · 메시지 = 각자 보고 반응 · 대화 = 옆에서 같이 봄
+YT_RE = re.compile(r'https?://(?:www\.|m\.|music\.)?(?:youtube\.com/(?:watch\?[^\s)]*?v=|shorts/|live/|embed/)|youtu\.be/)([\w-]{11})')
+YT_MAX_SEC = 600
+
+
+def new_videos(rows):
+    """마지막 시온 말 뒤로 민정이 보낸 유튜브 → [(주소, 제목 · 채널)] (하나만)"""
+    for r in reversed(rows):
+        if r.get('from') == 'ai':
+            break
+        c = r.get('card') or {}
+        m = YT_RE.search(' '.join(str(x) for x in (r.get('text'), c.get('t'), c.get('u')) if x))
+        if m:
+            url = f'https://www.youtube.com/watch?v={m.group(1)}'
+            info = ''
+            try:
+                q = urllib.parse.quote(url, safe='')
+                with urllib.request.urlopen(f'https://www.youtube.com/oembed?url={q}&format=json', timeout=10) as f:
+                    o = json.loads(f.read().decode())
+                info = f"{o.get('title', '')} · {o.get('author_name', '')}".strip(' ·')
+            except Exception as e:
+                print(f'[유튜브 제목 못 읽음] {e}')
+            return [(url, info)]
+    return []
+
+
+# 링크 읽기: X(트위터) 글 · 사진, 그 밖 사이트는 제목 · 설명 · 본문 앞부분 · 대표 그림 (인스타처럼 로그인 벽이면 보이는 만큼만)
+URL_RE = re.compile(r'https?://[^\s)\]>"\'<]+')
+LINK_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36'
+
+
+def _fetch(url, limit=1500000, timeout=12, accept='*/*'):
+    req = urllib.request.Request(url, headers={'User-Agent': LINK_UA, 'Accept': accept, 'Accept-Language': 'ko,en;q=0.8'})
+    with urllib.request.urlopen(req, timeout=timeout) as f:
+        return f.read(limit), f.headers.get_content_type(), f.headers.get_content_charset() or '', f.geturl()
+
+
+def _img_b64(url):
+    import base64
+    try:
+        b, ct, _, _ = _fetch(url, 4000000)
+        if ct.startswith('image/') and ct in ('image/jpeg', 'image/png', 'image/webp') and len(b) < 4000000:
+            return (ct, base64.b64encode(b).decode())
+    except Exception as e:
+        print(f'[링크 그림 못 받음] {e}')
+    return None
+
+
+def _untag(h):
+    h = re.sub(r'(?is)<(script|style|noscript|svg|nav|footer|header)[^>]*>.*?</\1>', ' ', h)
+    h = re.sub(r'(?s)<[^>]+>', ' ', h)
+    return re.sub(r'\s+', ' ', html.unescape(h)).strip()
+
+
+def x_info(url):
+    """X 글 → (글, [그림 주소])"""
+    m = re.search(r'(?:x|twitter)\.com/[^/]+/status(?:es)?/(\d+)', url)
+    if not m:
+        return None
+    try:   # 공개 트윗 읽기 (FxTwitter API: 글 · 사진 · 인용)
+        b, _, _, _ = _fetch(f'https://api.fxtwitter.com/status/{m.group(1)}', accept='application/json')
+        t = (json.loads(b.decode()) or {}).get('tweet') or {}
+        if t.get('text') is not None:
+            au = t.get('author') or {}
+            q = t.get('quote') or {}
+            txt = f"X @{au.get('screen_name', '')} ({au.get('name', '')}): {t.get('text', '')}"
+            if q.get('text'):
+                txt += f"\n  (인용한 글 @{(q.get('author') or {}).get('screen_name', '')}: {q['text']})"
+            pics = [x.get('url') for x in ((t.get('media') or {}).get('photos') or []) if x.get('url')]
+            vids = [x.get('thumbnail_url') for x in ((t.get('media') or {}).get('videos') or []) if x.get('thumbnail_url')]
+            if vids:
+                txt += ' (영상 첨부 — 대표 장면만 보임)'
+            return txt, (pics + vids)[:2]
+    except Exception as e:
+        print(f'[X 글 못 읽음 · oEmbed 로] {e}')
+    try:   # 공식 oEmbed (글만)
+        q = urllib.parse.quote(url, safe='')
+        b, _, _, _ = _fetch(f'https://publish.twitter.com/oembed?url={q}&omit_script=1', accept='application/json')
+        o = json.loads(b.decode())
+        return f"X {o.get('author_name', '')}: {_untag(o.get('html', ''))[:800]}", []
+    except Exception as e:
+        print(f'[X oEmbed 못 읽음] {e}')
+    return None
+
+
+def page_info(url):
+    """일반 페이지 → (제목 · 설명 · 본문 앞부분, [대표 그림])"""
+    try:
+        b, ct, cs, final = _fetch(url, accept='text/html,*/*')
+    except Exception as e:
+        print(f'[링크 못 열림] {url}: {e}')
+        return None
+    if ct.startswith('image/'):
+        return f'(그림 링크) {url}', [url]
+    if 'html' not in ct and 'text' not in ct:
+        return None
+    h = b.decode(cs or 'utf-8', 'replace')
+    if not cs:
+        mc = re.search(r'(?i)<meta[^>]+charset=["\']?([\w-]+)', h[:3000])
+        if mc and mc.group(1).lower() not in ('utf-8', 'utf8'):
+            try:
+                h = b.decode(mc.group(1), 'replace')
+            except LookupError:
+                pass
+    def meta(*names):
+        for n in names:
+            m = (re.search(r'(?is)<meta[^>]+(?:property|name)=["\']' + re.escape(n) + r'["\'][^>]*content=["\']([^"\']*)', h)
+                 or re.search(r'(?is)<meta[^>]+content=["\']([^"\']*)["\'][^>]*(?:property|name)=["\']' + re.escape(n) + r'["\']', h))
+            if m and m.group(1).strip():
+                return html.unescape(m.group(1).strip())
+        return ''
+    title = meta('og:title', 'twitter:title') or _untag((re.search(r'(?is)<title[^>]*>(.*?)</title>', h) or [None, ''])[1])
+    desc = meta('og:description', 'twitter:description', 'description')
+    site = meta('og:site_name') or urllib.parse.urlparse(final).netloc.replace('www.', '')
+    body = _untag((re.search(r'(?is)<(article|main)[^>]*>(.*?)</\1>', h) or [None, None, h])[2])
+    img = meta('og:image', 'twitter:image')
+    if img and img.startswith('/'):
+        img = urllib.parse.urljoin(final, img)
+    txt = f'{site}: {title}' + (f'\n  설명: {desc[:400]}' if desc else '') + (f'\n  본문 앞부분: {body[:1200]}' if len(body) > 80 else '')
+    return txt, [img] if img else []
+
+
+def new_links(rows, n=2):
+    """마지막 시온 말 뒤로 민정이 보낸 링크 (유튜브 빼고) → (내용 글, [(mime, b64) 그림])"""
+    urls = []
+    for r in reversed(rows):
+        if r.get('from') == 'ai':
+            break
+        c = r.get('card') or {}
+        for u in URL_RE.findall(' '.join(str(x) for x in (r.get('text'), c.get('t'), c.get('u')) if x)):
+            u = u.rstrip('.,!?…')
+            if not YT_RE.search(u) and u not in urls:
+                urls.append(u)
+    urls = list(reversed(urls))[-n:]
+    if not urls:
+        return '', []
+    out, pics = [], []
+    for u in urls:
+        got = x_info(u) if re.search(r'//(?:www\.|mobile\.)?(?:x|twitter)\.com/', u) else None
+        got = got or page_info(u)
+        if not got:
+            out.append(f'- {u}: (안 열려서 내용은 못 봤어)')
+            continue
+        txt, ims = got
+        out.append(f'- {u}\n  {txt}')
+        for im in ims[:1]:
+            b = _img_b64(im)
+            if b:
+                pics.append(b)
+        print(f'[링크] {txt[:80]}')
+    return '\n'.join(out), pics[:2]
+
+
+def gemini_yt(*a, videos=None, **k):
+    """영상 같이 넣어 보고, 안 되면(영상 못 읽음 · 비공개 등) 영상 없이"""
+    if videos:
+        try:
+            return gemini(*a, videos=videos, **k)
+        except (SystemExit, Exception) as e:
+            print(f'[유튜브 영상 못 봄 → 제목만] {e}')
+    return gemini(*a, **k)
+
+
 def new_photos(chat, limit=3):
     """마지막 시온 말 뒤로 민정이 보낸 사진들 → (mime, base64)"""
     import base64
@@ -2574,22 +3028,73 @@ def xlock_accs(store):
     xl = store.get('xlock') or {}
     accs = [a for a in xl.get('accs') or [] if isinstance(a, dict) and a.get('ct')]
     if not accs and xl.get('ct'):
-        accs = [{'id': 'a0', 'handle': '', 'ct': xl['ct'], 'cond': xl.get('cond') or '', 'at': xl.get('at'), 'last': xl.get('last')}]
+        accs = [{'id': 'a0', 'handle': '', 'ct': xl['ct'], 'cond': xl.get('cond') or '', 'at': xl.get('at'), 'last': xl.get('last'), 'seen': xl.get('seen')}]
     return accs
+
+
+def xl_seen(a):
+    """그 계정 비번 쪽지를 민정이 열어 본 때 전부 (예전엔 last 하나만)"""
+    l = [x for x in a.get('seen') or [] if x]
+    if a.get('last') and a['last'] not in l:
+        l.append(a['last'])
+    return sorted(l)
 
 
 def xlock_on(store):
     return bool((store.get('xlock') or {}).get('pub') and xlock_accs(store))
 
 
+def xlock_pend(store):
+    """아직 안 열어 본 쪽지들 (계정마다 하나씩 · 예전 rv 하나짜리도)"""
+    xl = store.get('xlock') or {}
+    out = [r for r in (xl.get('rvs') or {}).values() if isinstance(r, dict) and r.get('ct')]
+    if (xl.get('rv') or {}).get('ct'):
+        out.append(xl['rv'])
+    return out
+
+
+def xlock_reveal_many(store, wants):
+    """여러 계정 쪽지 한 번에: '@a, @b' · ['@a', '@b'] · true → 쪽지 목록"""
+    if isinstance(wants, (list, tuple)):
+        ws = [str(w) for w in wants]
+    else:
+        t = str(wants or '').strip()
+        ws = [w.strip() for w in re.split(r'[,，·/]+', t) if w.strip()] or ['']
+        if len(ws) == 1 and len(re.findall(r'@[\w.]+', t)) > 1:   # "@a @b" 처럼 띄어쓰기로만
+            ws = re.findall(r'@[\w.]+', t)
+    out, seen = [], set()
+    for w in ws:
+        rv = xlock_reveal(store, w, skip=seen)
+        if rv:
+            seen.add(rv['acc'])
+            out.append(rv)
+    return out
+
+
+def xlock_label(accs, a):
+    """프롬프트에 보이는 계정 이름 — @아이디, 없으면 'X 계정 2' 처럼 번호 (시온이 그대로 쓰면 찾을 수 있게)"""
+    h = str(a.get('handle') or '').strip()
+    if h:
+        return h
+    return 'X 계정' if len(accs) == 1 else f'X 계정 {accs.index(a) + 1}'
+
+
 def xlock_pick(store, want):
-    """시온이 고른 계정 (@아이디 · 없으면 하나뿐일 때 그것)"""
+    """시온이 고른 계정 (@아이디 · 'X 계정 2' · 번호 · 없으면 하나뿐일 때 그것)"""
     accs = xlock_accs(store)
-    w = str(want or '').strip().lstrip('@').lower()
+    norm = lambda x: re.sub(r'[\s@]+', '', str(x or '')).lower()
+    w = norm(want)
     if w and w not in ('true', '1', 'yes'):
-        for a in accs:
-            if str(a.get('handle') or '').lstrip('@').lower() == w:
+        for a in accs:   # @아이디 · 보이는 이름 그대로
+            if w in (norm(a.get('handle')), norm(xlock_label(accs, a))):
                 return a
+        for a in accs:   # 아이디가 섞여 들어간 경우
+            h = norm(a.get('handle'))
+            if h and h in w:
+                return a
+        m = re.fullmatch(r'(?:x)?(?:계정)?(\d+)(?:번)?(?:계정)?', w)
+        if m and 1 <= int(m.group(1)) <= len(accs):
+            return accs[int(m.group(1)) - 1]
     return accs[0] if len(accs) == 1 else None
 
 
@@ -2600,12 +3105,13 @@ def xlock_note(store, json_key=False):
     xl = store['xlock']
     accs = xlock_accs(store)
     nocond = '(정해 둔 것 없음 — 시온이 보기에 정말 기특한 일을 해냈을 때)'
-    cond = '\n'.join(f"  · {a.get('handle') or 'X 계정'}: {str(a.get('cond') or '').strip() or nocond}"
-                     + (f" (마지막으로 보여 준 때 {str(a['last'])[:16].replace('T', ' ')})" if a.get('last') else '') for a in accs)
-    pend = bool((xl.get('rv') or {}).get('ct'))
+    cond = '\n'.join(f"  · {xlock_label(accs, a)}: {str(a.get('cond') or '').strip() or nocond}"
+                     + (f" (보여 준 날 {', '.join(str(x)[5:16].replace('T', ' ') for x in xl_seen(a)[-6:])} · 모두 {len(xl_seen(a))}번)" if xl_seen(a) else '') for a in accs)
+    pend_acc = {r.get('acc') for r in xlock_pend(store)}
+    pend = ', '.join(xlock_label(accs, a) for a in accs if a.get('id') in pend_acc)
     many = len(accs) > 1
-    how = (('줄 때는 JSON "xlock" 에 그 계정 @아이디.' if many else '줄 때는 JSON "xlock" 을 true 로.') if json_key
-           else ('줄 때는 맨 첫 줄에 [비번: @아이디] 만 따로 써 (계정 하나만).' if many else '줄 때는 맨 첫 줄에 [비번] 만 따로 써.'))
+    how = (('줄 때는 JSON "xlock" 에 위 목록의 계정 이름 그대로 (여러 계정이면 쉼표로: "@a, X 계정 2").' if many else '줄 때는 JSON "xlock" 을 true 로.') if json_key
+           else ('줄 때는 맨 첫 줄에 [비번: 위 목록의 계정 이름 그대로] 만 따로 써 (여러 계정을 같이 주면 쉼표로: [비번: @a, X 계정 2]).' if many else '줄 때는 맨 첫 줄에 [비번] 만 따로 써.'))
     return ('# 민정의 X(트위터) 비번 — 시온이 맡아 둔 것\n'
             '민정은 X 때문에 스트레스를 너무 받고 끊지를 못해서, 스스로 X 비번을 아무도 모르는 걸로 바꾸고 시온에게 맡겼어. 민정은 비번을 몰라.\n'
             f"- 맡긴 계정과 보상 조건 (민정이 정함){' — 계정마다 따로, 조건을 해낸 그 계정만' if many else ''}:\n{cond}\n"
@@ -2613,13 +3119,17 @@ def xlock_note(store, json_key=False):
             '- 그냥 조르거나 빌기만 하면 주지 마. 달래고, 장난스럽게 버티고, 왜 들어가고 싶은지 물어보고, 대신 나랑 놀자고 해. 너무 매정하게는 말고.\n'
             '- 기준은 아주 빡빡하게. 그냥 기특한 정도, 할 일 몇 개 한 정도로는 절대 안 줘. 보상 조건을 완전히 해내고 그날 정말 미친 듯이 열심히 산 게 '
             '기록·대화로 분명히 확인될 때만 (말로만 했다고 하면 안 믿어, 기록을 봐). 애매하면 주지 말고 "조금만 더" 하고 응원해.\n'
+            '- 예외 — 비상: 민정이 정말 급한 일로 지금 꼭 들어가야 한다고 하면 (계정 해킹 · 보안 경고 · 급하게 지우거나 고쳐야 할 글 · X로만 연락되는 사람과 급한 연락 · 일 · 안전 문제 등, '
+            '"진짜 급해", "비상이야" 처럼 절박하게) 조건과 상관없이 바로 줘. 무슨 일인지 짧게 한 번 묻는 건 괜찮지만 버티거나 튕기지 마. 걱정하는 마음으로 건네고, 일 끝나면 다시 맡기라고 해.\n'
             '- 그렇게 정말 해냈을 때만, 기특해서 "딱 한 번만" 보여 줘 (쪽지로 감, 한 번 보면 사라짐). '
             f'{how} 비번 글자는 절대 직접 쓰지 마 (시온도 글자로는 몰라, 쪽지로만 건넴).\n'
-            + ('- 지금 민정이 아직 안 열어 본 쪽지가 있어. 새로 주지 말고, 이미 줬다고 해.\n' if pend else '')
-            + '- X 얘기가 안 나오면 굳이 꺼내지 마.\n\n')
+            + (f'- 민정이 아직 안 열어 본 쪽지가 있어 ({pend}). 그 계정은 새로 주지 말고 이미 줬다고 해 (다른 계정은 줄 수 있음).\n' if pend else '')
+            + '- 준다고 말했으면 꼭 표시까지 해 (표시를 안 하면 쪽지가 안 가서 말만 한 게 돼).\n'
+            + '- 민정이 먼저 달라고 할 때만 줘. 시온이 먼저 X · 비번 얘기를 꺼내거나 \"줄까?\" 하고 권하지 마 (조건을 해낸 걸 봤어도 먼저 말 안 함).\n'
+            + '- 조건에 때(시간)가 있으면 지금 시각으로 꼭 지켜 (예: 일과 끝난 뒤만이면 아침·낮엔 안 줌).\n\n')
 
 
-def xlock_reveal(store, want=None):
+def xlock_reveal(store, want=None, skip=()):
     """시온이 쪽지를 줄 때: XLOCK_KEY 로 그 계정 비번을 풀어서 민정 기기 열쇠마다 다시 잠금 → {'id', 'acc', 'at', 'ct': {기기: …}} 또는 None"""
     import base64
     from cryptography.hazmat.primitives import hashes, serialization
@@ -2627,12 +3137,12 @@ def xlock_reveal(store, want=None):
     if not xlock_on(store):
         return None
     xl = store['xlock']
-    if (xl.get('rv') or {}).get('ct'):
-        print('[X 비번] 안 열어 본 쪽지가 있어서 새로 안 줌')
-        return None
     acc = xlock_pick(store, want)
     if not acc:
         print(f'[X 비번] 어느 계정인지 몰라서 안 줌 ({want})')
+        return None
+    if acc.get('id') in skip or any(r.get('acc') == acc.get('id') for r in xlock_pend(store)):
+        print(f"[X 비번] {acc.get('handle') or ''} 안 열어 본 쪽지가 있어서 새로 안 줌")
         return None
     pem = (os.environ.get('XLOCK_KEY') or '').strip()
     devs = xl.get('devs') or {}
@@ -2729,6 +3239,7 @@ def make_chat(store, cfg):
     can_react = react_ok(store.get('chat_all') or chat)   # 공감은 가끔만 (이번엔 안 되면 프롬프트에도 안 넣음)
     imgs = new_photos(chat)   # 먼저 표시해 둬야 대화 기록에 '아래 첨부'가 붙음
     ringing = call_busy(store)
+    ropts = reply_opts(store, cfg, 'chat')
     prompt = (f"지금은 {date_label(day)} {t.strftime('%H:%M')}. 민정이 메시지를 보냈어. 이어서 답장해.\n\n"
               f"{together_note()}"
               f"{trip_note(cfg, day)}"
@@ -2740,9 +3251,19 @@ def make_chat(store, cfg):
               + f"# 대화 (마지막이 방금 온 메시지)\n{chat_history(store, 16)}\n\n"
               f"# 쓰는 법\n{P(cfg, 'chat', '짧은 말풍선 1~4개.')}\n- 말풍선마다 줄을 바꿔. 메시지 본문만.\n{photo_rule(cfg)}\n{QUOTE_RULE}\n"
               + ('' if ringing else f"{P(cfg, 'callmsg', CALL_RULE)}\n")
-              + (f"{react_rule(cfg)}\n- 공감을 달 때만 맨 첫 줄에 /공감 ❤️ 처럼 그 줄 하나만 따로 써 (민정의 마지막 메시지에 달림). 안 달면 쓰지 마.\n" if can_react else ''))
+              + (f"{react_rule(cfg)}\n- 공감을 달 때만 맨 첫 줄에 /공감 ❤️ 처럼 그 줄 하나만 따로 써 (민정의 마지막 메시지에 달림). 안 달면 쓰지 마.\n" if can_react else '')
+              + reply_rule(cfg, ropts, store, 'chat', '맨 첫 줄에 /방식 talk 처럼 고른 걸 따로 한 줄 써. emo 면 그다음 줄에 /이모티콘 이름 하나만, react 면 /공감 이모티콘 한 줄만, seen · unread 면 다른 줄은 아무것도 쓰지 마.') + '\n')
     if imgs:
         prompt += '\n- 민정이 사진을 보냈어 (첨부). 사진을 직접 보고 그 내용에 맞게 반응해.'
+    lk, lpics = new_links(chat)
+    if lk:   # 메시지로 보낸 링크 (X · 인스타 · 기사 …) → 시온도 눌러서 봄
+        imgs = (imgs or []) + lpics
+        prompt += ('\n- 민정이 링크를 보냈어. 시온도 눌러서 봤어' + (' (대표 그림 첨부)' if lpics else '') + f':\n{lk}\n'
+                   '  본 내용에 구체적으로 반응해 (아는 척 지어내지 말고, 못 열린 건 못 봤다고).')
+    yts = new_videos(chat)
+    if yts:   # 메시지로 보낸 유튜브 → 시온도 자기 폰으로 봄
+        prompt += (f"\n- 민정이 유튜브 영상을 보냈어{' (' + yts[0][1] + ')' if yts[0][1] else ''}. 시온도 링크 눌러서 자기 폰으로 봤어 (영상 첨부). "
+                   '본 영상 내용(장면 · 말 · 노래)에 구체적으로 반응해 — 제목만 보고 아는 척 하지 말고. 영상이 안 열리면 제목만 보고 반응해.')
     pc = pending_card(chat)
     if pc:   # 민정이 보낸 송금 · 선물 → 받기 · 거절
         prompt += '\n' + take_rule(pc)
@@ -2753,14 +3274,40 @@ def make_chat(store, cfg):
         c = vt['card']
         prompt += (f"\n- 민정이 투표를 올렸어: {c.get('t')} — " + ' / '.join(f'{i + 1}) {o}' for i, o in enumerate(c.get('o') or []))
                    + "\n  시온도 하나 골라. 맨 첫 줄에 /표 번호 만 따로 쓰고, 그다음 말풍선에서 평소 말투로 왜 골랐는지.")
-    text, model = gemini(cfg['models']['light'], system_prompt(cfg), prompt, max_tokens=4096, think=TH(cfg, 'chat'), images=imgs, cat='chat', cfg=cfg)
+    text, model = gemini_yt(cfg['models']['light'], system_prompt(cfg), prompt, max_tokens=4096, think=TH(cfg, 'chat'), images=imgs, cat='chat', cfg=cfg, videos=[u for u, _ in yts])
+    rmode = 'talk'
+    mm = re.search(r'^\s*[/／]\s*방식\s*[:：]?\s*(\S+)\s*$', text, re.M)
+    if mm:
+        rmode = reply_mode_of(mm.group(1), ropts)
+        text = (text[:mm.start()] + text[mm.end():]).strip()
     text = slash_tags(text)   # / 명령 → 예전 꼴
     at = stamp(t)
+    mine0 = next((r for r in reversed(chat) if r['from'] == 'me' and r.get('kind') != 'call'), None)
+    print(f'[답 방식] {rmode}')
+    if rmode in ('seen', 'unread'):   # 읽씹 · 안 읽음: 말 없이 (읽씹은 읽음 표시만)
+        out = {'reply_mode': {'chat': {'m': rmode, 'at': at}}}
+        if rmode == 'seen':
+            out['seen'] = {'chat': at}
+        return out
+    if rmode == 'react':   # 공감만: 말풍선 없이 공감 하나
+        rm0 = REACT_RE.search(text)
+        e0 = react_of(rm0.group(1) if rm0 else text) or '❤️'
+        out = {'reply_mode': {'chat': {'m': 'react', 'at': at}}, 'seen': {'chat': at}}
+        if mine0:
+            out['react'] = [{'in': 'chat', 'id': mine0['id'], 'e': e0}]
+        return out
+    if rmode == 'emo':   # 이모티콘만: 이모티콘 줄 하나만 남김
+        em0 = EMO.search(text)
+        if em0:
+            text = em0.group(0)
+        else:
+            rmode = 'talk'
     ring = bool(re.search(r'\[\s*전화\s*\]', text)) and not ringing
     rm = REACT_RE.search(text)
     react = react_of(rm.group(1)) if rm and can_react else ''
     text = REACT_RE.sub('', text)
     xm = XL_RE.search(text)
+    raw_xl = text
     xl = bool(xm)
     text = XL_RE.sub('', text)
     tk = TAKE_RE.search(text)
@@ -2770,16 +3317,18 @@ def make_chat(store, cfg):
     if pc and tk:   # 송금 · 선물 받기 · 거절
         patch['card_set'] = [{'in': 'chat', 'id': pc['id'], 'set': {'st': 'ok' if tk.group(1) == '받기' else 'no', 'stAt': at}}]
         print(f'[카드] {tk.group(1)}')
-    rv = xlock_reveal(store, xm.group(1)) if xl else None
-    if rv:   # 시온이 X 비번 쪽지를 줌 (한 번만 볼 수 있음)
-        patch['xlock_rv'] = rv
-        patch['chat'].append({'id': new_id('c'), 'from': 'ai', 'text': XL_TEXT, 'xl': rv['id'], 'at': at, 'model': model})
+    rvs = xlock_reveal_many(store, ' '.join(m.group(1) or '' for m in XL_RE.finditer(raw_xl)).strip()) if xl else []
+    if rvs:   # 시온이 X 비번 쪽지를 줌 (계정마다 한 장 · 한 번만 볼 수 있음)
+        patch['xlock_rv'] = rvs
+        for rv in rvs:
+            patch['chat'].append({'id': new_id('c'), 'from': 'ai', 'text': XL_TEXT, 'xl': rv['id'], 'at': at, 'model': model})
     mine = next((r for r in reversed(chat) if r['from'] == 'me' and r.get('kind') != 'call'), None)
     if react and mine:   # 방금 온 민정 말풍선(마지막 것)에 시온 공감
         patch['react'] = [{'in': 'chat', 'id': mine['id'], 'e': react}]
         print(f'[공감] {react}')
     if ring:
         patch['call_new'] = {'id': new_id('k'), 'dir': 'in', 'status': 'ringing', 'at': stamp(), 'lines': []}
+    patch['reply_mode'] = {'chat': {'m': rmode, 'at': at}}
     return patch
 
 
@@ -2890,7 +3439,9 @@ def finish_chat(patch, cfg, store=None):
 
 # 민정이 대화에서 나온 이야기를 다른 기록(일기 · 메모 · 할 일 등)에 옮겨 적은 걸 시온이 처음 듣는 것처럼 다시 꺼내지 않게
 REC_RULE = ('(민정이 메시지 · 대화 · 인스타에서 이미 나온 이야기를 기록에 옮겨 적었을 수 있어. 아래 대화에 이미 나온 이야기면 처음 듣는 것처럼 다시 꺼내거나 '
-            '같은 반응 · 같은 질문을 반복하지 말고 이미 아는 걸로 넘어가 (뒷북 금지). 기록에만 있는 새 정보는 자연스럽게 써도 돼)\n')
+            '같은 반응 · 같은 질문을 반복하지 말고 이미 아는 걸로 넘어가 (뒷북 금지). 기록에만 있는 새 정보는 자연스럽게 써도 돼)\n'
+            '(기록에 있는 끼니(식사 · 요리)는 이미 먹은 거야. 늦게 몰아서 적었어도 그 시간대에 먹은 걸로 치고, 그 끼니를 먹었냐 · 밥 먹었어요? 하고 다시 묻지 마)\n'
+            '(이 기록은 민정이 둘이 같이 쓰는 커플앱에 남긴 거라 시온은 그냥 알고 있어. 앱에서 봤다 · 올라왔더라 · 기록 봤다 같은 말은 먼저 꺼내지 말고 원래 알던 것처럼 말해)\n')
 
 
 def insta_recent(cfg, days=2, n=4):
@@ -3022,7 +3573,7 @@ def make_call(store, cfg, call_id):
     t = now()
     day = t.strftime('%Y-%m-%d')
     who = lambda r: '시온' if r['from'] == 'ai' else '민정'
-    talk = '\n'.join(f"{who(r)}: {r['text']}" for r in lines[-20:])
+    talk = '\n'.join(f"{who(r)}: {tone_of(r)}{r['text']}" for r in lines[-20:])
     lore_see(r.get('text') for r in lines[-20:])   # 통화에서 나온 말도 로어북 키워드로
     if not lines:
         start = '시온이 전화를 걸었고 민정이 방금 받았어. 먼저 말해.' if c.get('dir') == 'in' else '민정이 전화를 걸었고 시온이 방금 받았어. 받으면서 먼저 말해.'
@@ -3034,7 +3585,9 @@ def make_call(store, cfg, call_id):
               f"# 오늘의 알림·다가오는 일정\n{brief_text((store.get('briefs') or {}).get(day) or {})}\n{upcoming(day)}\n\n"
               f"# 오늘 민정의 기록 (참고)\n{REC_RULE}{clip(gather(day, upto=t.strftime('%H:%M')), 1500) or '(아직 없음)'}\n\n"
               f"# 최근 메시지\n{chat_history(store, 8, days=1) or '(없음)'}\n\n"
-              f"# 지금까지 통화\n{talk or '(방금 연결됨)'}\n\n"
+              f"# 지금까지 통화\n{talk or '(방금 연결됨)'}\n"
+              + ("(민정 말 앞 괄호는 민정 목소리 톤 · 전화로 그렇게 들렸다는 뜻. 톤에 맞게 반응해. 너는 괄호 쓰지 마)\n" if any(r.get('tone') for r in lines[-20:]) else '')
+              + "\n"
               f"# 말하는 법\n{P(cfg, 'call', '전화로 말하는 대사만. 숨소리나 행동 묘사, 괄호 금지.')}\n"
               f"# 길이 (위보다 이걸 따라)\n{P(cfg, 'call_len', CALL_LEN)}\n"
               + (f"# 먼저 끊기\n{P(cfg, 'call_hangup', CALL_HANGUP)}\n" if lines else '')
@@ -3107,7 +3660,10 @@ def make_status(store, cfg):
     log = '\n'.join(f"[{x.get('at', '')[11:16]}] 시온: {x.get('act', '')} ({STATUS_MOODS.get(x.get('mood'), '')}) — {x.get('line', '')}" for x in (st.get('log') or [])[-6:]) or '(없음)'
     ex = P(cfg, 'status')
     talk = st.get('talk') or []
-    says = [r for r in talk if r.get('kind') in (None, 'line') or r.get('src') in ('myhome', 'record')]   # kind 'act' = 하는 일 기록 (말 아님, 마이홈에서 온 건 반응), 'line' = 민정 한 줄 바뀜
+    rlv = rec_levels(cfg)
+    talk = [r for r in talk if not (r.get('from') == 'me' and rec_key(r) and rlv(rec_key(r)) == 'off')]   # Record 비밀 → 시온한테 안 감
+    says = [r for r in talk if (r.get('kind') in (None, 'line') or r.get('src') in ('myhome', 'record'))
+            and not (r.get('from') == 'me' and rec_key(r) and rlv(rec_key(r)) != 'now')]   # Record 바로가 아니면 반응하지 않음 (기억 · 앎은 하루 기록으로만) · kind 'act' = 하는 일 기록 (말 아님, 마이홈에서 온 건 반응), 'line' = 민정 한 줄 바뀜
     lore_see(r.get('text') for r in says[-20:])   # 대화에서 나온 말도 로어북 키워드로
     said = says[-1] if says and says[-1].get('from') == 'me' else None
     short_ooc = [m.strip() for m in OOC_RE.findall(str((said or {}).get('text') or '')) if m.strip()]   # 대화창 *OOC: …* = 이번 답에만
@@ -3135,6 +3691,10 @@ def make_status(store, cfg):
             if later:
                 said = multi_said(later[-1], later)
                 short_ooc = [m.strip() for r in later for m in OOC_RE.findall(str(r.get('text') or '')) if m.strip()]
+    lm = next((r for r in reversed(st.get('talk') or []) if r.get('from') == 'me'), None)   # 방금 남긴 게 바로 반응 안 하는 기록이면 (Record 기억 · 앎 · 비밀) 대답 안 함
+    if not said and not asked and lm and rec_key(lm) and rlv(rec_key(lm)) != 'now' and (lm.get('at') or '') > (last.get('at') or ''):
+        print('Record: 바로 반응하지 않는 기록이라 넘어가요.')
+        return None
     if not said and not asked and last.get('at') and last['at'] >= (t - timedelta(minutes=10)).isoformat():
         print('새로 대답할 게 없어요 (방금 대답함).')
         return None
@@ -3156,8 +3716,9 @@ def make_status(store, cfg):
             said = None   # 대화창에서 민정이 방금 한 말 (아직 대답 안 함)
     can_react = bool(said and said.get('id') and said.get('kind') in (None, 'line') and not said.get('src')) and react_ok(talk)   # 민정이 대화창에서 한 말·한 줄에만 공감
     typed = bool(said and said.get('kind') is None and not said.get('src'))   # 민정이 대화창에 직접 말 걸었으면 그 자리에서 대답
-    emo_on = bool(emoticons(cfg)) and emo_go(cfg)   # 이번 답에 이모티콘 기회 (BANG → AI 이모티콘 보내기 %)
+    emo_on = bool(emoticons(cfg)) and (emo_go(cfg) or typed)   # 이번 답에 이모티콘 기회 (BANG → AI 이모티콘 보내기 %) · 직접 말 걸면 '이모티콘만' 답도 있어서 목록 줌
     by_msg = apart and not typed   # 떨어져 있을 때 (기록·상태 바뀜 등) 시온이 먼저 하는 말은 메시지로
+    ropts = reply_opts(store, cfg, 'talk') if typed else ['talk']   # 대화창에 직접 말 걸었을 때만 답 방식 고르기
     prompt = (f"지금은 {date_label(day)} {t.strftime('%H:%M')}. " + (('시온과 민정은 장거리 부부야. ' if apart else '시온과 민정은 장거리 부부야 (지금은 만나서 같이 있는 시간). ') if is_au(cfg) else '시온과 민정은 부부로 같이 살고 있어. ')
               + ("지금은 둘이 떨어져 있어. 시온이 할 말은 민정에게 보내는 문자(메시지)야.\n\n" if by_msg else "지금은 둘의 평범한 생활 속 한 장면이고, 시온이 할 말은 옆에서 실제로 하는 말이야 (문자가 아님).\n\n")
               + f"# 지금 상황\n- 장소: {STATUS_PLACE.get(ctx.get('mode'), '집')} · 방: {ctx.get('bg') or '-'} · 시간대: {({'dawn': '해 뜰 무렵(새벽)', 'day': '낮', 'eve': '저녁', 'dusk': '해 질 무렵(저녁)', 'night': '밤'}).get(ctx.get('ph'), '-')} · 날씨: {ctx.get('weather') or '-'}\n"
@@ -3174,7 +3735,7 @@ def make_status(store, cfg):
               + (f"# 최근 인스타 (참고 · 얘기 나오면 자연스럽게, 이미 말한 건 반복하지 말 것)\n{insta_recent(cfg)}\n\n" if insta_recent(cfg) else '') +
               f"# 시온이 최근에 한 일·말 (같은 행동·같은 말·같은 표현을 반복하지 말 것)\n{log}\n\n"
               f"{('# 옆에서 하는 말 예시 (말투만 참고, 그대로 쓰지 말 것)' + chr(10) + clip(ex, 1200) + chr(10) + chr(10)) if ex else ''}"
-              f"{(('# 민정이 방금 자기 한 줄(상태 메시지)을 바꿨어 (이걸 보고 반응해)' if said.get('kind') == 'line' else ('# 민정이 아까 한 집안일·요리·식사를 몰아서 기록했어 (지금 막 한 게 아니야. 하나하나 말고 한 번에 묶어서 칭찬하거나 챙겨 줘)' if said.get('batch') else '# 민정이 방금 집안일·요리·식사 기록을 남겼어 (이걸 보고 메시지처럼 칭찬하거나 장난치거나 챙겨 줘)') if said.get('src') in ('myhome', 'record') else '# 민정이 방금 옆에서 한 말 (여기에 대답해)') + chr(10) + said_text(said) + chr(10) + chr(10)) if said else ''}"
+              f"{(('# 민정이 방금 자기 한 줄(상태 메시지)을 바꿨어 (이걸 보고 반응해)' if said.get('kind') == 'line' else ('# 민정이 아까 한 일들을 몰아서 기록했어 (지금 막 한 게 아니야. 하나하나 말고 한 번에 묶어서 칭찬하거나 챙기거나 반응해 줘)' if said.get('batch') else '# 민정이 방금 기록을 남겼어 (집안일·식사·일기·일정 등 — 이걸 알게 된 시온이 메시지처럼 칭찬하거나 장난치거나 챙기거나 물어봐 줘. 앱·기록을 봤다는 말은 하지 말고 그냥 아는 것처럼)') if said.get('src') in ('myhome', 'record') else '# 민정이 방금 옆에서 한 말 (여기에 대답해)') + chr(10) + said_text(said) + chr(10) + chr(10)) if said else ''}"
               f"# 말풍선 나누기 (line)\n{P(cfg, 'status_bubble', PROMPT_DEFAULTS['status_bubble'])}\n"
               f"- 줄(말풍선)은 꼭 {status_max(cfg)}개 이하. 넘는 줄은 잘려서 민정에게 안 보여.\n\n"
               "# 할 일\n시온이 지금 뭘 하고 있는지 자연스럽게 정하고, 민정에게 지금 건넬 말을 해. "
@@ -3185,11 +3746,13 @@ def make_status(store, cfg):
                  '그리고 시온이 지금 있는 곳을 "spot"에 하나: barracks=숙소(생활관·쉬기·자기·씻기·식사), field=훈련장(훈련·체력단련·작업), office=사무실(서류·회의·당직).\n' if au and ctx.get('si', 'home') != 'home' and ctx.get('mode') != 'together' else '')
               + '둘이 집에 같이 있으면 지금 있을 방도 하나 골라 (민정·시온이 하는 일, 메모, 방금 한 말을 보고 판단): living=거실(기본·쉬기·놀기), kitchen=부엌(요리·밥·저녁 준비·간식), study=서재(공부·작업·독서·과제), bedroom=침실(잘 자·자러 감·누워 쉬기·숙면). 애매하면 living.\n'
               + (f"{react_rule(cfg)} 달 거면 \"react\"에 이모티콘 하나, 아니면 빈 글자.\n" if can_react else '')
+              + (reply_rule(cfg, ropts, store, 'talk', '"reply"에 고른 방식 하나. emo 면 "emo"에 이름 · react 면 "react"에 이모티콘 · seen · unread 면 "line"은 빈 글자 (하는 일 act · 기분은 그대로).') + '\n' if len(ropts) > 1 else '')
               + ((emo_use(cfg) + ' 보낼 거면 "emo"에 이름 하나를 써 (말 뒤에 그림 하나가 같이 감). 아니면 빈 글자. 지금 어울릴 만한 것 (이름: 키워드 / 모양):\n'
                   + emo_list(cfg) + '\n') if emo_on else '')
               + '아래 JSON만 출력: {"act": "시온이 지금 하는 일 (20자 안팎, 예: 소파에서 책 읽는 중)", "line": "민정에게 하는 말 (괄호·행동 묘사 없이, 위 말풍선 나누기대로 줄바꿈으로 나눠서)", "mood": "기분 이름 하나", "mj_kao": "민정 카오모지", "room": "living|kitchen|study|bedroom 중 하나"'
               + (', "spot": "barracks|field|office 중 하나"' if au else '')
-              + (', "react": "민정의 방금 말에 달 공감 이모티콘 (안 달면 빈 글자)"' if can_react else '')
+              + (', "react": "민정의 방금 말에 달 공감 이모티콘 (안 달면 빈 글자)"' if can_react or 'react' in ropts else '')
+              + (', "reply": "' + '|'.join(ropts) + ' 중 하나"' if len(ropts) > 1 else '')
               + (', "emo": "보낼 이모티콘 이름 (안 보내면 빈 글자)"' if emo_on else '')
               + ((', "xlock": "X 비번 쪽지를 줄 때만 그 계정 @아이디 (아니면 빈 글자)"' if len(xlock_accs(store)) > 1 else ', "xlock": "X 비번 쪽지를 줄 때만 true (아니면 false)"') if xlock_on(store) else '')
               + ', "card": "카톡 + 카드를 보내고 싶을 때만 아래 형식 하나 (안 보내면 빈 글자)"}\n' + CARD_RULE)
@@ -3199,12 +3762,23 @@ def make_status(store, cfg):
     imgs = new_photos([r for r in talk if r.get('kind') is None and not r.get('src')], 2) if said and said.get('img') and not said.get('stk') else None   # 대화에서 보여 준 사진 (첨부)
     if imgs:
         prompt += '\n민정이 옆에서 사진을 보여 줬어 (첨부). 사진을 직접 보고 그 내용에 맞게 말해.'
+    lk, lpics = new_links([r for r in talk if r.get('kind') is None and not r.get('src')]) if typed else ('', [])
+    if lk:   # 대화에서 보낸 링크 → 같이 있으면 같이 봄
+        imgs = (imgs or []) + lpics
+        prompt += (('\n민정이 링크를 보냈어. 시온도 자기 폰으로 봤어' if apart else '\n민정이 옆에서 링크를 보여 줬어 — 같이 들여다보는 중')
+                   + (' (대표 그림 첨부)' if lpics else '') + f':\n{lk}\n본 내용에 구체적으로 반응해 (지어내지 말고, 못 열린 건 못 봤다고).')
+    yts = new_videos([r for r in talk if r.get('kind') is None and not r.get('src')]) if typed else []
+    if yts:   # 대화에서 보낸 유튜브 → 둘이 같이 봄 (떨어져 있으면 각자)
+        ti = f" ({yts[0][1]})" if yts[0][1] else ''
+        prompt += ((f'\n민정이 유튜브 영상을 보냈어{ti}. 시온도 자기 폰으로 봤어 (영상 첨부). 본 내용에 구체적으로 반응해.') if apart else
+                   (f'\n민정이 유튜브 영상을 틀었어{ti} — 지금 둘이 나란히 붙어서 같이 보는 중 (영상 첨부). 같이 보면서 하는 말처럼: 장면 · 말 · 노래에 바로바로 반응하고, '
+                    '민정 반응도 살피고, 하는 일(act)도 같이 보는 걸로. 제목만 보고 아는 척 하지 말고 본 내용으로. 영상이 안 열리면 제목만 보고.'))
     pc = pending_card([r for r in talk if r.get('kind') is None])
     if pc and typed:
         prompt += '\n' + take_rule(pc, True) + ' (JSON 에 "take" 칸을 더해)'
     if typed and typo_on(cfg):
         prompt += '\n' + TYPO_RULE + ' ("line" 안에서 줄을 바꿔서)'
-    text, model = gemini(models, system_prompt(cfg), prompt, max_tokens=2048, json_mode=True, think=TH(cfg, 'status'), images=imgs,
+    text, model = gemini_yt(models, system_prompt(cfg), prompt, max_tokens=2048, json_mode=True, think=TH(cfg, 'status'), images=imgs, videos=[u for u, _ in yts],
                          key_first='GEMINI_API_KEY' + ('' if kn == '1' else '_' + kn), fast=True, cat='status', cfg=cfg)
     j = parse_json(text, dict)
     if j is None:   # JSON 이 아예 아니면 그냥 한 말로 (JSON 조각·키 이름은 절대 대사로 안 나가게)
@@ -3213,10 +3787,18 @@ def make_status(store, cfg):
     rec = bool(said and said.get('src') in ('myhome', 'record'))
     raw = re.sub(r'[(（][^)）]*[)）]', lambda m: m.group(0) if CARD_RE.fullmatch(m.group(0)) or EMO.fullmatch(m.group(0)) else '', clean(slash_tags(str(j.get('line') or '').replace('\\n', '\n'))))   # 행동 괄호만 빼고 카톡 기능은 남김
     nmax = status_max(cfg)   # BANG에 적은 말풍선 최대 개수를 코드로도 지킴
+    rmode = reply_mode_of(j.get('reply'), ropts) if len(ropts) > 1 else 'talk'
+    print(f'[답 방식] {rmode}')
+    if rmode != 'talk':   # 이모티콘만 · 공감만 · 읽씹 · 안 읽음: 말 없이
+        raw = ''
+    if rmode in ('seen', 'unread'):
+        j['emo'] = ''; j['card'] = ''
+    if rmode == 'react' and not react_of(j.get('react')):
+        j['react'] = '❤️'
     parts = status_bubbles(raw, nmax)   # 시온이 줄 바꾼 대로 말풍선 (한 칸에 최대 두 문장)
     print(f'[말풍선] 최대 {nmax}개 → {len(parts)}개')
     line = re.sub(r'\s{2,}', ' ', raw.replace('\n', ' ')).strip()
-    if not act and not line:
+    if not act and not line and rmode == 'talk':
         print('비어 있는 답이에요.')
         return None
     out = {'act': act, 'line': line or '…', 'mood': j.get('mood') if j.get('mood') in STATUS_MOODS else 'calm', 'at': stamp(t), 'model': model}
@@ -3245,7 +3827,7 @@ def make_status(store, cfg):
     en = str(j.get('emo') or '').strip()
     fe = emo_find(cfg, en) if en else None   # 이름이 조금 달라도 찾아서 (사라지지 않게)
     en, eimg = fe if fe else (en, None)
-    if eimg and (parts or chat):   # 시온이 쓰고 싶을 때 보낸 이모티콘 (말 뒤에 그림 하나)
+    if eimg and (parts or chat or rmode == 'emo'):   # 시온이 쓰고 싶을 때 보낸 이모티콘 (말 뒤에 그림 하나) · 이모티콘만
         er = {'from': 'ai', 'text': f'(이모티콘: {en})', 'img': eimg, 'stk': en, 'at': out['at'], 'model': model}
         if chat:
             chat.append(dict(er, id=new_id('s'), slot='status'))
@@ -3260,9 +3842,10 @@ def make_status(store, cfg):
         else:
             rows.append(dict(cr, id=new_id('t'), **({'re': said.get('id')} if said else {})))
         print(f"[카드] {cr['text']}")
-    xw = str(j.get('xlock') or '').strip()
-    rv = xlock_reveal(store, xw) if (parts or chat) and xw and xw.lower() not in ('false', 'none', '0', 'no') else None
-    if rv:   # 시온이 X 비번 쪽지를 줌 (메시지로 얘기 중이면 메시지에, 옆에 있으면 대화에)
+    xw = j.get('xlock')
+    xws = ' '.join(map(str, xw)) if isinstance(xw, list) else str(xw or '').strip()
+    rvs = xlock_reveal_many(store, xw if isinstance(xw, list) else xws) if (parts or chat) and xws and xws.lower() not in ('false', 'none', '0', 'no') else []
+    for rv in rvs:   # 시온이 X 비번 쪽지를 줌 (메시지로 얘기 중이면 메시지에, 옆에 있으면 대화에)
         xr = {'from': 'ai', 'text': XL_TEXT, 'xl': rv['id'], 'at': out['at'], 'model': model}
         if chat:
             chat.append(dict(xr, id=new_id('s'), slot='status'))
@@ -3277,10 +3860,14 @@ def make_status(store, cfg):
     res.update(take)
     if chat:
         res['chat'] = chat
-    react = react_of(j.get('react')) if can_react else ''
-    if react:   # 민정이 방금 한 말에 시온 공감
+    react = react_of(j.get('react')) if can_react or rmode == 'react' else ''
+    if react and said and said.get('id'):   # 민정이 방금 한 말에 시온 공감
         res['react'] = [{'in': 'talk', 'id': said['id'], 'e': react}]
         print(f'[공감] {react}')
+    if typed:
+        res['reply_mode'] = {'talk': {'m': rmode, 'at': out['at']}}
+        if rmode in ('seen', 'react', 'emo'):   # 말은 없어도 읽음 ('1' 사라짐)
+            res['seen'] = {'talk': out['at']}
     return res
 
 
@@ -3296,7 +3883,7 @@ def make_aftercall(store, cfg, call_id):
     t = now()
     day = t.strftime('%Y-%m-%d')
     who = lambda r: '시온' if r['from'] == 'ai' else '민정'
-    talk = '\n'.join(f"{who(r)}: {r['text']}" for r in (c.get('lines') or [])[-30:])
+    talk = '\n'.join(f"{who(r)}: {tone_of(r)}{r['text']}" for r in (c.get('lines') or [])[-30:])
     lore_see(r.get('text') for r in (c.get('lines') or [])[-30:])
     caller = '시온이 건' if c.get('dir') == 'in' else '민정이 건'
     prompt = (f"지금은 {date_label(day)} {t.strftime('%H:%M')}. 방금 민정과의 통화({caller} 전화, {c.get('dur', 0) // 60}분 {c.get('dur', 0) % 60}초)를 끊었어. "
@@ -3468,6 +4055,13 @@ def apply(store, patch):
         st = store.setdefault('status', {})
         ids = {r.get('id') for r in st.get('talk') or []}
         st['talk'] = ((st.get('talk') or []) + [r for r in patch['status_talk'] if r['id'] not in ids])[-3000:]   # 들어온 순서 그대로 (날짜 거슬러가기 없음)
+    for k, v in (patch.get('reply_mode') or {}).items():   # 시온이 고른 답 방식 (다음 답에 참고 · 읽씹 연달아 안 하게)
+        store.setdefault('reply_mode', {})[k] = v
+    sn = patch.get('seen') or {}   # 읽음 표시만 (읽씹 · 공감만): 화면의 '1' 지움
+    if sn.get('chat'):
+        store['seen'] = sn['chat']
+    if sn.get('talk'):
+        store.setdefault('status', {})['seen'] = sn['talk']
     for rc in patch.get('react') or []:   # 시온 공감 (말풍선에 이모티콘)
         rows = store['chat'] if rc.get('in') == 'chat' else (store.get('status') or {}).get('talk') or []
         for r in rows:
@@ -3486,7 +4080,9 @@ def apply(store, patch):
             if r.get('id') == cs.get('id') and isinstance(r.get('card'), dict):
                 r['card'] = dict(r['card'], **cs['set'])
     if patch.get('xlock_rv') and xlock_on(store):   # X 비번 쪽지 (민정이 열어 보면 사이트가 지움)
-        store['xlock']['rv'] = patch['xlock_rv']
+        for rv in (patch['xlock_rv'] if isinstance(patch['xlock_rv'], list) else [patch['xlock_rv']]):
+            if isinstance(rv, dict) and rv.get('id'):
+                store['xlock'].setdefault('rvs', {})[rv['id']] = rv
     if patch.get('profile_msg'):
         store['profile_msg'] = patch['profile_msg']
     vs = patch.get('vote_si')
@@ -3513,6 +4109,14 @@ def apply(store, patch):
         old = store['letters'].get(lt['date'])
         if not old or patch.get('force'):
             store['letters'][lt['date']] = lt
+    if patch.get('view'):   # 시온의 민정
+        vw = patch['view']
+        v = store.setdefault('view', {})
+        days = v.setdefault('days', {})
+        days[vw['date']] = {k: vw[k] for k in ('word', 'why', 'text', 'at', 'model') if vw.get(k)}
+        v['days'] = {k: days[k] for k in sorted(days)[-400:]}
+        last = max(v['days'])
+        v['word'], v['why'], v['at'] = v['days'][last].get('word'), v['days'][last].get('why', ''), v['days'][last].get('at')
     if patch.get('digest'):
         dg = patch['digest']
         days = store.setdefault('days', {})
@@ -3723,13 +4327,14 @@ def vertex_check(cfg):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('mode', choices=['digest', 'letter', 'message', 'chat', 'reply', 'weather', 'tick', 'remind', 'call', 'aftercall', 'receipt', 'status', 'apply', 'notify', 'preview', 'vertexcheck', 'msgimg', 'emotag'])
+    ap.add_argument('mode', choices=['digest', 'letter', 'message', 'chat', 'reply', 'weather', 'tick', 'remind', 'call', 'aftercall', 'receipt', 'status', 'apply', 'notify', 'preview', 'vertexcheck', 'check', 'view', 'msgimg', 'emotag'])
     ap.add_argument('patch', nargs='?')
     ap.add_argument('--date')
     ap.add_argument('--slot', choices=list(SLOTS) + [''], default='')
     ap.add_argument('--force', action='store_true')
     ap.add_argument('--out')
     ap.add_argument('--id', default='')
+    ap.add_argument('--min', dest='slot_min', default='')
     a = ap.parse_args()
 
     if a.mode == 'preview':
@@ -3740,6 +4345,7 @@ def main():
         if not patch:
             print('덧붙일 결과가 없어요.')
             return
+        reacts_load(load(CONFIG, None))   # 공감 목록 (채팅방 설정)
         apply_receipt(patch)
         apply_emotag(patch)
         if set(patch) - {'receipt', 'emo_tag'}:
@@ -3750,6 +4356,17 @@ def main():
     cfg = load(CONFIG, None)
     if not cfg:
         sys.exit(f'{CONFIG}을 읽지 못했어요.')
+    reacts_load(cfg)
+    if a.mode not in ('vertexcheck', 'notify') and ai_paused(cfg):
+        print('AI 멈춤 중 (AI 설정 맨 아래) → 아무것도 안 함')
+        return
+    if a.mode == 'check':   # reply.yml: 앱을 닫아도 답장 오게 — 답 안 온 말이 있으면 어느 쪽인지 출력
+        need = sorted(pending_reply(load_store(), cfg, now(), lo=float(a.slot_min or 1), hi=6 * 60))
+        print('답 필요:', ' '.join(need) or '없음')
+        if os.environ.get('GITHUB_OUTPUT'):
+            with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+                f.write(f"need={' '.join(need)}\n")
+        return
     if a.mode == 'vertexcheck':
         vertex_check(cfg)
         return
@@ -3766,6 +4383,8 @@ def main():
         print(f'[이모티콘 검색 준비 못 함] {er}')
     if a.mode == 'digest':   # 하루 결산: 날짜를 안 주면 어제
         patch = make_digest(store, cfg, a.date or (now() - timedelta(days=1)).strftime('%Y-%m-%d'), a.force)
+    elif a.mode == 'view':   # 시온의 민정: 날짜를 안 주면 오늘 (지금까지)
+        patch = make_view(store, cfg, a.date or now().strftime('%Y-%m-%d'), True)
     elif a.mode == 'letter':
         patch = make_letter(store, cfg, a.date or letter_day(), a.force)
     elif a.mode == 'message':

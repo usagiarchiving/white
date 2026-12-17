@@ -126,9 +126,55 @@ def relocal(fresh_path, cur_path):
     vault.write_json(cur_path, fresh)
 
 
+# Record (AI → Log → Record) '바로': 새로 들어온 일정 · ATracker 활동을 Status 대화에 🐰 줄로 → letter.yml status 가 반응
+def rec_news(old, events):
+    """지난번에 없던 일정 (지난 일정 빼고) · ATracker 는 오늘 한 활동만"""
+    seen = {e.get('id') for e in (old or {}).get('events') or []}
+    tk = datetime.datetime.now(TZ).strftime('%Y-%m-%d')
+    news = []
+    for e in events:
+        if e.get('local') or e.get('id') in seen:
+            continue
+        at = str(e.get('cal', '')).startswith('AT')
+        if (at and tk not in (e.get('date'), e.get('endDate'))) or (not at and (e.get('endDate') or e.get('date') or '') < tk):
+            continue
+        news.append(e)
+    return news[:8]
+
+
+def tell(path):
+    """rec_news 결과 중 Record 가 '바로'인 것만 minjung/letters.json status.talk 에 · 넣은 게 없으면 exit 1"""
+    news = json.load(open(path, encoding='utf-8')) if os.path.exists(path) else []
+    ai = (vault.read_json('minjung/sion.json') or {}).get('ai') or {}
+    at_iso = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+    rows = []
+    for e in news:
+        isat = str(e.get('cal', '')).startswith('AT')
+        rk = 'at' if isat else 'cal'
+        if ai.get('rec_' + rk) != 'now':
+            continue
+        when = f"{e.get('start', '')}~{e.get('end', '')}" if e.get('start') else '종일'
+        text = f"⏱️ {e.get('title', '')} {when}" if isat else f"📅 일정: {str(e.get('date', ''))[5:].replace('-', '/')} {when} {e.get('title', '')}"
+        rows.append({'id': 'k' + e['id'], 'from': 'me', 'kind': 'act', 'src': 'record', 'rk': rk, 'text': text, 'at': at_iso})
+    if not rows:
+        print('Record: 알릴 일정 없음')
+        sys.exit(1)
+    store = vault.read_json('minjung/letters.json') or {}
+    st = store.setdefault('status', {})
+    ids = {r.get('id') for r in st.get('talk') or []}
+    rows = [r for r in rows if r['id'] not in ids]
+    if not rows:
+        sys.exit(1)
+    st['talk'] = ((st.get('talk') or []) + rows)[-3000:]
+    vault.write_json('minjung/letters.json', store)
+    print('Record: 시온한테', len(rows), '개')
+
+
 def main():
     if len(sys.argv) > 3 and sys.argv[1] == '--relocal':
         return relocal(sys.argv[2], sys.argv[3])
+    if len(sys.argv) > 2 and sys.argv[1] == '--tell':
+        return tell(sys.argv[2])
     srcs = list(sources())
     if not srcs:
         print('CALENDAR_ICS 가 비어 있어요 — 할 일 없음')
@@ -189,6 +235,9 @@ def main():
         out['local'] = local
     vault.write_json(OUT, out)
     print('일정', len(events), '개 ·', ', '.join(cals))
+    if os.environ.get('REC_OUT') and old:
+        with open(os.environ['REC_OUT'], 'w', encoding='utf-8') as f:
+            json.dump(rec_news(old, events), f, ensure_ascii=False)
 
 
 if __name__ == '__main__':

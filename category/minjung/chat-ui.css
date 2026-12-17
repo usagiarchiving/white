@@ -185,3 +185,37 @@ html.talk-only .hm-talk :is(.st-talk-find, .st-talk-selbar) .st-btn { height: 32
 .sn-del { display: inline-flex !important; align-items: center; gap: 5px; opacity: .62; font-style: normal; }
 .sn-del svg { flex: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
 .sn-ed { font-style: normal; font-size: 9.5px; opacity: .7; margin-right: 3px; }
+/* 검색 결과 누르면: 이 위치로 가기 (메시지 .sn-gopop · 대화 .st-gopop 같은 모양) */
+.sn-picked > *, .st-picked > * { filter: brightness(.93); }
+.sn-gopop, .st-gopop { display: flex; align-items: center; gap: 8px; margin: 4px auto 10px; width: max-content; max-width: calc(100% - 24px); padding: 6px 6px 6px 14px; border-radius: 20px; background: rgba(20, 20, 20, .86); color: #fff; font-family: 'Pretendard Variable', Pretendard, -apple-system, sans-serif; font-size: 12px; box-shadow: 0 6px 20px rgba(0, 0, 0, .18); animation: snGoIn .22s cubic-bezier(.2, .9, .3, 1.2); }
+.sn-gopop span, .st-gopop span { opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sn-gopop button, .st-gopop button { flex: none; height: 28px; padding: 0 12px; border: 0; border-radius: 14px; background: #fff; color: #111; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.sn-gopop button + button, .st-gopop button + button { width: 28px; padding: 0; background: rgba(255, 255, 255, .16); color: #fff; font-weight: 400; }
+@keyframes snGoIn { from { opacity: 0; transform: translateY(-4px) scale(.96); } }
+
+/* OOC 모아 보기 (메시지 · 대화 같은 창): 작은 글씨 · Pretendard · 보낸 때 왼쪽 / 수정 · 삭제 옅은 아이콘 오른쪽 */
+.ch-ooc {
+    display: flex; flex-direction: column; width: min(380px, 100%); max-height: min(72vh, 620px); box-sizing: border-box; padding: 16px 0 6px; border-radius: 20px;
+    background: #fff; color: var(--ch-ink); font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif; font-size: 13px; line-height: 1.55;
+    box-shadow: 0 18px 50px rgba(60, 30, 40, .18), 0 0 0 .5px rgba(60, 30, 40, .1); animation: chIn .2s var(--ch-ease);
+}
+.ch-ooc * { font-family: inherit; }
+.ch-ooc-h { display: flex; align-items: baseline; gap: 7px; padding: 0 16px 10px; border-bottom: .5px solid var(--ch-line); }
+.ch-ooc-h b { font-size: 14px; font-weight: 600; letter-spacing: .02em; }
+.ch-ooc-h span { font-size: 11px; color: var(--ch-sub); }
+.ch-ooc-h .x { margin-left: auto; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ch-sub); font-size: 12px; cursor: pointer; }
+.ch-ooc-l { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 2px 16px; }
+.ch-ooc-it { padding: 10px 0 11px; border-bottom: .5px solid var(--ch-line); }
+.ch-ooc-it:last-child { border-bottom: 0; }
+.ch-ooc-it .m { display: flex; align-items: center; gap: 2px; margin-bottom: 3px; }
+.ch-ooc-it time { margin-right: auto; font-size: 11px; color: var(--ch-sub); font-variant-numeric: tabular-nums; }
+.ch-ooc-it .m button { display: grid; place-items: center; width: 26px; height: 24px; padding: 0; border: 0; background: none; color: var(--ch-sub); opacity: .55; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: opacity .15s, transform .14s var(--ch-ease); }
+.ch-ooc-it .m button:active { opacity: 1; transform: scale(.9); }
+.ch-ooc-it .m svg { width: 15px; height: 15px; }
+.ch-ooc-it p { margin: 0; font-size: 13px; white-space: pre-line; overflow-wrap: anywhere; }
+.ch-ooc-none { margin: 22px 0 18px; text-align: center; font-size: 13px; color: var(--ch-sub); }
+.ch-ooc-none small { font-size: 11px; opacity: .8; }
+.ch-ooc-ask { z-index: 200002; }
+.ch-ooc-ask .ch-ed { width: min(300px, 100%); }
+.ch-ooc-q { margin: 4px 2px 2px; text-align: center; font-size: 14px; font-family: 'Pretendard Variable', Pretendard, -apple-system, sans-serif; }
+.ch-ooc-bg ~ .ch-ed-bg { z-index: 200001; }   /* OOC 창 위에 뜨는 수정 카드 */

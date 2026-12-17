@@ -304,6 +304,9 @@ function expandLocal(list) {
     });
     return out;
 }
+// Record '바로' (AI → Log → Record · ghdb.js sionRecord): 바로로 둔 기록이면 시온한테 알림 (저장 커밋 먼저)
+const tellRec = (rk, text, o) => { if (window.sionRecord) setTimeout(() => window.sionRecord(rk, text, o), 1500); };
+const MEAL_KO = { breakfast: '아침', lunch: '점심', dinner: '저녁', snack: '간식', night: '야식' };
 function saveLocal(msg, fn) {
     return Hub.write('cal', msg, cur => {
         fn(cur.local);
@@ -324,6 +327,7 @@ const findTodo = (L, id) => L.find(x => String(x.id) === String(id));
 function toggleTodo(id) {
     const x0 = findTodo(Hub.get('todos'), id); if (!x0) return;
     const on = !x0.is_completed, day = todayKey(), at = stamp();
+    if (on) tellRec('todo', '☑️ 할 일 끝: ' + x0.content, { date: day });
     Hub.write('todos', '할 일 ' + (on ? '완료' : '취소'), L => {
         const x = findTodo(L, id); if (!x) return;
         x.is_completed = on; x.completed_date = on ? day : null;
@@ -344,7 +348,8 @@ function questsToday() {
     }).map(q => ({ q, done: !!(log[k] && log[k][q.id]) }));
 }
 function toggleQuest(id) {
-    const k = todayKey(), at = hmOf(new Date());
+    const k = todayKey(), at = hmOf(new Date()), mj = Hub.get('mj') || {}, q = (mj.quests || []).find(x => x.id === id);
+    if (q && !((mj.quest_log || {})[k] || {})[id] && window.sionRecord) setTimeout(() => window.sionRecord('quest', '✅ 퀘스트 완료: ' + q.title, { date: k }), 1500);   // Record '바로'
     Hub.write('mj', '퀘스트', d => {
         d.quest_log[k] = d.quest_log[k] || {};
         if (d.quest_log[k][id]) { delete d.quest_log[k][id]; if (!Object.keys(d.quest_log[k]).length) delete d.quest_log[k]; }
@@ -537,7 +542,7 @@ function openEmbed(mode) {
     el.hidden = false;
     el.innerHTML = '<div class="ld">불러오는 중…</div>';
     window.__mjOnly = mode === 'talk' ? 'talk' : 'sion';
-    fetch('category/minjung/index.html?v=173', { cache: 'no-cache' }).then(r => r.text()).then(html => {
+    fetch('category/minjung/index.html?v=174', { cache: 'no-cache' }).then(r => r.text()).then(html => {
         if (!root.isConnected) return;
         if (window.jQuery) return window.jQuery(el).html(html);
         el.innerHTML = html;   // jQuery 가 없으면 스크립트를 직접 다시 넣어서 실행
@@ -779,6 +784,7 @@ function openEvent(ev) {
                 if ((d.loc || '').trim()) row.loc = d.loc.trim();
                 if ((d.note || '').trim()) row.note = d.note.trim();
                 close();
+                if (!base) tellRec('cal', '📅 일정 추가: ' + row.date.slice(5).replace('-', '/') + ' ' + (row.start ? row.start + ' ' : '') + row.title);
                 saveLocal(base ? '일정 고침' : '일정 추가', L => { const i = L.findIndex(x => x.id === row.id); if (i > -1) L[i] = row; else L.push(row); }).catch(() => {});
             }
         });
@@ -857,6 +863,7 @@ function openTodo(x0) {
                     const row = { id: now, created_at: new Date().toISOString(), content, category: d.category, matrix_quadrant: 0, is_completed: false,
                         target_date: d.target_date || null, parent_id: null, subtasks: [], repeat_type: null, repeat_days: null, sort_order: now, completed_date: null };
                     Hub.write('todos', '할 일 추가', L => { L.push(row); }).catch(() => {});
+                    tellRec('todo', '📝 할 일 추가: ' + content, { date: row.target_date || todayKey() });
                 } else {
                     const subs = d.subtasks || [], allSub = subs.length > 0 && subs.every(st => st.is_completed);
                     Hub.write('todos', '할 일 고치기', L => {
@@ -911,6 +918,7 @@ function openDiaryEdit(x0) {
                     if (tags.length) row.tags = tags; else delete row.tags;
                     if (imgs.length) row.imgs = imgs; else delete row.imgs;
                     close();
+                    if (!x0) tellRec('diary', '📖 일기 ' + (row.title ? '[' + row.title + '] ' : '') + row.body.replace(/!\[\]\([^)]*\)/g, '').slice(0, 300), { date: row.date, cid: row.id });
                     Hub.write('mj', x0 ? '일기 고침' : '일기', dd => { const i = dd.diary.findIndex(y => y.id === row.id); if (i > -1) dd.diary[i] = row; else dd.diary.push(row); }).catch(() => {});
                 }
             });
@@ -943,6 +951,7 @@ function openMemo(x0) {
                     const html = esc(d.text).replace(/\n/g, '<br>');
                     const row = Object.assign({}, x0 || {}, { id: d.id, tab: d.tab, html, date: d.date, time: d.time || '', at: stamp() });
                     close();
+                    if (!x0) tellRec('memo', '🗒️ 메모 ' + d.text.trim().slice(0, 200), { date: row.date });
                     Hub.write('memos', x0 ? '메모 고침' : '메모', dd => { const i = dd.items.findIndex(y => y.id === row.id); if (i > -1) dd.items[i] = row; else dd.items.unshift(row); }).catch(() => {});
                 }
             });
@@ -1010,6 +1019,7 @@ function openCond() {
                 if (d.memo.trim()) row.memo = d.memo.trim();
                 close();
                 Hub.write('mj', '기록 (' + d.type + ')', dd => { dd.condition.push(row); }).catch(() => {});
+                tellRec('cond', d.type === 'meal' ? '🍽️ ' + (MEAL_KO[row.slot] || '식사') + ' ' + (row.memo || '') : '🩺 ' + ({ mood: '기분', symptom: '증상', medicine: '약' }[row.type] || '') + ' ' + [row.mood, (row.tags || []).join(', '), row.name, row.memo].filter(Boolean).join(' / '), Object.assign({ date: row.date, cid: row.id }, d.type === 'meal' ? { meal: { slot: row.slot, time: row.time } } : {}));
             }
         });
     }, { label: '기록' });
@@ -1180,10 +1190,12 @@ async function onClick(e) {
         }
         case 'hp': {
             const n = +v, k = todayKey(), now = new Date();
+            tellRec('hp', '🔋 기력 ' + n + '/5', { date: k });
             return Hub.write('mj', 'HP', d => { d.hp.push({ id: 'hp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), date: k, time: hmOf(now), v: n, at: stamp() }); }).catch(() => {});
         }
         case 'mood': {
             const now = new Date();
+            tellRec('cond', '🩺 기분 ' + v, { date: todayKey() });
             return Hub.write('mj', '기분', d => { d.condition.push({ id: 'cd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), type: 'mood', date: todayKey(), time: hmOf(now), mood: v, at: stamp() }); }).catch(() => {});
         }
         case 'quest': return toggleQuest(v);
@@ -1235,6 +1247,7 @@ async function onClick(e) {
         case 'zone': V.zone = v; return render();
         case 'mh': {
             const n = +b.dataset.n, k = todayKey(), o = Hub.get('mh').objects[v] || {};
+            if (n > 0) tellRec(v === 'cook' ? 'cook' : 'chore', (v === 'cook' ? '🍳 ' : '🧹 ') + (o.name || v) + ' ' + (o.act || ''), { date: k });
             return Hub.write('mh', (o.act || o.name || v) + (n > 0 ? ' +1' : ' -1'), d => {
                 const day = ((d.log[v] = d.log[v] || {})[k] = d.log[v][k] || {});
                 const c = Math.max(0, (day.count || (day.done ? 1 : 0)) + n);
@@ -1262,6 +1275,7 @@ function onSubmit(e) {
             target_date: V.tdate || todayKey(), parent_id: null, subtasks: [], repeat_type: null, repeat_days: null, sort_order: now, completed_date: null };
         V.tDraft = ''; inp.value = '';
         Hub.write('todos', '할 일 추가', L => { L.push(row); }).catch(() => {});
+        tellRec('todo', '📝 할 일 추가: ' + v, { date: row.target_date });
         setTimeout(() => { const n = main.querySelector('form[data-f=todo] input'); n && n.focus(); }, 30);
         return;
     }

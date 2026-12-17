@@ -26,7 +26,7 @@
             window.__mjCat = 'ai';
             window.__mjEmbedClose = null;
             $b.innerHTML = '<div class="ai-empty">불러오는 중…</div>';
-            $($b).load('category/minjung/index.html?v=173');
+            $($b).load('category/minjung/index.html?v=174');
         }
     }
     page.addEventListener('click', e => { const b = e.target.closest('[data-ai-tab]'); if (b) setTab(b.dataset.aiTab); });
@@ -41,7 +41,7 @@
     const big = n => { n = n || 0; if (n >= 1e8) return (n / 1e8).toFixed(n >= 1e9 ? 0 : 1).replace(/\.0$/, '') + '억'; if (n >= 1e4) return (n / 1e4).toFixed(n >= 1e5 ? 0 : 1).replace(/\.0$/, '') + '만'; return num(n); };
     const usd = v => v == null ? '' : '$' + (v < 0.01 && v > 0 ? v.toFixed(4) : v < 10 ? v.toFixed(2) : v.toFixed(1));
     const krw = v => v == null ? '' : '₩' + num(v);
-    const CAT = { chat: '대화', status: 'Status', proactive: '먼저 연락', letter: '편지', reply: '편지 답장', call: '전화', insta: '인스타 글', insta_img: '인스타 사진', etc: '정리 · 기타', emo: '이모티콘', tr: '번역', '': '기타' };
+    const CAT = { chat: '대화', status: 'Status', proactive: '먼저 연락', letter: '편지', reply: '편지 답장', call: '전화', insta: '인스타 글', insta_img: '인스타 사진', etc: '정리 · 기타', emo: '이모티콘', tr: '번역', digest: '하루 결산', view: '시온의 민정', '': '기타' };
     const catName = c => CAT[c || ''] || c;
     const shortModel = m => String(m || '?').replace(/^models\//, '');
     const when = at => { const d = new Date(at); if (isNaN(d)) return at || ''; const p = x => String(x).padStart(2, '0'); return `${p(d.getMonth() + 1)}.${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };

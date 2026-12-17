@@ -644,7 +644,8 @@ html.theme-dark #page-veil:not(.pink) .bun-row svg .e { fill: #e8e8e8; }
 .bgm-pick .lk input::placeholder { color: var(--gp-sub); }
 .bgm-pick .add { width: 30px; height: 30px; padding: 8px; border-radius: 50%; background: none; color: var(--gp-ink); }
 .bgm-pick .add:disabled { opacity: .2; cursor: default; }
-.bgm-pick .lkp { grid-column: 1 / -1; overflow: hidden; min-height: 0; }
+.bgm-pick .lkp { grid-column: 1 / -1; align-self: stretch; overflow: hidden; min-height: 0; }   /* stretch: 접혔을 때 0 높이 (center 면 위로 삐져나와 입력칸을 덮음 → 붙여넣기 안 됨) */
+.bgm-pick .lk:not(.has) .lkp { pointer-events: none; }
 .bgm-pick .lkp .in { display: flex; align-items: center; gap: 9px; padding: 2px 4px 8px 0; opacity: 0; transform: translateY(-4px); transition: opacity .2s ease, transform .3s var(--gp-ease); }
 .bgm-pick .lk.has .lkp .in { opacity: 1; transform: none; transition-delay: .06s; }
 .bgm-pick .lkp .th { flex: none; width: 52px; height: 30px; border-radius: 7px; overflow: hidden; background: var(--gp-line); }
@@ -728,7 +729,8 @@ html.theme-dark #page-veil:not(.pink) .bun-row svg .e { fill: #e8e8e8; }
 .bgm-ed .ename { flex: 1; min-width: 0; height: 32px; padding: 0 8px; border: 0; border-radius: 10px; outline: 0; background: none; color: inherit; font-size: 16px; font-weight: 600; transform: scale(.8125); transform-origin: left center; width: 123%; margin-right: -23%; }
 .bgm-ed .ename:focus { background: var(--gp-fill); }
 .bgm-ed .el { min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px; margin: 0 -4px; padding: 0 4px; }
-.bgm-ed .el.more { flex: 0 1 auto; max-height: 34%; }
+.bgm-ed .el:not(.more) { flex-shrink: 0; max-height: 34vh; }   /* 내 노래 칸은 안 찌그러짐 (많으면 안에서 스크롤) */
+.bgm-ed .el.more { flex: 1 1 auto; min-height: 84px; }   /* 남는 자리는 넣을 수 있는 노래가 (최소 2곡) */
 .bgm-ed .er { display: flex; align-items: center; gap: 4px; }
 .bgm-ed .er .go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 6px 0 10px; border-radius: 14px; background: var(--gp-fill); box-shadow: inset 0 0 0 1px var(--gp-line); text-align: left; }
 .bgm-ed .er .go span { flex: 1; min-width: 0; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -773,3 +775,38 @@ html.theme-dark #page-veil:not(.pink) .bun-row svg .e { fill: #e8e8e8; }
 .bgm-pick .edb svg { width: 100%; height: 100%; display: block; }
 .bgm-ed .esave { flex: none; height: 28px; padding: 0 12px; border-radius: 999px; background: var(--gp-ink); color: var(--color-bg, #fff); font-size: 12px; font-weight: 600; }
 .bgm-ed .esave:disabled { background: var(--gp-fill); color: var(--gp-sub); box-shadow: inset 0 0 0 1px var(--gp-line); opacity: 1; }
+/* 통화 배너 (minjung.js · 아이폰처럼): 통화 중에 다른 화면으로 가면 맨 위에 흰 블러 알약 — 위로 쓸면 숨고 초록 알약만 */
+.cbn { position: fixed; left: 0; right: 0; top: 0; z-index: 99995; display: flex; justify-content: center; padding: calc(8px + env(safe-area-inset-top)) 8px 0; pointer-events: none;
+    transform: translate3d(0, calc(-100% - 16px), 0); opacity: 0; transition: transform .5s cubic-bezier(.32, .72, 0, 1), opacity .3s ease; }
+.cbn.on { transform: none; opacity: 1; }
+.cbn.on.up { transform: translate3d(0, calc(-100% - 16px), 0); opacity: 0; transition: transform .32s cubic-bezier(.23, 1, .32, 1), opacity .24s ease; }
+.cbn.drag { transition: none; }
+.cbn:not(.on) .cbn-card, .cbn.up .cbn-card { pointer-events: none; }
+.cbn-card { pointer-events: auto; touch-action: none; -webkit-user-select: none; user-select: none; cursor: pointer;
+    display: flex; align-items: center; gap: 12px; width: 100%; max-width: 440px; box-sizing: border-box; padding: 10px 10px 10px 10px; border-radius: 36px;
+    background: rgba(255, 255, 255, .72); -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%);
+    box-shadow: 0 0 0 .5px rgba(0, 0, 0, .06), 0 12px 32px -8px rgba(0, 0, 0, .22), inset 0 .5px 0 rgba(255, 255, 255, .8);
+    color: #111; font-family: -apple-system, BlinkMacSystemFont, 'Pretendard Variable', Pretendard, sans-serif; }
+.cbn-av { flex: none; width: 52px; height: 52px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #d9d9de; font-size: 28px; }
+.cbn-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.cbn-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.cbn-nm { font-size: 17px; font-weight: 600; letter-spacing: -.01em; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cbn-sub { font-size: 14px; line-height: 1.3; color: rgba(60, 60, 67, .6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cbn-btn { flex: none; width: 48px; height: 48px; display: grid; place-items: center; border: 0; border-radius: 50%; padding: 0; color: #fff; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .16s cubic-bezier(.23, 1, .32, 1), filter .2s ease; }
+.cbn-btn svg { width: 24px; height: 24px; }
+.cbn-btn.end { background: #ff3b30; }
+.cbn-btn.end svg { transform: rotate(135deg); }
+.cbn-btn.go { background: #34c759; }
+.cbn-btn:active { transform: scale(.92); filter: brightness(.92); }
+.cbn-btn + .cbn-btn { margin-left: -2px; }
+/* 숨겨 둔 동안: 맨 위 가운데 작은 초록 알약 (통화 시간) — 누르거나 화면 맨 위를 끌어내리면 배너 다시 */
+.cbn-pill { position: fixed; top: calc(6px + env(safe-area-inset-top)); left: 50%; z-index: 99995; display: flex; align-items: center; gap: 5px; height: 26px; padding: 0 11px 0 9px; border: 0; border-radius: 13px;
+    background: #34c759; color: #fff; font: 600 12.5px/1 -apple-system, BlinkMacSystemFont, 'Pretendard Variable', Pretendard, sans-serif; font-variant-numeric: tabular-nums; cursor: pointer; -webkit-tap-highlight-color: transparent;
+    box-shadow: 0 4px 14px -4px rgba(52, 199, 89, .6); transform: translate3d(-50%, -8px, 0) scale(.9); opacity: 0; pointer-events: none; transition: transform .3s cubic-bezier(.23, 1, .32, 1), opacity .2s ease; }
+.cbn-pill.on { transform: translate3d(-50%, 0, 0); opacity: 1; pointer-events: auto; transition-delay: .08s; }
+.cbn-pill:active { transform: translate3d(-50%, 0, 0) scale(.95); }
+.cbn-pill svg { width: 14px; height: 14px; }
+.cbn-pill .cbn-tm:empty { display: none; }
+@media (prefers-reduced-motion: reduce) { .cbn, .cbn.on.up, .cbn-pill { transition: opacity .2s ease; } .cbn, .cbn.on.up { transform: none; } }
+.theme-dark .cbn-card { background: rgba(44, 44, 46, .72); color: #fff; box-shadow: 0 0 0 .5px rgba(255, 255, 255, .08), 0 12px 32px -8px rgba(0, 0, 0, .5); }
+.theme-dark .cbn-sub { color: rgba(235, 235, 245, .6); }

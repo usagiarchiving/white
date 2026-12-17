@@ -353,6 +353,8 @@ export function init() {
     }
     // fn은 화면용(db)과 저장소 최신본(cur) 양쪽에 똑같이 적용됨 → id는 fn 밖에서 미리 만들어 둘 것
     // more: 같은 커밋으로 함께 고칠 공용 파일 { todos | mj | mh: fn(그 파일 내용) }
+    // Record '바로' (AI → Log → Record · ghdb.js sionRecord): 바로로 둔 기록이면 시온한테 알림 (저장 커밋 먼저)
+    const tellRec = (rk, text, o) => { if (window.sionRecord && window.ghdb.hasToken()) setTimeout(() => window.sionRecord(rk, text, o), 1500); };
     function save(message, fn, files, more) {
         if (!canWrite()) { load(); return; }
         more = more || {};
@@ -1792,12 +1794,13 @@ export function init() {
         let host = ''; try { host = new URL(u).hostname.replace(/^www\./, ''); } catch (e) {}
         return '<a class="emb-link" href="' + esc(u) + '" target="_blank" rel="noopener"><b>' + esc(host) + '</b><span>' + esc(u) + '</span></a>';
     }
+    // 제목 없을 때 이름 = 글 첫 줄 (줄바꿈 · 문단 기준)
+    const memoFirst = h => { const t = document.createElement('div'); t.innerHTML = String(h || '').replace(/```[\s\S]*?```/g, '\n').replace(/<br\s*\/?>|<\/?(p|div|li|ul|ol|h\d|blockquote)\b[^>]*>/gi, '\n'); return ((t.textContent || '').split('\n').map(x => x.replace(/\s+/g, ' ').trim()).find(Boolean) || '').slice(0, 200); };
     const memoPlain = h => { const t = document.createElement('div'); t.innerHTML = String(h || '').replace(/```[\s\S]*?```/g, ' '); return (t.textContent || '').replace(/\s+/g, ' ').trim(); };
 
     RENDER.memo = (body, tools) => {
         const font = ext.memos.font === 'pretendard' ? 'pretendard' : 'default';
-        tools.innerHTML = '<button class="dy-rb" data-tool="mfont" title="글꼴 바꾸기">' + (font === 'pretendard' ? 'Pretendard' : '기본') + '</button>' +
-            '<button class="dy-rb round" data-tool="mnew" title="새 메모">' + ic('plus') + '</button>';
+        tools.innerHTML = '<button class="dy-rb" data-tool="mfont" title="글꼴 바꾸기">' + (font === 'pretendard' ? 'Pretendard' : '기본') + '</button>';   // 새 메모 + 는 탭 줄 맨 오른쪽 (연필 옆)
         tools.onclick = e => {
             const t = e.target.closest('[data-tool]'); if (!t) return;
             if (t.dataset.tool === 'mnew') openMemoEditor(null);
@@ -1807,7 +1810,7 @@ export function init() {
         const onBase = M.tab === 'base';
         const tabBar = '<div class="mtabs"><button class="' + (onBase ? 'on' : '') + '" data-a="mt-go" data-k="base">메모</button>' +
             mtabs().map(t => '<button class="' + (!onBase && t.id === curTab() ? 'on' : '') + '" data-a="mt-go" data-k="' + esc(t.id) + '">' + esc(t.name) + '</button>').join('') +
-            '<span class="sp"></span><button class="dy-ibtn" data-a="mt-edit" title="탭 편집">' + ic('pen') + '</button></div>';
+            '<span class="sp"></span><button class="dy-ibtn" data-a="mt-edit" title="탭 편집">' + ic('pen') + '</button><button class="dy-ibtn" data-a="m-new" title="새 메모">' + ic('plus') + '</button></div>';
         if (onBase) {
             body.innerHTML = '<div class="dy-memo2 f-' + font + '">' + tabBar +
                 '<div class="mbase open base-only"><textarea id="dy-memo-ta">' + esc(db.memo) + '</textarea><span class="st" id="dy-memo-st"></span></div></div>';
@@ -1836,11 +1839,11 @@ export function init() {
                 '<div class="mlist">' + list.map(x => {
                     const open = !!M.open[x.id];
                     return '<div class="mi' + (open ? ' open' : '') + '" data-id="' + esc(x.id) + '">' +
-                        '<button class="mh" data-a="mi-tog"><span class="t">' + esc(x.title || memoPlain(x.html).slice(0, 40) || '무제') + '</span><span class="d">' + x.date.slice(2).replace(/-/g, '.') + '</span></button>' +
+                        '<button class="mh" data-a="mi-tog"><span class="t">' + esc(x.title || memoFirst(x.html) || '무제') + '</span><span class="d">' + x.date.slice(2).replace(/-/g, '.') + '</span></button>' +
                         (open ? '<div class="mb"><div class="mm-body">' + memoHtml(x.html) + '</div>' +
                             '<div class="mf">' + ((x.tags || []).length ? '<span class="tg">' + x.tags.map(g => '#' + esc(g)).join(' ') + '</span>' : '<span></span>') +
                             '<span class="tm">' + esc((x.time || '')) + '</span>' +
-                            '<button class="dy-del" data-a="mi-edit" title="고치기">' + ic('pen') + '</button><button class="dy-del" data-a="mi-del" title="지우기">' + ic('x') + '</button></div></div>' : '') +
+                            '<button class="dy-del mi-act" data-a="mi-copy" title="전체 복사">' + ic('copy') + '</button><button class="dy-del mi-act" data-a="mi-edit" title="고치기">' + ic('pen') + '</button><button class="dy-del mi-act" data-a="mi-del" title="지우기">' + ic('x') + '</button></div></div>' : '') +
                         '</div>';
                 }).join('') + '</div>' +
             '</div>';
@@ -1950,6 +1953,7 @@ export function init() {
                 if (!row.title && !memoPlain(row.html) && !/<img/i.test(row.html)) return toast('내용을 적어 주세요');
                 if (it && it.from) row.from = it.from;
                 M.tab = row.tab; M.open[row.id] = 1;
+                if (!it) tellRec('memo', '🗒️ 메모 ' + (row.title ? '[' + row.title + '] ' : '') + memoPlain(row.html).slice(0, 200), { date: row.date });
                 save('메모 ' + (it ? '고치기' : '쓰기'), null, files, { memos: dd => {
                     const i = dd.items.findIndex(x => x.id === row.id);
                     if (i > -1) dd.items[i] = JSON.parse(JSON.stringify(row)); else dd.items.unshift(JSON.parse(JSON.stringify(row)));
@@ -2069,6 +2073,7 @@ export function init() {
                 inp.value = '';
                 const ev = { id: uid(), text: v };
                 if (isUrl(v)) return save(k + ' 링크', d => { d.days[k] = Object.assign({}, d.days[k], { link: v }); });
+                tellRec('cal', '📅 ' + k.slice(5).replace('-', '/') + ' 일정: ' + v);
                 return save(k + ' 일정', d => { const day = d.days[k] = d.days[k] || {}; day.events = (day.events || []).concat([Object.assign({}, ev)]); });
             }
             case 'quick-photo': {
@@ -2096,6 +2101,7 @@ export function init() {
                 const it = { id: uid(), title: title.trim(), date: date.trim() };
                 const all = db.ddays.concat([it]), sorted = all.slice().sort((a, b) => (a.o ?? 1e9) - (b.o ?? 1e9) || (a.date < b.date ? -1 : 1));
                 V.dd = sorted.findIndex(x => x.id === it.id);
+                tellRec('dday', '📌 D-day 추가: ' + it.title + ' (' + it.date + ')');
                 return save('D-day 추가', d => d.ddays.push(Object.assign({}, it)));
             }
             case 'dday-edit': {
@@ -2196,12 +2202,14 @@ export function init() {
                     target_date: V.tDate, parent_id: null, subtasks: [], repeat_type: null, repeat_days: null, sort_order: now, completed_date: null };
                 inp.value = ''; V.tDraft = '';
                 save('할 일 추가', null, null, { todos: L => { L.push(JSON.parse(JSON.stringify(row))); } });
+                tellRec('todo', '📝 할 일 추가: ' + v, { date: V.tDate || todayKey() });
                 setTimeout(() => { const n = document.querySelector('[data-enter="t-add"]'); n && n.focus(); }, 30);
                 return;
             }
             case 't-chk': {
                 const id = rowId(t), x0 = findTodo(ext.todos, id); if (!x0) return;
                 const on = !x0.is_completed, day = V.tDate, at = stamp();
+                if (on) tellRec('todo', '☑️ 할 일 끝: ' + x0.content, { date: day || todayKey() });
                 return save('할 일 ' + (on ? '완료' : '취소'), null, null, { todos: L => {
                     const x = findTodo(L, id); if (!x) return;
                     x.is_completed = on; x.completed_date = on ? day : null;
@@ -2247,13 +2255,19 @@ export function init() {
             /* 메모 */
             case 'mt-go': M.tab = t.dataset.k; M.tag = ''; return render('memo');
             case 'mt-edit': return openTabEditor();
+            case 'm-new': return openMemoEditor(null);
             case 'mt-tag': M.tag = M.tag === t.dataset.k ? '' : t.dataset.k; return render('memo');
             case 'mb-tog': { const ta = document.getElementById('dy-memo-ta'); if (ta && ta.value !== db.memo) { clearTimeout(memoTimer); saveMemo(ta.value); } M.base = !M.base; try { localStorage.setItem('dy-memo-base', M.base ? '1' : '0'); } catch (e) {} return render('memo'); }
             case 'mi-tog': { const id = rowId(t); if (M.open[id]) delete M.open[id]; else M.open[id] = 1; return render('memo'); }
+            case 'mi-copy': {   // 메모 글 전체 복사 (줄바꿈 그대로)
+                const box = t.closest('.mb'), b = box && box.querySelector('.mm-body'); if (!b) return;
+                const txt = (b.innerText || b.textContent || '').trim();
+                return navigator.clipboard.writeText(txt).then(() => toast('복사했어요'), () => toast('복사하지 못했어요'));
+            }
             case 'mi-edit': { const it = ext.memos.items.find(x => x.id === rowId(t)); return it && openMemoEditor(it); }
             case 'mi-del': {
                 const id = rowId(t), it = ext.memos.items.find(x => x.id === id); if (!it) return;
-                if (!(await ask('"' + (it.title || memoPlain(it.html).slice(0, 20) || '무제') + '" 메모를 지울까요?', '지우기', true))) return;
+                if (!(await ask('"' + (it.title || memoFirst(it.html).slice(0, 20) || '무제') + '" 메모를 지울까요?', '지우기', true))) return;
                 return save('메모 지우기', null, null, { memos: d => { d.items = d.items.filter(x => x.id !== id); } });
             }
         }
@@ -2296,6 +2310,7 @@ export function init() {
         const up = await uploadImage('photos', 1000, false, true); if (!up) return;
         const old = db.days[k] || {};
         let fl = dropFile(old.photo, up.files); if (old.thumb && fl[old.photo] === null) fl[old.thumb] = null;
+        tellRec('dcell', '📔 다이어리에 오늘 사진을 붙임', { date: k });
         save(k + ' 사진', d => { d.days[k] = Object.assign({}, d.days[k], { photo: up.path, thumb: up.thumb }); if (!up.thumb) delete d.days[k].thumb; }, fl);
     }
     function cleanDay(d, k) {
@@ -2413,6 +2428,11 @@ export function init() {
             } } : null;
             const dayChanged = JSON.stringify(day) !== JSON.stringify(orig);
             if (!dayChanged && !more) return closeCard(true);
+            keep.filter(e => !origIds.includes(e.id)).forEach(e => tellRec('diary', '📖 일기 ' + (e.title.trim() ? '[' + e.title.trim() + '] ' : '') + e.body.slice(0, 300), { date: k }));
+            const oldEv = new Set((orig.events || []).map(x => x.id));
+            (day.events || []).filter(x => !oldEv.has(x.id)).forEach(x => tellRec('cal', '📅 ' + k.slice(5).replace('-', '/') + ' 일정: ' + x.text));
+            const newPh = day.photo && day.photo !== orig.photo, newMemo = day.memo && day.memo !== orig.memo;
+            if (newPh || newMemo) tellRec('dcell', '📔 다이어리 ' + (newPh ? '사진 붙임 ' : '') + (newMemo ? String(day.memo).slice(0, 200) : ''), { date: k });
             save(k + ' 기록', dayChanged ? (d => { if (empty) delete d.days[k]; else d.days[k] = clone(day); }) : null, fl, more || undefined);
             closeCard(true);
         }

@@ -16,13 +16,12 @@
 <meta name="twitter:image" content="https://unfail-human.github.io/BackUp-X/og-image.png">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="favicon.png">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body data-active-font="Pretendard Variable">
 <header>
 <a class="brand" href="#" aria-label="BackUp-X"><span aria-hidden="true">✦</span><b>BackUp-X</b><small>X ARCHIVE STUDIO</small></a>
 <div class="header-state">
-<span id="saveState"><i></i> 자동 저장 준비</span>
 <span>내 계정 전용 백업 스튜디오</span>
 </div>
 </header>
@@ -52,21 +51,21 @@
 </label>
 <label>게시글 글자 크기 <span id="textSizeValue">15px</span><input id="textSize" type="range" min="9" max="21" value="15"></label>
 <div class="theme-row">
-<label>메인 테마색<input id="mainColor" type="color" value="#9b8f7f"></label>
+<label>메인 테마색<input id="mainColor" type="color" value="#0f1419"></label>
 <label class="auto-palette"><span><b>자동 추천 팔레트</b><small>메인 색상에 맞춰 배경·카드색을 자동 조정</small></span><input id="recommendColors" type="checkbox" checked></label>
 </div>
 <button id="resetColors" class="reset-colors" type="button">색상 초기화</button>
 <hr>
 <h3 class="image-card-title">03 · 이미지 카드 편집하기</h3>
 <p class="image-card-help">이미지 미리보기와 PNG 저장에만 적용됩니다.</p>
-<input id="bg" type="hidden" value="#f6f2eb">
-<input id="card" type="hidden" value="#eee8df">
+<input id="bg" type="hidden" value="#ffffff">
+<input id="card" type="hidden" value="#ffffff">
 <input id="bgMode" type="hidden" value="gradient">
 <section id="gradientPanel" class="gradient-panel" hidden>
 <div class="gradient-preview" id="gradientPreview"></div>
 <div class="gradient-colors">
-<label>시작 색상<input id="gradientStart" type="color" value="#f6f2eb"></label>
-<label>끝 색상<input id="bg2" type="color" value="#ded4c7"></label>
+<label>시작 색상<input id="gradientStart" type="color" value="#ffffff"></label>
+<label>끝 색상<input id="bg2" type="color" value="#ffffff"></label>
 </div>
 <label class="gradient-angle"><span>그라데이션 방향 <b id="gradientAngleValue">135°</b></span><input id="gradientAngle" type="range" min="0" max="360" value="135"></label>
 </section>
@@ -75,8 +74,12 @@
 <nav>
 <button data-tab="text" class="on">게시글 편집</button>
 <button data-tab="image">이미지 미리보기</button>
+<button id="undo" class="undo-btn" type="button" disabled title="실행 취소 (Ctrl+Z)">↶ 실행 취소</button>
+<button id="redo" class="undo-btn" type="button" disabled title="되돌리기 (Ctrl+Shift+Z)">↷ 되돌리기</button>
 <button id="png" class="save-png" type="button" hidden aria-live="polite">PNG 저장</button>
+<button id="pngCopy" class="save-png" type="button" hidden aria-live="polite">복사</button>
 <button id="rich" class="copy-rich" type="button" aria-live="polite">서식 복사</button>
+<button id="plain" class="copy-rich" type="button" aria-live="polite">글 복사</button>
 <button id="copyHelp" class="copy-help" type="button" aria-label="서식 복사 사용법" title="서식 복사 사용법">?</button>
 </nav>
 <div id="textView"></div>
@@ -87,17 +90,6 @@
 </section>
 </section>
 </main>
-<div class="notice-backdrop" id="noticeBackdrop" hidden>
-<section class="notice-modal" role="dialog" aria-modal="true" aria-labelledby="noticeTitle">
-<div class="notice-kicker">BACKUP-X UPDATE</div>
-<h2 id="noticeTitle">업데이트되었습니다.</h2>
-<div class="notice-content">
-BackUp-X의 기능과 화면이 새롭게 업데이트되었습니다.
-</div>
-<label class="notice-check"><input type="checkbox" id="noticeDismiss"> 이 버전의 공지 다시 보지 않기</label>
-<button id="noticeClose" type="button">확인</button>
-</section>
-</div>
 <div class="notice-backdrop" id="copyHelpBackdrop" hidden>
 <section class="notice-modal copy-help-modal" role="dialog" aria-modal="true" aria-labelledby="copyHelpTitle">
 <div class="notice-kicker">TISTORY HTML COPY</div>
@@ -115,6 +107,7 @@ BackUp-X의 기능과 화면이 새롭게 업데이트되었습니다.
 <button id="copyHelpClose" type="button">닫기</button>
 </section>
 </div>
-<script src="app.js"></script>
+<script src="../../ghdb.js?v=1"></script>
+<script src="app.js?v=11"></script>
 </body>
 </html>

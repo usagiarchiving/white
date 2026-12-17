@@ -1,0 +1,56 @@
+# 앱을 닫아도 답장 오게: 사이트가 minjung/letters.json 에 내 말을 올리면 (메시지 · 대화 · Status 기록)
+#   1분쯤 기다렸다가 (이어 보내는 말 묶기) 아직 답이 없고 답장 중인 실행도 없으면 letter.yml 을 대신 부름.
+#   - 앱이 열려 있으면 사이트가 먼저 부르므로 여기선 '답 이미 옴 / 실행 중' 으로 그냥 끝남 (겹쳐도 letter.py 가 같은 말엔 두 번 답 안 함)
+#   - 봇(letter.yml)이 쓴 커밋은 GITHUB_TOKEN 이라 이 워크플로를 다시 부르지 않음 → 돌고 도는 일 없음
+#   - 새로 올라오면 기다리던 건 취소하고 새로 기다림 (연달아 보내면 마지막 말 기준)
+name: reply
+
+on:
+  push:
+    branches: [main]
+    paths: ['minjung/letters.json']
+
+concurrency:
+  group: reply-watch
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      VAULT_KEY: ${{ secrets.VAULT_KEY }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet cryptography
+      - name: 답 안 온 말 확인 → 대신 부르기
+        run: |
+          sleep 70
+          for i in 1 2 3 4 5 6 7 8; do
+            git fetch -q origin main && git reset -q --hard FETCH_HEAD
+            need=$(python .github/scripts/letter.py check --min 1 | sed -n 's/^답 필요: //p')
+            echo "[$i] 답 필요: $need"
+            if [ -z "$need" ] || [ "$need" = "없음" ]; then exit 0; fi
+            busy=0
+            for st in queued in_progress; do
+              n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/letter.yml/runs?status=$st&per_page=20" --jq '.total_count')
+              [ "${n:-0}" -gt 0 ] && busy=1
+            done
+            if [ "$busy" = 0 ]; then
+              for m in $need; do
+                echo "letter.yml mode=$m 부름"
+                gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/letter.yml/dispatches" -f ref=main -f "inputs[mode]=$m"
+              done
+              exit 0
+            fi
+            echo '답장 실행 중 → 끝나면 다시 확인'
+            sleep 45
+          done

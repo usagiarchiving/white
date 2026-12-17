@@ -140,7 +140,8 @@
 }
 .ai-bang .mj-win-bang .mj-tabs button { padding: 10px 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; margin-bottom: -1px; font-size: var(--fs-s); color: var(--color-font-sub); background: none; }
 .ai-bang .mj-win-bang .mj-tabs button.on { color: var(--color-font); border-bottom-color: var(--color-primary); font-weight: var(--w-bold); }
-.ai-bang .mj-sec { font-size: var(--fs-xxs); letter-spacing: .02em; text-transform: none; margin: 14px 0 6px; }
+.ai-bang .mj-sec { font-size: calc(var(--fs-xxs) + 1px); font-weight: var(--w-bold); letter-spacing: .02em; text-transform: none; margin: 14px 0 6px; }
+.ai-bang .mj-sec small { font-weight: var(--w-regular); }
 .ai-bang .bg-group { margin: 28px 0 8px; font-size: var(--fs); font-weight: var(--w-bold); color: var(--color-font); letter-spacing: 0; padding-bottom: 8px; }
 .ai-bang .bg-info { font-size: var(--fs-xs); line-height: var(--line-h); }
 .ai-bang .mj-form input, .ai-bang .mj-form textarea, .ai-bang .bg-pf input, .ai-bang .bg-ai select {
@@ -262,3 +263,19 @@
 .ai-find-n, .ai-find-none { padding: 6px 10px; font-size: var(--fs-xxs); color: var(--color-font-sub); }
 .ai-find-none { padding: 16px 10px; text-align: center; font-size: var(--fs-s); }
 @media (prefers-reduced-motion: reduce) { .ai-find-box, .ai-find-res { animation: none; } }
+
+/* Record: 블로그 스킨 값으로 (포인트색 = --color-primary) */
+.ai-bang .rec-lead { font-size: var(--fs-s); line-height: var(--line-h); color: var(--color-font-sub); }
+.ai-bang .rec-key > div { border-radius: var(--round); background: var(--color-content-sub); }
+.ai-bang .rec-key dt { font-size: var(--fs-xs); font-weight: var(--w-bold); color: var(--color-primary); }
+.ai-bang .rec-key dd { font-size: var(--fs-xxs); color: var(--color-font-sub); }
+.ai-bang .rec-row { border-bottom: var(--border); }
+.ai-bang .rec-row:last-child { border-bottom: 0; }
+.ai-bang .rec-name b { font-size: var(--fs-s); font-weight: var(--w-medium); color: var(--color-font); }
+.ai-bang .rec-name small { font-size: var(--fs-xxs); color: var(--color-font-sub); }
+.ai-bang .rec-seg { border-radius: var(--round-pill); background: var(--color-content-sub); border: var(--border); }
+.ai-bang .rec-seg button { font-size: var(--fs-xs); color: var(--color-font-sub); border-radius: var(--round-pill); transition: background-color .2s ease, color .2s ease, transform .16s var(--ease-out); }
+.ai-bang .rec-seg button.on { background: var(--color-primary); color: var(--color-icon); font-weight: var(--w-bold); }
+.ai-bang .rec-seg button:focus-visible { outline-color: var(--color-primary); }
+.ai-bang .rec-foot { font-size: var(--fs-xxs); color: var(--color-font-sub); }
+@media (max-width: 380px) { .ai-bang .rec-row { flex-direction: column; align-items: stretch; gap: 8px; } .ai-bang .rec-seg { grid-template-columns: repeat(4, 1fr); } }
