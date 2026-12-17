@@ -191,3 +191,28 @@
 .cv-roomdel { display: none; justify-content: center; margin-top: 24px; }
 .cv-editing .cv-roomdel { display: flex; }
 .cv .cv-roomdel button { color: #c0392b; }
+/* 시온 기억: 케덕 메모리 시간 줄마다 · 넣은 기억 목록 */
+.cv-mh { display: flex; flex-direction: column; margin: 14px 0 4px; }
+.cv-mh b { font-size: .88em; }
+.cv-mh span { font-size: .72em; color: var(--ink-2); }
+.cv-mi { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; border-top: 1px dashed var(--line); }
+.cv-mi:first-of-type { border-top: 0; }
+.cv-mi p { flex: 1; min-width: 0; white-space: pre-wrap; font-size: .82em; color: var(--ink-2); margin: 0; -webkit-user-select: text; user-select: text; }
+.cv-had p { color: var(--ink); white-space: normal; }
+.cv-had small { color: var(--ink-2); }
+.cv-mems .cv-btns { margin-top: 4px; }
+/* 드래그한 글 넣기 버튼 · 턴 고르기 막대 (브금 창처럼 검은 동그란) */
+.cv .cv-selmem { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 9400; padding: 11px 18px; border-radius: 999px; background: #111; color: #fff; font-size: 14px; box-shadow: 0 6px 20px rgba(0,0,0,.2); white-space: nowrap; }
+.cv .cv-selmem[hidden], .cv .cv-selbar[hidden] { display: none; }
+.cv .cv-selbar { position: fixed; left: 12px; right: 12px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 9400; display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; border-radius: 22px;
+    background: var(--color-bg, #fff); box-shadow: 0 0 0 1px rgba(0,0,0,.06), 0 8px 28px rgba(0,0,0,.16); max-width: 520px; margin: 0 auto; }
+.cv-selbar span { flex: 1; font-size: .88em; }
+.cv .cv-selbar button { flex: none; padding: 8px 14px; border-radius: 999px; background: #111; color: #fff; font-size: .85em; }
+.cv .cv-selbar button.sub { background: var(--fill); color: var(--ink); }
+.theme-dark .cv .cv-selmem, .theme-dark .cv .cv-selbar button:not(.sub) { background: #f4f4f5; color: #111; }
+.cv-msel .cv-t { cursor: pointer; }
+.cv-msel .cv-t .cv-x { box-shadow: inset 3px 0 0 var(--line); padding-left: 8px; }
+.cv-t.sel .cv-x { box-shadow: inset 3px 0 0 #111; background-image: linear-gradient(rgba(127,127,127,.08), rgba(127,127,127,.08)); }
+.theme-dark .cv-t.sel .cv-x { box-shadow: inset 3px 0 0 #f4f4f5; }
+.cv-msel .cv-fab, .cv-msel .cv-fabx { display: none !important; }
+.cv-msel .cv-main, .cv-msel #cv-main { padding-bottom: 80px; }

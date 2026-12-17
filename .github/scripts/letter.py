@@ -1717,10 +1717,14 @@ def memory(store):
     dl = lambda d: d[2:].replace('-', '.') if len(d) == 10 else d
     parts = [base] if base else []
     # 케덕(다른 곳에서 한 이야기)에서 민정이 골라 넣은 기억 · 갠홈 케덕 백업 화면 → letters.json cave_mem (글 그대로)
-    cm = [x for x in store.get('cave_mem') or [] if isinstance(x, dict) and str(x.get('text') or '').strip()]
-    if cm:
+    #   케덕 메모리 칸 · 고른 부분(type ltm): 늘 붙임
+    #   고른 턴(type turns): 제목 한 줄만 늘 붙이고, 대화에 떠올릴 단어 · 그 날짜가 나오면 원문(minjung/caveduck/mem.json)을 읽음
+    cm = [x for x in store.get('cave_mem') or [] if isinstance(x, dict)]
+    ltm = [x for x in cm if x.get('type') != 'turns' and str(x.get('text') or '').strip()]
+    turns = [x for x in cm if x.get('type') == 'turns' and x.get('title')]
+    if ltm:
         out, left = [], 6000
-        for x in sorted(cm, key=lambda x: x.get('d') or '9999', reverse=True):   # 최근 것부터 담고 날짜순으로
+        for x in sorted(ltm, key=lambda x: x.get('d') or '9999', reverse=True):   # 최근 것부터 담고 날짜순으로
             t = (f"[{x.get('title')}]\n" if not x.get('d') else f"[{x['d']}]\n") + str(x['text']).strip()
             if len(t) > left:
                 continue
@@ -1728,6 +1732,12 @@ def memory(store):
             left -= len(t)
         if out:
             parts.append('# 케덕에서 있었던 일 (민정이 골라 넣은 기억)\n' + '\n'.join(reversed(out)))
+    if turns:
+        line = lambda x: f"- {dl(x.get('d') or '')}{'~' + dl(x['d2']) if x.get('d2') and x.get('d2') != x.get('d') else ''} {x['title']}" + (f" ({x['memo']})" if x.get('memo') else '')
+        parts.append('# 케덕에서 있었던 장면 (민정이 골라 둔 것 · 얘기가 나오면 원문이 아래 붙음)\n' + '\n'.join(line(x) for x in sorted(turns, key=lambda x: x.get('d') or '')[-80:]))
+        rt = cave_recall(turns)
+        if rt:
+            parts.append('# 떠오른 케덕 장면 (원문 그대로)\n' + rt)
     if big:
         parts.append('# 큰 일정 (오래 기억)\n' + '\n'.join(f"- {dl(x['d'])} {x['t']}" for x in sorted(big, key=lambda x: x.get('d', ''))[-40:]))
     mo = store.get('months') or {}
@@ -1768,6 +1778,37 @@ def said_days(hay, today):
     for w in re.findall(r'지난\s*주\s*([월화수목금토일])요일', hay):
         out.append((today - timedelta(days=today.weekday() + 7 - WEEK.index(w))).strftime('%Y-%m-%d'))
     return out
+
+
+def cave_recall(turns):
+    """최근 대화에 떠올릴 단어(kw · 제목)나 그 날짜가 나온 케덕 장면 → 원문 (AI 호출 없이 · 많아야 2개)"""
+    if not SCAN:
+        return ''
+    hay = '\n'.join(SCAN[-12:])
+    low = hay.lower()
+    said = set(said_days(hay, now()))
+    score = []
+    for x in turns:
+        kws = {str(k).lower() for k in (x.get('kw') or []) if len(str(k)) >= 2}
+        n = sum(2 for k in kws if k in low)
+        d1, d2 = x.get('d') or '', x.get('d2') or x.get('d') or ''
+        if d1 and any(d1 <= d <= d2 for d in said):
+            n += 10
+        if n:
+            score.append((n, x))
+    if not score:
+        return ''
+    texts = (load('minjung/caveduck/mem.json', {}) or {}).get('items') or {}
+    out, left = [], 6000
+    top = [x for _, x in sorted(score, key=lambda y: -y[0])[:2]]
+    for x in top:
+        t = clip(str((texts.get(f"{x.get('room')}|{x.get('key')}") or {}).get('text') or ''), 3000)
+        if t and len(t) + 20 <= left:
+            out.append(f"[{x['title']}]\n{t}")
+            left -= len(t) + 20
+    if out:
+        print('[케덕 떠올림] ' + ', '.join(str(x['title']) for x in top))
+    return '\n\n'.join(out)
 
 
 def recall(store, skip=()):

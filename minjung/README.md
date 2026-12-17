@@ -227,7 +227,7 @@ To Do 탭은 이 파일이 아니라 기존 투두(`data/todos.json`)를 그대�
 - 시온이 사진을 보내면 `(사진: 설명)` 한 칸으로 와서 직사각형 칸으로 보임
 - `letters.json` 의 `briefs` — 오늘의 알림(날씨·오하아사 운세·일정·시온 아침 메시지). 하트 아래 종 버튼에서 카드로 봄. 5시 이후 처음 들어갈 때 한 번 위에 띠로
 - `letters.json` 의 `memory` / `memory_log` — 시온의 짧은 기억(편지 3통마다 정리)과 지난 기억. Menu → BANG 에서 보고 고침
-- `letters.json` 의 `cave_mem` — 케덕 백업 화면에서 고른 케덕 대화 메모리 칸 (글 그대로) → 시온 기억에 "# 케덕에서 있었던 일" 로 붙음. 형식은 `minjung/caveduck/README.md`
+- `letters.json` 의 `cave_mem` — 케덕 백업 화면에서 고른 케덕 메모리 · 턴 (글 그대로) → 시온 기억에 붙음 (턴은 제목만 늘 · 얘기 나오면 원문 `caveduck/mem.json`). 형식은 `minjung/caveduck/README.md`
 - 채팅방 테마(시온 창 ☰ → 채팅방 설정): 카톡 .ktheme · 안드로이드 .apk 를 통째로 넣으면 배경 · 말풍선 · 기본 프사 · 색이 바뀜. 글꼴 파일도 넣을 수 있음.
   넣은 테마·글꼴은 `minjung/theme/` (그림 + theme.json)에 저장 → 폰·PC 어디서나 같은 테마. 기본 테마는 네코리락쿠마
 - 전화 프로필(📞 → 편집): 이모티콘(기본 🐱) 또는 사진, 걸려 올 때 배경 → sion.json `call_emoji` · `call_photo` · `ring_bg`
