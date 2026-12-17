@@ -61,6 +61,7 @@
 .cv-t.me .cv-x { background: var(--fill); border-radius: var(--round-s, 8px); padding: 6px 10px; }
 .cv-x[contenteditable] { white-space: pre-wrap; }
 .cv-t.flash .cv-x { animation: cvFlash 1.6s ease; }
+.cv mark.cv-sfind { background: #ffe14d; color: inherit; border-radius: 3px; box-shadow: 0 0 0 1px #ffe14d; cursor: pointer; }
 @keyframes cvFlash { 0%, 40% { background: rgba(240, 106, 138, .16); } 100% { background: transparent; } }
 .cv-emo { margin: 4px 0 14px; font-size: .82em; }
 .cv-emo summary { color: var(--ink-2); padding: 2px 0; cursor: pointer; }

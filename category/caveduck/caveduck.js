@@ -448,6 +448,7 @@ async function render() {
     if (st.pick) markPick();
     if (st.msel) markSel();
     applyCols(); applyView();
+    findMark();
     watchStatus();
 }
 // 달별 파일: 최근 달부터 하나씩
@@ -866,8 +867,9 @@ async function search(q) {
     st.res = res.reverse(); st.pane = 'search';
     redrawTools();
 }
-async function jump(id) {
+async function jump(id, q) {
     id = String(id);
+    if (q) { findClear(); st.sfind = { id, q }; }
     let el = root.querySelector(`.cv-t[data-tid="${CSS.escape(id)}"]`);
     if (!el && moreMonths().length && !(st.sdMap && st.sdMap.has(id))) { await work(null, '불러오는 중…', async () => { await loadAll(); await render(); }); el = root.querySelector(`.cv-t[data-tid="${CSS.escape(id)}"]`); }
     if (!el && st.sdMap && st.sdMap.has(id)) { const k = st.sdMap.get(id); st.onlyM = k === '날짜 없음' ? k : k.slice(0, 7); await render(); el = root.querySelector(`.cv-t[data-tid="${CSS.escape(id)}"]`); }   // 다른 달이면 그 달로
@@ -876,6 +878,30 @@ async function jump(id) {
     requestAnimationFrame(() => {
         el.scrollIntoView({ block: 'center', behavior: 'smooth' });
         root.querySelectorAll(`.cv-t[data-tid="${CSS.escape(id)}"]`).forEach(x => { x.classList.remove('flash'); void x.offsetWidth; x.classList.add('flash'); });
+        if (q) findMark();
+    });
+}
+// 검색 결과로 간 턴: 찾은 글자에 형광 (화면에만 · 글자 누르면 · 꾸미기 · 고치기 · 다음 검색 때 지움)
+function findClear() {
+    st.sfind = null;
+    root.querySelectorAll('mark.cv-sfind').forEach(m => { const p = m.parentNode; p.replaceChild(document.createTextNode(m.textContent), m); p.normalize(); });
+}
+function findMark() {
+    const f = st.sfind; if (!f || !f.q) return;
+    root.querySelectorAll('mark.cv-sfind').forEach(m => { const p = m.parentNode; p.replaceChild(document.createTextNode(m.textContent), m); p.normalize(); });
+    const q = f.q.toLowerCase();
+    root.querySelectorAll(`.cv-t[data-tid="${CSS.escape(f.id)}"] .cv-x`).forEach(x => {
+        const tw = document.createTreeWalker(x, NodeFilter.SHOW_TEXT), list = [];
+        for (let n = tw.nextNode(); n; n = tw.nextNode()) if (n.nodeValue.toLowerCase().includes(q)) list.push(n);
+        list.forEach(n => {
+            let i, t = n;
+            while (t && (i = t.nodeValue.toLowerCase().indexOf(q)) >= 0) {
+                const hit = t.splitText(i), rest = hit.splitText(q.length), m = document.createElement('mark');
+                m.className = 'cv-sfind'; m.title = '누르면 형광 지움'; hit.parentNode.replaceChild(m, hit); m.appendChild(hit);
+                m.addEventListener('click', e => { e.stopPropagation(); findClear(); });
+                t = rest;
+            }
+        });
     });
 }
 async function saveRoom(fn, msg) {
@@ -1655,6 +1681,7 @@ function editable(el) {
     el.spellcheck = false;
 }
 function startEdit() {
+    findClear();
     const xs = [...root.querySelectorAll('.cv-day[open] .cv-t .cv-x')];
     if (!xs.length) return note('고칠 글이 없어요 · 날짜를 펼쳐 주세요');
     if (st.pick) { st.pick = null; markPick(); }
@@ -1852,6 +1879,7 @@ const xEl = key => { const [tid, part] = key.split('|'); return root.querySelect
 function origOf(key) { const [tid, part] = key.split('|'); const t = st.data.turns.find(x => String(x.id) === tid); return t ? (view(t)[part] || '') : ''; }
 const rawKey = key => st.dirty && st.dirty.has(key) ? st.dirty.get(key) : origOf(key);
 function startStyle() {
+    findClear();
     if (!root.querySelector('.cv-day[open] .cv-t .cv-x')) return note('꾸밀 글이 없어요 · 날짜를 펼쳐 주세요');
     if (st.pick) { st.pick = null; markPick(); }
     if (st.msel) { st.msel = null; markSel(); }
@@ -2522,7 +2550,7 @@ export function init() {
             return redrawTools();
         }
         if (a === 'plain') { plainTalk = !plainTalk; try { localStorage.setItem(PLAIN, plainTalk ? '1' : '0'); } catch (er) {} return again(); }
-        if (a === 'jump') return jump(b.dataset.v);
+        if (a === 'jump') return jump(b.dataset.v, st.pane === 'search' ? st.q : '');
         if (a === 'ep-new') {
             if (st.pick) { st.pick = null; markPick(); redrawTools(); return note(''); }
             st.pick = {}; markPick(); redrawTools(); return note('에피소드 시작 턴을 눌러요 (아무 데나)');
