@@ -660,7 +660,7 @@ async function pickTurn(id) {
     let a = byId(st.pick.from), b = byId(id);
     if (!a || !b) return;
     if (tKey(b) < tKey(a)) [a, b] = [b, a];
-    const title = prompt('에피소드 이름', '');
+    const r = await ask({ title: '에피소드 이름', fields: [{ ph: '예: 바다 데이트' }], ok: '만들기' }), title = r && r[0];
     if (title == null || !title.trim()) { st.pick = null; markPick(); redrawTools(); return note(''); }
     const k1 = tKey(a), k2 = tKey(b), n = st.data.turns.filter(t => tKey(t) >= k1 && tKey(t) <= k2).length;
     const ep = { id: Date.now().toString(36), title: title.trim(), from: String(a.id), to: String(b.id), k1, k2, d1: st.sdMap.get(String(a.id)) || '', d2: st.sdMap.get(String(b.id)) || '', n, at: new Date().toISOString() };
@@ -999,9 +999,8 @@ async function memAct(a, b) {
     if (a === 'ltm-edit' || a === 'had-edit') {
         const x = (st.cm || []).find(y => y.key === key);
         if (a === 'had-edit' && x && x.type === 'turns') {
-            const title = prompt('기억 제목 (시온이가 늘 아는 한 줄)', x.title || ''); if (title == null) return;
-            const kw = prompt('떠올릴 단어 (쉼표로)', (x.kw || []).join(', ')); if (kw == null) return;
-            const memo = prompt('메모 (제목 옆에 늘 붙는 한 줄 · 비워도 돼요)', x.memo || ''); if (memo == null) return;
+            const r = await ask({ title: '시온 기억 고치기', fields: [{ label: '제목', value: x.title || '', hint: '시온이가 늘 아는 한 줄' }, { label: '떠올릴 단어', value: (x.kw || []).join(', '), hint: '쉼표로' }, { label: '메모', value: x.memo || '', hint: '제목 옆에 늘 붙는 한 줄 · 비워도 돼요' }], ok: '저장' });
+            if (!r) return; const [title, kw, memo] = r;
             return work(b, '저장 중…', async () => { await memPut(key, Object.assign(bare(x), { title: title.trim() || x.title, kw: kwOf(kw), memo: memo.trim() }), title.trim() || x.title); redrawMem(); });
         }
         st.rowEdit = (a === 'ltm-edit' ? 'ltm:' : 'had:') + key; st.rowOpen = st.rowEdit; redrawMem();
@@ -1205,12 +1204,33 @@ function turnsText(ts) {
     }
     return out.join('\n').trim() + '\n';
 }
+// 예쁜 확인 · 입력 창 (기본 confirm/prompt 대신) → 확인 true / 입력칸 있으면 [값…] · 취소 null
+function ask(o, msg) {
+    if (typeof o === 'string') o = { msg: o };
+    if (msg) o = Object.assign({}, o, { msg });
+    if (document.querySelector('.cv-ask:not(.out)')) return Promise.resolve(null);   // 여러 번 눌러도 창 하나
+    const f = o.fields || [], m = /(지울|뺄|버릴)까요/.exec(o.msg || ''), danger = o.danger != null ? o.danger : !!m;
+    const ok = o.ok || (m ? { 지울: '지우기', 뺄: '빼기', 버릴: '버리기' }[m[1]] : '확인');
+    return new Promise(res => {
+        const w = document.createElement('div'); w.className = 'cv-ask' + (document.documentElement.classList.contains('theme-dark') || document.body.classList.contains('theme-dark') ? ' dark' : '');
+        w.innerHTML = `<div class="cv-askc" role="dialog" aria-modal="true">${o.title ? `<b>${esc(o.title)}</b>` : ''}${o.msg ? `<p>${esc(o.msg)}</p>` : ''}`
+            + f.map(x => `<label>${x.label ? `<span>${esc(x.label)}</span>` : ''}<input value="${esc(x.value || '')}" placeholder="${esc(x.ph || '')}">${x.hint ? `<small>${esc(x.hint)}</small>` : ''}</label>`).join('')
+            + `<div class="cv-askb"><button type="button" class="no">${esc(o.no || '취소')}</button><button type="button" class="ok${danger ? ' danger' : ''}">${esc(ok)}</button></div></div>`;
+        document.body.appendChild(w);
+        const val = () => f.length ? [...w.querySelectorAll('input')].map(i => i.value) : true;
+        const key = e => { if (e.key === 'Escape') { e.preventDefault(); done(null); } else if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); done(val()); } };
+        const done = v => { document.removeEventListener('keydown', key, true); w.classList.add('out'); setTimeout(() => w.remove(), 180); res(v); };
+        document.addEventListener('keydown', key, true);
+        w.addEventListener('click', e => { if (e.target === w || e.target.closest('.no')) done(null); else if (e.target.closest('.ok')) done(val()); });
+        const first = w.querySelector('input'); if (first) setTimeout(() => { first.focus(); first.select(); }, 60);
+    });
+}
 const kwOf = s => [...new Set(String(s || '').split(/[,\s·/]+/).map(w => w.trim()).filter(w => w.length >= 2))].slice(0, 12);
 // 제목(늘 아는 한 줄) · 떠올릴 단어(대화에 나오면 원문 읽음) 묻고 넣기
 async function putTurns(key, ts, defTitle, memo) {
     if (!ts.length) return;
-    const title = prompt('기억 제목 (시온이가 늘 아는 한 줄)', defTitle || ''); if (title == null || !title.trim()) return;
-    const kw = prompt('떠올릴 단어 (쉼표로 · 대화에 이 단어나 그 날짜가 나오면 시온이가 이 턴들 원문을 읽어요)', kwOf(title).join(', ')); if (kw == null) return;
+    const r = await ask({ title: '시온 기억에 넣기', fields: [{ label: '제목', value: defTitle || '', hint: '시온이가 늘 아는 한 줄' }, { label: '떠올릴 단어', value: kwOf(defTitle).join(', '), hint: '쉼표로 · 대화에 이 단어나 그 날짜가 나오면 이 턴들 원문을 읽어요' }], ok: '넣기' });
+    if (!r || !r[0].trim()) return; const [title, kw] = r;
     const days = storyDays(st.data.turns), dm = new Map(st.data.turns.map((t, i) => [t, days[i]]));
     const ds = ts.map(t => dm.get(t)).filter(d => d && d !== '날짜 없음').sort();
     await memPut(key, { type: 'turns', d: ds[0] || '', d2: ds[ds.length - 1] || '', title: title.trim(), memo: memo || '', kw: kwOf(kw), n: ts.length, ids: ts.map(t => String(t.id)) }, title.trim(), turnsText(ts));
@@ -1599,7 +1619,7 @@ export function init() {
         if (st.editing || st.styling) return work(e.currentTarget, '고친 글 저장 중…', saveEdit);
         const m = root.querySelector('#cv-menu'); m.hidden = !m.hidden;
     });
-    root.querySelector('#cv-fabx').addEventListener('click', () => { if (st.styling && st.dirty.size && !confirm('꾸민 것을 버릴까요?')) return; endEdit(); endStyle(); note(''); });
+    root.querySelector('#cv-fabx').addEventListener('click', async () => { if (st.styling && st.dirty.size && !await ask('꾸민 것을 버릴까요?')) return; endEdit(); endStyle(); note(''); });
     root.addEventListener('submit', e => {
         if (!e.target.matches('[data-form="search"]')) return;
         e.preventDefault();
@@ -1649,7 +1669,7 @@ export function init() {
             if (row && !e.target.closest('p.ed')) { const id = row.dataset.row, on = !row.classList.contains('open'); root.querySelectorAll('.cv-row.open').forEach(r => r.classList.remove('open')); if (on) row.classList.add('open'); st.rowOpen = on ? id : null; return; }
         }
         if (st.msel && !b) { const tEl = e.target.closest('.cv-t'); if (tEl) { const id = tEl.dataset.tid; st.msel.has(id) ? st.msel.delete(id) : st.msel.add(id); markSel(); } return; }
-        if (!b && !st.pick && !st.editing) { const hEl = e.target.closest('.cv-x [data-h]'); if (hEl && getSelection().isCollapsed) { if (confirm('이 형광펜을 지울까요?')) work(null, '지우는 중…', () => delHl(hEl.dataset.h)); return; } }
+        if (!b && !st.pick && !st.editing) { const hEl = e.target.closest('.cv-x [data-h]'); if (hEl && getSelection().isCollapsed) { if (await ask('이 형광펜을 지울까요?')) work(null, '지우는 중…', () => delHl(hEl.dataset.h)); return; } }
         if (st.pick && !b) { const tEl = e.target.closest('.cv-t'); if (tEl) return work(null, '저장 중…', () => pickTurn(tEl.dataset.tid)); return; }
         if (!b) return;
         const a = b.dataset.act;
@@ -1674,7 +1694,7 @@ export function init() {
             if (!st.cm) await loadCm();
             const id = String(b.dataset.v), t = st.data.turns.find(x => String(x.id) === id); if (!t) return;
             const h = st.cm.find(x => x.type === 'turns' && (x.ids || []).length === 1 && x.ids[0] === id);
-            if (h) { if (!confirm(`'${h.title}' 을 시온 기억에서 뺄까요?`)) return; await memPut(h.key, null, h.title); }
+            if (h) { if (!await ask(`'${h.title}' 을 시온 기억에서 뺄까요?`)) return; await memPut(h.key, null, h.title); }
             else { const x = view(t); await putTurns('t:' + Date.now().toString(36), [t], snip(x.a || x.q, 24)); }
             redrawMem();
         });
@@ -1699,14 +1719,14 @@ export function init() {
             note(ok ? `복사했어요 · ${ep.title} (${ep.n}턴)` : '자동 복사가 막혔어요 · 아래 칸을 꾹 눌러 전체 선택 → 복사');
         });
         if (a === 'ep-memo' && ep) {
-            const title = prompt('에피소드 이름', ep.title); if (title == null) return;
-            const memo = prompt('메모 (시온 기억에 넣으면 제목 옆에 늘 붙는 한 줄)', ep.memo || ''); if (memo == null) return;
+            const r = await ask({ title: '에피소드 고치기', fields: [{ label: '이름', value: ep.title }, { label: '메모', value: ep.memo || '', hint: '시온 기억에 넣으면 제목 옆에 늘 붙는 한 줄' }], ok: '저장' });
+            if (!r) return; const [title, memo] = r;
             return work(b, '저장 중…', async () => { await saveRoom(cur => { const e = (cur.eps || []).find(x => x.id === ep.id); if (e) { e.title = title.trim() || e.title; e.memo = memo.trim(); } }, '케덕 백업: 에피소드 고침'); redrawTools(); });
         }
         if (a === 'ep-ai') {
             const lk = 'cvd_aiep_' + st.room, t0 = +(localStorage.getItem(lk) || 0);
             if (st.aiEp || Date.now() - t0 < 6 * 60e3) return note('AI가 이미 묶는 중이에요 · 1~3분');
-            if (!confirm('AI(무료 키)가 이 방 턴들을 시간대 · 내용 · 내 입력(새 에피소드 · OOC)을 보고 에피소드로 묶어요.\n글은 안 바꾸고 범위 · 제목만 정해요. OOC 는 "정보"로 따로.\n예전에 AI가 묶은 건 새로 바뀌고, 내가 만든 건 그대로예요.')) return;
+            if (!await ask({ title: 'AI로 에피소드 묶기', ok: '부탁하기' }, 'AI(무료 키)가 이 방 턴들을 시간대 · 내용 · 내 입력(새 에피소드 · OOC)을 보고 에피소드로 묶어요.\n글은 안 바꾸고 범위 · 제목만 정해요. OOC 는 "정보"로 따로.\n예전에 AI가 묶은 건 새로 바뀌고, 내가 만든 건 그대로예요.')) return;
             return work(b, 'AI에게 부탁하는 중…', async () => {
                 await (await R()).api('/actions/workflows/letter.yml/dispatches', { method: 'POST', body: { ref: 'main', inputs: { mode: 'caveep', date: '', id: st.room } } });
                 try { localStorage.setItem(lk, String(Date.now())); } catch (er) {}
@@ -1716,12 +1736,12 @@ export function init() {
             });
         }
         if (a === 'ep-mem' && ep) return work(b, '시온 기억 저장 중…', () => epMem(ep));
-        if (a === 'ep-del' && ep) { if (!confirm(`에피소드 '${ep.title}'을 지울까요? (턴은 그대로)`)) return; return work(b, '지우는 중…', async () => { await saveRoom(cur => { cur.eps = (cur.eps || []).filter(x => x.id !== ep.id); }, '케덕 백업: 에피소드 지움'); redrawTools(); }); }
+        if (a === 'ep-del' && ep) { if (!await ask(`에피소드 '${ep.title}'을 지울까요? (턴은 그대로)`)) return; return work(b, '지우는 중…', async () => { await saveRoom(cur => { cur.eps = (cur.eps || []).filter(x => x.id !== ep.id); }, '케덕 백업: 에피소드 지움'); redrawTools(); }); }
         if (['mem', 'mem-undo', 'ltm-go', 'had-go', 'ltm-edit', 'had-edit', 'ltm-cancel', 'ltm-save', 'had-save', 'ltm-hide', 'ltm-unhide', 'mem-del'].includes(a)) { e.preventDefault(); return memAct(a, b); }
         if (a === 'month') return work(b, '불러오는 중…', async () => { await loadMonth(); await again(); });
-        if (a === 'del-turn') { if (!confirm('이 턴(내 말 + 답 + 상태창)을 지울까요?')) return; return work(b, '지우는 중…', async () => { endEdit(true); await delTurns([b.dataset.v]); await again(); }); }
-        if (a === 'del-day') { const ts = (st.groups && st.groups.get(b.dataset.v)) || []; if (!ts.length || !confirm(`${b.dataset.v} 의 ${ts.length}턴을 지울까요?`)) return; return work(b, '지우는 중…', async () => { endEdit(true); await delTurns(ts.map(t => t.id)); await again(); }); }
-        if (a === 'del-room') { if (!confirm('이 방 백업을 전부 지울까요? (케덕에서 다시 보내면 다시 생겨요)')) return; return work(b, '지우는 중…', async () => { endEdit(true); await delRoom(); await render(); }); }
+        if (a === 'del-turn') { if (!await ask('이 턴(내 말 + 답 + 상태창)을 지울까요?')) return; return work(b, '지우는 중…', async () => { endEdit(true); await delTurns([b.dataset.v]); await again(); }); }
+        if (a === 'del-day') { const ts = (st.groups && st.groups.get(b.dataset.v)) || []; if (!ts.length || !await ask(`${b.dataset.v} 의 ${ts.length}턴을 지울까요?`)) return; return work(b, '지우는 중…', async () => { endEdit(true); await delTurns(ts.map(t => t.id)); await again(); }); }
+        if (a === 'del-room') { if (!await ask('이 방 백업을 전부 지울까요? (케덕에서 다시 보내면 다시 생겨요)')) return; return work(b, '지우는 중…', async () => { endEdit(true); await delRoom(); await render(); }); }
         try {
             if (a === 'skin-new') return skinForm();
             if (a === 'skin-edit') { const sk = allSkins().find(x => x.id === b.dataset.v); return skinForm(sk && { id: sk.id, name: sk.name, kind: sk.kind, code: sk.code, map: sk.map || {} }); }
@@ -1729,7 +1749,7 @@ export function init() {
             if (a === 'skin-save') return work(b, '상태창 저장 중…', async () => { await skinSave(b.closest('.cv-skf')); await again(); });
             if (a === 'skin-del') {
                 const id = b.dataset.v, sk = allSkins().find(x => x.id === id);
-                if (!confirm(`상태창 '${sk ? sk.name : ''}'을 지울까요?`)) return;
+                if (!await ask(`상태창 '${sk ? sk.name : ''}'을 지울까요?`)) return;
                 return work(b, '지우는 중…', async () => { await saveIdx(cur => { cur.skins = (cur.skins || []).filter(x => x.id !== id); if (id === 'cave') cur.caveOff = true; return cur; }, '케덕 백업: 상태창 지움'); await again(); });
             }
         } catch (er) { return note('저장 실패: ' + (er.message || er)); }
