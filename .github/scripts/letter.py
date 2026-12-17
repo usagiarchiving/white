@@ -1955,7 +1955,7 @@ def memory(store):
         rt = cave_recall(turns)
         if rt:
             parts.append('# 떠오른 케덕 장면 (원문 그대로)\n' + rt)
-    cl = cave_clips()
+    cl = cave_clips([x.get('text') for x in ltm])
     if cl:
         parts.append(cl)
     if big:
@@ -2000,10 +2000,24 @@ def said_days(hay, today):
     return out
 
 
-def cave_clips():
-    """케덕 백업 '모은 글 상자' (민정이 드래그해서 넣은 글 · 원문 그대로): 기억 / 대사 예시"""
-    c = load(CAVE_CLIPS, None) or {}
+_CAVE_CACHE = {}
+
+
+def cave_load(path):
+    """케덕 백업 파일 (한 번 실행에 기억을 여러 번 만들어도 한 번만 읽고 풂)"""
+    if path not in _CAVE_CACHE:
+        _CAVE_CACHE[path] = load(path, None) or {}
+    return _CAVE_CACHE[path]
+
+
+def cave_clips(ltm_texts=()):
+    """케덕 백업 '모은 글 상자' (민정이 드래그해서 넣은 글 · 원문 그대로): 기억 / 대사 예시
+    기억 칸 글이 이미 케덕 메모리 · 고른 부분(ltm)에 들어 있으면 또 안 붙임"""
+    c = cave_load(CAVE_CLIPS)
+    nr = lambda v: re.sub(r'\s+', ' ', str(v or '')).strip()
+    had = [nr(t) for t in ltm_texts if nr(t)]
     items = [x for x in c.get('items') or [] if isinstance(x, dict) and str(x.get('text') or '').strip()]
+    items = [x for x in items if (x.get('kind') or x.get('want')) == 'ex' or not any(nr(x['text']) in h for h in had)]
     if not items:
         return ''
     dl = lambda d: d[2:].replace('-', '.') if d and len(d) == 10 else ''
@@ -2045,7 +2059,7 @@ def cave_recall(turns):
             score.append((n, x))
     if not score:
         return ''
-    texts = (load('minjung/caveduck/mem.json', {}) or {}).get('items') or {}
+    texts = cave_load('minjung/caveduck/mem.json').get('items') or {}
     out, left = [], 6000
     top = [x for _, x in sorted(score, key=lambda y: -y[0])[:2]]
     for x in top:

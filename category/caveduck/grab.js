@@ -54,15 +54,6 @@
         }
         throw new Error('대화방을 못 찾았어요. 케이브덕 대화방 화면에서 눌러 주세요.');
     }
-    // 화면 글자에 이 턴이 보이는지 (화면 요청 기록이 없을 때만 씀)
-    function norm(s) { return String(s || '').replace(/<!--[\s\S]*?-->/g, '').replace(/\{\{img::[^}]*\}\}/g, '').replace(/[^0-9A-Za-z\u3131-\u318E\uAC00-\uD7A3]+/g, ''); }
-    function onScreen(chat, body) {
-        var t = norm(textOf(chat).a || textOf(chat).q);
-        if (t.length < 6) return true;
-        var mid = Math.max(0, Math.floor(t.length / 2) - 10);
-        return body.indexOf(t.slice(mid, mid + 20)) > -1;
-    }
-
     /* ---------- 턴 → 글 ---------- */
     function pick(obj, prefer) {
         if (!obj) return '';
@@ -94,7 +85,7 @@
     }
 
     /* ---------- 상태 ---------- */
-    var S = { uuid: '', chats: [], hasMore: false, oldest: null, size: 20, how: '', userName: '', charName: '', others: [] };
+    var S = { uuid: '', chats: [], oldest: null, size: 20, how: '', userName: '', charName: '', others: [] };
     var opts = Object.assign({ userName: '', charName: '', greeting: true, holder: true, comments: false, sep: false, status: true }, (function () { try { return JSON.parse(localStorage.getItem(OPT_KEY)) || {}; } catch (e) { return {}; } })());
     function saveOpts() { try { localStorage.setItem(OPT_KEY, JSON.stringify(Object.assign({}, opts, { charName: '' }))); } catch (e) {} }
 
@@ -105,7 +96,7 @@
         // 전부 받음 (갠홈에서 같은 턴은 하나로 합치고 날짜로 나누니까 화면 길이 · 턴 수 상관없이)
         S.page = f.first; S.pool = []; S.seen = {};
         poolPut(f.first);
-        await fillTo('');
+        await fillAll();
         if (!S.userName) try { S.userName = ((await getJson(API + 'chat/chat-session/asker-info/' + S.uuid, 1)) || {}).asker_name || ''; } catch (e) {}
         if (!S.charName) S.charName = findChar();
         render();
@@ -126,28 +117,17 @@
         });
         return Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; })[0] || '';
     }
-    // 받은 턴 모아 두기 (최근 → 옛날 순) · 고른 달까지 채우기
-    function monthOfChat(c) { return kstDate(timeOf(c)).slice(0, 7); }
+    // 받은 턴 모아 두기 (최근 → 옛날 순 · 끝까지)
     function poolPut(p) { (p.chats || []).forEach(function (c) { if (!S.seen[c.id]) { S.seen[c.id] = 1; S.pool.push(c); } }); }
-    async function fillTo(month) {   // month = '' 면 전부
-        var oldest = function () { return S.pool.length ? monthOfChat(S.pool[S.pool.length - 1]) : ''; };
-        while (S.page.has_next && S.page.chats.length && S.pool.length < 20000 && (!month || !oldest() || oldest() >= month)) {
+    async function fillAll() {
+        while (S.page.has_next && S.page.chats.length && S.pool.length < 20000) {
             await sleep(200);
-            say((month ? month + '까지' : '전부') + ' 받는 중… ' + S.pool.length + '턴');
+            say('전부 받는 중… ' + S.pool.length + '턴');
             S.page = await getJson(chatsUrl(S.uuid, S.size, { chat_id: String(S.page.chats[S.page.chats.length - 1].id), direction: 'older' }));
             poolPut(S.page);
         }
-        S.month = month;
-        var keep = S.pool.filter(function (c) { var m = monthOfChat(c); return !month || !m || m >= month; });
-        S.hasMore = keep.length < S.pool.length || !!S.page.has_next;
-        S.chats = keep.slice().reverse();   // 오래된 순
-        S.how = month ? month + ' 부터' : '대화 전부';
-    }
-    function prevMonth(m) { var y = +m.slice(0, 4), mo = +m.slice(5, 7) - 1; if (mo < 1) { mo = 12; y--; } return y + '-' + String(mo).padStart(2, '0'); }
-    async function more(all) {
-        if (!S.uuid) return;
-        await fillTo(all ? '' : prevMonth(S.month || kstDate(new Date().toISOString()).slice(0, 7)));
-        render();
+        S.chats = S.pool.slice().reverse();   // 오래된 순
+        S.how = '대화 전부';
     }
 
     /* ---------- 글로 만들기 (복사 · 파일) ---------- */
@@ -362,12 +342,10 @@
         var a = b.dataset.a;
         if (a === 'x') return host.remove();
         if (S.busy && a !== 'fold' && a !== 'unfold') return say('앞에 누른 게 아직 처리 중이에요 · 잠깐만요');
-        var long = a === 'more' || a === 'all' || a === 'send' || a === 'copy' || a === 'file' || a === 'pk' || a === 'probe';
+        var long = a === 'send' || a === 'copy' || a === 'file' || a === 'pk' || a === 'probe';
         if (long) { S.busy = true; S.busyBtn = b; b.classList.add('busy'); $('w').classList.add('busy'); }
         try {
             if (a === 'fold' || a === 'unfold') { var f = a === 'fold'; $('w').classList.toggle('fold', f); try { localStorage.setItem('cvd_grab_fold', f ? '1' : ''); } catch (er) {} return; }
-            if (a === 'more') return await more();
-            if (a === 'all') return await more(true);
             if (a === 'pk') return say((await copyText(JSON.stringify(S.pk))) ? '복사했어요 · 갠홈 → 케덕 백업 → 붙여넣기' : '복사가 안 됐어요');
             if (!S.chats.length) return say('받은 대화가 없어요');
             if (a === 'copy') say((await copyText(transcript())) ? '복사했어요 · ' + S.chats.length + '턴' : '복사가 안 됐어요');
