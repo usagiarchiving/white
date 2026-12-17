@@ -56,56 +56,103 @@ function storyDays(turns) {
 const storyTime = t => { const w = (t.data && t.data.player_widget_template_value) || {}; const m = /(\d{1,2}):(\d{2})/.exec(String(w['시간'] || (t.data && t.data.inline_scene_context || {}).time || '')); return m ? m[1].padStart(2, '0') + ':' + m[2] : ''; };
 const tKey = t => { const s = kst(t.at); return (s || '9999') + '|' + String(t.id).padStart(16, '0'); };
 
-/* ---------------- 저장 (합치기) ---------------- */
+/* ---------------- 저장 (합치기) ----------------
+   방 파일(minjung/caveduck/<방>.json): 이름 · 상태창 틀 · 달별 턴 수만
+   턴은 달별 파일(minjung/caveduck/<방>/<YYYY-MM>.json · 케덕에 저장된 실제 날짜 기준) → 백업할 때 바뀐 달만 다시 저장
+   글(내 말 · 답 · 상태창 값)은 그대로, 매 턴 반복되는 글 아닌 것만 덜어 냄 (slim) · 케덕 장기기억 요약은 바뀔 때만 */
+const monthOf = t => (kst(t.at) || '').slice(0, 7) || 'none';
+const monthPath = (uuid, m) => `minjung/caveduck/${uuid}/${m}.json`;
+const DROP = ['stream_request_id', 'client_request_id', 'original_answer_length', 'original_ltm_length', 'original_stm_length', 'player_widget_template_original_lengths', 'post_process_completed', 'dice_rolled', 'ltm_cadence', 'player_widget_template', 'player_widget_template_labels'];
+function slim(d) {
+    if (!d || typeof d !== 'object') return d;
+    d = Object.assign({}, d);
+    DROP.forEach(k => { delete d[k]; });
+    if (d.media && !(d.media.files || []).length) delete d.media;
+    const es = d.environment_state;
+    if (es && Array.isArray(es.characters)) d.environment_state = Object.assign({}, es, { characters: es.characters.map(c => { if (!c || typeof c !== 'object') return c; c = Object.assign({}, c); delete c.memories; return c; }) });
+    return d;
+}
+// 장기기억 요약은 앞 턴과 같으면 빼 둠 → 비교할 때는 그 칸 빼고
+const noLtm = d => { const x = Object.assign({}, d || {}); delete x.inline_long_term_memory; return JSON.stringify(x); };
+function dedupeLtm(turns) {
+    let last = null;
+    for (const t of turns) {
+        const v = t.data && t.data.inline_long_term_memory;
+        if (v == null) continue;
+        if (v === last) delete t.data.inline_long_term_memory; else last = v;
+    }
+}
+// 한 달 파일에 턴들 합치기 → { added, changed, same }
+function mergeInto(cur, list, now, res) {
+    const byId = new Map(cur.turns.map(t => [String(t.id), t]));
+    for (const n of list) {
+        const o = byId.get(String(n.id));
+        if (!o) { byId.set(String(n.id), Object.assign({ got: now }, n, { data: n.data })); if (res) res.added++; continue; }
+        o.data = slim(o.data);
+        if (noLtm(o.data) === noLtm(n.data)) { if (res) res.same++; if (!o.at && n.at) o.at = n.at; continue; }
+        // 케덕에서 고치거나 다시 뽑은 턴 → 새 것으로, 예전 것은 남겨 둠 (최근 3개)
+        o.prev = [{ data: o.data, got: o.got }].concat(o.prev || []).slice(0, 3);
+        o.data = n.data; o.got = now; if (n.at) o.at = n.at; if (res) res.changed++;
+    }
+    cur.turns = [...byId.values()].sort((a, b) => tKey(a) < tKey(b) ? -1 : 1);
+    dedupeLtm(cur.turns);
+    return cur;
+}
 async function save(pk) {
     if (!pk || pk.type !== 'cvd-data' || !UUID.test(pk.uuid || '') || !Array.isArray(pk.turns)) throw new Error('케덕 백업 내용이 아니에요');
     if (!window.ghdb || !window.ghdb.hasToken()) throw new Error('이 기기에 GitHub 토큰이 없어요');
-    const now = new Date().toISOString();
-    let res = { added: 0, changed: 0, same: 0 }, sum = {};
-    const j = {};
-    j[roomPath(pk.uuid)] = {
-        fallback: null,
-        mutate(cur) {
-            cur = cur || { uuid: pk.uuid, turns: [] };
-            res = { added: 0, changed: 0, same: 0 };
-            const byId = new Map(cur.turns.map(t => [String(t.id), t]));
-            for (const n of pk.turns) {
-                if (n == null || n.id == null || !n.data) continue;
-                if (n.data.player_widget_template) {   // 상태창 틀(HTML)은 방에 하나만 (예전 북마클릿이 보낸 것 대비)
-                    if (!pk.widget) pk.widget = { template: n.data.player_widget_template, labels: n.data.player_widget_template_labels || null };
-                    n.data = Object.assign({}, n.data); delete n.data.player_widget_template; delete n.data.player_widget_template_labels;
-                }
-                const o = byId.get(String(n.id));
-                if (o && o.data && o.data.player_widget_template) { delete o.data.player_widget_template; delete o.data.player_widget_template_labels; }   // 예전에 틀째 저장한 턴
-                if (!o) { byId.set(String(n.id), { id: n.id, at: n.at || '', data: n.data, got: now }); res.added++; continue; }
-                if (JSON.stringify(o.data) === JSON.stringify(n.data)) { res.same++; if (!o.at && n.at) o.at = n.at; continue; }
-                // 케덕에서 고치거나 다시 뽑은 턴 → 새 것으로, 예전 것은 남겨 둠 (최근 3개)
-                o.prev = [{ data: o.data, got: o.got }].concat(o.prev || []).slice(0, 3);
-                o.data = n.data; o.got = now; if (n.at) o.at = n.at; res.changed++;
-            }
-            cur.turns = [...byId.values()].sort((a, b) => tKey(a) < tKey(b) ? -1 : 1);
-            if (pk.charName) cur.char = pk.charName;
-            if (pk.userName) cur.user = pk.userName;
-            if (pk.url) cur.url = pk.url;
-            if (pk.widget && pk.widget.template) cur.widget = pk.widget;
-            cur.updated_at = now;
+    const repo = window.ghdb.repo(), now = new Date().toISOString(), uuid = pk.uuid;
+    const resM = {};   // 달별로 따로 셈 (커밋이 다시 시도돼도 두 번 안 셈)
+    // 받은 턴 다듬기 (상태창 틀은 방에 하나만)
+    const inc = [];
+    for (const n of pk.turns) {
+        if (n == null || n.id == null || !n.data) continue;
+        if (n.data.player_widget_template && !pk.widget) pk.widget = { template: n.data.player_widget_template, labels: n.data.player_widget_template_labels || null };
+        inc.push({ id: n.id, at: n.at || '', data: slim(n.data) });
+    }
+    // 예전 형식(방 파일 하나에 턴 전부)이면 이번에 달별로 옮김
+    const old = await repo.readJSON(roomPath(uuid), null).catch(() => null);
+    const legacy = old && Array.isArray(old.turns) ? old.turns : [];
+    const byMonth = {};
+    const add = (m, k, t) => { (byMonth[m] = byMonth[m] || { legacy: [], inc: [] })[k].push(t); };
+    legacy.forEach(t => add(monthOf(t), 'legacy', Object.assign({}, t, { data: slim(t.data) })));
+    inc.forEach(t => add(monthOf(t), 'inc', t));
+    const sums = {}, j = {};
+    for (const m of Object.keys(byMonth)) {
+        j[monthPath(uuid, m)] = { fallback: null, mutate(cur) {
+            cur = cur && Array.isArray(cur.turns) ? cur : { turns: [] };
+            if (byMonth[m].legacy.length) mergeInto(cur, byMonth[m].legacy, now, null);
+            mergeInto(cur, byMonth[m].inc, now, resM[m] = { added: 0, changed: 0, same: 0 });
             const days = storyDays(cur.turns).filter(Boolean).sort();
-            sum = { count: cur.turns.length, first: days[0] || '', last: days[days.length - 1] || '' };
+            sums[m] = { count: cur.turns.length, first: days[0] || '', last: days[days.length - 1] || '' };
             return cur;
-        }
-    };
-    j[IDX] = {
-        fallback: { rooms: {} },
-        mutate(cur) {
-            cur = cur || {}; cur.rooms = cur.rooms || {};
-            const r = cur.rooms[pk.uuid] = Object.assign({}, cur.rooms[pk.uuid] || {});
-            if (pk.charName) r.char = pk.charName;
-            if (pk.url) r.url = pk.url;
-            Object.assign(r, sum, { at: now });   // 방 파일을 먼저 합친 뒤라 턴 수 · 날짜 범위가 들어 있음
-            return cur;
-        }
-    };
-    await window.ghdb.repo().commit('케덕 백업 ' + (pk.charName || pk.uuid.slice(0, 8)), {}, j);
+        } };
+    }
+    let total = {};
+    j[roomPath(uuid)] = { fallback: null, mutate(cur) {
+        cur = Object.assign({ uuid }, cur || {});
+        delete cur.turns;
+        cur.months = Object.assign({}, cur.months || {}, sums);
+        if (pk.charName) cur.char = pk.charName;
+        if (pk.userName) cur.user = pk.userName;
+        if (pk.url) cur.url = pk.url;
+        if (pk.widget && pk.widget.template) cur.widget = pk.widget;
+        cur.updated_at = now;
+        const ms = Object.values(cur.months), f = ms.map(x => x.first).filter(Boolean).sort(), l = ms.map(x => x.last).filter(Boolean).sort();
+        total = { count: ms.reduce((a, x) => a + (x.count || 0), 0), first: f[0] || '', last: l[l.length - 1] || '' };
+        return cur;
+    } };
+    j[IDX] = { fallback: { rooms: {} }, mutate(cur) {
+        cur = cur || {}; cur.rooms = cur.rooms || {};
+        const r = cur.rooms[uuid] = Object.assign({}, cur.rooms[uuid] || {});
+        if (pk.charName) r.char = pk.charName;
+        if (pk.url) r.url = pk.url;
+        Object.assign(r, total, { at: now });   // 달 파일 → 방 파일 순서로 합친 뒤라 턴 수 · 날짜 범위가 들어 있음
+        return cur;
+    } };
+    await repo.commit('케덕 백업 ' + (pk.charName || uuid.slice(0, 8)), {}, j);
+    const res = { added: 0, changed: 0, same: 0 };
+    Object.values(resM).forEach(r => { res.added += r.added; res.changed += r.changed; res.same += r.same; });
     return res;
 }
 
@@ -195,7 +242,10 @@ async function render() {
         const want = st.room;
         const d = await window.ghdb.repo().readJSON(roomPath(want), null).catch(() => null);
         if (st.room !== want) return;
-        st.data = d || { turns: [] };
+        st.data = d || {};
+        st.mt = {};   // 불러온 달 → 턴들
+        if (Array.isArray(st.data.turns)) st.legacy = true;   // 예전 형식 (다음 백업 때 달별로 옮겨짐)
+        else { st.legacy = false; st.data.turns = []; await loadMonth(); if (st.room !== want) return; }
         if (d && d.char) title.textContent = d.char;
     }
     const user = st.data.user || '나', char = st.data.char || '캐릭터';
@@ -211,8 +261,17 @@ async function render() {
             ${x.q && x.q.trim() !== '...' ? `<div class="cv-t me" data-tid="${esc(t.id)}" data-part="q"><i>${esc(user)} · ${storyTime(t) || hm(t.at)}${t.edit && t.edit.q != null ? ' · 고침' : ''}</i><p>${esc(x.q)}</p></div>` : ''}
             ${x.a ? `<div class="cv-t" data-tid="${esc(t.id)}" data-part="a"><i>${esc(x.name || char)}${x.greeting ? ' · 첫 인사' : ''}${t.edit && t.edit.a != null ? ' · 고침' : ''}${t.prev ? ' · 케덕에서 바뀐 적 있음' : ''}</i><p>${esc(x.a)}</p></div>` : ''}
             ${statusHtml(t)}`; }).join('')}
-        </details>`).join('') || '<p class="cv-empty">턴이 없어요</p>');
+        </details>`).join('') || '<p class="cv-empty">턴이 없어요</p>') +
+        (moreMonths().length ? `<div class="cv-btns cv-more"><button class="sub" data-act="month">이전 달 불러오기 · ${esc(moreMonths()[0])}</button></div>` : '');
     watchStatus();
+}
+// 달별 파일: 최근 달부터 하나씩
+const moreMonths = () => st.legacy || !st.data ? [] : Object.keys(st.data.months || {}).filter(m => !(m in st.mt)).sort().reverse();
+async function loadMonth() {
+    const m = moreMonths()[0]; if (!m) return;
+    const d = await window.ghdb.repo().readJSON(monthPath(st.room, m), { turns: [] }).catch(() => ({ turns: [] }));
+    st.mt[m] = d.turns || [];
+    st.data.turns = Object.values(st.mt).flat().sort((a, b) => tKey(a) < tKey(b) ? -1 : 1);
 }
 // 내가 고친 글(edit)이 있으면 그걸로 · 케덕 원본(data)은 그대로 둠
 function view(t) {
@@ -390,8 +449,15 @@ async function saveEdit() {
     const y = window.scrollY;
     note('저장 중…');
     try {
-        const out = await window.ghdb.repo().commit('케덕 백업: 글 고침 ' + ch.length + '곳', {}, { [roomPath(st.room)]: { fallback: null, mutate: cur => {
-            for (const c of ch) {
+        const byPath = {};
+        for (const c of ch) {
+            const t = st.data.turns.find(x => String(x.id) === c.id); if (!t) continue;
+            const path = st.legacy ? roomPath(st.room) : monthPath(st.room, monthOf(t));
+            (byPath[path] = byPath[path] || []).push(c);
+        }
+        const j = {};
+        for (const path in byPath) j[path] = { fallback: null, mutate: cur => {
+            for (const c of byPath[path]) {
                 const t = cur && cur.turns.find(x => String(x.id) === c.id);
                 if (!t) continue;
                 const orig = textOf(t.data)[c.part], ed = Object.assign({}, t.edit || {});
@@ -400,9 +466,14 @@ async function saveEdit() {
                 if (ed.q == null && ed.a == null && !ed.st) delete t.edit; else t.edit = ed;
             }
             return cur;
-        } } });
+        } };
+        const out = await window.ghdb.repo().commit('케덕 백업: 글 고침 ' + ch.length + '곳', {}, j);
         endEdit(true);
-        st.data = out[roomPath(st.room)];
+        if (st.legacy) st.data = out[roomPath(st.room)];
+        else {
+            for (const path in out) { const m = path.split('/').pop().replace('.json', ''); st.mt[m] = out[path].turns; }
+            st.data.turns = Object.values(st.mt).flat().sort((a, b) => tKey(a) < tKey(b) ? -1 : 1);
+        }
         await render();
         window.scrollTo(0, y);
         note('고쳤어요 · ' + ch.length + '곳');
@@ -432,6 +503,7 @@ export function init() {
         const a = b.dataset.act;
         const again = async () => { const y = window.scrollY; await render(); window.scrollTo(0, y); };
         try {
+            if (a === 'month') { b.disabled = true; b.textContent = '불러오는 중…'; await loadMonth(); return again(); }
             if (a === 'skin-new') return skinForm();
             if (a === 'skin-edit') { const sk = allSkins().find(x => x.id === b.dataset.v); return skinForm(sk && { id: sk.id, name: sk.name, kind: sk.kind, code: sk.code, map: sk.map || {} }); }
             if (a === 'skin-cancel') { root.querySelector('#cv-skform').innerHTML = ''; return; }

@@ -1,18 +1,31 @@
 # 케덕 백업 형식
 
 케이브덕 대화방에서 북마클릿(`category/caveduck/grab.js`)으로 보낸 대화. 화면: 메뉴 **케덕 백업** (`#caveduck`).
-글은 케이브덕이 준 원본(`content.data`) 그대로 저장 — 고치지 않음.
+전부 잠금 대상(암호화). 글(내 말 · 답 · 상태창 값)은 케덕 원본 그대로 — 고친 건 `edit` 에 따로.
 
-`minjung/caveduck/index.json` (잠금 대상 · 암호화됨) — 방 목록
+`minjung/caveduck/index.json` — 방 목록 · 상태창 모양
 ```json
-{ "rooms": { "<세션UUID>": { "char": "하시온", "url": "...", "count": 120, "first": "2026-12-01", "last": "2026-12-17", "at": "ISO" } } }
+{ "rooms": { "<방UUID>": { "char": "하시온", "url": "...", "count": 120, "first": "2026-12-01", "last": "2026-12-17", "at": "ISO" } },
+  "skins": [ { "id": "sk..", "name": "Petalglass", "kind": "html|jsx", "code": "...", "map": { "prop": "상태창 칸 | =글자" } } ],
+  "caveOff": true }
 ```
+- `skins`: 턴의 상태창 값에 그 모양이 쓰는 칸이 다 있으면 자동으로 그 모양 (나중에 넣은 것 먼저 → 케덕 원본) · 없으면 기본 목록
+- `caveOff`: 케덕 원본 모양을 지움 · `skins` 에 `id: "cave"` 가 있으면 고친 케덕 원본
 
-`minjung/caveduck/<세션UUID>.json` — 그 방의 턴들 (오래된 순, `id`로 중복 합침)
+`minjung/caveduck/<방UUID>.json` — 방 정보
 ```json
 { "uuid": "...", "char": "하시온", "user": "민정", "url": "...", "updated_at": "ISO",
-  "turns": [ { "id": 123, "at": "케덕 시각", "got": "받은 시각", "data": { "query": {"ko": "..."}, "answer": {"ko": "..."}, "...": "케덕 원본" },
-               "prev": [ { "data": {}, "got": "" } ] } ] }
+  "widget": { "template": "케덕 상태창 틀 HTML", "labels": {} },
+  "months": { "2026-12": { "count": 80, "first": "2026-12-01", "last": "2026-12-17" } } }
 ```
-- 한 턴 = 내 말(`data.query`) + 캐릭터 답(`data.answer`), 언어별 `{ko, en}`
+(예전 형식은 여기 `turns` 가 통째로 — 다음 백업 때 달별로 옮겨짐)
+
+`minjung/caveduck/<방UUID>/<YYYY-MM>.json` — 그 달 턴들 (케덕에 저장된 실제 시각 기준 달 · 오래된 순 · `id`로 중복 합침)
+```json
+{ "turns": [ { "id": 123, "at": "케덕 시각", "got": "받은 시각", "data": { "query": {"ko": ""}, "answer": {"ko": ""}, "player_widget_template_value": {}, "...": "케덕 원본" },
+               "edit": { "q": "고친 내 말", "a": "고친 답", "at": "" }, "prev": [ { "data": {}, "got": "" } ] } ] }
+```
+- 덜어 내는 것(글 아님 · 매 턴 반복): 요청 id, 글자 수 기록, 상태창 틀, `environment_state.characters[].memories`, 빈 `media`
+- `inline_long_term_memory`(케덕 장기기억 요약)는 앞 턴과 바뀔 때만 남김
+- 화면 날짜는 상태창 `날짜`(이야기 속) 기준 · 없으면 앞 턴 날짜
 - `prev`: 케덕에서 고치거나 다시 뽑아서 바뀐 턴의 예전 원본 (최근 3개)

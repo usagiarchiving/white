@@ -240,6 +240,17 @@
     }
 
     /* ---------- 갠홈으로 보내기 ---------- */
+    // 글 아닌 반복 데이터 덜어 내기 (갠홈 caveduck.js 의 slim 과 같게) · 글 · 상태창 값은 그대로
+    var DROP = ['stream_request_id', 'client_request_id', 'original_answer_length', 'original_ltm_length', 'original_stm_length', 'player_widget_template_original_lengths', 'post_process_completed', 'dice_rolled', 'ltm_cadence', 'player_widget_template', 'player_widget_template_labels'];
+    function slim(d) {
+        if (!d || typeof d !== 'object') return d;
+        d = Object.assign({}, d);
+        DROP.forEach(function (k) { delete d[k]; });
+        if (d.media && !(d.media.files || []).length) delete d.media;
+        var es = d.environment_state;
+        if (es && Array.isArray(es.characters)) d.environment_state = Object.assign({}, es, { characters: es.characters.map(function (c) { if (!c || typeof c !== 'object') return c; c = Object.assign({}, c); delete c.memories; return c; }) });
+        return d;
+    }
     function packet() {
         return {
             type: 'cvd-data', v: 1, uuid: S.uuid, url: location.href,
@@ -249,8 +260,7 @@
             widget: S.chats.reduce(function (w, c) { var d = c.content && c.content.data; return d && d.player_widget_template ? { template: d.player_widget_template, labels: d.player_widget_template_labels || null } : w; }, null),
             turns: S.chats.map(function (c) {
                 var d = c.content && c.content.data;
-                if (d && d.player_widget_template) { d = Object.assign({}, d); delete d.player_widget_template; delete d.player_widget_template_labels; }
-                return { id: c.id, at: timeOf(c), data: d };
+                return { id: c.id, at: timeOf(c), data: slim(d) };
             })
         };
     }
