@@ -50,6 +50,7 @@
 - 방 파일 `ltmAcc {"YYYY-MM-DD HH:MM": {d, ep, text, at}}`: 케덕 메모리 모든 버전 모음 (케덕이 나중에 줄이거나 다시 써도 예전 조각 남김 · 같은 날짜·시간은 더 나중 것) · 메모리의 `[EP] 이름` 줄 → 에피소드 칸에 자동 (AI 안 씀)
 - 나누기 · 달 카드 · 기억 넣기 날짜 = **실제로 채팅한 날** (턴 `at` · 한국 시간 · 달 파일과 같음) · 이야기 날짜(상태창 → 장면 → environment_state.time → 🗓)는 케덕 메모리 줄 맞추기에만 · 턴 `edit.d`(예전에 고친 이야기 날짜)도 그때만
 - 북마크 1 = 최근 턴 (10 · 20 · 50 · 100 · 더보기) / 북마크 2 = 대화 전부 (`window.__cvdMode='all'`) · 많으면 1500턴 안팎씩 나눠 커밋하고 마지막에 방 파일 · 색인
-- 색인 `view`: 보기 설정 (fs 글자 px · lh 행간 · ls 자간 em · g1 연속 줄 · g2 지문↔대사 em · nc 나레이션 색 · ni 기울임 · ds 대사 bold/plain/color/bubble · dc 대사 색 · ff sans/serif · ta left/justify) · 이 기기 localStorage `cvd_view`
+- 색인 `view`: 보기 설정 (fs 글자 px · lh 행간 · ls 자간 em · g1 연속 줄 · g2 지문↔대사 em · nc 나레이션 색 · ni 기울임 · ds 대사 bold/plain/color/b1/b2 · ff sans/serif · ta left/justify · pre 프사 벌 base/daily · ch {m,p: name·nc 소설 색·bt·bb 말풍선 글자/배경} · av {base,daily: {m,p: 사진}} · imgs 올린 사진 경로들) · 이 기기 localStorage `cvd_view`
+- `img/<id>.jpg`: 보기 설정에서 올린 프사 (1:1 로 잘라 480px · 잠금)
 - 저장할 때 글이 똑같은 턴(q+a 20자 이상 같음)은 오래된 것 하나만 · ✎ → 중복 턴 정리 (고친 턴 · 하트 턴은 남김)
 - 색인 `alias {갈래 방 uuid: 합칠 방 uuid}`: 케덕에서 분기 판 방 → 처음 받을 때 기존 방에 합칠지 물어봄
