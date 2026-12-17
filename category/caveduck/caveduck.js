@@ -94,16 +94,28 @@ function dedupeLtm(turns) {
     }
 }
 // 한 달 파일에 턴들 합치기 → { added, changed, same }
+const msOf = v => { const x = typeof v === 'number' ? (v < 1e12 ? v * 1000 : v) : Date.parse(/Z|[+-]\d\d:?\d\d$/.test(String(v)) ? v : v + 'Z'); return isFinite(x) ? x : 0; };
 function mergeInto(cur, list, now, res) {
     const byId = new Map(cur.turns.map(t => [String(t.id), t]));
     for (const n of list) {
         const o = byId.get(String(n.id));
         if (!o) { byId.set(String(n.id), Object.assign({ got: now }, n, { data: n.data })); if (res) res.added++; continue; }
         o.data = slim(o.data);
+        if (n.up && o.up && msOf(n.up) < msOf(o.up)) { if (res) res.same++; continue; }   // 받은 게 더 옛날 것 → 지금 것 그대로
         if (noLtm(o.data) === noLtm(n.data)) { o.data = n.data; if (res) res.same++; if (!o.at && n.at) o.at = n.at; continue; }   // 같은 턴 · 빠졌던 기억 칸은 다시 채움(아래에서 다시 덜어 냄)
         // 케덕에서 고치거나 다시 뽑은 턴 → 새 것으로, 예전 것은 남겨 둠 (최근 3개)
         o.prev = [{ data: o.data, got: o.got }].concat(o.prev || []).slice(0, 3);
-        o.data = n.data; o.got = now; if (n.at) o.at = n.at; if (res) res.changed++;
+        // 내가 갠홈에서 고친 글: 그 뒤 케덕에서 그 글이 또 바뀌었으면 새 케덕 글이 보이게 (내 고침은 prev 에 남김)
+        if (o.edit) {
+            const a0 = textOf(o.data), a1 = textOf(n.data), ed = Object.assign({}, o.edit), gone = {};
+            for (const part of ['q', 'a']) {
+                if (ed[part] == null || a0[part] === a1[part]) continue;
+                const newer = n.up && ed.at ? msOf(n.up) > msOf(ed.at) : !ed.at || !o.got || msOf(ed.at) < msOf(o.got);
+                if (newer) { gone[part] = ed[part]; delete ed[part]; }
+            }
+            if (Object.keys(gone).length) { o.prev[0].edit = Object.assign({ at: o.edit.at }, gone); if (ed.q == null && ed.a == null && !ed.st) delete o.edit; else o.edit = ed; }
+        }
+        o.data = n.data; o.got = now; if (n.at) o.at = n.at; if (n.up) o.up = n.up; if (res) res.changed++;
     }
     cur.turns = [...byId.values()].sort((a, b) => tKey(a) < tKey(b) ? -1 : 1);
     dedupeLtm(cur.turns);
@@ -119,7 +131,7 @@ async function save(pk) {
     for (const n of pk.turns) {
         if (n == null || n.id == null || !n.data) continue;
         if (n.data.player_widget_template && !pk.widget) pk.widget = { template: n.data.player_widget_template, labels: n.data.player_widget_template_labels || null };
-        inc.push({ id: n.id, at: n.at || '', data: slim(n.data) });
+        inc.push(Object.assign({ id: n.id, at: n.at || '', data: slim(n.data) }, n.up ? { up: n.up } : {}));
     }
     // 예전 형식(방 파일 하나에 턴 전부)이면 이번에 달별로 옮김
     const old = await repo.readJSON(roomPath(uuid), null).catch(() => null);
@@ -253,7 +265,7 @@ async function render() {
                     <li>아래 <b>[북마크 코드 복사]</b></li>
                     <li>사파리에서 아무 페이지나 <b>공유 → 북마크 추가</b> (이름: 케덕 백업)</li>
                     <li>책갈피 목록에서 그 북마크를 <b>꾹 → 편집</b> → 주소를 다 지우고 <b>붙여넣기</b></li>
-                    <li>케이브덕 대화방에서 위로 원하는 만큼 <b>더보기</b> → 주소창 → 북마크 <b>케덕 백업</b></li>
+                    <li>케이브덕 대화방에서 주소창 → 북마크 <b>케덕 백업</b> (대화 전부 받아요 · 이미 있는 턴은 하나로 합쳐져요)</li>
                 </ol>
                 <div class="cv-btns"><button data-act="loader">북마크 코드 복사</button><button data-act="full" class="sub">전체 코드 복사 (안 될 때)</button></div>
                 <p class="cv-hint">북마크 코드는 늘 최신 버전을 불러와요. 케덕이 막으면 전체 코드로 (고칠 때마다 다시 붙여넣기).</p>
@@ -290,15 +302,22 @@ async function render() {
     if (!st.open) st.open = new Set(keys.slice(0, 1));
     unmountSkins();
     const hearts = st.data.hearts || {};
-    const tools = (t, hasA) => `<button class="cv-ic cv-heart${hearts[t.id] ? ' on' : ''}" data-act="heart" data-v="${esc(t.id)}" aria-label="하트">${SVG.heart}</button>`
+    const tools = (t, hasA) => `<button class="cv-ic cv-tmem${tmemOn(t.id) ? ' on' : ''}" data-act="tmem" data-v="${esc(t.id)}" aria-label="이 턴 시온 기억에">${SVG.mem}</button>`
+        + `<button class="cv-ic cv-heart${hearts[t.id] ? ' on' : ''}" data-act="heart" data-v="${esc(t.id)}" aria-label="하트">${SVG.heart}</button>`
         + `<button class="cv-ic cv-del" data-act="del-turn" data-v="${esc(t.id)}" aria-label="이 턴 지우기">${SVG.trash}</button>`;
-    main.innerHTML = toolsHtml() + memBox() + skinBar() + (keys.map(k => `
+    // 달별로 묶어 보기 (이야기 날짜 기준 · 최근 달만 펼침)
+    const months = [...new Set(keys.map(k => k === '날짜 없음' ? k : k.slice(0, 7)))];
+    if (!st.openM) st.openM = new Set(months.slice(0, 1));
+    const dayHtml = k => `
         <details class="cv-day" data-day="${esc(k)}"${st.open.has(k) ? ' open' : ''}><summary><b>${esc(k === '날짜 없음' ? k : kDate(k))}</b><span>${groups.get(k).length}턴</span><button class="cv-ic cv-del" data-act="del-day" data-v="${esc(k)}" aria-label="이 날 지우기">${SVG.trash}</button></summary>
         ${groups.get(k).map(t => { const x = view(t), hasQ = x.q && x.q.trim() !== '...'; return `
-            ${hasQ ? `<div class="cv-t me" data-tid="${esc(t.id)}" data-part="q"><i><span>${esc(user)} · ${storyTime(t) || hm(t.at)}${t.edit && t.edit.q != null ? ' · 고침' : ''}</span>${tools(t)}</i><div class="cv-x">${fmt(x.q)}</div></div>` : ''}
-            ${x.a ? `<div class="cv-t" data-tid="${esc(t.id)}" data-part="a"><i><span>${esc(x.name || char)}${x.greeting ? ' · 첫 인사' : ''}${t.edit && t.edit.a != null ? ' · 고침' : ''}${t.prev ? ' · 케덕에서 바뀐 적 있음' : ''}</span>${hasQ ? '' : tools(t)}</i><div class="cv-x">${fmt(x.a)}</div></div>` : ''}
+            ${hasQ ? `<div class="cv-t me" data-tid="${esc(t.id)}" data-part="q"><i><span>${esc(user)} · ${storyTime(t) || hm(t.at)}${t.edit && t.edit.q != null ? ' · 고침' : ''}</span>${tools(t)}</i><div class="cv-x">${fmt(x.q, marksFor(t, 'q', x.q))}</div></div>` : ''}
+            ${x.a ? `<div class="cv-t" data-tid="${esc(t.id)}" data-part="a"><i><span>${esc(x.name || char)}${x.greeting ? ' · 첫 인사' : ''}${t.edit && t.edit.a != null ? ' · 고침' : ''}${t.prev ? ' · 케덕에서 바뀐 적 있음' : ''}</span>${hasQ ? '' : tools(t)}</i><div class="cv-x">${fmt(x.a, marksFor(t, 'a', x.a))}</div></div>` : ''}
             ${statusHtml(t) || emoHtml(x)}`; }).join('')}
-        </details>`).join('') || '<p class="cv-empty">턴이 없어요</p>') +
+        </details>`;
+    const monHtml = m => { const ks = keys.filter(k => (k === '날짜 없음' ? k : k.slice(0, 7)) === m), n = ks.reduce((a, k) => a + groups.get(k).length, 0);
+        return `<details class="cv-month" data-month="${esc(m)}"${st.openM.has(m) ? ' open' : ''}><summary><b>${m === '날짜 없음' ? m : `${+m.slice(0, 4)}년 ${+m.slice(5, 7)}월`}</b><span>${ks.length}일 · ${n}턴</span></summary>${ks.map(dayHtml).join('')}</details>`; };
+    main.innerHTML = toolsHtml() + memBox() + skinBar() + (months.map(monHtml).join('') || '<p class="cv-empty">턴이 없어요</p>') +
         (moreMonths().length ? `<div class="cv-btns cv-more"><button class="sub" data-act="month">이전 달 불러오기 · ${esc(moreMonths()[0])}</button></div>` : '') +
         `<div class="cv-btns cv-roomdel"><button class="sub" data-act="del-room">이 방 백업 전부 지우기</button></div>`;
     if (st.pick) markPick();
@@ -357,18 +376,20 @@ function lineParts(s, ls, le) {
     return out;
 }
 // 글 한 줄 → 보이는 조각들 (숨는 기호는 빼고, 조각마다 원문 위치 data-o)
-function runs(s, i, e) {
-    const out = []; let st = { b: 0, i: 0, u: 0, s: 0, hl: 0, q: '' }, spans = [], buf = '', at = i;
+function runs(s, i, e, marks) {
+    const out = []; let st = { b: 0, i: 0, u: 0, s: 0, hl: 0, q: '' }, spans = [], buf = '', at = i, mk = null;
     const flush = () => {
         if (buf) {
-            const cls = ['r', st.b || st.q ? 'b' : '', st.i ? 'i' : '', st.u ? 'u' : '', st.s ? 's' : '', st.hl ? 'hl' : ''].filter(Boolean).join(' ');
+            const cls = ['r', st.b || st.q ? 'b' : '', st.i ? 'i' : '', st.u ? 'u' : '', st.s ? 's' : '', st.hl ? 'hl' : '', mk ? mk.c : ''].filter(Boolean).join(' ');
             const css = spans.filter(Boolean).join(';');
-            out.push(`<span class="${cls}"${css ? ` style="${esc(css)}"` : ''} data-o="${at}">${esc(buf)}</span>`);
+            out.push(`<span class="${cls}"${css ? ` style="${esc(css)}"` : ''}${mk ? ` data-h="${esc(mk.id)}"` : ''} data-o="${at}">${esc(buf)}</span>`);
         }
         buf = '';
     };
     let k = i;
     while (k < e) {
+        const m0 = marks && marks.find(x => k >= x.a && k < x.b) || null;   // 형광펜 (보이는 것만)
+        if (m0 !== mk) { flush(); mk = m0; at = k; }
         const r = s.slice(k, Math.min(e, k + 300));
         let m;
         const hid = (n, fn) => { flush(); if (fn) fn(); k += n; at = k; };
@@ -391,7 +412,7 @@ function runs(s, i, e) {
     flush();
     return out.join('');
 }
-function fmt(s) {
+function fmt(s, marks) {
     s = String(s || '');
     const out = []; let ul = null, pos = 0;
     const flushUl = () => { if (ul) { out.push(`<ul>${ul.join('')}</ul>`); ul = null; } };
@@ -400,7 +421,7 @@ function fmt(s) {
         if (!line.trim() || EMO.test(line) || /^\s*(<!--[\s\S]*?-->|\{\{\s*img::[^}]*\}\})\s*$/i.test(line)) continue;
         const p = lineParts(s, ls, le);
         if (p.kind === 'hr') { flushUl(); out.push('<hr>'); continue; }
-        const html = runs(s, p.i, p.e);
+        const html = runs(s, p.i, p.e, marks);
         if (!html) continue;
         const body = s.slice(p.i, p.e).trim();
         const cls = p.role ? ROLE_CLS[p.role] : p.narr ? 't-n' : QO.includes(body[0]) ? 't-d' : plainTalk && !/[*"“「『]/.test(body) ? 't-d t-pl' : 't-x';
@@ -463,7 +484,27 @@ function spaced(s) {
     return out.join('\n\n');
 }
 const snip = (s, n) => clean(s).replace(/\*+/g, '').replace(/\s+/g, ' ').trim().slice(0, n || 70);
+// 형광펜 (첫 화면 모음 · index.json hl) → 이 턴 글에서 위치 찾기 (저장한 자리에서 가장 가까운 같은 글)
+function marksFor(t, part, raw) {
+    const hs = ((st.idx && st.idx.hl) || []).filter(h => h.room === st.room && h.tid === String(t.id) && h.part === part && h.text);
+    const out = [];
+    for (const h of hs) {
+        let best = -1, j = raw.indexOf(h.text);
+        while (j >= 0) { if (best < 0 || Math.abs(j - (h.a || 0)) < Math.abs(best - (h.a || 0))) best = j; j = raw.indexOf(h.text, j + 1); }
+        if (best >= 0) out.push({ a: best, b: best + h.text.length, c: h.c === 'p' ? 'hp' : 'hm', id: h.id });
+    }
+    return out;
+}
+const tmemOn = id => !!(st.cm && st.cm.some(x => x.type === 'turns' && (x.ids || []).includes(String(id))));
 const SVG = {
+    mem: '<svg viewBox="0 0 24 24"><path d="M7 4.5h10v15l-5-3.6-5 3.6z"/><path d="M12 8.2v5M9.5 10.7h5"/></svg>',
+    go: '<svg viewBox="0 0 24 24"><path d="M5 12h13M13 7l5 5-5 5"/></svg>',
+    pen: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>',
+    plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+    check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    swap: '<svg viewBox="0 0 24 24"><path d="M7 7h11l-3-3M17 17H6l3 3"/></svg>',
+    undo: '<svg viewBox="0 0 24 24"><path d="M9 7L5 11l4 4"/><path d="M5 11h9a5 5 0 0 1 0 10h-2"/></svg>',
+    x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
     trash: '<svg viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 12.5h9l1-12.5M10.2 10.5v6M13.8 10.5v6"/></svg>',
     heart: '<svg viewBox="0 0 24 24"><path d="M12 19.5s-7-4.3-7-9.6A3.9 3.9 0 0 1 12 7.6a3.9 3.9 0 0 1 7 2.3c0 5.3-7 9.6-7 9.6z"/></svg>'
 };
@@ -539,6 +580,7 @@ async function jump(id) {
     if (!el && moreMonths().length) { await work(null, '불러오는 중…', async () => { await loadAll(); await render(); }); el = root.querySelector(`.cv-t[data-tid="${CSS.escape(id)}"]`); }
     if (!el) return note('그 턴을 못 찾았어요 (지워졌을 수 있어요)');
     const day = el.closest('.cv-day'); if (day && !day.open) day.open = true;
+    const mon = el.closest('.cv-month'); if (mon && !mon.open) mon.open = true;
     requestAnimationFrame(() => {
         el.scrollIntoView({ block: 'center', behavior: 'smooth' });
         root.querySelectorAll(`.cv-t[data-tid="${CSS.escape(id)}"]`).forEach(x => { x.classList.remove('flash'); void x.offsetWidth; x.classList.add('flash'); });
@@ -548,7 +590,7 @@ async function saveRoom(fn, msg) {
     if (!window.ghdb.hasToken()) throw new Error('이 기기에 GitHub 토큰이 없어요');
     const p = roomPath(st.room), uuid = st.room;
     const out = await (await R()).commit(msg, {}, { [p]: { fallback: null, mutate: cur => { cur = cur || { uuid }; fn(cur); return cur; } } });
-    st.data.hearts = out[p].hearts; st.data.eps = out[p].eps;
+    ['hearts', 'eps', 'ltmEdit', 'ltmHide'].forEach(k => { st.data[k] = out[p][k]; });
 }
 async function toggleHeart(id) {
     id = String(id);
@@ -619,7 +661,7 @@ async function aiEpPoll(room, prev) {
 async function epMem(ep) {
     if (!st.cm) await loadCm();
     const key = 'ep:' + ep.id;
-    if (st.cm.find(y => y.key === key)) { await putMem(key, null, ep.title); return redrawTools(); }
+    if (st.cm.find(y => y.key === key)) { await memPut(key, null, ep.title); return redrawTools(); }
     // 턴 원문은 따로 두고, 시온이는 제목(+메모)만 늘 앎 → 얘기 나오면 원문 읽음
     await putTurns(key, await epTurns(ep), ep.title, ep.memo || '');
     redrawTools();
@@ -784,45 +826,72 @@ function parseLtm(text) {
     return out.map(x => Object.assign(x, { text: x.lines.join('\n').trim() })).filter(x => x.text);
 }
 // 케덕 메모리 칸 → 넣을 수 있는 조각: 날짜 칸은 [시간] 줄마다 하나 · 이름 칸(관계 등)은 통째로 · [🔞]:3 같은 짧은 표시는 숨김
-function ltmItems() {
-    const out = [];
+// 내가 고친 글(ltmEdit) · 지운 것(ltmHide)은 방 파일에 따로 (케덕 원본은 그대로)
+function ltmItems(all) {
+    const out = [], ed = st.data.ltmEdit || {}, hide = st.data.ltmHide || [];
     for (const s of parseLtm(latestLtm())) {
         if (!s.d) { if (/^\s*\[[^\]]*\]\s*[:：]?\s*\S{0,8}\s*$/.test(s.text)) continue; out.push({ key: s.key, d: '', sec: s.title, title: s.title, text: s.text, whole: true }); continue; }
         let cur = null; const items = [];
         for (const l of s.lines) { const m = /^\s*\[(\d{1,2}:\d{2})\]/.exec(l); if (m || !cur) { cur = { time: m ? m[1] : '', lines: [] }; items.push(cur); } cur.lines.push(l); }
         items.forEach(it => { const text = it.lines.join('\n').trim(); if (text) out.push({ key: s.d + (it.time ? ' ' + it.time : ''), d: s.d, sec: s.d, title: s.d + (it.time ? ' ' + it.time : ''), text }); });
     }
-    return out;
+    out.forEach(x => { x.orig = x.text; if (ed[x.key] != null) { x.text = ed[x.key]; x.edited = true; } });
+    return all ? out : out.filter(x => !hide.includes(x.key));
+}
+const ICB = (act, v, svg, lbl, cls) => `<button class="cv-ab${cls ? ' ' + cls : ''}" data-act="${act}" data-v="${esc(v)}">${svg}<span>${lbl}</span></button>`;
+function rowHtml(id, body, menu, badge) {
+    const open = st.rowOpen === id;
+    return `<div class="cv-row${open ? ' open' : ''}" data-row="${esc(id)}"><div class="cv-rb">${body}${badge || ''}</div><div class="cv-rm">${menu}</div></div>`;
 }
 function memBox() {
     const items = ltmItems(), had = st.cm || null;   // 넣어 둔 것 (펼칠 때 불러옴)
-    const btn = x => {
-        if (!had) return '';
-        const h = had.find(y => y.key === x.key), state = !h ? '' : h.text === x.text ? 'on' : 'diff';
-        return `<button class="cv-mb ${state}" data-act="mem" data-v="${esc(x.key)}">${state === 'on' ? '넣음 ✓' : state === 'diff' ? '바뀜 · 다시' : '넣기'}</button>`;
+    const stOf = x => { const h = had && had.find(y => y.key === x.key); return !h ? '' : h.text === x.text ? 'on' : 'diff'; };
+    const ltmRow = x => {
+        const s = stOf(x), id = 'ltm:' + x.key, ed = st.rowEdit === id;
+        return rowHtml(id, `<p${ed ? ' contenteditable="plaintext-only" class="ed"' : ''}>${esc(x.text)}</p>`,
+            ed ? ICB('ltm-save', x.key, SVG.check, '저장') + ICB('ltm-cancel', x.key, SVG.x, '취소')
+               : (had ? ICB('mem', x.key, s === 'on' ? SVG.check : SVG.plus, s === 'on' ? '빼기' : s === 'diff' ? '다시 넣기' : '넣기', s === 'on' ? 'on' : '') : '')
+                 + ICB('ltm-go', x.key, SVG.go, '턴으로') + ICB('ltm-edit', x.key, SVG.pen, '수정') + ICB('ltm-hide', x.key, SVG.trash, '삭제', 'del'),
+            (s ? `<em class="cv-badge ${s}">${s === 'on' ? '넣음' : '바뀜'}</em>` : '') + (x.edited ? '<em class="cv-badge">고침</em>' : ''));
     };
     const days = [...new Set(items.filter(x => x.d).map(x => x.d))].sort().reverse();
-    const ltm = days.map(d => { const xs = items.filter(x => x.d === d); return `<details class="cv-mem" data-sec="${esc(d)}" data-d="${esc(d)}"><summary><b>${esc(kDate(d))}</b><span>${xs.length}개</span></summary>
-            ${xs.map(x => `<div class="cv-mi"><p>${esc(x.text)}</p>${btn(x)}</div>`).join('')}</details>`; }).join('')
-        + items.filter(x => x.whole).map(x => `<details class="cv-mem" data-sec="${esc(x.title)}"><summary><b>${esc(x.title)}</b><span>${x.text.split('\n').length}줄</span>${btn(x)}</summary><p>${esc(x.text)}</p></details>`).join('');
-    const kind = x => x.type === 'turns' ? `턴 ${x.n || ''}개 · 얘기 나오면 원문 읽음` : String(x.key).startsWith('sel:') ? '고른 부분' : '케덕 메모리';
+    const ltm = days.map(d => { const xs = items.filter(x => x.d === d); return `<details class="cv-mem" data-sec="${esc(d)}" data-d="${esc(d)}"${st.memDay && st.memDay.has(d) ? ' open' : ''}><summary><b>${esc(kDate(d))}</b><span>${xs.length}개</span></summary>${xs.map(ltmRow).join('')}</details>`; }).join('')
+        + items.filter(x => x.whole).map(x => `<details class="cv-mem" data-sec="${esc(x.title)}"${st.memDay && st.memDay.has(x.title) ? ' open' : ''}><summary><b>${esc(x.title)}</b><span>${x.text.split('\n').length}줄</span></summary>${ltmRow(x)}</details>`).join('');
+    const kind = x => x.type === 'turns' ? `턴 ${x.n || ''}개 · 얘기 나오면 원문` : String(x.key).startsWith('sel:') ? '고른 부분' : '케덕 메모리';
     const list = (had || []).slice().sort((a, b) => (b.at || '') < (a.at || '') ? -1 : 1);
+    const hadRow = x => { const id = 'had:' + x.key, ed = st.rowEdit === id;
+        return rowHtml(id, `<p${ed ? ' contenteditable="plaintext-only" class="ed"' : ''}>${ed ? esc(x.text || '') : `<b>${esc(x.title || '')}</b> <small>${esc(kind(x))}${x.kw && x.kw.length ? ' · ' + esc(x.kw.join(', ')) : ''}</small><br>${esc(snip(x.memo || x.text || '', 90))}`}</p>`,
+            ed ? ICB('had-save', x.key, SVG.check, '저장') + ICB('ltm-cancel', x.key, SVG.x, '취소')
+               : ICB('had-go', x.key, SVG.go, '턴으로') + ICB('had-edit', x.key, SVG.pen, '수정') + ICB('mem-del', x.key, SVG.trash, '빼기', 'del')); };
+    const hid = (st.data.ltmHide || []).length, last = (st.memHist || [])[st.memHist ? st.memHist.length - 1 : 0];
     return `<details class="cv-box cv-mems"${st.memOpen ? ' open' : ''}><summary>시온 기억 <span class="cv-hint">· 고른 것만 갠홈 시온이가 기억해요</span></summary>
+        <div class="cv-mtop">${last ? `<button class="cv-undo" data-act="mem-undo">${SVG.undo}<span>실행취소 · ${esc(last.label)}</span></button>` : '<span class="cv-hint">줄을 누르면 메뉴가 나와요</span>'}</div>
         ${had ? '' : '<p class="cv-hint">불러오는 중…</p>'}
-        ${items.length ? `<div class="cv-mh"><b>케덕 메모리</b><span>시간마다 넣기 · 글을 꾹 눌러 드래그하면 고른 부분만</span></div>${ltm}` : ''}
+        ${items.length || hid ? `<div class="cv-mh"><b>케덕 메모리</b><span>시간마다 · 글을 꾹 눌러 드래그하면 고른 부분만${hid ? ` · 지운 것 ${hid}개 <a href="#" data-act="ltm-unhide">다시 보기</a>` : ''}</span></div>${ltm}` : ''}
         <div class="cv-mh"><b>턴 고르기</b><span>턴을 골라 넣으면 시온이는 제목만 늘 알고, 그 얘기가 나올 때만 원문을 읽어요</span></div>
         <div class="cv-btns"><button class="sub" data-act="msel">${st.msel ? '턴 고르기 그만' : '+ 턴 골라서 넣기'}</button></div>
-        ${list.length ? `<div class="cv-mh"><b>넣은 기억 ${list.length}개</b></div>` + list.map(x => `<div class="cv-mi cv-had"><p><b>${esc(x.title || '')}</b> <small>${esc(kind(x))}${x.kw && x.kw.length ? ' · ' + esc(x.kw.join(', ')) : ''}</small><br>${esc(snip(x.memo || x.text || '', 90))}</p><button class="cv-ic" data-act="mem-del" data-v="${esc(x.key)}" aria-label="빼기">${SVG.trash}</button></div>`).join('') : ''}
+        ${list.length ? `<div class="cv-mh"><b>넣은 기억 ${list.length}개</b></div>` + list.map(hadRow).join('') : ''}
     </details>`;
 }
 async function loadCm() {
     const L = await window.ghdb.repo().readJSON(LETTERS, {}).catch(() => ({}));
     st.cm = (L.cave_mem || []).filter(x => x && x.room === st.room);
 }
+const bare = x => { const o = Object.assign({}, x); ['room', 'char', 'key', 'at'].forEach(k => delete o[k]); return o; };
+function pushUndo(label, fn) { (st.memHist = st.memHist || []).push({ label, fn }); if (st.memHist.length > 30) st.memHist.shift(); }
+// 넣기 · 바꿔 넣기 (되돌리기 기억)
+async function memPut(key, entry, title, full) {
+    const before = (st.cm || []).find(y => y.key === key);
+    let bfull = null;
+    if (before && before.type === 'turns' && full == null) bfull = await memFull(key);
+    await putMem(key, entry, title, full);
+    pushUndo((entry ? '넣음 ' : '뺌 ') + title, async () => { if (before) await putMem(key, bare(before), before.title, before.type === 'turns' ? (bfull != null ? bfull : await memFull(key)) : undefined); else await putMem(key, null, title); });
+}
+async function memFull(key) { const m = await window.ghdb.repo().readJSON(MEMF, { items: {} }).catch(() => ({ items: {} })); const x = (m.items || {})[st.room + '|' + key]; return x ? x.text : null; }
 async function toggleMem(key) {
     const sec = ltmItems().find(x => x.key === key); if (!sec) return;
     const h = st.cm.find(y => y.key === key), off = h && h.text === sec.text;
-    await putMem(key, off ? null : { type: 'ltm', d: sec.d, title: sec.title, text: sec.text }, sec.title);
+    await memPut(key, off ? null : { type: 'ltm', d: sec.d, title: sec.title, text: sec.text }, sec.title);
     redrawMem();
 }
 // 시온 기억(letters.json cave_mem)에 넣기/빼기 · entry 가 null 이면 뺌
@@ -833,7 +902,7 @@ async function putMem(key, entry, title, full) {
     const room = st.room, char = st.data.char || '', at = new Date().toISOString();
     const old = (st.cm || []).find(y => y.key === key);
     const j = {};
-    if (full != null || (old && old.type === 'turns')) j[MEMF] = { fallback: { items: {} }, mutate: cur => {
+    if (full != null || (!entry && old && old.type === 'turns')) j[MEMF] = { fallback: { items: {} }, mutate: cur => {
         cur = cur && cur.items ? cur : { items: {} };
         if (full != null && entry) cur.items[room + '|' + key] = { text: full, at }; else delete cur.items[room + '|' + key];
         return cur;
@@ -854,11 +923,71 @@ async function putMem(key, entry, title, full) {
 }
 function redrawMem() {
     const old = root.querySelector('.cv-mems'); if (!old) return;
-    const opened = [...old.querySelectorAll('.cv-mem[open]')].map(d => d.dataset.sec);
+    st.memDay = new Set([...old.querySelectorAll('.cv-mem[open]')].map(d => d.dataset.sec));
     const tmp = document.createElement('div'); tmp.innerHTML = memBox();
     const nw = tmp.firstElementChild; if (!nw) return;
-    nw.querySelectorAll('.cv-mem').forEach(d => { if (opened.includes(d.dataset.sec)) d.open = true; });
     old.replaceWith(nw);
+    root.querySelectorAll('.cv-tmem').forEach(b => b.classList.toggle('on', tmemOn(b.dataset.v)));
+}
+// 케덕 메모리 글이 처음 나온 턴 (턴으로 가기)
+async function ltmTurn(text) {
+    const t1 = String(text || '').split('\n')[0].trim(); if (!t1) return null;
+    const find = () => st.data.turns.find(t => t.data && String(t.data.inline_long_term_memory || '').includes(t1));
+    let t = find();
+    if (!t && moreMonths().length) { await loadAll(); await render(); t = find(); }
+    return t;
+}
+async function memAct(a, b) {
+    const key = b.dataset.v;
+    if (a === 'mem') return work(b, '시온 기억 저장 중…', () => toggleMem(key));
+    if (a === 'mem-undo') { const h = st.memHist.pop(); if (!h) return; return work(b, '되돌리는 중…', async () => { await h.fn(); redrawMem(); note('되돌렸어요 · ' + h.label); }); }
+    if (a === 'ltm-go' || a === 'had-go') {
+        const x = a === 'ltm-go' ? ltmItems(true).find(y => y.key === key) : (st.cm || []).find(y => y.key === key);
+        if (!x) return;
+        if (x.type === 'turns' && x.ids && x.ids.length) return jump(x.ids[0]);
+        const t = await ltmTurn(x.orig || x.text);
+        return t ? jump(t.id) : note('이 메모리가 처음 나온 턴을 못 찾았어요');
+    }
+    if (a === 'ltm-edit' || a === 'had-edit') {
+        const x = (st.cm || []).find(y => y.key === key);
+        if (a === 'had-edit' && x && x.type === 'turns') {
+            const title = prompt('기억 제목 (시온이가 늘 아는 한 줄)', x.title || ''); if (title == null) return;
+            const kw = prompt('떠올릴 단어 (쉼표로)', (x.kw || []).join(', ')); if (kw == null) return;
+            const memo = prompt('메모 (제목 옆에 늘 붙는 한 줄 · 비워도 돼요)', x.memo || ''); if (memo == null) return;
+            return work(b, '저장 중…', async () => { await memPut(key, Object.assign(bare(x), { title: title.trim() || x.title, kw: kwOf(kw), memo: memo.trim() }), title.trim() || x.title); redrawMem(); });
+        }
+        st.rowEdit = (a === 'ltm-edit' ? 'ltm:' : 'had:') + key; st.rowOpen = st.rowEdit; redrawMem();
+        const p = root.querySelector('.cv-mems .cv-row.open p.ed'); if (p) { if (p.contentEditable !== 'plaintext-only') p.contentEditable = 'true'; p.focus(); }
+        return;
+    }
+    if (a === 'ltm-cancel') { st.rowEdit = null; return redrawMem(); }
+    if (a === 'ltm-save') {
+        const p = b.closest('.cv-row').querySelector('p.ed'), val = p.innerText.replace(/\u00a0/g, ' ').trim();
+        const x = ltmItems(true).find(y => y.key === key); if (!x) return;
+        const prev = (st.data.ltmEdit || {})[key];
+        return work(b, '저장 중…', async () => {
+            await saveRoom(cur => { cur.ltmEdit = cur.ltmEdit || {}; if (val === x.orig) delete cur.ltmEdit[key]; else cur.ltmEdit[key] = val; }, '케덕 메모리 고침');
+            pushUndo('고침 ' + x.title, () => saveRoom(cur => { cur.ltmEdit = cur.ltmEdit || {}; if (prev == null) delete cur.ltmEdit[key]; else cur.ltmEdit[key] = prev; }, '케덕 메모리 고침 되돌림'));
+            const h = (st.cm || []).find(y => y.key === key);
+            if (h) await putMem(key, Object.assign(bare(h), { text: val }), x.title);   // 이미 넣은 거면 시온 기억도 같이
+            st.rowEdit = null; redrawMem(); note('고쳤어요 (케덕 원본은 그대로)');
+        });
+    }
+    if (a === 'had-save') {
+        const p = b.closest('.cv-row').querySelector('p.ed'), val = p.innerText.replace(/\u00a0/g, ' ').trim();
+        const x = (st.cm || []).find(y => y.key === key); if (!x || !val) return;
+        return work(b, '저장 중…', async () => { await memPut(key, Object.assign(bare(x), { text: val }), x.title); st.rowEdit = null; redrawMem(); });
+    }
+    if (a === 'ltm-hide') {
+        const x = ltmItems(true).find(y => y.key === key); if (!x) return;
+        return work(b, '지우는 중…', async () => {
+            await saveRoom(cur => { cur.ltmHide = [...new Set((cur.ltmHide || []).concat(key))]; }, '케덕 메모리 숨김');
+            pushUndo('삭제 ' + x.title, () => saveRoom(cur => { cur.ltmHide = (cur.ltmHide || []).filter(k => k !== key); }, '케덕 메모리 다시 보임'));
+            st.rowOpen = null; redrawMem();
+        });
+    }
+    if (a === 'ltm-unhide') return work(b, '저장 중…', async () => { const prev = st.data.ltmHide || []; await saveRoom(cur => { cur.ltmHide = []; }, '케덕 메모리 다시 보임'); pushUndo('다시 보기', () => saveRoom(cur => { cur.ltmHide = prev; }, '케덕 메모리 숨김')); redrawMem(); });
+    if (a === 'mem-del') { const x = (st.cm || []).find(y => y.key === key); if (!x) return; return work(b, '빼는 중…', async () => { await memPut(x.key, null, x.title); st.rowOpen = null; redrawMem(); redrawTools(); }); }
 }
 // 드래그로 고른 케덕 메모리 글 → 그 부분만
 let memSel = null;
@@ -872,7 +1001,7 @@ function memSelWatch() {
 async function memSelPut() {
     if (!memSel) return;
     const x = memSel, title = (x.d ? x.d : x.sec) + ' 일부';
-    await putMem('sel:' + Date.now().toString(36), { type: 'ltm', d: x.d, title, text: x.text }, title);
+    await memPut('sel:' + Date.now().toString(36), { type: 'ltm', d: x.d, title, text: x.text }, title);
     getSelection().removeAllRanges(); memSel = null; root.querySelector('#cv-selmem').hidden = true;
     redrawMem();
 }
@@ -907,7 +1036,7 @@ async function putTurns(key, ts, defTitle, memo) {
     const kw = prompt('떠올릴 단어 (쉼표로 · 대화에 이 단어나 그 날짜가 나오면 시온이가 이 턴들 원문을 읽어요)', kwOf(title).join(', ')); if (kw == null) return;
     const days = storyDays(st.data.turns), dm = new Map(st.data.turns.map((t, i) => [t, days[i]]));
     const ds = ts.map(t => dm.get(t)).filter(d => d && d !== '날짜 없음').sort();
-    await putMem(key, { type: 'turns', d: ds[0] || '', d2: ds[ds.length - 1] || '', title: title.trim(), memo: memo || '', kw: kwOf(kw), n: ts.length, ids: ts.map(t => String(t.id)) }, title.trim(), turnsText(ts));
+    await memPut(key, { type: 'turns', d: ds[0] || '', d2: ds[ds.length - 1] || '', title: title.trim(), memo: memo || '', kw: kwOf(kw), n: ts.length, ids: ts.map(t => String(t.id)) }, title.trim(), turnsText(ts));
 }
 async function mselPut() {
     const ts = st.data.turns.filter(t => st.msel.has(String(t.id)));
@@ -954,7 +1083,7 @@ async function delRoom() {
     const files = { [roomPath(uuid)]: null };
     if (!st.legacy) Object.keys(st.data.months || {}).forEach(m => { files[monthPath(uuid, m)] = null; });
     await repo.commit('케덕 백업: 방 지움 ' + (st.data.char || uuid.slice(0, 8)), files, { [IDX]: { fallback: { rooms: {} }, mutate: cur => { cur = cur || { rooms: {} }; if (cur.rooms) delete cur.rooms[uuid]; return cur; } } });
-    st.room = null; st.data = null; st.open = null; st.idx = null;
+    st.room = null; st.data = null; st.open = null; st.openM = null; st.idx = null;
     note('방 백업을 지웠어요');
 }
 
@@ -1276,7 +1405,7 @@ export function init() {
     kbInit();
     sbInit();
     fullCode().then(c => { FULL = c; }, () => {});
-    root.querySelector('#cv-back').addEventListener('click', () => { st.room = null; st.data = null; st.open = null; st.pane = null; st.q = ''; st.res = null; st.pick = null; st.msel = null; st.aiEp = 0; markPick(); markSel(); render(); });
+    root.querySelector('#cv-back').addEventListener('click', () => { st.room = null; st.data = null; st.open = null; st.openM = null; st.pane = null; st.q = ''; st.res = null; st.pick = null; st.msel = null; st.aiEp = 0; markPick(); markSel(); render(); });
     root.querySelector('#cv-fab').addEventListener('click', e => {
         if (st.editing || st.styling) return work(e.currentTarget, '고친 글 저장 중…', saveEdit);
         const m = root.querySelector('#cv-menu'); m.hidden = !m.hidden;
@@ -1293,6 +1422,7 @@ export function init() {
     root.addEventListener('toggle', e => {
         const d = e.target;
         if (d.classList.contains('cv-day')) { if (d.open) st.open.add(d.dataset.day); else st.open.delete(d.dataset.day); }
+        if (d.classList.contains('cv-month') && st.openM) { if (d.open) st.openM.add(d.dataset.month); else st.openM.delete(d.dataset.month); }
         if (d.classList.contains('cv-day') && d.open) {
             d.querySelectorAll('.cv-st').forEach(el => io ? io.observe(el) : drawStatus(el));
             if (st.editing) d.querySelectorAll('.cv-t .cv-x:not([contenteditable])').forEach(editable);
@@ -1302,12 +1432,16 @@ export function init() {
     }, true);
     root.addEventListener('click', async e => {
         const room = e.target.closest('[data-room]');
-        if (room) { st.room = room.dataset.room; st.data = null; st.open = null; st.cm = null; st.pane = null; st.q = ''; st.res = null; st.pick = null; st.msel = null; st.aiEp = 0; markSel(); render(); window.scrollTo(0, 0); return; }
+        if (room) { st.room = room.dataset.room; st.data = null; st.open = null; st.openM = null; st.cm = null; st.pane = null; st.q = ''; st.res = null; st.pick = null; st.msel = null; st.aiEp = 0; markSel(); render(); window.scrollTo(0, 0); return; }
         const b = e.target.closest('[data-act]');
         if (st.styling && !b) {   // 꾸미기: 줄 탭 → 줄 종류 툴바
             const x = e.target.closest('.cv-x'), ln = e.target.closest('.cv-x [data-l]');
             if (x && ln && getSelection().isCollapsed) { st.sl = { key: xKey(x), ls: +ln.dataset.l }; st.sr = null; markLine(); sbMode('line'); }
             return;
+        }
+        if (!b) {   // 줄 누르면 아래 메뉴 · 다시 누르면 닫힘
+            const row = e.target.closest('[data-row]');
+            if (row && !e.target.closest('p.ed')) { const id = row.dataset.row, on = !row.classList.contains('open'); root.querySelectorAll('.cv-row.open').forEach(r => r.classList.remove('open')); if (on) row.classList.add('open'); st.rowOpen = on ? id : null; return; }
         }
         if (st.msel && !b) { const tEl = e.target.closest('.cv-t'); if (tEl) { const id = tEl.dataset.tid; st.msel.has(id) ? st.msel.delete(id) : st.msel.add(id); markSel(); } return; }
         if (st.pick && !b) { const tEl = e.target.closest('.cv-t'); if (tEl) return work(null, '저장 중…', () => pickTurn(tEl.dataset.tid)); return; }
@@ -1315,7 +1449,7 @@ export function init() {
         const a = b.dataset.act;
         const again = async () => { const y = window.scrollY; await render(); window.scrollTo(0, y); };
         if (['mem', 'del-day'].includes(a)) e.preventDefault();   // 접는 줄 안 버튼: 펼치고 접히지 않게
-        if ((st.editing || st.styling) && ['msel', 'heart', 'pane', 'plain', 'jump', 'ep-new', 'ep-copy', 'ep-memo', 'ep-mem', 'ep-del'].includes(a)) return note('고치는 중이에요 · ✓ 저장이나 ✕ 하고 눌러 주세요');
+        if ((st.editing || st.styling) && ['tmem', 'msel', 'heart', 'pane', 'plain', 'jump', 'ep-new', 'ep-copy', 'ep-memo', 'ep-mem', 'ep-del'].includes(a)) return note('고치는 중이에요 · ✓ 저장이나 ✕ 하고 눌러 주세요');
         if (a === 'msel') {
             if (st.msel) { st.msel = null; markSel(); return redrawMem(); }
             if (st.pick) { st.pick = null; markPick(); }
@@ -1326,7 +1460,14 @@ export function init() {
         if (a === 'msel-put') return work(b, '시온 기억 저장 중…', mselPut);
         if (a === 'msel-off') { st.msel = null; markSel(); redrawMem(); return note(''); }
         if (a === 'selmem') return work(b, '시온 기억 저장 중…', memSelPut);
-        if (a === 'mem-del') { const x = (st.cm || []).find(y => y.key === b.dataset.v); if (!x || !confirm(`'${x.title}' 을 시온 기억에서 뺄까요?`)) return; return work(b, '빼는 중…', async () => { await putMem(x.key, null, x.title); redrawMem(); redrawTools(); }); }
+        if (a === 'tmem') return work(b, '시온 기억 저장 중…', async () => {
+            if (!st.cm) await loadCm();
+            const id = String(b.dataset.v), t = st.data.turns.find(x => String(x.id) === id); if (!t) return;
+            const h = st.cm.find(x => x.type === 'turns' && (x.ids || []).length === 1 && x.ids[0] === id);
+            if (h) { if (!confirm(`'${h.title}' 을 시온 기억에서 뺄까요?`)) return; await memPut(h.key, null, h.title); }
+            else { const x = view(t); await putTurns('t:' + Date.now().toString(36), [t], snip(x.a || x.q, 24)); }
+            redrawMem();
+        });
         if (a === 'heart') return work(b, '저장 중…', () => toggleHeart(b.dataset.v));
         if (a === 'pane') {
             st.pane = st.pane === b.dataset.v ? null : (b.dataset.v || null); st.copyBox = null;
@@ -1366,7 +1507,7 @@ export function init() {
         }
         if (a === 'ep-mem' && ep) return work(b, '시온 기억 저장 중…', () => epMem(ep));
         if (a === 'ep-del' && ep) { if (!confirm(`에피소드 '${ep.title}'을 지울까요? (턴은 그대로)`)) return; return work(b, '지우는 중…', async () => { await saveRoom(cur => { cur.eps = (cur.eps || []).filter(x => x.id !== ep.id); }, '케덕 백업: 에피소드 지움'); redrawTools(); }); }
-        if (a === 'mem') return work(b, '시온 기억 저장 중…', () => toggleMem(b.dataset.v));
+        if (['mem', 'mem-undo', 'ltm-go', 'had-go', 'ltm-edit', 'had-edit', 'ltm-cancel', 'ltm-save', 'had-save', 'ltm-hide', 'ltm-unhide', 'mem-del'].includes(a)) { e.preventDefault(); return memAct(a, b); }
         if (a === 'month') return work(b, '불러오는 중…', async () => { await loadMonth(); await again(); });
         if (a === 'del-turn') { if (!confirm('이 턴(내 말 + 답 + 상태창)을 지울까요?')) return; return work(b, '지우는 중…', async () => { endEdit(true); await delTurns([b.dataset.v]); await again(); }); }
         if (a === 'del-day') { const ts = (st.groups && st.groups.get(b.dataset.v)) || []; if (!ts.length || !confirm(`${b.dataset.v} 의 ${ts.length}턴을 지울까요?`)) return; return work(b, '지우는 중…', async () => { endEdit(true); await delTurns(ts.map(t => t.id)); await again(); }); }
@@ -1387,7 +1528,7 @@ export function init() {
         if (a === 'paste') {
             const ta = root.querySelector('#cv-paste');
             let pk; try { pk = JSON.parse(ta.value.trim()); } catch (er) { return note('케덕 백업 내용이 아니에요'); }
-            return work(b, '케덕 백업 저장 중…', async () => { const r = await save(pk); ta.value = ''; note(`저장했어요 · 새로 ${r.added}턴${r.changed ? ` · 바뀐 ${r.changed}턴` : ''} · 중복 ${r.same}턴`); st.room = pk.uuid; st.data = null; st.open = null; await render(); });
+            return work(b, '케덕 백업 저장 중…', async () => { const r = await save(pk); ta.value = ''; note(`저장했어요 · 새로 ${r.added}턴${r.changed ? ` · 바뀐 ${r.changed}턴` : ''} · 중복 ${r.same}턴`); st.room = pk.uuid; st.data = null; st.open = null; st.openM = null; await render(); });
         }
     });
     render();

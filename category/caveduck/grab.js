@@ -102,30 +102,10 @@
         say('대화방 확인 중…');
         var f = await findSession();
         S.uuid = f.uuid; S.others = f.others; S.size = f.req.size || 20;
-        var pages = [f.first], want = f.req.older, page = f.first;
-        // 화면이 위로 더 불러온 만큼 똑같이 더 받기
-        while (pages.length - 1 < want && page.has_next && page.chats.length) {
-            await sleep(250);
-            say('화면만큼 받는 중… ' + (pages.length + 1) + '/' + (want + 1));
-            page = await getJson(chatsUrl(S.uuid, S.size, { chat_id: String(page.chats[page.chats.length - 1].id), direction: 'older' }));
-            pages.push(page);
-        }
-        var all = [], seen = {};
-        pages.forEach(function (p) { (p.chats || []).forEach(function (c) { if (!seen[c.id]) { seen[c.id] = 1; all.push(c); } }); });
-        S.how = f.req.seen ? '화면에서 불러온 만큼' : '화면에 보이는 만큼';
-        if (!f.req.seen) {
-            // 화면 요청 기록을 못 찾음 → 화면 글자에 보이는 턴까지 위로 더 받아 봄
-            var body = norm(document.body.innerText);
-            while (page.has_next && page.chats.length && onScreen(page.chats[page.chats.length - 1], body) && all.length < 2000) {
-                await sleep(250);
-                say('화면만큼 받는 중… ' + all.length + '턴');
-                page = await getJson(chatsUrl(S.uuid, S.size, { chat_id: String(page.chats[page.chats.length - 1].id), direction: 'older' }));
-                (page.chats || []).forEach(function (c) { if (!seen[c.id]) { seen[c.id] = 1; all.push(c); } });
-            }
-            while (all.length > 1 && !onScreen(all[all.length - 1], body)) all.pop();
-        }
-        S.hasMore = !!page.has_next;
-        S.chats = all.reverse();   // 오래된 순
+        // 전부 받음 (갠홈에서 같은 턴은 하나로 합치고 날짜로 나누니까 화면 길이 · 턴 수 상관없이)
+        S.page = f.first; S.pool = []; S.seen = {};
+        poolPut(f.first);
+        await fillTo('');
         if (!S.userName) try { S.userName = ((await getJson(API + 'chat/chat-session/asker-info/' + S.uuid, 1)) || {}).asker_name || ''; } catch (e) {}
         if (!S.charName) S.charName = findChar();
         render();
@@ -146,13 +126,27 @@
         });
         return Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; })[0] || '';
     }
-    async function more() {
-        if (!S.chats.length) return;
-        say('위로 더 받는 중…');
-        var p = await getJson(chatsUrl(S.uuid, S.size, { chat_id: String(S.chats[0].id), direction: 'older' }));
-        var have = {}; S.chats.forEach(function (c) { have[c.id] = 1; });
-        var add = (p.chats || []).filter(function (c) { return !have[c.id]; }).reverse();
-        S.chats = add.concat(S.chats); S.hasMore = !!p.has_next && add.length > 0; S.how = '화면 + 더 받은 만큼';
+    // 받은 턴 모아 두기 (최근 → 옛날 순) · 고른 달까지 채우기
+    function monthOfChat(c) { return kstDate(timeOf(c)).slice(0, 7); }
+    function poolPut(p) { (p.chats || []).forEach(function (c) { if (!S.seen[c.id]) { S.seen[c.id] = 1; S.pool.push(c); } }); }
+    async function fillTo(month) {   // month = '' 면 전부
+        var oldest = function () { return S.pool.length ? monthOfChat(S.pool[S.pool.length - 1]) : ''; };
+        while (S.page.has_next && S.page.chats.length && S.pool.length < 20000 && (!month || !oldest() || oldest() >= month)) {
+            await sleep(200);
+            say((month ? month + '까지' : '전부') + ' 받는 중… ' + S.pool.length + '턴');
+            S.page = await getJson(chatsUrl(S.uuid, S.size, { chat_id: String(S.page.chats[S.page.chats.length - 1].id), direction: 'older' }));
+            poolPut(S.page);
+        }
+        S.month = month;
+        var keep = S.pool.filter(function (c) { var m = monthOfChat(c); return !month || !m || m >= month; });
+        S.hasMore = keep.length < S.pool.length || !!S.page.has_next;
+        S.chats = keep.slice().reverse();   // 오래된 순
+        S.how = month ? month + ' 부터' : '대화 전부';
+    }
+    function prevMonth(m) { var y = +m.slice(0, 4), mo = +m.slice(5, 7) - 1; if (mo < 1) { mo = 12; y--; } return y + '-' + String(mo).padStart(2, '0'); }
+    async function more(all) {
+        if (!S.uuid) return;
+        await fillTo(all ? '' : prevMonth(S.month || kstDate(new Date().toISOString()).slice(0, 7)));
         render();
     }
 
@@ -258,7 +252,8 @@
             widget: S.chats.reduce(function (w, c) { var d = c.content && c.content.data; return d && d.player_widget_template ? { template: d.player_widget_template, labels: d.player_widget_template_labels || null } : w; }, null),
             turns: S.chats.map(function (c) {
                 var d = c.content && c.content.data;
-                return { id: c.id, at: timeOf(c), data: slim(d) };
+                var up = c.updated_at || (c.content && c.content.updated_at) || '';
+                return up ? { id: c.id, at: timeOf(c), up: up, data: slim(d) } : { id: c.id, at: timeOf(c), data: slim(d) };
             })
         };
     }
@@ -353,7 +348,7 @@
         var range = dates.length ? (dates[0] === dates[dates.length - 1] ? dates[0] : dates[0] + ' ~ ' + dates[dates.length - 1]) : '날짜 정보 없음';
         $('cnt').textContent = S.chats.length;
         $('st').innerHTML = '<b>' + S.chats.length + '턴</b>' + (S.charName ? ' <span style="color:#8a8a8e">· ' + esc(S.charName) + '</span>' : '') + '<small>' + esc(range) + ' · ' + S.how + ' · 날짜는 상태창 기준</small>' +
-            (S.hasMore ? '<button class="m" data-a="more">↑ 위로 한 번 더</button>' : '');
+            '';
         say('');
     }
     function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -367,11 +362,12 @@
         var a = b.dataset.a;
         if (a === 'x') return host.remove();
         if (S.busy && a !== 'fold' && a !== 'unfold') return say('앞에 누른 게 아직 처리 중이에요 · 잠깐만요');
-        var long = a === 'more' || a === 'send' || a === 'copy' || a === 'file' || a === 'pk' || a === 'probe';
+        var long = a === 'more' || a === 'all' || a === 'send' || a === 'copy' || a === 'file' || a === 'pk' || a === 'probe';
         if (long) { S.busy = true; S.busyBtn = b; b.classList.add('busy'); $('w').classList.add('busy'); }
         try {
             if (a === 'fold' || a === 'unfold') { var f = a === 'fold'; $('w').classList.toggle('fold', f); try { localStorage.setItem('cvd_grab_fold', f ? '1' : ''); } catch (er) {} return; }
             if (a === 'more') return await more();
+            if (a === 'all') return await more(true);
             if (a === 'pk') return say((await copyText(JSON.stringify(S.pk))) ? '복사했어요 · 갠홈 → 케덕 백업 → 붙여넣기' : '복사가 안 됐어요');
             if (!S.chats.length) return say('받은 대화가 없어요');
             if (a === 'copy') say((await copyText(transcript())) ? '복사했어요 · ' + S.chats.length + '턴' : '복사가 안 됐어요');
