@@ -478,8 +478,9 @@ function view(t) {
    🗓 📍 … 로 시작하는 줄(케덕 상태창 쓰기 전 이모지 상태창) → 본문에서 빼고 접힌 상태창 칸으로 */
 const EMO = /^\s*(🗓|💍|📍|👕|👥|💭|🔔|🚨|💕|❤|🔥|🔫|✏|📰|💘)/;
 const clean = s => String(s || '').replace(/<!--[\s\S]*?-->/g, '').replace(/\{\{\s*img::[^}]*\}\}/gi, '').replace(/\r/g, '');
-const emoLines = s => clean(s).split('\n').filter(l => EMO.test(l)).map(l => l.trim());
-function emoDate(t) { const x = view(t); return emoLines(x.a).find(l => /^\s*🗓/.test(l)) || ''; }
+// ``` 울타리 안 줄(HTML 상태창)은 빼고 — 거긴 그대로 그려지니까 (두 번 나오던 것)
+const emoLines = (s, all) => { let f = false; return clean(s).split('\n').filter(l => { if (FENCE.test(l)) { f = !f; return false; } return (all || !f) && EMO.test(l); }).map(l => l.trim().replace(/<[^>]+>/g, '')); };
+function emoDate(t) { const x = view(t); return emoLines(x.a, 1).find(l => /^\s*🗓/.test(l)) || ''; }
 function emoHtml(x) {
     const ls = emoLines(x.q).concat(emoLines(x.a));
     return ls.length ? `<details class="cv-emo"><summary>상태창</summary><div>${ls.map(l => `<p>${esc(l)}</p>`).join('')}</div></details>` : '';
@@ -595,10 +596,36 @@ if (window.customElements && !customElements.get('cv-html')) customElements.defi
 });
 // 상태창 값: ``` 울타리 줄 빼고 · HTML 이면 그려 줌
 const valHtml = x => { const t = String(x).split('\n').filter(l => !FENCE.test(l)).join('\n').trim(); return isHtml(t) ? `<cv-html data-src="${esc(t)}"></cv-html>` : esc(t); };
-function fenceHtml(body, at) {
+/* HTML 상태창도 형광펜 · 하트 되게: 글자 조각마다 원문 위치(data-o) 붙여서 페이지에 바로 그림 (<style> 있으면 예전처럼 따로 그림) */
+function htmlRuns(t, base, marks) {
+    let out = '', k = 0;
+    const mkAt = q => marks && marks.find(x => base + q >= x.a && base + q < x.b) || null;
+    while (k < t.length) {
+        if (t[k] === '<') {
+            if (t.startsWith('<!--', k)) { const j = t.indexOf('-->', k); k = j < 0 ? t.length : j + 3; continue; }
+            const m = /^<\/?[a-zA-Z][^>]*>/.exec(t.slice(k, k + 4000));
+            if (m) { out += m[0]; k += m[0].length; continue; }
+        }
+        let j = t.indexOf('<', k + 1); if (j < 0) j = t.length;
+        if (!t.slice(k, j).trim()) { out += t.slice(k, j); k = j; continue; }
+        let a = k;
+        while (a < j) {
+            const mk = mkAt(a); let b = a + 1;
+            while (b < j && mkAt(b) === mk) b++;
+            out += `<span class="r${mk ? ' ' + mk.c : ''}"${mk ? ` data-h="${esc(mk.id)}"` : ''} data-o="${base + a}">${t.slice(a, b)}</span>`;
+            a = b;
+        }
+        k = j;
+    }
+    return out;
+}
+function fenceHtml(body, at, base, marks) {
+    const lead = (/^\n*/.exec(body) || [''])[0].length;
     const t = body.replace(/^\n+|\n+$/g, '');
     if (!t.trim()) return '';
-    return isHtml(t) ? `<div class="cv-fence html"${at}><cv-html data-src="${esc(t)}"></cv-html></div>` : `<div class="cv-fence"${at}>${esc(t)}</div>`;
+    if (!isHtml(t)) return `<div class="cv-fence"${at}>${esc(t)}</div>`;
+    if (base == null || /<style\b/i.test(t)) return `<div class="cv-fence html"${at}><cv-html data-src="${esc(t)}"></cv-html></div>`;
+    return `<div class="cv-fence html lt"${at}>${cleanHtml(htmlRuns(t, base + lead, marks))}</div>`;
 }
 function fmt(s, marks) {
     s = String(s || '');
@@ -618,8 +645,8 @@ function fmt(s, marks) {
     for (let li = 0; li < LS.length; li++) {
         const line = LS[li];
         const ls = pos, le = pos + line.length; pos = le + 1;
-        if (fence) { if (FENCE.test(line)) { out.push(fenceHtml(fence.lines.join('\n'), ` data-l="${fence.at}"`)); fence = null; } else fence.lines.push(line); continue; }
-        if (FENCE.test(line)) { flushIm(); flushUl(); fence = { at: ls, lines: [] }; prevK = null; blank = false; continue; }
+        if (fence) { if (FENCE.test(line)) { out.push(fenceHtml(fence.lines.join('\n'), ` data-l="${fence.at}"`, fence.b0, marks)); fence = null; } else fence.lines.push(line); continue; }
+        if (FENCE.test(line)) { flushIm(); flushUl(); fence = { at: ls, b0: pos, lines: [] }; prevK = null; blank = false; continue; }
         if (/^\s*(document|markdown|html|code|css)\s*[:：]\s*$/i.test(line) && FENCE.test(LS.slice(li + 1).find(x => x.trim()) || '')) continue;   // 울타리 바로 위 'document:' 같은 이름표 줄은 숨김
         if (!line.trim()) { imCont = null; if (im) continue; if (out.length || ul) blank = true; continue; }
         { const r = imParse(line, imCont);
@@ -646,7 +673,7 @@ function fmt(s, marks) {
         }
         else { out.push(ln); prevK = null; }
     }
-    if (fence) out.push(fenceHtml(fence.lines.join('\n'), ` data-l="${fence.at}"`));
+    if (fence) out.push(fenceHtml(fence.lines.join('\n'), ` data-l="${fence.at}"`, fence.b0, marks));
     flushIm(); flushUl();
     return out.join('');
 }
