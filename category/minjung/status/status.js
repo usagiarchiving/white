@@ -1266,7 +1266,7 @@
       const rx = e.target.closest('[data-act^="kk-rx-"]');
       if (rx && P && P.chatSet) {   // 공감 이모티콘 (메시지와 같은 목록 · 바로 저장)
         const k = rx.dataset.act, v = rx.dataset.v || '', l = reactsNow().slice();
-        if (k === 'kk-rx-mv') { const [i, dd] = v.split(':').map(Number); if (l[i + dd] != null) { [l[i], l[i + dd]] = [l[i + dd], l[i]]; P.chatSet.rxSave(l); } }
+        if (k === 'kk-rx-mv') { const m = CC.mvList(l, v); if (m) P.chatSet.rxSave(m); }
         else if (k === 'kk-rx-del') { l.splice(+v, 1); if (l.length) P.chatSet.rxSave(l); }
         else if (k === 'kk-rx-add') { const n = $('#stCard').querySelector('.kk-rxe[data-rx="new"]'); if (n) P.chatSet.rxEdit('new', n.value); }
         else if (k === 'kk-rx-reset') { if (await stConfirm('공감 목록을 기본(❤️ 👍 😆 😮 😢 🥺)으로 돌릴까요?', '기본으로')) P.chatSet.rxSave(P.chatSet.rxDef()); }

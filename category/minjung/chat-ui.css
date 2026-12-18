@@ -339,3 +339,8 @@ html.talk-only .hm-talk :is(.st-talk-find, .st-talk-selbar) .st-btn { height: 32
 .ch-models .qai-row { display: flex; align-items: center; gap: 10px; }
 .ch-models .qai-row > span { flex: none; width: 64px; font-size: 12px; color: var(--ch-sub); }
 .ch-models .qai-row select { flex: 1; min-width: 0; }
+/* 칩 꾹 눌러 끌기 */
+.ch-chip { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: box-shadow .15s, border-color .15s; }
+.ch-chip.drag { position: relative; z-index: 5; border-color: var(--ch-accent-ink); box-shadow: 0 6px 16px rgba(0,0,0,.18); transition: none; }
+.ch-chip.over { border-color: var(--ch-accent-ink); background: var(--ch-soft); }
+.ch-chips.dragging .ch-chip:not(.drag) { opacity: .8; }
