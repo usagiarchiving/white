@@ -302,6 +302,7 @@ function pageVeil(pink, talk) {
     return {
         cover(now) {
             clearTimeout(v._t);
+            clearTimeout(v._g); v.classList.remove('gone');
             if (v.classList.contains('on')) return Promise.resolve();
             v.classList.remove('out');
             if (now) { v.classList.add('on', 'now'); void v.offsetWidth; v.classList.remove('now'); return Promise.resolve(); }
@@ -314,6 +315,7 @@ function pageVeil(pink, talk) {
                 const ca = document.getElementById('content-area');
                 if (ca && !reduce) { ca.classList.add('pv-enter'); void ca.offsetWidth; ca.classList.add('pv-go'); ca.classList.remove('pv-enter'); setTimeout(() => ca.classList.remove('pv-go'), 900); }
                 v.classList.add('out'); v.classList.remove('on');
+                v._g = setTimeout(() => { if (!v.classList.contains('on')) v.classList.add('gone'); }, 800);   // 다 걷히면 아예 빼기 (iOS Safari 가 위 상태바 색을 막 색(메시지 노랑)으로 물들이지 않게)
             };
             v._t = setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(go)), wait || 0);
         }
