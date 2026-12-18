@@ -315,7 +315,7 @@ function pageVeil(pink, talk) {
                 const ca = document.getElementById('content-area');
                 if (ca && !reduce) { ca.classList.add('pv-enter'); void ca.offsetWidth; ca.classList.add('pv-go'); ca.classList.remove('pv-enter'); setTimeout(() => ca.classList.remove('pv-go'), 900); }
                 v.classList.add('out'); v.classList.remove('on');
-                v._g = setTimeout(() => { if (!v.classList.contains('on')) v.classList.add('gone'); }, 800);   // 다 걷히면 아예 빼기 (iOS Safari 가 위 상태바 색을 막 색(메시지 노랑)으로 물들이지 않게)
+                v._g = setTimeout(() => { if (!v.classList.contains('on')) { v.classList.add('gone'); setTimeout(() => { if (!v.classList.contains('on')) v.remove(); }, 50); } }, 800);   // 다 걷히면 문서에서 아예 빼기 → iOS Safari 가 상태바 색을 다시 봄 (로딩 땐 노랑 · 걷히면 화면 색) · 다음엔 pageVeil 이 새로 만듦
             };
             v._t = setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(go)), wait || 0);
         }
