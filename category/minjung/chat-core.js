@@ -42,9 +42,9 @@
         return at => { const p = parts(at); return !!p && (!y || p[0] === y) && p[1] === mo && (!d || p[2] === d); };
     }
     // 찾기: q(글자 · 날짜) · fav(하트만) · who(찾기 물방울 fav · si · me)
-    function find(list, o) {
-        const q = String(o.q || '').trim().toLowerCase(), dq = q && dateQ(q), who = o.who;
-        return (list || []).filter(r => (!o.fav || r.fav) && (!q || (dq ? dq(r.at) : noOoc(r.text).toLowerCase().includes(q)))
+    function find(list, o) {   // o.txt(r) = 검색할 글 (없으면 r.text) — 비번 쪽지는 계정 @아이디도
+        const q = String(o.q || '').trim().toLowerCase(), dq = q && dateQ(q), who = o.who, tx = o.txt || (r => r.text);
+        return (list || []).filter(r => (!o.fav || r.fav) && (!q || (dq ? dq(r.at) : noOoc(tx(r)).toLowerCase().includes(q)))
             && (!who || (who === 'fav' ? r.fav : who === 'me' ? r.from === 'me' : r.from !== 'me')));
     }
     const mark = (s, q) => { const t = esc(s); q = String(q || '').trim(); if (!q || dateQ(q.toLowerCase())) return t; const qq = esc(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return t.replace(new RegExp(qq, 'gi'), x => `<mark>${x}</mark>`); };

@@ -1946,7 +1946,7 @@
     const today = dayKey({ at: new Date().toISOString() });   // 날짜가 잘못돼 '내일'로 된 줄이 있어도 오늘 것까지 숨기지 않게 (오늘 줄은 늘 보임)
     talkStagger(ai().talk || []);
     let maxDay = 0; const all = (ai().talk || []).filter(r => { if (talkHide.has(r.id)) return false; const k = Math.min(dayKey(r) || 0, today); if (k && k < today && k < maxDay) return false; if (k > maxDay) maxDay = k; return true; });
-    const rows = filtering ? CC.find(all, { q, fav: talkFav, who }) : all.slice(-talkShow);   // 찾기 (메시지와 같은 것)
+    const rows = filtering ? CC.find(all, { q, fav: talkFav, who, txt: r => r.xl && P && P.xlock && P.xlock.text ? P.xlock.text(r) : r.text }) : all.slice(-talkShow);   // 찾기 (메시지와 같은 것)
     const mark = t => CC.mark(t, q);
     const list = box.querySelector('.st-talk-list'), keep = list && list.scrollHeight - list.scrollTop - list.clientHeight < 40;
     let lastDay = '', prev = '';   // prev: 바로 앞 말풍선 보낸 사람 (같은 사람이 이어 말하면 02 말풍선)

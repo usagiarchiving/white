@@ -3385,6 +3385,13 @@ def xlock_reveal_many(store, wants):
     return out
 
 
+def xlock_hname(store, rv):
+    """쪽지 줄에 같이 적어 둘 계정 이름 (@아이디 · 없으면 X 계정 n)"""
+    accs = xlock_accs(store)
+    a = next((x for x in accs if x.get('id') == (rv or {}).get('acc')), None)
+    return xlock_label(accs, a) if a else ''
+
+
 def xlock_label(accs, a):
     """프롬프트에 보이는 계정 이름 — @아이디, 없으면 'X 계정 2' 처럼 번호 (시온이 그대로 쓰면 찾을 수 있게)"""
     h = str(a.get('handle') or '').strip()
@@ -3675,7 +3682,7 @@ def make_chat(store, cfg):
     if rvs:   # 시온이 X 비번 쪽지를 줌 (계정마다 한 장 · 한 번만 볼 수 있음)
         patch['xlock_rv'] = rvs
         for rv in rvs:
-            patch['chat'].append({'id': new_id('c'), 'from': 'ai', 'text': XL_TEXT, 'xl': rv['id'], 'at': at, 'model': model})
+            patch['chat'].append({'id': new_id('c'), 'from': 'ai', 'text': XL_TEXT, 'xl': rv['id'], 'xa': rv.get('acc'), 'xh': xlock_hname(store, rv), 'at': at, 'model': model})   # xa · xh: 어느 계정 (쪽지를 열어 지워도 검색되게)
     mine = next((r for r in reversed(chat) if r['from'] == 'me' and r.get('kind') != 'call'), None)
     if react and mine:   # 방금 온 민정 말풍선(마지막 것)에 시온 공감
         patch['react'] = [{'in': 'chat', 'id': mine['id'], 'e': react}]
@@ -4200,7 +4207,7 @@ def make_status(store, cfg):
     xws = ' '.join(map(str, xw)) if isinstance(xw, list) else str(xw or '').strip()
     rvs = xlock_reveal_many(store, xw if isinstance(xw, list) else xws) if (parts or chat) and xws and xws.lower() not in ('false', 'none', '0', 'no') else []
     for rv in rvs:   # 시온이 X 비번 쪽지를 줌 (메시지로 얘기 중이면 메시지에, 옆에 있으면 대화에)
-        xr = {'from': 'ai', 'text': XL_TEXT, 'xl': rv['id'], 'at': out['at'], 'model': model}
+        xr = {'from': 'ai', 'text': XL_TEXT, 'xl': rv['id'], 'xa': rv.get('acc'), 'xh': xlock_hname(store, rv), 'at': out['at'], 'model': model}
         if chat:
             chat.append(dict(xr, id=new_id('s'), slot='status'))
         else:

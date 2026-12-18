@@ -671,7 +671,7 @@ export function init() {
         emoSwipe: (grid, o) => emoSwipe(grid, o),   // 대화 이모티콘 칸도 밀어서 묶음 넘기기   // 묶음 순서 (편집에서 바꾼 대로)
         emo: () => emoList().map(e => ({ name: e.name, img: e.img, grp: String(e.grp || '').trim() || EMO_ETC })),
         failHtml: id => FAIL_HTML(id), sendingHtml: () => SENDING_HTML, slide: (...a) => slidePanel(...a),   // 대화도 메시지와 같은 ↻ × 모양
-        xlock: { open: doc => xlOpen(doc), show: (rid, doc) => xlShow(rid, doc), row: r => xlRowHtml(r), on: () => xlOn() },   // X 비번 맡기기 (대화에서도 같은 것)
+        xlock: { open: doc => xlOpen(doc), show: (rid, doc) => xlShow(rid, doc), row: r => xlRowHtml(r), on: () => xlOn(), text: r => xlFindText(r) },   // X 비번 맡기기 (대화에서도 같은 것)
         emoAdd: () => emoAdd(), emoSet: () => emoStudio(), stkW: () => stkW(), stkSet: v => { if (sion.cfg) sion.cfg.stk_w = v; try { localStorage.setItem('stk_w', v); } catch (e) {} stkApply(); if (wins.sion) renderWin('sion'); bangPromptSave({}, {}, c => { c.stk_w = v; }).catch(() => {}); },   // 대화 이모티콘 칸도 메시지와 같은 + · 편집
         upPhoto: f => uploadImage(f, 'chat', 1280, 'image/jpeg'),
         // 시온 프사·이름 (메시지·전화와 같은 것) · 대화에서도 바꿀 수 있게
@@ -781,7 +781,7 @@ export function init() {
         // 불러오는 동안 까맣게 안 보이게: Status 로딩 화면 색 · 대화로 바로면 대화 테마 색
         let th = null; if (talk === true) try { th = JSON.parse(localStorage.getItem('st-talk-theme') || 'null'); } catch (e) {}
         box.style.background = talk === true ? ((th && th.colors && th.colors.bg) || '#fff') : '';
-        box.innerHTML = '<iframe src="category/minjung/status/index.html?v=re63' + (talk === true ? '#talk' : '') + '" title="Status"></iframe>';   // #talk = 대화창 바로
+        box.innerHTML = '<iframe src="category/minjung/status/index.html?v=re64' + (talk === true ? '#talk' : '') + '" title="Status"></iframe>';   // #talk = 대화창 바로
         document.body.appendChild(box);
         document.documentElement.classList.add('mj-status-open');
         // 대화도 메시지처럼: 키보드가 떠 있으면 Status 칸을 키보드 위 보이는 칸에 딱 맞춤 (입력칸이 키보드 뒤로 안 내려가게)
@@ -3909,6 +3909,13 @@ export function init() {
             bg.querySelector('[data-x=no]').addEventListener('click', () => { pw = ''; close(); });
         });
     }
+    // 검색할 글: 비번 쪽지 줄은 그 계정 @아이디 · 이름도 (쪽지를 열어 지운 뒤에도 · 예전 줄은 계정이 하나면 그것)
+    function xlFindText(r) {
+        if (!r || !r.xl) return r && r.text;
+        const accs = xlAccs(xlState()), rv = xlRv(xlState(), r.xl), id = r.xa || (rv && rv.acc);
+        const a = accs.find(x => x.id === id) || (accs.length === 1 ? accs[0] : null);
+        return [r.text, '비번 쪽지', r.xh, a && a.handle, a && xlName(a)].filter(Boolean).join(' ');
+    }
     // 메시지 · 대화 줄: 시온이 준 쪽지 (안 열었으면 열기 버튼)
     const xlRowHtml = r => { const rv = xlRv(xlState(), r.xl) || {}, live = !!rv.id, acc = xlAccs(xlState()).find(a => a.id === rv.acc); return `<button class="sn-b sn-xlb" data-act="sn-xl" data-xl="${esc(r.xl)}" style="cursor:pointer;text-align:left">${live ? `🔑 ${esc(acc && acc.handle ? acc.handle + ' ' : 'X ')}비번 쪽지<br><small style="opacity:.7">한 번만 볼 수 있어요 · 누르면 열기</small>` : '🔒 이미 본 비번 쪽지'}</button>`; };
     /* 말 고치기 카드 (메시지 · 대화 같은 모양 — chat-ui.css .ch-ed): 글 + 보낸 날짜 · 시각
@@ -4046,7 +4053,7 @@ export function init() {
         const all = sion.data.chat || [], q = (st.q || '').trim().toLowerCase(), dq = q && snDateQ(q);
         const who = st.searching && st.who;   // 찾기 물방울: fav · si · me
         const filtered = st.favs || q || who;
-        const c = CC.find(all.filter(r => !sion.rqHide.has(r.id) && (r.img || r.kind || r.del || noOoc(r.text))), { q, fav: st.favs, who });   // 찾기 (대화와 같은 것)
+        const c = CC.find(all.filter(r => !sion.rqHide.has(r.id) && (r.img || r.kind || r.del || noOoc(r.text))), { q, fav: st.favs, who, txt: xlFindText });   // 찾기 (대화와 같은 것)
         const t = r => new Date(r.at).getTime();
         // 테마를 쓰면 카톡처럼: 날이 바뀔 때만 '2026년 12월 6일 일요일 >' · 시간은 말풍선 옆 (같은 사람·같은 분이면 마지막에만)
         const kk = !!KT.theme && !filtered;
