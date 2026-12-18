@@ -1041,7 +1041,6 @@ img.emo { display: inline-block; width: 1.15em; height: 1.15em; vertical-align: 
 .st-talk-in .st-plus { font-size: 22px; font-weight: 400; line-height: 1; }
 .st-emo { flex: none; display: flex; flex-direction: column; max-height: 42vh; margin: 0 -14px; padding-bottom: env(safe-area-inset-bottom); background: #fff; color: #111; font-family: 'Pretendard Variable', Pretendard, -apple-system, sans-serif; }   /* 메시지 이모티콘 칸과 같게: 흰 바탕 · 묶음 탭 · 4칸 */
 .st-emo[hidden] { display: none; }
-.theme-dark .st-emo { background: #161617; color: #f4f4f5; }
 .st-emo button { appearance: none; border: 0; margin: 0; background: none; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .14s cubic-bezier(.23, 1, .32, 1), background-color .15s ease; }
 .st-emo button:active { transform: scale(.94); }
 .st-emo .emo-bar { flex: none; display: flex; align-items: center; gap: 2px; padding: 8px 8px 6px; }

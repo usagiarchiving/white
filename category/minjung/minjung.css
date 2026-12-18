@@ -1289,7 +1289,6 @@ button.kk-smile.on { background: rgba(127, 127, 127, .32); color: inherit; }
 .sn-stk img { width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; display: block; pointer-events: none; -webkit-touch-callout: none; -webkit-user-drag: none; user-select: none; }
 .sn-stk { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .sn-emo { flex: none; display: flex; flex-direction: column; max-height: 42vh; background: #fff; color: #111; border-radius: 0; box-shadow: none; font-family: 'Pretendard Variable', Pretendard, -apple-system, sans-serif; }
-.theme-dark .sn-emo { background: #161617; color: #f4f4f5; }
 .sn-emo button { appearance: none; border: 0; margin: 0; background: none; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform .14s cubic-bezier(.23, 1, .32, 1), background-color .15s ease; }
 .sn-emo button:active { transform: scale(.94); }
 .emo-bar { flex: none; display: flex; align-items: center; gap: 2px; padding: 8px 8px 6px; }
@@ -1297,10 +1296,8 @@ button.kk-smile.on { background: rgba(127, 127, 127, .32); color: inherit; }
 .emo-tabs::-webkit-scrollbar { display: none; }
 .emo-tabs button { flex: none; width: 44px; height: 40px; padding: 5px; border-radius: 12px; }
 .emo-tabs button.on { background: rgba(0, 0, 0, .06); }
-.theme-dark .emo-tabs button.on { background: rgba(255, 255, 255, .1); }
 .emo-tabs img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .emo-ic { flex: none; width: 36px; height: 40px; padding: 10px 8px; color: rgba(0, 0, 0, .55) !important; }
-.theme-dark .emo-ic { color: rgba(255, 255, 255, .6) !important; }
 .emo-ic svg { width: 100%; height: 100%; display: block; }
 .emo-grid { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; touch-action: pan-y; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 2px 10px 12px; }
 .emo-grid button { min-width: 0; aspect-ratio: 1; padding: 6px; border-radius: 14px; }
