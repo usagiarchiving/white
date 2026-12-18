@@ -781,7 +781,7 @@ export function init() {
         // 불러오는 동안 까맣게 안 보이게: Status 로딩 화면 색 · 대화로 바로면 대화 테마 색
         let th = null; if (talk === true) try { th = JSON.parse(localStorage.getItem('st-talk-theme') || 'null'); } catch (e) {}
         box.style.background = talk === true ? ((th && th.colors && th.colors.bg) || '#fff') : '';
-        box.innerHTML = '<iframe src="category/minjung/status/index.html?v=re57' + (talk === true ? '#talk' : '') + '" title="Status"></iframe>';   // #talk = 대화창 바로
+        box.innerHTML = '<iframe src="category/minjung/status/index.html?v=re58' + (talk === true ? '#talk' : '') + '" title="Status"></iframe>';   // #talk = 대화창 바로
         document.body.appendChild(box);
         document.documentElement.classList.add('mj-status-open');
         // 대화도 메시지처럼: 키보드가 떠 있으면 Status 칸을 키보드 위 보이는 칸에 딱 맞춤 (입력칸이 키보드 뒤로 안 내려가게)
@@ -5440,7 +5440,7 @@ export function init() {
         if (font && font.path && KT.opt.font === 'mine') css += `@font-face { font-family: 'KKMine'; src: url(${url(font.path)}); font-display: swap; }\n`;
         const fam = { pretendard: "'Pretendard Variable', Pretendard", system: '-apple-system, BlinkMacSystemFont, system-ui', galmuri: "'Galmuri11'", mine: "'KKMine'" }[KT.opt.font] || "'Pretendard Variable', Pretendard";
         css += `:root { --chat-font: ${fam}, -apple-system, sans-serif; } .mj-win-sion { --kk-font: var(--chat-font); }\n`;
-        if (KT.opt.size === 's' || KT.opt.size === 'l') css += `.mj-win-sion .sn-b, .kk-preview .sn-b { font-size: ${KT.opt.size === 's' ? 12 : 15.5}px !important; }\n`;   // 글씨 크기 (대화와 같게)   // 메시지 화면 전체(메뉴 · 설정 · 팝업)도 이 글꼴 (chat-ui.css)
+        if (KT.opt.size === 's' || KT.opt.size === 'l') css += `.mj-win-sion .sn-b, .kk-preview .sn-b, .mj-win-sion .ch-in-ta { font-size: ${KT.opt.size === 's' ? 12 : 15.5}px !important; }\n`;   // 글씨 크기 (대화와 같게)   // 메시지 화면 전체(메뉴 · 설정 · 팝업)도 이 글꼴 (chat-ui.css)
         if (th) {
             const c = th.colors || {}, S = '.mj-win-sion.kk-themed';
             const ic = ktInputColors(c);

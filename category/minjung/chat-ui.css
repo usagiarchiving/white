@@ -273,7 +273,9 @@ html.talk-only .hm-talk :is(.st-talk-find, .st-talk-selbar) .st-btn { height: 32
 .ch-in-plus { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--ci-btn); color: var(--ci-btn-fg); font-size: 22px; font-weight: 400; line-height: 1; }
 .ch-in-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; padding: 0 4px 0 10px; }
 .ch-in-ta { flex: 1; min-width: 0; height: 36px; max-height: 110px; padding: 8px 0; border: 0; outline: none; background: none; resize: none; box-shadow: none;
-    color: var(--ci-fg); font-family: var(--chat-font), sans-serif; font-size: 16px; line-height: 1.3; box-sizing: border-box; }
+    color: var(--ci-fg); font-family: var(--chat-font), sans-serif; font-size: 14px; line-height: 1.4; box-sizing: border-box; }
+/* 입력 글씨 = 말풍선 글씨 크기 (채팅방 설정 글씨 크기 따라감 · 화면 확대는 viewport maximum-scale=1 로 막혀 있음) */
+.hm-talk.tz-s .ch-in-ta { font-size: 12.5px; } .hm-talk.tz-l .ch-in-ta { font-size: 15px; }
 .ch-in-ta::placeholder { color: color-mix(in srgb, var(--ci-fg) 45%, transparent); }
 .ch-in-emo { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: rgba(127, 127, 127, .15); color: var(--ci-fg); opacity: .75; }
 .ch-in-emo.on { background: rgba(127, 127, 127, .32); opacity: 1; }
