@@ -3878,7 +3878,15 @@ export function init() {
         if (!rv || rv.id !== rid || !rv.ct) { xlBox(doc, `<div class="xl-t">이미 본 쪽지예요 🔒</div><p>시온이 딱 한 번만 보여 준댔어요.</p><div class="xl-b"><button data-x="no">알겠어</button></div>`, (bg, close) => bg.querySelector('[data-x=no]').addEventListener('click', close)); return; }
         if (sionNeedToken()) return;
         let d = null; try { d = await xlIdb(st => st.get('dev')); } catch (e) {}
-        if (!d || !rv.ct[d.id]) { xlAsk(doc, '이 기기에 온 쪽지가 아니에요.\n쪽지를 받을 때 쓰던 다른 기기(폰 · PC)에서 열어 주세요.', 'OK', false); return; }
+        if (!d || !rv.ct[d.id]) {   // 다른 기기에서 받은 쪽지 → 이 기기 등록 + 서버(letter.yml xlockdev)가 이 기기 열쇠로도 잠가 줌 (새로 주는 건 아님)
+            if (!await xlAsk(doc, '다른 기기로 받은 쪽지예요.\n이 기기에서도 열리게 할까요? (1분쯤 걸려요)', '이 기기로')) return;
+            await xlRegister(); toast('이 기기로 쪽지 옮기는 중…');
+            await sionRun('xlockdev');
+            let d2 = null; try { d2 = await xlIdb(st => st.get('dev')); } catch (e) {}
+            const rv2 = xlRv(xlState(), rid);
+            if (rv2 && d2 && rv2.ct[d2.id]) return xlShow(rid, doc);
+            xlAsk(doc, rv2 ? '아직 못 옮겼어요. 잠시 뒤 다시 눌러 주세요.' : '그 사이 다른 기기에서 열어서 쪽지가 사라졌어요.', 'OK', false); return;
+        }
         const acc = xlAccs(xl).find(a => a.id === rv.acc) || xlAccs(xl)[0];
         if (!await xlAsk(doc, `${xlName(acc)} 비번 쪽지를 열까요?\n딱 한 번만 볼 수 있어요. 닫으면 다시 못 봐요.`, '열기')) return;
         let pw = '';
@@ -6448,7 +6456,7 @@ export function init() {
     // GitHub Actions 실행 → 끝날 때까지 기다렸다가 새로 불러옴 (토큰에 Actions 읽기·쓰기 권한 필요)
     async function sionRun(mode, date, slot, id, force) {
         if (sionNeedToken()) return;
-        if (aiPaused() && !['vertexcheck', 'emotag'].includes(mode)) { toast('AI가 멈춰 있어요 · AI 설정 맨 아래에서 시작'); return; }
+        if (aiPaused() && !['vertexcheck', 'emotag', 'xlockdev'].includes(mode)) { toast('AI가 멈춰 있어요 · AI 설정 맨 아래에서 시작'); return; }
         sion.wait[mode] = true; sionRefresh();
         const done = msg => { sion.wait[mode] = false; sionRefresh(); if (msg) toast(msg); };
         try {

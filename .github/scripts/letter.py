@@ -3483,6 +3483,45 @@ def xlock_reveal(store, want=None, skip=()):
     return {'id': new_id('x'), 'acc': acc.get('id'), 'at': stamp(), 'ct': ct}
 
 
+
+def xlock_redev(store):
+    """안 열어 본 쪽지를 나중에 등록된 기기(다른 폰 · PC · 웹앱/사파리)도 열 수 있게: 빠진 기기 열쇠로만 다시 잠금 (새로 주는 건 아님)
+    → {'xlock_redev': {쪽지 id: {기기: …}}} 또는 None"""
+    import base64
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import padding
+    if not xlock_on(store):
+        return None
+    xl, accs = store['xlock'], xlock_accs(store)
+    devs = xl.get('devs') or {}
+    pem = (os.environ.get('XLOCK_KEY') or '').strip()
+    if not pem or not devs:
+        print('[X 비번] XLOCK_KEY 비밀값 또는 등록된 기기가 없어요')
+        return None
+    oaep = padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None)
+    key = serialization.load_pem_private_key(pem.encode(), password=None)
+    out = {}
+    for rv in xlock_pend(store):
+        miss = {d: pub for d, pub in devs.items() if d not in (rv.get('ct') or {})}
+        acc = next((a for a in accs if a.get('id') == rv.get('acc')), accs[0] if len(accs) == 1 else None)
+        if not miss or not acc:
+            continue
+        try:
+            pw = key.decrypt(base64.b64decode(acc['ct']), oaep)
+        except Exception as e:   # noqa: BLE001
+            print(f'[X 비번] 풀지 못함: {type(e).__name__}')
+            continue
+        ct = {}
+        for d, pub in miss.items():
+            try:
+                ct[d] = base64.b64encode(serialization.load_der_public_key(base64.b64decode(pub)).encrypt(pw, oaep)).decode()
+            except Exception as e:   # noqa: BLE001
+                print(f'[X 비번] 기기 {d} 건너뜀: {type(e).__name__}')
+        if ct:
+            out[rv['id']] = ct
+    print(f'[X 비번] 다른 기기로도 열리게: 쪽지 {len(out)}장')
+    return {'xlock_redev': out} if out else None
+
 # ---------------------------------------------------------------- 진짜 카톡처럼: 오타 고침 · 보냈다 지움 · 송금/선물 받기
 TYPO_RULE = ('- (이번 답장에서만 됨 · 어색하면 안 써도 돼) 진짜 사람처럼 말풍선 하나에 손가락 미끄러진 듯한 자연스러운 오타를 내고 바로 다음 줄에 [고침: 고친 말풍선 전체] 를 써도 돼. '
              '아니면 말풍선 하나를 보냈다가 바로 다음 줄에 [지움] 을 써서 지워도 돼 (괜히 말했다 싶은 말 · 너무 솔직한 말). 둘 중 하나만.')
@@ -4398,6 +4437,11 @@ def apply(store, patch):
         for rv in (patch['xlock_rv'] if isinstance(patch['xlock_rv'], list) else [patch['xlock_rv']]):
             if isinstance(rv, dict) and rv.get('id'):
                 store['xlock'].setdefault('rvs', {})[rv['id']] = rv
+    for rid, ct in (patch.get('xlock_redev') or {}).items():   # 쪽지를 새 기기 열쇠로도 (그 사이 열어서 지운 쪽지는 그대로 없음)
+        xl = store.get('xlock') or {}
+        for rv in ([(xl.get('rvs') or {}).get(rid)] + [xl.get('rv')]):
+            if isinstance(rv, dict) and rv.get('id') == rid and isinstance(rv.get('ct'), dict):
+                rv['ct'].update(ct)
     if patch.get('profile_msg'):
         store['profile_msg'] = patch['profile_msg']
     vs = patch.get('vote_si')
@@ -4642,7 +4686,7 @@ def vertex_check(cfg):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('mode', choices=['digest', 'letter', 'message', 'chat', 'reply', 'weather', 'tick', 'remind', 'call', 'aftercall', 'receipt', 'status', 'apply', 'notify', 'preview', 'vertexcheck', 'check', 'view', 'msgimg', 'emotag', 'caveep', 'caveclip'])
+    ap.add_argument('mode', choices=['digest', 'letter', 'message', 'chat', 'reply', 'weather', 'tick', 'remind', 'call', 'aftercall', 'receipt', 'status', 'apply', 'notify', 'preview', 'vertexcheck', 'check', 'view', 'msgimg', 'emotag', 'caveep', 'caveclip', 'xlockdev'])
     ap.add_argument('patch', nargs='?')
     ap.add_argument('--date')
     ap.add_argument('--slot', choices=list(SLOTS) + [''], default='')
@@ -4679,6 +4723,11 @@ def main():
         if patch and a.out:
             write(a.out, patch)
             print('만들었어요.')
+        return
+    if a.mode == 'xlockdev':   # AI 안 씀 (멈춤이어도 됨)
+        patch = xlock_redev(load_store())
+        if patch:
+            write(a.out, patch)
         return
     if a.mode not in ('vertexcheck', 'notify') and ai_paused(cfg):
         print('AI 멈춤 중 (AI 설정 맨 아래) → 아무것도 안 함')
