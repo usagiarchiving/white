@@ -251,7 +251,7 @@ html.talk-only .hm-talk :is(.st-talk-find, .st-talk-selbar) .st-btn { height: 32
 .ch-re-bar button[aria-pressed="true"] { background: rgba(0, 0, 0, .07); }
 .ch-re-bar button img.emo { width: 18px; height: 18px; }
 .ch-ic svg { width: 16px; height: 16px; }
-.ch-re-bar .ch-re-plus { font: 300 16px/1 -apple-system, sans-serif !important; color: #9a8f93; }
+.ch-re-bar .ch-re-plus { font: 400 22px/1 -apple-system, sans-serif !important; color: #9a8f93; }
 .ch-re-own { gap: 6px; }
 .ch-re-own input { flex: 1; min-width: 150px; height: 28px; padding: 0 12px; border: 1px solid rgba(0, 0, 0, .1); border-radius: 16px; background: #fff; color: #3a3235; font-size: 16px; outline: none; }
 .ch-re-own button { flex: none; height: 28px; padding: 0 10px; border-radius: 16px; background: rgba(0, 0, 0, .06); font-size: 12px; }
@@ -326,7 +326,7 @@ html.talk-only .hm-talk :is(.st-talk-find, .st-talk-selbar) .st-btn { height: 32
 .ch-chip.add { padding-left: 8px; border-style: dashed; }
 .ch-chips .ch-chip.add .kk-rxe { font-size: 13px; text-align: left; }
 .ch-chips .ch-chip.add .kk-rxe::placeholder { color: var(--ch-sub); }
-.ch-chip.add button { width: 26px; color: var(--ch-accent-ink); font-size: 15px; }
+.ch-chip.add button { width: 26px; color: var(--ch-accent-ink); font-size: 19px; font-weight: 500; }
 .ch-chips-reset { align-self: flex-end; font-size: 12px; }
 .ch-hint { margin: 14px 2px 0; font-size: 12px; color: var(--ch-sub); } .ch-hint.err { color: #d77f9c; }
 .ch-foot { position: sticky; bottom: 0; display: flex; justify-content: flex-end; gap: 8px; padding: 12px 0 calc(4px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--ch-foot-bg, #fff) 30%); }
