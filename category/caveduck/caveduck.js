@@ -598,7 +598,8 @@ function runs(s, i, e, marks) {
    ✉️ · (시간) 내용 은 답이면 왼쪽 · 내 말이면 오른쪽 (내 말 안 메시지는 다 오른쪽)
    [내용] · [시간] · (시간) 만 혼자 있는 줄은 다른 데서도 써서 메시지로 안 봄 · 날짜도 안 붙임 (날짜로 나눠 보니까) */
 const IM_TM = '((?:오전|오후|AM|PM)?\\s*(?:0?\\d|1\\d|2[0-3]):[0-5]\\d)';
-const IM_DIARY = new RegExp('^(\\s*[\\[(]\\s*' + IM_TM + '\\s*[\\])]\\s*)(\\S.*)$', 'i');   // [14:30] 내용 · (14:30) 내용 (시간만 혼자 있는 줄은 메시지 아님)
+const IM_DIARY = new RegExp('^(\\s*[\\[(]\\s*' + IM_TM + '\\s*[\\])]\\s*)(\\S.*)$', 'i');
+const IM_TWHO = new RegExp('^(\\s*[\\[(]\\s*' + IM_TM + '\\s*[\\])]\\s*)(?=\\[)', 'i');   // (14:30) [김민정: 내용] · [14:30] [김민정: 내용] = 시간 붙은 이름 메시지   // [14:30] 내용 · (14:30) 내용 (시간만 혼자 있는 줄은 메시지 아님)
 function imWho(n) {
     const k = x => String(x || '').replace(/\s/g, '');
     const v = k(n); if (!v) return null;
@@ -609,10 +610,11 @@ function imWho(n) {
 // 한 줄 → 메시지 조각 { who, a, b(줄 안 글자 위치), t, cont } · 아니면 null
 function imParse(line, cont) {
     let m;
+    if (!cont && (m = IM_TWHO.exec(line))) { const r = imParse(' '.repeat(m[1].length) + line.slice(m[1].length), null); if (r && r.who) return Object.assign(r, { t: m[2].replace(/\s+/g, ' ').trim() }); }
     if (cont) {   // [이름: 로 열린 메시지 · ] 나올 때까지
         let a = 0, b = line.length; while (a < b && /\s/.test(line[a])) a++; while (b > a && /\s/.test(line[b - 1])) b--;
         const closed = line[b - 1] === ']'; if (closed) { b--; while (b > a && /\s/.test(line[b - 1])) b--; }
-        return { who: cont, a, b, t: '', cont: closed ? null : cont };
+        return { who: cont, a, b, t: '', cont: closed ? null : cont, c: 1 };
     }
     if ((m = /^(\s*\[([^:\]\n]{1,20}):\s*)(.*)$/.exec(line))) {
         const who = imWho(m[2]); if (!who) return null;
@@ -696,7 +698,7 @@ function fmt(s, marks) {
     let im = null, imT = '', imCont = null;   // 메시지 묶음
     const flushIm = () => {
         if (im && im.length) {
-            const rows = im.map((r, j) => { const nx = im[j + 1], end = !nx || nx.who !== r.who; return `<div class="imr${r.who ? ' w-' + r.who : ''}${end ? ' end' : ''}"><p class="imb" data-l="${r.at}">${r.html}</p>${end ? `<span class="tm">${esc(r.t)}</span>` : ''}</div>`; }).join('');
+            const rows = im.map((r, j) => { const nx = im[j + 1], end = !nx || nx.who !== r.who || (nx.t || '') !== (r.t || ''); return `<div class="imr${r.who ? ' w-' + r.who : ''}${end ? ' end' : ''}"><p class="imb" data-l="${r.at}">${r.html}</p>${end ? `<span class="tm">${esc(r.t)}</span>` : ''}</div>`; }).join('');
             out.push(`<div class="cv-im${blank ? ' pb' : ''}">${rows}</div>`); prevK = null; blank = false;
         }
         im = null; imT = ''; imCont = null;
@@ -719,7 +721,7 @@ function fmt(s, marks) {
         if (/^\s*(document|markdown|html|code|css)\s*[:：]\s*$/i.test(line) && FENCE.test(IT.slice(li + 1).map(x => x.line).find(x => x.trim()) || '')) continue;   // 울타리 바로 위 'document:' 같은 이름표 줄은 숨김
         if (!line.trim()) { imCont = null; if (im) continue; if (out.length || ul) blank = true; continue; }
         { const r = imParse(line, imCont);
-          if (r) { flushUl(); im = im || []; imCont = r.cont; const h = r.b > r.a ? runs(s, ls + r.a, ls + r.b, marks) : ''; if (h) im.push({ who: r.who, html: h, t: r.t || imT, at: ls }); continue; }
+          if (r) { flushUl(); im = im || []; imCont = r.cont; const h = r.b > r.a ? runs(s, ls + r.a, ls + r.b, marks) : ''; if (h) im.push({ who: r.who, html: h, t: r.t || (r.c && im.length ? im[im.length - 1].t : imT), at: ls }); continue; }
           if (im) flushIm(); }
         if (EMO.test(line) || /^\s*(<!--[\s\S]*?-->|\{\{\s*img::[^}]*\}\})\s*$/i.test(line)) continue;
         const p = lineParts(s, ls, le);
