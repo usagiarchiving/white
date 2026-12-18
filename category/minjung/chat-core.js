@@ -259,13 +259,14 @@
        [+] [글 · 😊] [↑]  — 빈 칸에서 ↑ 자리는 # (누르면 검색) · 꾹 누르면 ✱ (대화: 행동으로)
        o = { draft, emo: 이모티콘 칸 열림, on: 보낼 게 있음, ph, ta: 입력칸에 더 붙일 속성, plus · emoA · send: 버튼에 더 붙일 속성 (각 화면 핸들러용) } */
     const IN_ICON = {
+        plus: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 4.5v15M4.5 12h15"/></svg>',
         smile: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 9.5v1M15 9.5v1M8.5 14.5c1.9 2 5.1 2 7 0"/></svg>',
         up: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
-        hash: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 4 7 20M17 4l-2 16M4 9h16M3 15h16"/></svg>',
+        hash: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M9.5 4 7.5 20M16.5 4l-2 16M4.5 9h15M4 15h15"/></svg>',
         act: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><g stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14"/><path d="M5.94 8.5l12.12 7"/><path d="M18.06 8.5l-12.12 7"/></g></svg>'
     };
     function inputBar(o) {
-        return `<form class="ch-in" onsubmit="return false"><button type="button" class="ch-in-plus" data-chin="plus" aria-label="사진 · 더 보내기"${o.plus ? ' ' + o.plus : ''}>+</button>
+        return `<form class="ch-in" onsubmit="return false"><button type="button" class="ch-in-plus" data-chin="plus" aria-label="사진 · 더 보내기"${o.plus ? ' ' + o.plus : ''}>${IN_ICON.plus}</button>
             <div class="ch-in-field"><textarea class="ch-in-ta" data-chin="ta" rows="1" maxlength="3000" enterkeyhint="send" placeholder="${esc(o.ph || '메시지 입력')}"${o.ta ? ' ' + o.ta : ''}>${esc(o.draft || '')}</textarea>
             <button type="button" class="ch-in-emo${o.emo ? ' on' : ''}" data-chin="emo" aria-label="이모티콘"${o.emoA ? ' ' + o.emoA : ''}>${IN_ICON.smile}</button></div>
             <button type="button" class="ch-in-send${o.on ? ' on' : ''}" data-chin="send" aria-label="보내기"${o.hold ? ' title="꾹 누르면 행동으로"' : ''}${o.send ? ' ' + o.send : ''}><span class="i-up">${IN_ICON.up}</span><span class="i-hash">${IN_ICON.hash}</span><span class="i-act">${IN_ICON.act}</span></button></form>`;

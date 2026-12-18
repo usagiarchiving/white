@@ -270,9 +270,16 @@ html.talk-only .hm-talk :is(.st-talk-find, .st-talk-selbar) .st-btn { height: 32
     --ci-btn: var(--kk-btn, var(--kt-btn, rgba(236, 156, 180, .14))); --ci-btn-fg: var(--kk-btn-fg, var(--kt-btn-fg, #d98aa3));
     --ci-send: var(--kk-send, var(--kt-sbtn, #f3b3c5)); --ci-send-fg: var(--kk-send-fg, var(--kt-sbtn-fg, #2e282c));
     flex: none; display: flex; align-items: center; gap: 0; margin: 0 10px calc(10px + env(safe-area-inset-bottom)); padding: 6px;
-    border: 0; border-radius: 26px; background: var(--ci-bg); box-shadow: 0 2px 14px rgba(0, 0, 0, .1); }
+    position: relative; z-index: 3; border: 1px solid color-mix(in srgb, var(--ci-fg) 9%, transparent); border-radius: 26px;
+    background: color-mix(in srgb, var(--ci-bg) 72%, transparent); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
+    box-shadow: 0 6px 22px rgba(0, 0, 0, .08), inset 0 1px 0 rgba(255, 255, 255, .45); }   /* 유리: 대화가 밑으로 흐리게 비침 (진짜 카톡처럼) */
+/* 대화 목록을 입력창 밑까지 늘림 → 유리 너머로 지나감 (답장 줄 · 이모티콘 미리보기도 위에 뜸) */
+.mj-win-sion .sn-chat, .hm-talk .st-talk-list { margin-bottom: -58px; padding-bottom: 66px; }
+.mj-win-sion .mj-win-body:has(.kk-rebar) .sn-chat, .hm-talk:has(.st-talk-rebar:not([hidden])) .st-talk-list { padding-bottom: 122px; }
+.kk-rebar, .st-talk-rebar, .emo-pvw, .st-emo-pvw { position: relative; z-index: 4; }
 .ch-in button { appearance: none; border: 0; padding: 0; cursor: pointer; font: inherit; -webkit-tap-highlight-color: transparent; }
-.ch-in-plus { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--ci-btn); color: var(--ci-btn-fg); font-size: 22px; font-weight: 400; line-height: 1; }
+.ch-in-plus { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--ci-btn); color: var(--ci-btn-fg); }
+.ch-in-plus svg, .ch-in-send svg { display: block; }
 .ch-in-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; padding: 0 4px 0 10px; }
 .ch-in-ta { flex: 1; min-width: 0; height: 36px; max-height: 110px; padding: 8px 0; border: 0; outline: none; background: none; resize: none; box-shadow: none;
     color: var(--ci-fg); font-family: var(--chat-font), sans-serif; font-size: 14px; line-height: 1.4; box-sizing: border-box; }
@@ -283,7 +290,8 @@ html.talk-only .hm-talk :is(.st-talk-find, .st-talk-selbar) .st-btn { height: 32
 .ch-in-emo.on { background: rgba(127, 127, 127, .32); opacity: 1; }
 .ch-in-send { flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin-left: 6px; border-radius: 50%; background: var(--ci-send); color: var(--ci-send-fg); transition: transform .15s; }
 .ch-in-send > span { display: none; }
-.ch-in-send .i-hash { display: inline-flex; } .ch-in-send:not(.on) { opacity: .85; }
+.ch-in-send .i-hash { display: inline-flex; } .ch-in-send:not(.on):not(.acting) { background: var(--ci-btn); color: var(--ci-btn-fg); }   /* 빈 칸 # = + 와 같은 연한 원 (카톡처럼) · 쓰면 진한 ↑ */
+.ch-in-send .i-hash svg { width: 22px; height: 22px; }
 .ch-in-send.on .i-hash { display: none; } .ch-in-send.on .i-up { display: inline-flex; }
 .ch-in-send.acting { transform: scale(1.12); } .ch-in-send.acting > span { display: none !important; } .ch-in-send.acting .i-act { display: inline-flex !important; }
 .ch-in-send[disabled] { opacity: .5; }
