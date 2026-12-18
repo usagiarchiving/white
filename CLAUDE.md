@@ -10,7 +10,7 @@ GitHub Pages 정적 사이트. 빌드·테스트 없음. 데이터는 화면에�
 - **글 · 갤러리 카테고리 = bang 엔진 그대로** (`category/board/` · 메뉴 path `category/board/?b=<id>` · 고칠 땐 bang 저장소의 `shell.js` `script.js` `kinds.js` `gallery.js` `write.js` `caveduck/` — 여기는 고치지 말 것, 두 사이트 같이 바뀜)
   - `category/board/index.html` = 화면 가득 iframe · `frame.html` = `BANG_SITE`(usagiarchiving/white · 토큰 `gh_token` · 사진 저장소 `white-img-N`) + white 잠금(vault.js) + 뱅.love/shell.js
   - 데이터: `data/posts.json`(boards · posts) · `data/post/<카테고리>/` · `data/gallery/` (형식은 bang data/README.md) · 사진 파일은 공개 저장소 `usagiarchiving/white-img-1` (사용자가 README 넣어 만듦 · 900MB 차면 -2 …)
-  - 카테고리 편집 `#cats` (사이드 도구 ✎ 아이콘): 고정 페이지(이름 · 순서 · 숨김) + 글 · 갤러리 카테고리 추가 · 목록 모양(양식은 bang `kinds.js`) → 저장하면 posts.json + `data/site.json` 메뉴(site-settings.js `setCats`) 같이
+  - 카테고리 편집 `#cats` (사이드 도구 ✎ 아이콘): 고정 페이지(이름 · 순서 · 숨김) + 글 · 갤러리 카테고리 추가 · 목록 모양(양식은 bang `kinds.js`) → 저장하면 posts.json + `data/site.json` 메뉴(site-settings.js `setCats`) 같이 · 카테고리별 웹앱 아이콘 · 앱 이름도 여기 (아이콘 파일 `data/images/appicons/`) · 톱니 설정의 카테고리 탭은 이 화면으로 가는 버튼만 (디자인 하나)
   - 주소: `#<카테고리id>` · 글은 `#<카테고리id>/YYMMDD-번호` (script.js `catOf`) · 메뉴판 `window.CATEGORIES`
 - 하시온(캡처 갤러리)은 bang 으로 옮김 → 뱅.love/bunny 의 사진 갤러리 (dailycapture). white 에는 없음.
 - 데이터(코드 아님): `data/` `minjung/*.json` `myhome/*.json` `diary/*.json` — 형식은 각 폴더 README.md

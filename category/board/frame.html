@@ -28,7 +28,8 @@
         // bang 엔진이 이 사이트 저장소를 쓰게: 계정 · 저장소 · 토큰(white 토큰 그대로) · 사진 저장소(usagiarchiving/white-img-1 …)
         window.BANG_SITE = {
             owner: 'usagiarchiving', repo: 'white', tokenKey: 'gh_token', imgPre: 'white-img-', pre: 'white_b_', name: '갠홈', embed: true,
-            pages: P ? P.CATEGORIES.map(function (c) { return { hash: c.hash, name: c.name, path: c.path, active: c.active, board: !!c.board, hidden: !!c.hidden }; }) : null,
+            pages: P ? P.CATEGORIES.map(function (c) { return { hash: c.hash, name: c.name, path: c.path, active: c.active, board: !!c.board, hidden: !!c.hidden, icon: c.icon || '', app: c.app || '' }; }) : null,
+            defIcon: P && P.siteSettings ? P.siteSettings.defIcon : '',   // 홈 화면 사진 안 정한 카테고리
             onCats: function (rows) { return P && P.siteSettings && P.siteSettings.setCats ? P.siteSettings.setCats(rows) : Promise.resolve(); }   // 메뉴(data/site.json)도 같이
         };
         var SITE = { title: 'white', desc: '', avatar: '', perPage: 12, listStyle: { home: 'webzine', tag: 'webzine', search: 'webzine' }, link: {}, me: ['민정', '김민정'], chars: {}, menu: [] };
