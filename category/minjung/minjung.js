@@ -4807,8 +4807,29 @@ export function init() {
             ${REC_ITEMS.map(([g, items]) => `<div class="bg-group">${esc(g)}</div><div class="rec-list">${items.map(([k, l, sub, now]) => { const cur = recLv(st, k, !!now);
                 return `<div class="rec-row"><div class="rec-name"><b>${esc(l)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>
                     <div class="rec-seg" role="radiogroup" aria-label="${esc(l)}">${REC_LV.map(([lv, ll]) => `<button type="button" role="radio" aria-checked="${cur === lv}" class="${cur === lv ? 'on' : ''}" data-act="rec-lv" data-v="${k}:${lv}">${ll}</button>`).join('')}</div></div>`; }).join('')}</div>`).join('')}
-            <p class="rec-foot">바로: 오늘 남긴 기록만 알려요 (일정 · D-day 는 날짜 상관없이). 아이폰 캘린더 · ATracker 는 동기화될 때 (15분마다) 알려요.</p>`;
+            <p class="rec-foot">바로: 오늘 남긴 기록만 알려요 (일정 · D-day 는 날짜 상관없이). 아이폰 캘린더 · ATracker 는 동기화될 때 (15분마다) 알려요.</p>` + REC_MAP;
     }
+    // 시온 기억 지도 (letter.py memory() · make_digest 와 같게 — 바꾸면 여기도)
+    const REC_MAP = `<details class="rec-map"><summary>시온 기억 지도 · 어디서 모이고 어디서 읽나</summary>
+        <div class="bg-group">말할 때 읽는 순서 (메시지 · 대화 · 편지 · 전화 다 같음)</div>
+        <ol>
+            <li><b>정리된 기억</b> (Memory 맨 위 칸) — 하루 결산이 생길 때마다 500자로 다시 씀 · 내가 고쳐도 됨 · 예전 것은 Log</li>
+            <li><b>케덕에서 골라 넣은 것</b> (케덕 백업 화면 → 시온 기억에 넣기 · 저장 letters.json cave_mem)
+                <ul><li>메모리 칸 · 고른 부분: 글 그대로 늘 붙음 (최근 것부터 6000자)</li>
+                <li>이 턴 기억에 넣기: <u>제목 · 메모 한 줄만 늘</u> 붙고, 대화에 떠올릴 단어나 그 날짜가 나오면 원문(minjung/caveduck/mem.json)을 많아야 2개 읽음</li>
+                <li>모은 글 상자: 기억 칸 = 순간 원문 · 대사 칸 = 말투 참고</li></ul></li>
+            <li><b>사건 연표</b> — 큰 일정 ★ (계속) · 지난 달들 (달마다 접은 몇 줄) · 요즘 사건</li>
+            <li><b>떠오른 날</b> — 대화에 나온 날짜 · 키워드에 맞는 옛날 하루 결산 (많아야 3일)</li>
+            <li><b>최근 하루 결산 3일</b> (자세히)</li>
+        </ol>
+        <div class="bg-group">하루 결산 재료 (새벽 · 민정이 잠든 뒤)</div>
+        <ul><li>메시지 · Status 옆에서 한 말 · 행동 · 통화 + 위 Record '바로'로 알린 기록</li>
+            <li>그날 김민정 · 다이어리 기록 (참고 · 비밀은 빠짐)</li>
+            <li><u>케덕 백업은 안 들어감</u> — 케덕 기억은 2번으로만 따로 감</li>
+            <li>지우거나 고친 줄은 다음 결산 때 결산 · 기억 · 연표에서 빠짐</li></ul>
+        <div class="bg-group">따로 늘 붙는 것</div>
+        <ul><li>Profile · Prompt · 세계관(기본 / 현대물) · 기념일 · Lore(대화에 키워드 나올 때)</li></ul>
+    </details>`;
     // BANG → etc.: 기억 정리 · 운세 번역 · 영수증 · 이모티콘 · 번역 · 하루 결산
     function bangEtcView(st) {
         return aiCatRows(st, ['etc', 'emo', 'tr', 'digest']) + `
