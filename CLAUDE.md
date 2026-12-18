@@ -13,6 +13,7 @@ GitHub Pages 정적 사이트. 빌드·테스트 없음. 데이터는 화면에�
   - 카테고리 편집 `#cats` (사이드 도구 ✎ 아이콘): 고정 페이지(이름 · 순서 · 숨김) + 글 · 갤러리 카테고리 추가 · 목록 모양(양식은 bang `kinds.js`) → 저장하면 posts.json + `data/site.json` 메뉴(site-settings.js `setCats`) 같이 · 카테고리별 웹앱 아이콘 · 앱 이름도 여기 (아이콘 파일 `data/images/appicons/`) · 톱니 설정의 카테고리 탭은 이 화면으로 가는 버튼만 (디자인 하나)
   - 주소: `#<카테고리id>` · 글은 `#<카테고리id>/YYMMDD-번호` (script.js `catOf`) · 메뉴판 `window.CATEGORIES`
 - **케덕 백업(`#caveduck`) = bang 케덕 엔진 그대로** (복사본 없음): `category/caveduck/index.html` = iframe `board/frame.html?cave` → `BANG_SITE.cave`(데이터 `minjung/caveduck/` · 북마클릿 `grab.js` 는 여기 그대로 · 바깥 창이 케덕 창 메시지를 안쪽으로 넘김 `__cv`). 보기 설정 · 꾸미기 · 형광펜 · 시온 기억 · 모은 글 상자 · AI 에피소드 전부 bang `caveduck/caveduck.js` 에서 고침 (white 전용은 `HOST` · `BAR` 로 켜짐)
+- **Log(`#sionlog`) 툴바** = `category/sionlog/sltool.js`: 떠 있는 버튼(펜 모드 · 형광펜 모음 · 되돌리기 · 다시 · 위로)만 여기 · 드래그 바 · 민트/핑크 형광 · 형광펜 상자 · 확인 창 · 되돌리기 줄은 bang `caveduck/kit.js` + caveduck.css 그대로 (뱅.love 에서 불러옴) · 데이터 `minjung/loghl.json`
 - 하시온(캡처 갤러리)은 bang 으로 옮김 → 뱅.love/bunny 의 사진 갤러리 (dailycapture). white 에는 없음.
 - 데이터(코드 아님): `data/` `minjung/*.json` `myhome/*.json` `diary/*.json` — 형식은 각 폴더 README.md
 
