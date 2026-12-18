@@ -3385,6 +3385,13 @@ def xlock_reveal_many(store, wants):
     return out
 
 
+def xlock_hname(store, rv):
+    """쪽지 줄에 같이 적어 둘 계정 이름 (@아이디 · 없으면 X 계정 n)"""
+    accs = xlock_accs(store)
+    a = next((x for x in accs if x.get('id') == (rv or {}).get('acc')), None)
+    return xlock_label(accs, a) if a else ''
+
+
 def xlock_label(accs, a):
     """프롬프트에 보이는 계정 이름 — @아이디, 없으면 'X 계정 2' 처럼 번호 (시온이 그대로 쓰면 찾을 수 있게)"""
     h = str(a.get('handle') or '').strip()
@@ -3435,7 +3442,8 @@ def xlock_note(store, json_key=False):
             '기록·대화로 분명히 확인될 때만 (말로만 했다고 하면 안 믿어, 기록을 봐). 애매하면 주지 말고 "조금만 더" 하고 응원해.\n'
             '- 예외 — 비상: 민정이 정말 급한 일로 지금 꼭 들어가야 한다고 하면 (계정 해킹 · 보안 경고 · 급하게 지우거나 고쳐야 할 글 · X로만 연락되는 사람과 급한 연락 · 일 · 안전 문제 등, '
             '"진짜 급해", "비상이야" 처럼 절박하게) 조건과 상관없이 바로 줘. 무슨 일인지 짧게 한 번 묻는 건 괜찮지만 버티거나 튕기지 마. 걱정하는 마음으로 건네고, 일 끝나면 다시 맡기라고 해.\n'
-            '- 그렇게 정말 해냈을 때만, 기특해서 "딱 한 번만" 보여 줘 (쪽지로 감, 한 번 보면 사라짐). '
+            '- 그렇게 정말 해냈을 때 기특해서 보여 줘 (쪽지로 감, 쪽지는 한 번 보면 사라짐). '
+            '여러 번 줘도 돼: 전에 (오늘이라도) 준 적이 있어도 또 조건을 해냈거나 비상이면 다시 줘. "이미 줬잖아" · "아까 봤잖아" 는 안 줄 이유가 아님 (보여 준 날 · 횟수는 참고만). '
             f'{how} 비번 글자는 절대 직접 쓰지 마 (시온도 글자로는 몰라, 쪽지로만 건넴).\n'
             + (f'- 민정이 아직 안 열어 본 쪽지가 있어 ({pend}). 그 계정은 새로 주지 말고 이미 줬다고 해 (다른 계정은 줄 수 있음).\n' if pend else '')
             + '- 준다고 말했으면 꼭 표시까지 해 (표시를 안 하면 쪽지가 안 가서 말만 한 게 돼).\n'
@@ -3481,6 +3489,45 @@ def xlock_reveal(store, want=None, skip=()):
     print(f"[X 비번] 쪽지 {acc.get('handle') or ''} (기기 {len(ct)}개)")
     return {'id': new_id('x'), 'acc': acc.get('id'), 'at': stamp(), 'ct': ct}
 
+
+
+def xlock_redev(store):
+    """안 열어 본 쪽지를 나중에 등록된 기기(다른 폰 · PC · 웹앱/사파리)도 열 수 있게: 빠진 기기 열쇠로만 다시 잠금 (새로 주는 건 아님)
+    → {'xlock_redev': {쪽지 id: {기기: …}}} 또는 None"""
+    import base64
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import padding
+    if not xlock_on(store):
+        return None
+    xl, accs = store['xlock'], xlock_accs(store)
+    devs = xl.get('devs') or {}
+    pem = (os.environ.get('XLOCK_KEY') or '').strip()
+    if not pem or not devs:
+        print('[X 비번] XLOCK_KEY 비밀값 또는 등록된 기기가 없어요')
+        return None
+    oaep = padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None)
+    key = serialization.load_pem_private_key(pem.encode(), password=None)
+    out = {}
+    for rv in xlock_pend(store):
+        miss = {d: pub for d, pub in devs.items() if d not in (rv.get('ct') or {})}
+        acc = next((a for a in accs if a.get('id') == rv.get('acc')), accs[0] if len(accs) == 1 else None)
+        if not miss or not acc:
+            continue
+        try:
+            pw = key.decrypt(base64.b64decode(acc['ct']), oaep)
+        except Exception as e:   # noqa: BLE001
+            print(f'[X 비번] 풀지 못함: {type(e).__name__}')
+            continue
+        ct = {}
+        for d, pub in miss.items():
+            try:
+                ct[d] = base64.b64encode(serialization.load_der_public_key(base64.b64decode(pub)).encrypt(pw, oaep)).decode()
+            except Exception as e:   # noqa: BLE001
+                print(f'[X 비번] 기기 {d} 건너뜀: {type(e).__name__}')
+        if ct:
+            out[rv['id']] = ct
+    print(f'[X 비번] 다른 기기로도 열리게: 쪽지 {len(out)}장')
+    return {'xlock_redev': out} if out else None
 
 # ---------------------------------------------------------------- 진짜 카톡처럼: 오타 고침 · 보냈다 지움 · 송금/선물 받기
 TYPO_RULE = ('- (이번 답장에서만 됨 · 어색하면 안 써도 돼) 진짜 사람처럼 말풍선 하나에 손가락 미끄러진 듯한 자연스러운 오타를 내고 바로 다음 줄에 [고침: 고친 말풍선 전체] 를 써도 돼. '
@@ -3635,7 +3682,7 @@ def make_chat(store, cfg):
     if rvs:   # 시온이 X 비번 쪽지를 줌 (계정마다 한 장 · 한 번만 볼 수 있음)
         patch['xlock_rv'] = rvs
         for rv in rvs:
-            patch['chat'].append({'id': new_id('c'), 'from': 'ai', 'text': XL_TEXT, 'xl': rv['id'], 'at': at, 'model': model})
+            patch['chat'].append({'id': new_id('c'), 'from': 'ai', 'text': XL_TEXT, 'xl': rv['id'], 'xa': rv.get('acc'), 'xh': xlock_hname(store, rv), 'at': at, 'model': model})   # xa · xh: 어느 계정 (쪽지를 열어 지워도 검색되게)
     mine = next((r for r in reversed(chat) if r['from'] == 'me' and r.get('kind') != 'call'), None)
     if react and mine:   # 방금 온 민정 말풍선(마지막 것)에 시온 공감
         patch['react'] = [{'in': 'chat', 'id': mine['id'], 'e': react}]
@@ -3861,6 +3908,27 @@ def call_tidy(store):
         print(f'[전화 정리] ' + ', '.join(f"{x['id']}→{x['status']}" for x in sets))
     return {'call_set': sets, 'chat': chat} if sets else {}
 
+
+
+def make_callend(store, call_id):
+    """통화하던 페이지를 완전히 닫음 (사이트가 닫히는 순간 부름): 울리던 전화 → 취소 · 통화 중 → 끝 (통화 시간 · 대화창 기록) → 이어서 aftercall"""
+    c = next((x for x in store.get('calls') or [] if x.get('id') == call_id), None)
+    if not c or c.get('status') not in ('ringing', 'live'):
+        print('[통화 끝] 이미 끝난 전화')
+        return None
+    if c.get('status') == 'ringing':
+        print('[통화 끝] 받기 전에 닫음 → 취소')
+        return {'call_set': [{'id': call_id, 'status': 'cancelled'}]}
+    lines = c.get('lines') or []
+    start = min([l.get('at') for l in lines if l.get('at')] or [c.get('at') or stamp()])
+    dur = max(1, int(_ago(start) * 60))
+    out = {'call_set': [{'id': call_id, 'status': 'done', 'dur': dur, 'end': stamp()}]}
+    has = {r.get('call') for r in store.get('chat_all') or store['chat'] if r.get('kind') == 'call'}
+    if call_id not in has:
+        out['chat'] = [{'id': new_id('m'), 'from': 'me' if c.get('dir') == 'out' else 'ai', 'kind': 'call', 'status': 'done', 'call': call_id,
+                        'text': f'{dur // 60:02d}:{dur % 60:02d}', 'at': stamp()}]
+    print(f'[통화 끝] 페이지 닫힘 → 끝 ({dur}초)')
+    return out
 
 CALL_FIRST = ("- 오늘 아직 전화 안 했고, 지금 목소리가 듣고 싶거나 말로 하는 게 더 어울리면 메시지 대신 전화를 걸어도 돼 (가끔만). "
               "그럴 땐 짧은 말풍선 하나(예: 전화할게)를 쓰고 마지막 줄에 /전화 라고만 써. 평소엔 쓰지 마.")
@@ -4160,7 +4228,7 @@ def make_status(store, cfg):
     xws = ' '.join(map(str, xw)) if isinstance(xw, list) else str(xw or '').strip()
     rvs = xlock_reveal_many(store, xw if isinstance(xw, list) else xws) if (parts or chat) and xws and xws.lower() not in ('false', 'none', '0', 'no') else []
     for rv in rvs:   # 시온이 X 비번 쪽지를 줌 (메시지로 얘기 중이면 메시지에, 옆에 있으면 대화에)
-        xr = {'from': 'ai', 'text': XL_TEXT, 'xl': rv['id'], 'at': out['at'], 'model': model}
+        xr = {'from': 'ai', 'text': XL_TEXT, 'xl': rv['id'], 'xa': rv.get('acc'), 'xh': xlock_hname(store, rv), 'at': out['at'], 'model': model}
         if chat:
             chat.append(dict(xr, id=new_id('s'), slot='status'))
         else:
@@ -4350,6 +4418,9 @@ def apply(store, patch):
         c = next((x for x in calls if x.get('id') == cs['id']), None)
         if c is not None and c.get('status') in ('ringing', 'live'):
             c['status'] = cs['status']
+            for k in ('dur', 'end'):   # 페이지를 닫아서 끝난 통화 (callend)
+                if cs.get(k) is not None:
+                    c[k] = cs[k]
     cl = patch.get('call_line')
     if cl:
         c = next((x for x in calls if x.get('id') == cl['id']), None)
@@ -4397,6 +4468,11 @@ def apply(store, patch):
         for rv in (patch['xlock_rv'] if isinstance(patch['xlock_rv'], list) else [patch['xlock_rv']]):
             if isinstance(rv, dict) and rv.get('id'):
                 store['xlock'].setdefault('rvs', {})[rv['id']] = rv
+    for rid, ct in (patch.get('xlock_redev') or {}).items():   # 쪽지를 새 기기 열쇠로도 (그 사이 열어서 지운 쪽지는 그대로 없음)
+        xl = store.get('xlock') or {}
+        for rv in ([(xl.get('rvs') or {}).get(rid)] + [xl.get('rv')]):
+            if isinstance(rv, dict) and rv.get('id') == rid and isinstance(rv.get('ct'), dict):
+                rv['ct'].update(ct)
     if patch.get('profile_msg'):
         store['profile_msg'] = patch['profile_msg']
     vs = patch.get('vote_si')
@@ -4641,7 +4717,7 @@ def vertex_check(cfg):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('mode', choices=['digest', 'letter', 'message', 'chat', 'reply', 'weather', 'tick', 'remind', 'call', 'aftercall', 'receipt', 'status', 'apply', 'notify', 'preview', 'vertexcheck', 'check', 'view', 'msgimg', 'emotag', 'caveep', 'caveclip'])
+    ap.add_argument('mode', choices=['digest', 'letter', 'message', 'chat', 'reply', 'weather', 'tick', 'remind', 'call', 'aftercall', 'receipt', 'status', 'apply', 'notify', 'preview', 'vertexcheck', 'check', 'view', 'msgimg', 'emotag', 'caveep', 'caveclip', 'xlockdev', 'callend'])
     ap.add_argument('patch', nargs='?')
     ap.add_argument('--date')
     ap.add_argument('--slot', choices=list(SLOTS) + [''], default='')
@@ -4679,7 +4755,12 @@ def main():
             write(a.out, patch)
             print('만들었어요.')
         return
-    if a.mode not in ('vertexcheck', 'notify') and ai_paused(cfg):
+    if a.mode == 'xlockdev':   # AI 안 씀 (멈춤이어도 됨)
+        patch = xlock_redev(load_store())
+        if patch:
+            write(a.out, patch)
+        return
+    if a.mode not in ('vertexcheck', 'notify', 'callend') and ai_paused(cfg):
         print('AI 멈춤 중 (AI 설정 맨 아래) → 아무것도 안 함')
         return
     if a.mode == 'check':   # reply.yml: 앱을 닫아도 답장 오게 — 답 안 온 말이 있으면 어느 쪽인지 출력
@@ -4719,6 +4800,22 @@ def main():
         patch = make_call(store, cfg, a.id)
     elif a.mode == 'aftercall':
         patch = make_aftercall(store, cfg, a.id)
+    elif a.mode == 'callend':   # 페이지를 닫아서 끝난 통화 → 끝 처리하고 바로 이어서 시온 메시지 (aftercall)
+        patch = make_callend(store, a.id)
+        if patch and patch['call_set'][0]['status'] == 'done' and not ai_paused(cfg):
+            store_c = next((x for x in store.get('calls') or [] if x.get('id') == a.id), None)
+            if store_c is not None:
+                store_c['status'] = 'done'   # 아래 aftercall · call_busy 가 끝난 전화로 보게
+            try:
+                ac = make_aftercall(store, cfg, a.id)
+                if ac:
+                    for k, v in ac.items():
+                        if isinstance(v, list) and isinstance(patch.get(k), list):
+                            patch[k].extend(v)
+                        else:
+                            patch.setdefault(k, v)
+            except Exception as er:
+                print(f'[aftercall 실패] {er}')
     elif a.mode == 'status':
         patch = make_status(store, cfg)
     elif a.mode == 'tick':
@@ -4758,6 +4855,12 @@ def main():
             patch = {'emo_tag': list(tags.values())} if tags else None
     else:
         patch = make_reply(store, cfg, a.date or letter_day())
+    if patch and a.mode in ('chat', 'message', 'remind', 'tick', 'status', 'reply', 'letter') and call_busy(store):   # 전화 중엔 문자 안 보냄 (끝나면 tick · aftercall 이 이어서)
+        rows = patch.get('chat') or []
+        keep = [r for r in rows if r.get('from') != 'ai' or r.get('kind') == 'call']
+        if len(keep) != len(rows):
+            print(f'[통화 중] 시온 메시지 {len(rows) - len(keep)}개 안 보냄')
+            patch['chat'] = keep
     patch = finish_chat(patch, cfg, store) if patch else patch
     if patch and a.out:
         write(a.out, patch)

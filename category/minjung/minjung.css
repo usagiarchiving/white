@@ -29,10 +29,12 @@
     position: relative;
     width: 100vw; margin-left: calc(50% - 50vw); margin-top: 0;
     height: calc(100vh - var(--hdr-h, 40px)); height: calc(100svh - var(--hdr-h, 40px)); min-height: 420px;
-    font-family: 'Galmuri11', 'Noto Serif KR', sans-serif; font-size: 12px; color: var(--mj-ink);
+    font-family: 'Galmuri11', 'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', sans-serif;   /* 갈무리에 없는 글자 · 불러오기 전에도 세리프 말고 Pretendard */ font-size: 12px; color: var(--mj-ink);
     letter-spacing: 0; -webkit-font-smoothing: none;
 }
 /* 사이트 공통 글꼴(* { Noto Serif }, div/span/button 14.5px)을 이 화면에서는 갈무리로 — 뒤의 클래스 규칙이 이기도록 :where 사용 */
+/* 이 화면(김민정 · 메시지 · 대화)이 떠 있는 동안은 사이트 공통 세리프(game-page '* { Noto Serif KR }') 대신 Pretendard — 방 밖에 뜨는 창 · 배너 · 카드도 (같은 0점 규칙이라 뒤에 온 이게 이김) */
+body:where(.game-page), :where(body.game-page) :where(*) { font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif; }
 .mj-root :where(*) { font-family: inherit; letter-spacing: inherit; }
 .mj-root :where(div, span, button, input, textarea, p, a, label, b, i, em) { font-size: inherit; line-height: inherit; }
 .mj-root { line-height: 1.5; }
@@ -902,6 +904,13 @@
 /* 휴대폰: 키보드 뒤(반투명)로 배경 사진이 비치지 않게 창 아래를 같은 색으로 채움 */
 @media (max-width: 743px) {
     .mj-win-sion::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 100vh; background: var(--mj-paper); pointer-events: none; }
+}
+/* 휴대폰 사파리: 위 · 아래 막대 색 = 화면 맨 위 · 맨 아래에 붙은 고정 요소의 단색을 봄 → 채팅 바탕색 얇은 띠를 위 · 아래 끝에
+   (창 바탕은 그림이 섞여서 못 읽고 → 처음 로딩막(노랑)이 그대로 남던 것) */
+@media (max-width: 743px) {
+    .mj-win-sion::before, .mj-win-sion .mj-win-body::before { content: ''; position: fixed; left: 0; right: 0; height: 3px; z-index: 60; background: var(--kk-bg, var(--mj-paper, #fff)); }
+    .mj-win-sion::before { top: 0; }
+    .mj-win-sion .mj-win-body::before { bottom: 0; }
 }
 
 /* ==========================================================================

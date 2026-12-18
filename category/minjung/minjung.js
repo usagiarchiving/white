@@ -671,7 +671,7 @@ export function init() {
         emoSwipe: (grid, o) => emoSwipe(grid, o),   // 대화 이모티콘 칸도 밀어서 묶음 넘기기   // 묶음 순서 (편집에서 바꾼 대로)
         emo: () => emoList().map(e => ({ name: e.name, img: e.img, grp: String(e.grp || '').trim() || EMO_ETC })),
         failHtml: id => FAIL_HTML(id), sendingHtml: () => SENDING_HTML, slide: (...a) => slidePanel(...a),   // 대화도 메시지와 같은 ↻ × 모양
-        xlock: { open: doc => xlOpen(doc), show: (rid, doc) => xlShow(rid, doc), row: r => xlRowHtml(r), on: () => xlOn() },   // X 비번 맡기기 (대화에서도 같은 것)
+        xlock: { open: doc => xlOpen(doc), show: (rid, doc) => xlShow(rid, doc), row: r => xlRowHtml(r), on: () => xlOn(), text: r => xlFindText(r) },   // X 비번 맡기기 (대화에서도 같은 것)
         emoAdd: () => emoAdd(), emoSet: () => emoStudio(), stkW: () => stkW(), stkSet: v => { if (sion.cfg) sion.cfg.stk_w = v; try { localStorage.setItem('stk_w', v); } catch (e) {} stkApply(); if (wins.sion) renderWin('sion'); bangPromptSave({}, {}, c => { c.stk_w = v; }).catch(() => {}); },   // 대화 이모티콘 칸도 메시지와 같은 + · 편집
         upPhoto: f => uploadImage(f, 'chat', 1280, 'image/jpeg'),
         // 시온 프사·이름 (메시지·전화와 같은 것) · 대화에서도 바꿀 수 있게
@@ -781,7 +781,7 @@ export function init() {
         // 불러오는 동안 까맣게 안 보이게: Status 로딩 화면 색 · 대화로 바로면 대화 테마 색
         let th = null; if (talk === true) try { th = JSON.parse(localStorage.getItem('st-talk-theme') || 'null'); } catch (e) {}
         box.style.background = talk === true ? ((th && th.colors && th.colors.bg) || '#fff') : '';
-        box.innerHTML = '<iframe src="category/minjung/status/index.html?v=re57' + (talk === true ? '#talk' : '') + '" title="Status"></iframe>';   // #talk = 대화창 바로
+        box.innerHTML = '<iframe src="category/minjung/status/index.html?v=re66' + (talk === true ? '#talk' : '') + '" title="Status"></iframe>';   // #talk = 대화창 바로
         document.body.appendChild(box);
         document.documentElement.classList.add('mj-status-open');
         // 대화도 메시지처럼: 키보드가 떠 있으면 Status 칸을 키보드 위 보이는 칸에 딱 맞춤 (입력칸이 키보드 뒤로 안 내려가게)
@@ -1489,7 +1489,10 @@ export function init() {
         if (id === 'sion') el.addEventListener('change', e => { const t = e.target; if (t.matches && t.matches('.kk-tne')) tonesEdit(t.dataset.tn, t.value); else if (t.matches && t.matches('.kk-rxe')) reactsEdit(t.dataset.rx, t.value); });   // 공감 목록 고치기
         if (id === 'sion') el.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches && e.target.matches('.kk-rxe')) { e.preventDefault(); e.target.blur(); } });
         if (id === 'sion') el.addEventListener('click', e => {   // 검색 결과 말풍선 누르면 → '이 위치로 갈까요?'
-            const st = w.st; if (!st.searching || e.target.closest('.ch-gopop')) return;
+            const st = w.st;
+            const sb = e.target.closest('[data-chseek]');   // 찾기 ↑ ↓
+            if (sb) { e.preventDefault(); e.stopPropagation(); if (st.seekS && CC.seekMove(st.seekS, +sb.dataset.chseek)) CC.seekShow(el.querySelector('.sn-chat'), st.seekS, 'data-mid', el.querySelector('.kk-search .ch-seek')); return; }
+            if (!st.favs || e.target.closest('.ch-gopop')) return;   // 하트 모아 보기에서 누르면 → 이 위치로 가기
             const gb = e.target.closest('[data-chgo]'); if (gb) { e.preventDefault(); e.stopPropagation(); sionGoTo(gb.dataset.chgo); return; }
             if (e.target.closest('[data-chgo-x]')) { e.preventDefault(); e.stopPropagation(); CC.goClear(el); return; }
             const row = e.target.closest('.sn-results [data-mid]'); if (!row || !el.contains(row)) return;
@@ -1676,17 +1679,17 @@ export function init() {
                     if (pick && m0.from === 'ai') sionSys(CC.voteSys((sion.cfg && sion.cfg.name) || '하시온', m0.card, +v));   // 대화와 같은 안내 줄   // 시온이 그 결과로 이어서 얘기
                 } break; }
                 case 'sn-qgo': sionQuoteGo(v); break;
-                case 'kk-rx-mv': { const [i, d] = v.split(':').map(Number), l = reactsOf().slice(); if (l[i + d] == null) break; [l[i], l[i + d]] = [l[i + d], l[i]]; reactsSave(l); break; }
+                case 'kk-rx-mv': { const l = CC.mvList(reactsOf(), v); if (l) reactsSave(l); break; }   // ‹ · 꾹 끌기 (from:to)
                 case 'kk-rx-del': { const l = reactsOf().slice(); l.splice(+v, 1); if (l.length) reactsSave(l); break; }
                 case 'kk-rx-add': { const n = el.querySelector('.kk-rxe[data-rx="new"]'); if (n) reactsEdit('new', n.value); break; }
-                case 'kk-tn-mv': { const [i, d] = v.split(':').map(Number), l = tonesOf().slice(); if (l[i + d] == null) break; [l[i], l[i + d]] = [l[i + d], l[i]]; tonesSave(l); break; }
+                case 'kk-tn-mv': { const l = CC.mvList(tonesOf(), v); if (l) tonesSave(l); break; }
                 case 'kk-tn-del': { const l = tonesOf().slice(); l.splice(+v, 1); if (l.length) tonesSave(l); break; }
                 case 'kk-tn-add': { const n = el.querySelector('.kk-tne[data-tn="new"]'); if (n) tonesEdit('new', n.value); break; }
                 case 'kk-tn-reset': if (confirm('톤 목록을 기본으로 돌릴까요?')) tonesSave(TONE_DEF.slice()); break;
                 case 'kk-rx-reset': if (confirm('공감 목록을 기본(❤️ 👍 😆 😮 😢 🥺)으로 돌릴까요?')) reactsSave(REACT_DEF.slice()); break;
                 case 'sn-with': withMenu(); break;
                 case 'sn-favs': st.favs = !st.favs; st.stick = true; fresh(); break;
-                case 'sn-search': st.searching = !st.searching; st.q = ''; st.who = null; st.ffArrive = st.searching; st.lfavs = false; st.stick = true; fresh(); if (st.searching) { const q = el.querySelector('[data-sn=q]'); if (q) q.focus(); } break;
+                case 'sn-search': { const had = st.searching && CC.seekCur(st.seekS); st.searching = !st.searching; st.q = ''; st.who = null; st.ffArrive = st.searching; st.lfavs = false; st.seekS = {}; st.stick = !had && (st.searching || st.stick !== false); fresh(); if (st.searching) { const q = el.querySelector('[data-sn=q]'); if (q) q.focus(); } break; }   // 닫으면 찾던 자리 그대로 (카톡처럼)
                 case 'sn-push': sionPushToggle(); break;
                 case 'sn-lgo': st.ldate = v; st.searching = false; st.q = ''; st.lfavs = false; st.llist = false; fresh(); break;
                 case 'sn-llist': st.llist = !st.llist; st.searching = false; st.q = ''; st.lfavs = false; fresh(); break;
@@ -2908,7 +2911,7 @@ export function init() {
         const qi = w.el.querySelector('[data-sn=q]'); if (!qi || !window.FindFx) return;
         const st = w.st, chat = st.tab !== 'Letter';
         FindFx.attach(qi, { layers: chat ? SN_FIND : [], cur: () => (chat && st.who) || null, arrive: st.ffArrive, chipNew: st.ffChip,
-            pick: k => { st.who = k; st.ffChip = !!k; st.stick = true; renderWin('sion'); const q = w.el.querySelector('[data-sn=q]'); if (q) q.focus(); FindFx.grow(w.el.querySelector('.sn-results')); } });
+            pick: k => { st.who = k; st.ffChip = !!k; renderWin('sion'); const q = w.el.querySelector('[data-sn=q]'); if (q) q.focus(); if (!chat) FindFx.grow(w.el.querySelector('.sn-results')); } });
         st.ffArrive = st.ffChip = false;
     }
     function sionAfterRender(w) {
@@ -2922,6 +2925,8 @@ export function init() {
         sionFindFx(w);
         const c = w.el.querySelector('.sn-chat');
         placeRe(c);
+        const sk = w.st.searching && w.st.tab !== 'Letter' ? w.st.seekS : null;   // 찾기: 찾은 말로 가야 하면 맨 아래 붙잡기 안 함
+        if (sk && sk.go && CC.seekCur(sk)) w.st.stick = false;
         if (c && c.classList.contains('kk-log')) {   // 통화 기록은 대화창처럼 맨 아래에 붙잡지 않음 (처음엔 맨 위부터 · 다시 그려도 보던 자리)
             c.scrollTop = w.st.logTop != null ? w.st.logTop : 0;
             return;
@@ -2934,6 +2939,7 @@ export function init() {
             // 사진·프사가 늦게 불러와져 높이가 바뀌어도 맨 아래 그대로
             c.querySelectorAll('img').forEach(i => { if (!i.complete) i.addEventListener('load', () => { if (w.st.stick !== false && c.isConnected) c.scrollTop = c.scrollHeight; }, { once: true }); });
         }
+        if (c && !c.classList.contains('kk-log')) CC.seekShow(c, sk || {}, 'data-mid', w.el.querySelector('.kk-search .ch-seek'), !!sk);   // 지금 찾은 말 표시 · 3/12 ↑↓
         if (w.st.tab === 'Message' && sion.data && document.visibilityState === 'visible') sionMarkSeen();
         emoSwipeSion(w);
         const t = w.el.querySelector('[data-sn=msg]');
@@ -3013,7 +3019,17 @@ export function init() {
         });
     }
     function sionBind(w) {
-        w.el.addEventListener('pointerdown', e => { const b = e.target.closest('[data-ctl]'); if (!b) return; e.preventDefault(); callCtl(b.dataset.ctl); });
+        w.el.addEventListener('pointerdown', e => {
+            const b = e.target.closest('[data-ctl]'); if (!b) return; e.preventDefault();
+            if (b.dataset.ctl === 'hear-x') {   // 들은 말 지우기: 누르면 낱말 하나 · 꾹(0.5초) 누르고 있으면 계속 지움 (키보드 ⌫ 처럼)
+                callCtl('hear-x'); clearInterval(sion.hearX);
+                const stop = () => { clearTimeout(sion.hearXT); clearInterval(sion.hearX); removeEventListener('pointerup', stop); removeEventListener('pointercancel', stop); };
+                sion.hearXT = setTimeout(() => { sion.hearX = setInterval(() => { if (!sion.heard || !sion.heard.trim()) return stop(); callCtl('hear-x'); }, 140); }, 500);
+                addEventListener('pointerup', stop); addEventListener('pointercancel', stop);
+                return;
+            }
+            callCtl(b.dataset.ctl);
+        });
         // 톤 칩: 누르면 이번 말만 · 꾹(0.45초) 누르면 고정 — 키보드 · 마이크는 그대로 (포커스 안 뺏음) · 옆으로 밀면 스크롤
         w.el.addEventListener('pointerdown', e => {
             const b = e.target.closest('[data-tone]'); if (!b) return;
@@ -3047,12 +3063,15 @@ export function init() {
             }
             if (t.matches('[data-sn=q]')) {
                 const was = (w.st.q || '').trim(); w.st.q = t.value; w.st.stick = true;
-                const box = el.querySelector('.sn-results'); if (box) { box.innerHTML = w.st.tab === 'Letter' ? sionLetterResults(w.st) : sionBubbles(w.st); sionAfterRender(w); if (!was && t.value.trim() && window.FindFx) FindFx.grow(box); }
+                const box = el.querySelector('.sn-results'); if (box) { box.innerHTML = w.st.tab === 'Letter' ? sionLetterResults(w.st) : sionBubbles(w.st); sionAfterRender(w); if (!was && t.value.trim() && window.FindFx && w.st.tab === 'Letter') FindFx.grow(box); }
             }
         });
         el.addEventListener('keydown', e => {
             if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229 && e.target.matches('[data-sn=msg]')) { e.preventDefault(); sionSendChat(w.st); }
-            if (e.key === 'Escape' && e.target.matches('[data-sn=q]')) { w.st.searching = false; w.st.q = ''; w.st.who = null; renderWin(el.dataset.win); }
+            if (e.key === 'Escape' && e.target.matches('[data-sn=q]')) { if (CC.seekCur(w.st.seekS)) w.st.stick = false; w.st.searching = false; w.st.q = ''; w.st.who = null; w.st.seekS = {}; renderWin(el.dataset.win); }
+            if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && e.target.matches('[data-sn=q]') && w.st.tab !== 'Letter') {   // 엔터 = 위로(이전 것) · 키보드 내림
+                e.preventDefault(); e.target.blur(); if (w.st.seekS && CC.seekMove(w.st.seekS, -1)) CC.seekShow(el.querySelector('.sn-chat'), w.st.seekS, 'data-mid', el.querySelector('.kk-search .ch-seek'));
+            }
             if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && e.target.matches('[data-call=in]')) { e.preventDefault(); callSendTyped(); }
         });
         el.addEventListener('scroll', e => { if (e.target.classList && e.target.classList.contains('sn-chat') && !e.target.classList.contains('kk-log')) { const c = e.target; w.st.stick = c.scrollHeight - c.scrollTop - c.clientHeight < 40; } }, true);
@@ -3604,7 +3623,7 @@ export function init() {
     function sionGoTo(id) {   // 검색 닫고 전체 대화에서 그 말로 (가운데 · 깜빡)
         const w = wins.sion; if (!w) return;
         CC.goClear(w.el);
-        Object.assign(w.st, { searching: false, q: '', who: null, favs: false, stick: false, chatFromBottom: null });
+        Object.assign(w.st, { searching: false, q: '', who: null, favs: false, stick: false, chatFromBottom: null, seekS: {} });
         renderWin('sion');
         CC.goTo(() => w.el.querySelector(`.sn-chat [data-mid="${CSS.escape(id)}"]`), () => toast('그 메시지를 못 찾았어요'));
     }
@@ -3878,7 +3897,15 @@ export function init() {
         if (!rv || rv.id !== rid || !rv.ct) { xlBox(doc, `<div class="xl-t">이미 본 쪽지예요 🔒</div><p>시온이 딱 한 번만 보여 준댔어요.</p><div class="xl-b"><button data-x="no">알겠어</button></div>`, (bg, close) => bg.querySelector('[data-x=no]').addEventListener('click', close)); return; }
         if (sionNeedToken()) return;
         let d = null; try { d = await xlIdb(st => st.get('dev')); } catch (e) {}
-        if (!d || !rv.ct[d.id]) { xlAsk(doc, '이 기기에 온 쪽지가 아니에요.\n쪽지를 받을 때 쓰던 다른 기기(폰 · PC)에서 열어 주세요.', 'OK', false); return; }
+        if (!d || !rv.ct[d.id]) {   // 다른 기기에서 받은 쪽지 → 이 기기 등록 + 서버(letter.yml xlockdev)가 이 기기 열쇠로도 잠가 줌 (새로 주는 건 아님)
+            if (!await xlAsk(doc, '다른 기기로 받은 쪽지예요.\n이 기기에서도 열리게 할까요? (1분쯤 걸려요)', '이 기기로')) return;
+            await xlRegister(); toast('이 기기로 쪽지 옮기는 중…');
+            await sionRun('xlockdev');
+            let d2 = null; try { d2 = await xlIdb(st => st.get('dev')); } catch (e) {}
+            const rv2 = xlRv(xlState(), rid);
+            if (rv2 && d2 && rv2.ct[d2.id]) return xlShow(rid, doc);
+            xlAsk(doc, rv2 ? '아직 못 옮겼어요. 잠시 뒤 다시 눌러 주세요.' : '그 사이 다른 기기에서 열어서 쪽지가 사라졌어요.', 'OK', false); return;
+        }
         const acc = xlAccs(xl).find(a => a.id === rv.acc) || xlAccs(xl)[0];
         if (!await xlAsk(doc, `${xlName(acc)} 비번 쪽지를 열까요?\n딱 한 번만 볼 수 있어요. 닫으면 다시 못 봐요.`, '열기')) return;
         let pw = '';
@@ -3900,6 +3927,13 @@ export function init() {
             <div class="xl-b"><button data-ghost data-x="no">닫기</button></div>`, (bg, close) => {
             bg.querySelector('[data-x=no]').addEventListener('click', () => { pw = ''; close(); });
         });
+    }
+    // 검색할 글: 비번 쪽지 줄은 그 계정 @아이디 · 이름도 (쪽지를 열어 지운 뒤에도 · 예전 줄은 계정이 하나면 그것)
+    function xlFindText(r) {
+        if (!r || !r.xl) return r && r.text;
+        const accs = xlAccs(xlState()), rv = xlRv(xlState(), r.xl), id = r.xa || (rv && rv.acc);
+        const a = accs.find(x => x.id === id) || (accs.length === 1 ? accs[0] : null);
+        return [r.text, '비번 쪽지', r.xh, a && a.handle, a && xlName(a)].filter(Boolean).join(' ');
     }
     // 메시지 · 대화 줄: 시온이 준 쪽지 (안 열었으면 열기 버튼)
     const xlRowHtml = r => { const rv = xlRv(xlState(), r.xl) || {}, live = !!rv.id, acc = xlAccs(xlState()).find(a => a.id === rv.acc); return `<button class="sn-b sn-xlb" data-act="sn-xl" data-xl="${esc(r.xl)}" style="cursor:pointer;text-align:left">${live ? `🔑 ${esc(acc && acc.handle ? acc.handle + ' ' : 'X ')}비번 쪽지<br><small style="opacity:.7">한 번만 볼 수 있어요 · 누르면 열기</small>` : '🔒 이미 본 비번 쪽지'}</button>`; };
@@ -4037,8 +4071,10 @@ export function init() {
     function sionBubbles(st) {
         const all = sion.data.chat || [], q = (st.q || '').trim().toLowerCase(), dq = q && snDateQ(q);
         const who = st.searching && st.who;   // 찾기 물방울: fav · si · me
-        const filtered = st.favs || q || who;
-        const c = CC.find(all.filter(r => !sion.rqHide.has(r.id) && (r.img || r.kind || r.del || noOoc(r.text))), { q, fav: st.favs, who });   // 찾기 (대화와 같은 것)
+        const filtered = !!st.favs;   // 하트 모아 보기만 걸러 보임 · 찾기는 카톡처럼 전체 대화 그대로 (↑↓ 로 찾은 말 오가기 · CC.seek)
+        const base = all.filter(r => !sion.rqHide.has(r.id) && (r.img || r.kind || r.del || noOoc(r.text)));
+        const c = st.favs ? CC.find(base, { fav: true }) : base;
+        if (st.searching) CC.seek(st.seekS || (st.seekS = {}), base, { q, who, txt: xlFindText });
         const t = r => new Date(r.at).getTime();
         // 테마를 쓰면 카톡처럼: 날이 바뀔 때만 '2026년 12월 6일 일요일 >' · 시간은 말풍선 옆 (같은 사람·같은 분이면 마지막에만)
         const kk = !!KT.theme && !filtered;
@@ -4105,7 +4141,7 @@ export function init() {
             const first = !last || last.from === 'me' || last.kind === 'call' || Date.now() - t(last) > 3600000;
             html += `<div class="sn-row you tail${first ? ' first' : ''}${prof ? ' kk-p' + (KT.opt.showPic ? ' pic' : '') : ''}">${prof && first && KT.opt.showPic ? `<span class="kk-av" data-act="sn-prof">${kkAvatar()}</span>` : ''}${prof && first && KT.opt.showName ? `<span class="kk-nm">${esc(contact())}</span>` : ''}<div class="sn-b sn-typing"><i></i><i></i><i></i></div></div>`;
         }
-        if (!filtered && !q && !st.favs) html += withChip();
+        if (!filtered && !st.searching) html += withChip();
         if (!c.length && !sion.wait.chat) html += empty(st.favs ? '하트를 누른 메시지가 없어요.<br>말풍선을 꾹 누르면 하트를 줄 수 있어요.' : q ? '찾는 메시지가 없어요.' : `아침 · 점심 · 저녁에 ${esc(contact())}한테서 메시지가 와요`);
         return html;
     }
@@ -4156,7 +4192,7 @@ export function init() {
     function sionChatView(st) {
         if (!sion.data) return '<div class="sn-chat">' + empty('불러오는 중…') + '</div>';
         if (sion.push === null) sionPushState();
-        const top = st.searching ? `<div class="kk-search"><input data-sn="q" type="text" enterkeyhint="search" placeholder="대화 · 날짜 검색 (12/6)" value="${esc(st.q || '')}" autocomplete="off"><button data-act="sn-search">취소</button></div>`
+        const top = st.searching ? `<div class="kk-search"><input data-sn="q" type="text" enterkeyhint="search" placeholder="대화 · 날짜 검색 (12/6)" value="${esc(st.q || '')}" autocomplete="off"><span class="ch-seek"></span><button data-act="sn-search">닫기</button></div>`
             : st.favs ? `<div class="kk-search kk-fav"><span>♥ 하트 모아 보기</span><button data-act="sn-favs">닫기</button></div>`
             : st.msel ? `<div class="kk-search kk-fav kk-msel"><button data-act="sn-msel-x">취소</button><span>${st.msel.size ? st.msel.size + '개 골랐어요' : '지울 메시지를 눌러요'}</span><button data-act="sn-msel-all">전체</button><button class="del" data-act="sn-msel-del"${st.msel.size ? '' : ' disabled'}>삭제</button></div>` : '';
         return top + `<div class="sn-chat sn-results${st.msel ? ' selecting' : ''}">${sionBubbles(st)}</div>
@@ -5440,7 +5476,7 @@ export function init() {
         if (font && font.path && KT.opt.font === 'mine') css += `@font-face { font-family: 'KKMine'; src: url(${url(font.path)}); font-display: swap; }\n`;
         const fam = { pretendard: "'Pretendard Variable', Pretendard", system: '-apple-system, BlinkMacSystemFont, system-ui', galmuri: "'Galmuri11'", mine: "'KKMine'" }[KT.opt.font] || "'Pretendard Variable', Pretendard";
         css += `:root { --chat-font: ${fam}, -apple-system, sans-serif; } .mj-win-sion { --kk-font: var(--chat-font); }\n`;
-        if (KT.opt.size === 's' || KT.opt.size === 'l') css += `.mj-win-sion .sn-b, .kk-preview .sn-b { font-size: ${KT.opt.size === 's' ? 12 : 15.5}px !important; }\n`;   // 글씨 크기 (대화와 같게)   // 메시지 화면 전체(메뉴 · 설정 · 팝업)도 이 글꼴 (chat-ui.css)
+        if (KT.opt.size === 's' || KT.opt.size === 'l') css += `.mj-win-sion .sn-b, .kk-preview .sn-b, .mj-win-sion .ch-in-ta { font-size: ${KT.opt.size === 's' ? 12 : 15.5}px !important; }\n`;   // 글씨 크기 (대화와 같게)   // 메시지 화면 전체(메뉴 · 설정 · 팝업)도 이 글꼴 (chat-ui.css)
         if (th) {
             const c = th.colors || {}, S = '.mj-win-sion.kk-themed';
             const ic = ktInputColors(c);
@@ -5545,7 +5581,7 @@ export function init() {
             reacts: reactsOf(),
             extra: [
                 { t: '소리', html: `<div class="kk-vols">${volRow('sfxVol', '효과음', '러브 메시지 · 통화 끊김')}${volRow('ringVol', '연결음 · 벨소리', '전화 걸 때 · 올 때')}</div>` },
-                { t: '통화 톤', note: '통화 중 스피커 버튼 → 칩 · 내 말 앞에 붙어 시온한테 감', html: CC.listEd(tonesOf(), { k: 'tn', max: 20, ph: '새 톤 (예: 숨 고르며)', label: '톤' }) }
+                { t: '통화 톤', note: '통화 중 스피커 버튼 → 칩 · 내 말 앞에 붙어 시온한테 감', html: CC.listEd(tonesOf(), { k: 'tn', max: 20, ph: '새 톤', label: '톤' }) }
             ],
             xlock: { label: xlOn() ? `시온이 맡고 있어요 🔒 · ${xlAccs(xlState()).length}개` : '시온한테 맡기기', attr: 'data-act="kk-xlock"' },
             cancel: 'data-act="kk-dcancel"', save: 'data-act="kk-save"'
@@ -5903,6 +5939,15 @@ export function init() {
         if (st) st.stick = true;
         sionRefresh();
     }
+    // 통화하던 페이지를 완전히 닫으면 (탭 닫기 · 앱 종료 · 새로고침) → 서버가 통화 끝 처리 + 시온 이어서 메시지 (letter.yml callend)
+    //   닫히는 순간이라 요청 하나만 (keepalive) · 다른 앱으로 잠깐 가는 건(화면만 숨김) 그대로 통화 중
+    if (window.__mjCallEnd) window.removeEventListener('pagehide', window.__mjCallEnd);   // 화면을 다시 열 때마다 하나만
+    window.addEventListener('pagehide', window.__mjCallEnd = e => {
+        if (e.persisted) return;
+        const st = wins.sion && wins.sion.st, c = st && st.view === 'call' && callOf(st.callId);
+        if (!c || !['ringing', 'live'].includes(c.status) || !window.ghdb.hasToken()) return;
+        repo.api(SION_WF + '/dispatches', { method: 'POST', keepalive: true, body: { ref: 'main', inputs: { mode: 'callend', date: '', id: c.id } } }).catch(() => {});
+    });
     function callSay(text) {
         const st = wins.sion && wins.sion.st, c = st && callOf(st.callId);
         text = (text || '').trim(); if (!text || !c) return;
@@ -5941,22 +5986,27 @@ export function init() {
         const box = () => wins.sion && wins.sion.el.querySelector('.kk-hear');
         const flush = () => {   // 들은 말 보내고 대기 (마이크는 그대로 · 이제부터 들리는 건 버림)
             clearTimeout(quiet);
-            const t = heard.trim(); heard = sion.heard = '';
+            const t = heard.trim(); heard = sion.heard = ''; r.__keep = '';
             if (!t) return false;
             r.__hold = true; r.__base = r.__len; r.__cut = 0;
             callSay(t);   // 다시 그림 → 버튼 '대기 중'
             return true;
         };
         r.__flush = flush;
-        r.__resume = () => { r.__hold = false; r.__base = r.__len; r.__cut = 0; heard = sion.heard = ''; renderWin('sion'); };
-        // 지우기 (말 잘못했을 때): 지금까지 들은 말만 버리고 계속 들음 — 아직 받아 적는 중인 줄은 지운 데까지 잘라 냄
-        r.__clear = () => {
+        r.__resume = () => { r.__hold = false; r.__base = r.__len; r.__cut = 0; r.__keep = ''; heard = sion.heard = ''; renderWin('sion'); };
+        // 지우기 (말 잘못했을 때): 한 번 누를 때마다 마지막 낱말 하나씩 (꾹 누르면 계속) · 계속 들음 — 남긴 말(__keep) 뒤에 새로 들은 말이 이어 붙음
+        //   아직 받아 적는 중인 줄은 지운 데까지 잘라 냄 (다시 받아 적혀도 지운 말이 안 돌아오게)
+        r.__keep = '';
+        r.__clear = all => {
             clearTimeout(quiet);
             const R = r.__res, last = r.__len - 1;
             if (R && last >= r.__base && R[last] && !R[last].isFinal) { r.__base = last; r.__cut = R[last][0].transcript.length; }
             else { r.__base = r.__len; r.__cut = 0; }
-            heard = sion.heard = '';
-            const b = box(); if (b) { (b.querySelector('span') || b).textContent = '듣고 있어요…'; b.classList.remove('has'); }
+            const w = all ? [] : heard.trim().split(/\s+/).filter(Boolean); w.pop();
+            r.__keep = w.length ? w.join(' ') + ' ' : '';
+            heard = sion.heard = r.__keep;
+            const b = box(); if (b) { (b.querySelector('span') || b).textContent = heard.trim() || '듣고 있어요…'; b.classList.toggle('has', !!heard.trim()); }
+            if (heard.trim()) quiet = setTimeout(() => { if (sion.rec === r && !r.__hold) flush(); }, quietMs);   // 남은 말은 조용하면 그대로 보냄
         };
         r.onresult = e => {
             r.__len = e.results.length; r.__res = e.results;
@@ -5964,7 +6014,7 @@ export function init() {
             if (e.results.length < r.__base) { r.__base = 0; r.__cut = 0; }   // 아이폰이 결과 목록을 새로 시작함
             let fin = '', interim = '';
             for (let i = r.__base; i < e.results.length; i++) { const t = i === r.__base && r.__cut ? e.results[i][0].transcript.slice(r.__cut) : e.results[i][0].transcript; if (e.results[i].isFinal) fin += t; else interim += t; }
-            heard = sion.heard = fin + interim;
+            heard = sion.heard = (r.__keep || '') + (r.__keep ? (fin + interim).replace(/^\s+/, '') : fin + interim);
             const b = box(); if (b) { (b.querySelector('span') || b).textContent = heard || '듣고 있어요…'; b.classList.toggle('has', !!heard.trim()); const kl = b.parentNode; if (kl && kl.scrollHeight - kl.scrollTop - kl.clientHeight < 80) kl.scrollTop = kl.scrollHeight; }
             clearTimeout(quiet); if (heard.trim()) quiet = setTimeout(() => { if (sion.rec === r && !r.__hold) flush(); }, quietMs);
         };
@@ -6001,7 +6051,7 @@ export function init() {
     }
     // 통화 버튼(말하기·키패드·스피커): 누르는 순간 처리 — 키보드가 내려가며 화면이 움직여 눌림이 사라지는 일 없게
     function callCtl(k) {
-        if (k === 'hear-x') { if (sion.rec && sion.rec.__clear && !sion.rec.__hold) sion.rec.__clear(); return; }   // 마이크는 그대로 → 바로 이어 말하면 됨
+        if (k === 'hear-x') { if (sion.rec && sion.rec.__clear && !sion.rec.__hold) sion.rec.__clear(false); return; }   // 낱말 하나씩   // 마이크는 그대로 → 바로 이어 말하면 됨
         sfxPrime();
         if (k === 'mic') {
             if (sion.micIdle && sion.micOn && !sion.rec) { const SR = window.SpeechRecognition || window.webkitSpeechRecognition; return SR && callRecStart(SR); }   // 쉬는 중 → 누르면 다시 듣기
@@ -6448,7 +6498,7 @@ export function init() {
     // GitHub Actions 실행 → 끝날 때까지 기다렸다가 새로 불러옴 (토큰에 Actions 읽기·쓰기 권한 필요)
     async function sionRun(mode, date, slot, id, force) {
         if (sionNeedToken()) return;
-        if (aiPaused() && !['vertexcheck', 'emotag'].includes(mode)) { toast('AI가 멈춰 있어요 · AI 설정 맨 아래에서 시작'); return; }
+        if (aiPaused() && !['vertexcheck', 'emotag', 'xlockdev'].includes(mode)) { toast('AI가 멈춰 있어요 · AI 설정 맨 아래에서 시작'); return; }
         sion.wait[mode] = true; sionRefresh();
         const done = msg => { sion.wait[mode] = false; sionRefresh(); if (msg) toast(msg); };
         try {

@@ -42,9 +42,9 @@
         return at => { const p = parts(at); return !!p && (!y || p[0] === y) && p[1] === mo && (!d || p[2] === d); };
     }
     // 찾기: q(글자 · 날짜) · fav(하트만) · who(찾기 물방울 fav · si · me)
-    function find(list, o) {
-        const q = String(o.q || '').trim().toLowerCase(), dq = q && dateQ(q), who = o.who;
-        return (list || []).filter(r => (!o.fav || r.fav) && (!q || (dq ? dq(r.at) : noOoc(r.text).toLowerCase().includes(q)))
+    function find(list, o) {   // o.txt(r) = 검색할 글 (없으면 r.text) — 비번 쪽지는 계정 @아이디도
+        const q = String(o.q || '').trim().toLowerCase(), dq = q && dateQ(q), who = o.who, tx = o.txt || (r => r.text);
+        return (list || []).filter(r => (!o.fav || r.fav) && (!q || (dq ? dq(r.at) : noOoc(tx(r)).toLowerCase().includes(q)))
             && (!who || (who === 'fav' ? r.fav : who === 'me' ? r.from === 'me' : r.from !== 'me')));
     }
     const mark = (s, q) => { const t = esc(s); q = String(q || '').trim(); if (!q || dateQ(q.toLowerCase())) return t; const qq = esc(q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); return t.replace(new RegExp(qq, 'gi'), x => `<mark>${x}</mark>`); };
@@ -165,6 +165,38 @@
         setTimeout(() => { const el = go(); if (!el) { if (miss) miss(); return; } flash(el); setTimeout(go, 400); }, 60);   // 맨 아래 붙잡기가 먼저 끝난 뒤
     }
 
+    /* ---------------- 찾기 (카톡처럼): 대화는 전부 그대로 · 찾은 말에 표시 · ↑ 이전 · ↓ 다음 · 닫으면 그 자리 ----------------
+       S = 각 화면이 들고 있는 상태 { key, ids, i, go } · 찾기 칸 옆 <span class="ch-seek"></span> 에 '3/12 ↑ ↓' */
+    const SEEK_UP = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>';
+    const SEEK_DN = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+    function seek(S, list, o) {   // o = find() 와 같은 것 { q, who, txt } → S.ids (오래된 → 최근) · 검색어가 바뀌면 가장 최근 것 (날짜면 그날 첫 말)
+        const q = String(o.q || '').trim(), key = q.toLowerCase() + '|' + (o.who || '');
+        const ids = q || o.who ? find(list, Object.assign({}, o, { q })).map(r => r.id) : [];
+        if (key !== S.key) { S.key = key; S.i = ids.length ? (dateQ(q.toLowerCase()) ? 0 : ids.length - 1) : -1; S.go = S.i >= 0; }
+        else if (S.ids && S.i >= 0 && S.ids[S.i] !== ids[S.i]) { const k = ids.indexOf(S.ids[S.i]); S.i = k >= 0 ? k : Math.min(S.i, ids.length - 1); }   // 새 말이 와도 보던 것 그대로
+        S.ids = ids;
+        return S;
+    }
+    const seekCur = S => (S && S.ids && S.i >= 0 && S.ids[S.i]) || null;
+    function seekMove(S, d) { const n = (S.i == null ? -1 : S.i) + d; if (!S.ids || n < 0 || n >= S.ids.length) return false; S.i = n; S.go = true; return true; }
+    function seekReset(S) { S.key = null; S.ids = []; S.i = -1; S.go = false; }
+    // 그린 뒤: 지금 것에 표시 (.ch-hit) · 처음/↑↓ 때만 가운데로 (그림이 늦게 떠서 밀리면 한 번 더) · 찾기 칸 옆 숫자 · 화살표
+    function seekShow(list, S, attr, bar, on) {
+        if (!list) return null;
+        list.querySelectorAll('.ch-hit').forEach(x => x.classList.remove('ch-hit'));
+        const id = on === false ? null : seekCur(S), n = (S.ids || []).length;
+        if (bar) bar.innerHTML = on === false || !S.key || S.key === '|' ? '' : `<b>${n ? (S.i + 1) + '/' + n : '0'}</b><button type="button" data-chseek="-1" aria-label="이전 (위)"${S.i > 0 ? '' : ' disabled'}>${SEEK_UP}</button><button type="button" data-chseek="1" aria-label="다음 (아래)"${S.i >= 0 && S.i < n - 1 ? '' : ' disabled'}>${SEEK_DN}</button>`;
+        if (!id) return null;
+        const els = list.querySelectorAll(`[${attr}="${CSS.escape(id)}"]`); els.forEach(x => x.classList.add('ch-hit'));
+        const el = els[0]; if (!el) return null;
+        if (S.go) {
+            S.go = false;
+            const go = () => { const c = list.querySelector(`[${attr}="${CSS.escape(id)}"]`); if (c && seekCur(S) === id) c.scrollIntoView({ block: 'center' }); };
+            go(); flash(el); setTimeout(go, 350); setTimeout(go, 900);
+        }
+        return el;
+    }
+
     /* ---------------- 메뉴 (말풍선 두 번 누르기 · ☰) — 같은 모양 · 같은 순서 ---------------- */
     const SVG = p => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
     const ICON = {
@@ -259,13 +291,14 @@
        [+] [글 · 😊] [↑]  — 빈 칸에서 ↑ 자리는 # (누르면 검색) · 꾹 누르면 ✱ (대화: 행동으로)
        o = { draft, emo: 이모티콘 칸 열림, on: 보낼 게 있음, ph, ta: 입력칸에 더 붙일 속성, plus · emoA · send: 버튼에 더 붙일 속성 (각 화면 핸들러용) } */
     const IN_ICON = {
+        plus: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M12 4.5v15M4.5 12h15"/></svg>',
         smile: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 9.5v1M15 9.5v1M8.5 14.5c1.9 2 5.1 2 7 0"/></svg>',
         up: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
-        hash: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 4 7 20M17 4l-2 16M4 9h16M3 15h16"/></svg>',
+        hash: '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M9.5 4 7.5 20M16.5 4l-2 16M4.5 9h15M4 15h15"/></svg>',
         act: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><g stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14"/><path d="M5.94 8.5l12.12 7"/><path d="M18.06 8.5l-12.12 7"/></g></svg>'
     };
     function inputBar(o) {
-        return `<form class="ch-in" onsubmit="return false"><button type="button" class="ch-in-plus" data-chin="plus" aria-label="사진 · 더 보내기"${o.plus ? ' ' + o.plus : ''}>+</button>
+        return `<form class="ch-in" onsubmit="return false"><button type="button" class="ch-in-plus" data-chin="plus" aria-label="사진 · 더 보내기"${o.plus ? ' ' + o.plus : ''}>${IN_ICON.plus}</button>
             <div class="ch-in-field"><textarea class="ch-in-ta" data-chin="ta" rows="1" maxlength="3000" enterkeyhint="send" placeholder="${esc(o.ph || '메시지 입력')}"${o.ta ? ' ' + o.ta : ''}>${esc(o.draft || '')}</textarea>
             <button type="button" class="ch-in-emo${o.emo ? ' on' : ''}" data-chin="emo" aria-label="이모티콘"${o.emoA ? ' ' + o.emoA : ''}>${IN_ICON.smile}</button></div>
             <button type="button" class="ch-in-send${o.on ? ' on' : ''}" data-chin="send" aria-label="보내기"${o.hold ? ' title="꾹 누르면 행동으로"' : ''}${o.send ? ' ' + o.send : ''}><span class="i-up">${IN_ICON.up}</span><span class="i-hash">${IN_ICON.hash}</span><span class="i-act">${IN_ICON.act}</span></button></form>`;
@@ -300,14 +333,14 @@
     const cSw = (label, on, attr) => `<label class="ch-opt"><span>${label}</span><button type="button" class="ch-sw kk-sw${on ? ' on' : ''}" aria-pressed="${!!on}" ${attr}><i></i></button></label>`;
     const cRow = (label, html) => `<div class="ch-opt"><span>${label}</span>${html}</div>`;
     const cLink = (label, attr) => `<button type="button" class="ch-link" ${attr}>${esc(label)}</button>`;
-    // 목록 고치기 (공감 이모티콘 · 통화 톤): 칸 고치기 · ↑↓ · − · 새로 넣기 · 기본으로 — 메시지 핸들러 이름 그대로 (kk-rx-* · kk-tn-*)
-    function listEd(list, o) {   // o = { k: 'rx'|'tn', max, ph, label }
-        const cls = o.k === 'tn' ? 'kk-rxe kk-tne' : 'kk-rxe';
-        return `<div class="ch-list kk-reacts">${list.map((e, i) => `<div class="kk-rx"><input class="${cls}" data-${o.k}="${i}" value="${esc(e)}" maxlength="${o.max}" autocomplete="off" aria-label="${esc(o.label)} ${i + 1}">`
-            + `<button type="button" data-act="kk-${o.k}-mv" data-v="${i}:-1" aria-label="위로"${i ? '' : ' disabled'}>↑</button><button type="button" data-act="kk-${o.k}-mv" data-v="${i}:1" aria-label="아래로"${i < list.length - 1 ? '' : ' disabled'}>↓</button>`
-            + `<button type="button" class="del" data-act="kk-${o.k}-del" data-v="${i}" aria-label="지우기"${list.length > 1 ? '' : ' disabled'}>−</button></div>`).join('')}
-            <div class="kk-rx add"><input class="${cls}" data-${o.k}="new" placeholder="${esc(o.ph)}" maxlength="${o.max}" autocomplete="off" enterkeyhint="done" aria-label="새 ${esc(o.label)}"><button type="button" data-act="kk-${o.k}-add" aria-label="넣기">＋</button></div>
-            <button type="button" class="ch-link kk-rx-reset" data-act="kk-${o.k}-reset">기본으로</button></div>`;
+    // 목록 고치기 (공감 이모티콘 · 통화 톤): 칸 고치기 · ‹ · × · 새로 넣기 · 기본으로 · 꾹 눌러 끌면 자리 바꾸기 — 메시지 핸들러 이름 그대로 (kk-rx-* · kk-tn-*)
+    function listEd(list, o) {   // o = { k: 'rx'|'tn', max, ph, label } — 칩 여러 개를 한 줄에 (‹ 앞으로 · 칸 고치기 · × 지우기)
+        const cls = o.k === 'tn' ? 'kk-rxe kk-tne' : 'kk-rxe', g = v => { v = String(v || ''); try { return [...new Intl.Segmenter().segment(v)].length; } catch (e) { return [...v].length; } }, w = v => Math.max(o.k === 'tn' ? 3 : 1, g(v) + (o.k === 'tn' ? 1 : 0));
+        return `<div class="ch-chips ${o.k}">${list.map((e, i) => `<span class="ch-chip"><button type="button" class="mv" data-act="kk-${o.k}-mv" data-v="${i}:${i - 1}" aria-label="앞으로"${i ? '' : ' disabled'}>‹</button>`
+            + `<input class="${cls}" data-${o.k}="${i}" value="${esc(e)}" size="${w(e)}" style="width:${o.k === 'tn' ? w(e) * 0.95 + 'em' : (w(e) * 1.25 + 0.2) + 'em'}" maxlength="${o.max}" autocomplete="off" aria-label="${esc(o.label)} ${i + 1}">`
+            + `<button type="button" class="del" data-act="kk-${o.k}-del" data-v="${i}" aria-label="지우기"${list.length > 1 ? '' : ' disabled'}>×</button></span>`).join('')}
+            <span class="ch-chip add"><input class="${cls}" data-${o.k}="new" placeholder="${esc(o.ph)}" size="${o.k === 'tn' ? 8 : 3}" style="width:${o.k === 'tn' ? 4.5 : 2.6}em" maxlength="${o.max}" autocomplete="off" enterkeyhint="done" aria-label="새 ${esc(o.label)}"><button type="button" data-act="kk-${o.k}-add" aria-label="넣기">＋</button></span></div>
+            <button type="button" class="ch-link ch-chips-reset" data-act="kk-${o.k}-reset">기본으로</button>`;
     }
     /* o = {
          preview: 미리보기 HTML, dirty, busy, err, hint,
@@ -336,7 +369,7 @@
             + (t.modes ? cSeg(t.modes) : '')
             + (t.file ? cSeg([[t.fileLabel || '테마 파일 넣기', t.file, false]].concat(t.reset ? [['기본으로', t.reset, false]] : [])) : '')
             + (t.presets && t.presets.length ? '<small>기본 테마</small>' + cSeg(t.presets) : ''));
-        h += cSec('공감 이모티콘', '말풍선 두 번 누르면 나오는 것 · 시온도 이 중에서 골라요') + cCard(listEd(o.reacts || REACT_DEF, { k: 'rx', max: 8, ph: '새 공감 (이모지 하나)', label: '공감' }));
+        h += cSec('공감 이모티콘', '말풍선 두 번 누르면 나오는 것 · 시온도 이 중에서 골라요') + cCard(listEd(o.reacts || REACT_DEF, { k: 'rx', max: 8, ph: '새', label: '공감' }));
         (o.extra || []).forEach(x => { h += cSec(x.t, x.note) + cCard(x.html); });
         if (o.xlock) h += cSec('X 비번 맡기기') + cCard(cRow(o.xlock.label, cLink('열기', o.xlock.attr)));
         if (o.err) h += `<p class="ch-hint err">${esc(o.err)}</p>`;
@@ -345,13 +378,56 @@
         return `<div class="ch-set">${h}</div>`;
     }
 
+    // kk-*-mv 값 "from:to" → 옮긴 새 목록 (없으면 null)
+    function mvList(l, v) {
+        const [i, j] = String(v).split(':').map(Number); if (i === j || l[i] == null || l[j] == null) return null;
+        l = l.slice(); l.splice(j, 0, l.splice(i, 1)[0]); return l;
+    }
+    // 칩 꾹 눌러(0.35초) 끌어서 놓으면 자리 바꾸기 → 숨은 [data-act=kk-<k>-mv] 버튼을 눌러 각자 핸들러로 저장
+    (function chipDrag() {
+        let D = null;
+        const end = (ev, ok) => {
+            if (!D) return; const d = D; D = null; clearTimeout(d.t);
+            removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', cancel);
+            d.c.classList.remove('drag'); d.c.style.transform = ''; d.box.classList.remove('dragging');
+            d.box.querySelectorAll('.ch-chip.over').forEach(x => x.classList.remove('over'));
+            if (!d.on) return;
+            if (document.activeElement && document.activeElement.blur) setTimeout(() => document.activeElement.blur(), 0);
+            if (!ok || d.to === d.from) return;
+            const k = d.box.classList.contains('tn') ? 'tn' : 'rx', b = document.createElement('button');
+            b.type = 'button'; b.hidden = true; b.dataset.act = 'kk-' + k + '-mv'; b.dataset.v = d.from + ':' + d.to;
+            d.box.appendChild(b); b.click(); b.remove();
+        };
+        const chips = box => [...box.querySelectorAll('.ch-chip:not(.add)')];
+        function move(ev) {
+            if (!D) return;
+            if (!D.on) { if (Math.hypot(ev.clientX - D.x, ev.clientY - D.y) > 8) end(ev, false); return; }
+            ev.preventDefault();
+            D.c.style.transform = `translate(${ev.clientX - D.x}px, ${ev.clientY - D.y}px) scale(1.08)`;
+            const all = chips(D.box), hit = all.find(h => { if (h === D.c) return false; const r = h.getBoundingClientRect(); return ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top - 3 && ev.clientY <= r.bottom + 3; });
+            all.forEach(h => h.classList.toggle('over', h === hit));
+            D.to = hit ? all.indexOf(hit) : D.from;
+        }
+        const up = ev => end(ev, true), cancel = ev => end(ev, false);
+        document.addEventListener('pointerdown', e => {
+            const c = e.target.closest && e.target.closest('.ch-chips .ch-chip:not(.add)');
+            if (!c || D || (e.button || 0) > 0 || e.target.closest('button')) return;
+            const box = c.parentNode, from = chips(box).indexOf(c);
+            D = { c, box, from, to: from, x: e.clientX, y: e.clientY, on: false };
+            D.t = setTimeout(() => { if (!D) return; D.on = true; c.classList.add('drag'); box.classList.add('dragging'); if (navigator.vibrate) navigator.vibrate(12); }, 350);
+            addEventListener('pointermove', move, { passive: false }); addEventListener('pointerup', up); addEventListener('pointercancel', cancel);
+        });
+        document.addEventListener('touchmove', e => { if (D && D.on) e.preventDefault(); }, { passive: false });   // 끄는 동안 화면 안 움직이게
+        document.addEventListener('contextmenu', e => { if (D || (e.target.closest && e.target.closest('.ch-chips .ch-chip'))) e.preventDefault(); });
+    })();
+
     window.ChatCore = {
-        inputBar, inputFit, holdSend, IN_ICON, settings, listEd, FONTS, SIZES,
+        inputBar, inputFit, holdSend, IN_ICON, settings, listEd, mvList, FONTS, SIZES,
         esc, pad, parts, hm, day, dayKey, minKey, when,
         OOC_RE, noOoc, dateQ, find, mark,
         REACT_DEF, mine, setReact, emoImg, firstEmo, pill,
         quoteOf, lastMine, editCmd, moveAt, josa, cardSys, cardWhat, voteSys, dupes,
-        morph, kbHold, kbBack, copy, flash, stagger, pop, goAsk, goClear, goTo,
+        morph, kbHold, kbBack, copy, flash, stagger, pop, goAsk, goClear, goTo, seek, seekCur, seekMove, seekReset, seekShow,
         ICON, headItems, bubbleItems, menu, closeMenu, menuOpen
     };
 })();

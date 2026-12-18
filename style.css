@@ -224,6 +224,7 @@ body.game-page .fade-in-element { animation-name: fadeOnlyEffect; animation-dura
 #page-veil { position: fixed; inset: 0; z-index: 99990; background: var(--color-bg); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .2s ease, visibility 0s linear .2s; }
 #page-veil.on { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .2s ease, visibility 0s; }
 #page-veil.now { transition: none; }
+#page-veil.gone { display: none; }
 #page-veil.out { transition: opacity .55s cubic-bezier(.4, 0, .2, 1), visibility 0s linear .55s; }
 /* 처음 열 때 사이드바 줄들이 차례로 */
 html.sb-pc body.is-home .side.intro .side-in > * { animation: sbIn 520ms var(--ease-out) both; }
@@ -483,6 +484,13 @@ html.editing .ed-hide-edit { display: none !important; }
 html.theme-dark #page-veil:not(.pink) .bun-row svg { stroke: #e8e8e8; }
 html.theme-dark #page-veil:not(.pink) .bun-row svg .e { fill: #e8e8e8; }
 #page-veil .bun-row > * { opacity: 0; }
+/* 메시지: 카톡 로딩처럼 노란 바탕 + TALK 말풍선 */
+#page-veil .kt-logo { display: none; }
+#page-veil.talk { background: #fff linear-gradient(#fff 0 env(safe-area-inset-top, 0px), #f6e24b 0) no-repeat; }   /* 위 상태바 자리만 흰색 → 아이폰 사파리가 위 · 아래 막대를 노랗게 물들이지 않게 (사파리는 처음 연 순간 색을 박아 둠) */
+#page-veil.talk .bun-row { display: none; }
+#page-veil.talk .kt-logo { display: block; position: absolute; left: 50%; top: 48.55%; width: 99px; transform: translate(-50%, -50%); }   /* 진짜 카톡 시작 화면과 같은 자리 · 크기 */
+#page-veil.talk .kt-logo img { display: block; width: 100%; height: auto; }
+#page-veil.talk.out .kt-logo { opacity: 0; transition: opacity .3s ease; }
 #page-veil.on .bun-row > * { animation: pvBun 2.4s cubic-bezier(.34, 1.4, .64, 1) infinite; animation-delay: calc(.12s + var(--i) * .07s); }
 @keyframes pvBun { 0% { opacity: 0; translate: 0 6px; scale: .7; } 10%, 78% { opacity: 1; translate: 0 0; scale: 1; } 90%, 100% { opacity: 0; translate: 0 0; scale: 1; } }
 
@@ -786,7 +794,8 @@ html.theme-dark #page-veil:not(.pink) .bun-row svg .e { fill: #e8e8e8; }
     display: flex; align-items: center; gap: 12px; width: 100%; max-width: 440px; box-sizing: border-box; padding: 10px 10px 10px 10px; border-radius: 36px;
     background: rgba(255, 255, 255, .72); -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%);
     box-shadow: 0 0 0 .5px rgba(0, 0, 0, .06), 0 12px 32px -8px rgba(0, 0, 0, .22), inset 0 .5px 0 rgba(255, 255, 255, .8);
-    color: #111; font-family: -apple-system, BlinkMacSystemFont, 'Pretendard Variable', Pretendard, sans-serif; }
+    color: #111; font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif; }
+.cbn-card *, .cbn-pill, .cbn-pill * { font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif; }   /* 사이트 공통 '* { Noto Serif }' 가 배너 안 글자에 들어가지 않게 */
 .cbn-av { flex: none; width: 52px; height: 52px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: #d9d9de; font-size: 28px; }
 .cbn-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .cbn-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
