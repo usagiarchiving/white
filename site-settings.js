@@ -11,6 +11,7 @@
     var CACHE = 'site_settings';
     var ICON_DIR = 'data/images/appicons/';
     var DEFAULT_ICON = 'https://i.ibb.co/tTdNpX19/IMG-2904.jpg';
+    var BOARD = 'category/board/?b=';   // 글 · 갤러리 카테고리 (bang 엔진 · 카테고리 편집 #cats 에서 만듦) — 한 화면을 같이 씀
     var BASE = CATEGORIES.map(function (c) { return Object.assign({}, c); });   // index.html 기본값
     var cfg = null;
 
@@ -27,7 +28,9 @@
         var list = [], left = {};
         BASE.forEach(function (b) { left[b.hash] = b; });
         if (cfg) cfg.categories.forEach(function (x) {
-            var b = left[x.hash]; if (!b) return;
+            var b = left[x.hash];
+            if (!b && x.board) { list.push({ hash: x.hash, name: x.name || x.hash, path: BOARD + encodeURIComponent(x.hash), active: x.active !== false, board: true, photo: !!x.photo, icon: x.icon || '', app: x.app || '' }); return; }
+            if (!b) return;
             list.push(Object.assign({}, b, { name: x.name || b.name, active: x.hash === 'home' ? true : (typeof x.active === 'boolean' ? x.active : b.active), icon: x.icon || '', app: x.app || '' }));
             delete left[x.hash];
         });
@@ -40,6 +43,7 @@
             }
             list.splice(at, 0, Object.assign({}, b));
         });
+        list.push({ hash: 'cats', name: '카테고리 편집', path: BOARD + 'cats', active: true, hidden: true });   // 메뉴엔 안 보임 (사이드 도구 · 설정에서 들어감)
         CATEGORIES.length = 0;
         list.forEach(function (x) { CATEGORIES.push(x); });
         window.SITE_START = (cfg && cfg.start) || 'home';
@@ -99,10 +103,10 @@
             st = {
                 tab: tab === 'design' ? 'design' : 'cate',
                 start: window.SITE_START || 'home',
-                rows: CATEGORIES.filter(function (c, i) { return ok[i]; }).map(function (c) {
-                    return { hash: c.hash, def: (BASE.find(function (b) { return b.hash === c.hash; }) || c).name, name: c.name, active: c.active, icon: c.icon || '', app: c.app || '', file: null, preview: '' };
+                rows: CATEGORIES.filter(function (c, i) { return ok[i] && !c.hidden; }).map(function (c) {
+                    return { hash: c.hash, def: (BASE.find(function (b) { return b.hash === c.hash; }) || c).name, name: c.name, active: c.active, icon: c.icon || '', app: c.app || '', file: null, preview: '', board: !!c.board, photo: !!c.photo };
                 }),
-                hidden: CATEGORIES.filter(function (c, i) { return !ok[i]; }).map(function (c) { return c.hash; })
+                hidden: CATEGORIES.filter(function (c, i) { return !ok[i] && !c.hidden; }).map(function (c) { return c.hash; })
             };
             render();
         });
@@ -274,7 +278,8 @@
                 version: 1, start: st.start,
                 categories: st.rows.map(function (r) {
                     var o = { hash: r.hash, active: r.hash === 'home' ? true : r.active };
-                    if (r.name.trim() && r.name.trim() !== r.def) o.name = r.name.trim();
+                    if (r.board) { o.board = true; if (r.photo) o.photo = true; o.name = r.name.trim() || r.def; }   // 글 · 갤러리 카테고리
+                    else if (r.name.trim() && r.name.trim() !== r.def) o.name = r.name.trim();
                     if (r.icon) o.icon = r.icon;
                     if (r.app.trim()) o.app = r.app.trim();
                     return o;
@@ -310,5 +315,28 @@
         (window.vault ? window.vault.ready : Promise.resolve()).then(load);   // 잠금을 푼 뒤에
     });
 
-    window.siteSettings = { open: open, identity: identity, showGear: showGear, reload: load };
+    // 카테고리 편집(#cats · bang 엔진과 같은 화면)에서 저장: 순서 · 이름 · 보임 + 글 · 갤러리 카테고리 · 웹앱 사진 · 이름은 그대로
+    function setCats(rows) {
+        var prev = {}; (cfg && cfg.categories || []).forEach(function (c) { prev[c.hash] = c; });
+        var cats = rows.map(function (r) {
+            var o = { hash: r.hash, active: r.hash === 'home' ? true : r.active !== false }, b = BASE.find(function (x) { return x.hash === r.hash; }), p = prev[r.hash];
+            if (r.board) { o.board = true; o.name = r.name; if (r.photo) o.photo = true; }
+            else if (r.name && (!b || r.name !== b.name)) o.name = r.name;
+            if (p && p.icon) o.icon = p.icon;
+            if (p && p.app) o.app = p.app;
+            return o;
+        });
+        (cfg && cfg.categories || []).forEach(function (c) { if (!c.board && !cats.some(function (x) { return x.hash === c.hash; })) cats.push(c); });
+        var j = {}; j[FILE] = { fallback: {}, mutate: function (cur) {
+            var out = Object.assign({}, cur && typeof cur === 'object' ? cur : {}, { version: 1, start: (cfg && cfg.start) || 'home', categories: cats });
+            out.updated_at = new Date().toISOString(); return out;
+        } };
+        return window.ghdb.repo().commit('설정: 카테고리', {}, j).then(function (res) {
+            var c = (res && res[FILE]) || { start: (cfg && cfg.start) || 'home', categories: cats };
+            writeCache(c); apply(c);
+            if (window.renderMenu) window.renderMenu();
+        });
+    }
+
+    window.siteSettings = { open: open, identity: identity, showGear: showGear, reload: load, setCats: setCats };
 })();

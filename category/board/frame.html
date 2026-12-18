@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="light">
+<head>
+    <meta charset="UTF-8" />
+    <!-- white 의 글 · 갤러리 카테고리 화면: 뼈대 · 디자인 · 기능은 전부 bang 엔진(뱅.love/shell.js) — 데이터는 이 저장소(white) -->
+    <base href="../../" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <title>white</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
+    <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+    <script>
+        // 테마는 white 따라 · 이 화면 안 # 링크는 이 화면 안에서 (기준 주소가 위라서)
+        try { if (/theme-dark/.test(parent.document.documentElement.className)) document.documentElement.setAttribute('data-theme', 'dark'); } catch (e) {}
+        window.addEventListener('click', function (e) {
+            if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
+            var a = e.target.closest && e.target.closest('a[href^="#"]');
+            if (!a || a.target === '_blank') return;
+            e.preventDefault();
+            var h = a.getAttribute('href');
+            if (h === '#') { if (location.hash) location.hash = ''; else window.dispatchEvent(new HashChangeEvent('hashchange')); }
+            else location.hash = h;
+        });
+        var P = (function () { try { return parent.CATEGORIES ? parent : null; } catch (e) { return null; } })();
+        // bang 엔진이 이 사이트 저장소를 쓰게: 계정 · 저장소 · 토큰(white 토큰 그대로) · 사진 저장소(usagiarchiving/white-img-1 …)
+        window.BANG_SITE = {
+            owner: 'usagiarchiving', repo: 'white', tokenKey: 'gh_token', imgPre: 'white-img-', pre: 'white_b_', name: '갠홈', embed: true,
+            pages: P ? P.CATEGORIES.map(function (c) { return { hash: c.hash, name: c.name, path: c.path, active: c.active, board: !!c.board, hidden: !!c.hidden }; }) : null,
+            onCats: function (rows) { return P && P.siteSettings && P.siteSettings.setCats ? P.siteSettings.setCats(rows) : Promise.resolve(); }   // 메뉴(data/site.json)도 같이
+        };
+        var SITE = { title: 'white', desc: '', avatar: '', perPage: 12, listStyle: { home: 'webzine', tag: 'webzine', search: 'webzine' }, link: {}, me: ['민정', '김민정'], chars: {}, menu: [] };
+    </script>
+    <style>.bang-embed #wrap { padding-top: 58px !important; }   /* white 메뉴 버튼(왼쪽 위에 떠 있음) 자리 */</style>
+    <!-- 잠금: white 것 그대로 (비밀번호 · 키 같이) -->
+    <script src="vault-core.js?v=3"></script>
+    <script src="vault.js?v=8"></script>
+</head>
+<body>
+    <script>document.write('<script src="https://xn--oi3b.love/shell.js?t=' + Date.now() + '"><\/script>');</script>
+</body>
+</html>
