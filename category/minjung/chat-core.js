@@ -301,13 +301,13 @@
     const cRow = (label, html) => `<div class="ch-opt"><span>${label}</span>${html}</div>`;
     const cLink = (label, attr) => `<button type="button" class="ch-link" ${attr}>${esc(label)}</button>`;
     // 목록 고치기 (공감 이모티콘 · 통화 톤): 칸 고치기 · ↑↓ · − · 새로 넣기 · 기본으로 — 메시지 핸들러 이름 그대로 (kk-rx-* · kk-tn-*)
-    function listEd(list, o) {   // o = { k: 'rx'|'tn', max, ph, label }
-        const cls = o.k === 'tn' ? 'kk-rxe kk-tne' : 'kk-rxe';
-        return `<div class="ch-list kk-reacts">${list.map((e, i) => `<div class="kk-rx"><input class="${cls}" data-${o.k}="${i}" value="${esc(e)}" maxlength="${o.max}" autocomplete="off" aria-label="${esc(o.label)} ${i + 1}">`
-            + `<button type="button" data-act="kk-${o.k}-mv" data-v="${i}:-1" aria-label="위로"${i ? '' : ' disabled'}>↑</button><button type="button" data-act="kk-${o.k}-mv" data-v="${i}:1" aria-label="아래로"${i < list.length - 1 ? '' : ' disabled'}>↓</button>`
-            + `<button type="button" class="del" data-act="kk-${o.k}-del" data-v="${i}" aria-label="지우기"${list.length > 1 ? '' : ' disabled'}>−</button></div>`).join('')}
-            <div class="kk-rx add"><input class="${cls}" data-${o.k}="new" placeholder="${esc(o.ph)}" maxlength="${o.max}" autocomplete="off" enterkeyhint="done" aria-label="새 ${esc(o.label)}"><button type="button" data-act="kk-${o.k}-add" aria-label="넣기">＋</button></div>
-            <button type="button" class="ch-link kk-rx-reset" data-act="kk-${o.k}-reset">기본으로</button></div>`;
+    function listEd(list, o) {   // o = { k: 'rx'|'tn', max, ph, label } — 칩 여러 개를 한 줄에 (‹ 앞으로 · 칸 고치기 · × 지우기)
+        const cls = o.k === 'tn' ? 'kk-rxe kk-tne' : 'kk-rxe', g = v => { v = String(v || ''); try { return [...new Intl.Segmenter().segment(v)].length; } catch (e) { return [...v].length; } }, w = v => Math.max(o.k === 'tn' ? 3 : 1, g(v) + (o.k === 'tn' ? 1 : 0));
+        return `<div class="ch-chips ${o.k}">${list.map((e, i) => `<span class="ch-chip"><button type="button" class="mv" data-act="kk-${o.k}-mv" data-v="${i}:-1" aria-label="앞으로"${i ? '' : ' disabled'}>‹</button>`
+            + `<input class="${cls}" data-${o.k}="${i}" value="${esc(e)}" size="${w(e)}" style="width:${o.k === 'tn' ? w(e) * 0.95 + 'em' : (w(e) * 1.25 + 0.2) + 'em'}" maxlength="${o.max}" autocomplete="off" aria-label="${esc(o.label)} ${i + 1}">`
+            + `<button type="button" class="del" data-act="kk-${o.k}-del" data-v="${i}" aria-label="지우기"${list.length > 1 ? '' : ' disabled'}>×</button></span>`).join('')}
+            <span class="ch-chip add"><input class="${cls}" data-${o.k}="new" placeholder="${esc(o.ph)}" size="${o.k === 'tn' ? 8 : 3}" style="width:${o.k === 'tn' ? 4.5 : 2.6}em" maxlength="${o.max}" autocomplete="off" enterkeyhint="done" aria-label="새 ${esc(o.label)}"><button type="button" data-act="kk-${o.k}-add" aria-label="넣기">＋</button></span></div>
+            <button type="button" class="ch-link ch-chips-reset" data-act="kk-${o.k}-reset">기본으로</button>`;
     }
     /* o = {
          preview: 미리보기 HTML, dirty, busy, err, hint,
@@ -336,7 +336,7 @@
             + (t.modes ? cSeg(t.modes) : '')
             + (t.file ? cSeg([[t.fileLabel || '테마 파일 넣기', t.file, false]].concat(t.reset ? [['기본으로', t.reset, false]] : [])) : '')
             + (t.presets && t.presets.length ? '<small>기본 테마</small>' + cSeg(t.presets) : ''));
-        h += cSec('공감 이모티콘', '말풍선 두 번 누르면 나오는 것 · 시온도 이 중에서 골라요') + cCard(listEd(o.reacts || REACT_DEF, { k: 'rx', max: 8, ph: '새 공감 (이모지 하나)', label: '공감' }));
+        h += cSec('공감 이모티콘', '말풍선 두 번 누르면 나오는 것 · 시온도 이 중에서 골라요') + cCard(listEd(o.reacts || REACT_DEF, { k: 'rx', max: 8, ph: '새', label: '공감' }));
         (o.extra || []).forEach(x => { h += cSec(x.t, x.note) + cCard(x.html); });
         if (o.xlock) h += cSec('X 비번 맡기기') + cCard(cRow(o.xlock.label, cLink('열기', o.xlock.attr)));
         if (o.err) h += `<p class="ch-hint err">${esc(o.err)}</p>`;

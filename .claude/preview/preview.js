@@ -2,6 +2,7 @@
 // 사용: node .claude/preview/preview.js <해시> [옵션]
 //   --click "<셀렉터>"   열고 나서 누를 것 (여러 번 가능, 순서대로)
 //   --scroll <px>        누른 뒤 이만큼 내려서
+//   --see <셀렉터>       그 요소가 보이게 스크롤 (안쪽 스크롤 칸 · iframe 도)
 //   --shot               스크린샷 저장 (경로 출력) · 없으면 숫자 검사만
 //   --pc                 PC 크기 (기본은 iPhone 13)
 // 출력: 가로 넘침(scrollWidth) · 화면 밖으로 나간 요소 · JS 에러 · 가짜 데이터에 없는 json
@@ -44,6 +45,7 @@ const srv = http.createServer((q, r) => {
     p.on('pageerror', e => errs.push(e.message));
     await p.goto(`http://localhost:${port}/#${hash}`); await p.waitForTimeout(3000);
     for (const s of clicks) { await p.evaluate(s => { const q = d => { const e = d.querySelector(s); if (e) return e; for (const f of d.querySelectorAll('iframe')) { try { const x = f.contentDocument && q(f.contentDocument); if (x) return x; } catch (er) {} } return null; }; const e = q(document); e ? e.click() : console.log('no ' + s); }, s); await p.waitForTimeout(1500); }   // iframe(대화) 안도 찾음
+    if (opt('--see')) await p.evaluate(s => { const q = d => { const e = d.querySelector(s); if (e) return e; for (const f of d.querySelectorAll('iframe')) { try { const x = f.contentDocument && q(f.contentDocument); if (x) return x; } catch (er) {} } return null; }; const e = q(document); e && e.scrollIntoView({ block: 'center' }); }, opt('--see')).then(() => p.waitForTimeout(400));   // --see 셀렉터 = 그 요소가 보이게 스크롤
     if (opt('--scroll')) { await p.evaluate(y => scrollTo(0, +y), opt('--scroll')); await p.waitForTimeout(400); }
     const r = await p.evaluate(() => {
         const W = innerWidth, d = document.documentElement, out = [`화면 ${W} · 문서 폭 ${d.scrollWidth} · body 폭 ${document.body.scrollWidth}${d.scrollWidth > W ? '  ← 가로 넘침!' : ''}`];

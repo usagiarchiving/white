@@ -781,7 +781,7 @@ export function init() {
         // 불러오는 동안 까맣게 안 보이게: Status 로딩 화면 색 · 대화로 바로면 대화 테마 색
         let th = null; if (talk === true) try { th = JSON.parse(localStorage.getItem('st-talk-theme') || 'null'); } catch (e) {}
         box.style.background = talk === true ? ((th && th.colors && th.colors.bg) || '#fff') : '';
-        box.innerHTML = '<iframe src="category/minjung/status/index.html?v=re58' + (talk === true ? '#talk' : '') + '" title="Status"></iframe>';   // #talk = 대화창 바로
+        box.innerHTML = '<iframe src="category/minjung/status/index.html?v=re59' + (talk === true ? '#talk' : '') + '" title="Status"></iframe>';   // #talk = 대화창 바로
         document.body.appendChild(box);
         document.documentElement.classList.add('mj-status-open');
         // 대화도 메시지처럼: 키보드가 떠 있으면 Status 칸을 키보드 위 보이는 칸에 딱 맞춤 (입력칸이 키보드 뒤로 안 내려가게)
@@ -5545,7 +5545,7 @@ export function init() {
             reacts: reactsOf(),
             extra: [
                 { t: '소리', html: `<div class="kk-vols">${volRow('sfxVol', '효과음', '러브 메시지 · 통화 끊김')}${volRow('ringVol', '연결음 · 벨소리', '전화 걸 때 · 올 때')}</div>` },
-                { t: '통화 톤', note: '통화 중 스피커 버튼 → 칩 · 내 말 앞에 붙어 시온한테 감', html: CC.listEd(tonesOf(), { k: 'tn', max: 20, ph: '새 톤 (예: 숨 고르며)', label: '톤' }) }
+                { t: '통화 톤', note: '통화 중 스피커 버튼 → 칩 · 내 말 앞에 붙어 시온한테 감', html: CC.listEd(tonesOf(), { k: 'tn', max: 20, ph: '새 톤', label: '톤' }) }
             ],
             xlock: { label: xlOn() ? `시온이 맡고 있어요 🔒 · ${xlAccs(xlState()).length}개` : '시온한테 맡기기', attr: 'data-act="kk-xlock"' },
             cancel: 'data-act="kk-dcancel"', save: 'data-act="kk-save"'
