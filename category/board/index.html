@@ -11,7 +11,7 @@
     var bid = cat ? cat.hash : h.split('/')[0];
     var route = bid === 'cats' ? 'cats' : (h.split('/')[0] === bid ? h : bid);
     window.__pageHold = new Promise(function (ok) { fr.addEventListener('load', function () { setTimeout(ok, 400); }, { once: true }); setTimeout(ok, 6000); });
-    fr.src = 'category/board/frame.html?v=2#' + route;
+    fr.src = 'category/board/frame.html?v=3#' + route;
     // 화면 안에서 글을 열면 주소도 #카테고리/글주소 로 (새로고침 · 공유해도 그 글)
     function onMsg(e) {
         if (!fr.isConnected) return window.removeEventListener('message', onMsg);
