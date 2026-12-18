@@ -3909,6 +3909,27 @@ def call_tidy(store):
     return {'call_set': sets, 'chat': chat} if sets else {}
 
 
+
+def make_callend(store, call_id):
+    """통화하던 페이지를 완전히 닫음 (사이트가 닫히는 순간 부름): 울리던 전화 → 취소 · 통화 중 → 끝 (통화 시간 · 대화창 기록) → 이어서 aftercall"""
+    c = next((x for x in store.get('calls') or [] if x.get('id') == call_id), None)
+    if not c or c.get('status') not in ('ringing', 'live'):
+        print('[통화 끝] 이미 끝난 전화')
+        return None
+    if c.get('status') == 'ringing':
+        print('[통화 끝] 받기 전에 닫음 → 취소')
+        return {'call_set': [{'id': call_id, 'status': 'cancelled'}]}
+    lines = c.get('lines') or []
+    start = min([l.get('at') for l in lines if l.get('at')] or [c.get('at') or stamp()])
+    dur = max(1, int(_ago(start) * 60))
+    out = {'call_set': [{'id': call_id, 'status': 'done', 'dur': dur, 'end': stamp()}]}
+    has = {r.get('call') for r in store.get('chat_all') or store['chat'] if r.get('kind') == 'call'}
+    if call_id not in has:
+        out['chat'] = [{'id': new_id('m'), 'from': 'me' if c.get('dir') == 'out' else 'ai', 'kind': 'call', 'status': 'done', 'call': call_id,
+                        'text': f'{dur // 60:02d}:{dur % 60:02d}', 'at': stamp()}]
+    print(f'[통화 끝] 페이지 닫힘 → 끝 ({dur}초)')
+    return out
+
 CALL_FIRST = ("- 오늘 아직 전화 안 했고, 지금 목소리가 듣고 싶거나 말로 하는 게 더 어울리면 메시지 대신 전화를 걸어도 돼 (가끔만). "
               "그럴 땐 짧은 말풍선 하나(예: 전화할게)를 쓰고 마지막 줄에 /전화 라고만 써. 평소엔 쓰지 마.")
 
@@ -4397,6 +4418,9 @@ def apply(store, patch):
         c = next((x for x in calls if x.get('id') == cs['id']), None)
         if c is not None and c.get('status') in ('ringing', 'live'):
             c['status'] = cs['status']
+            for k in ('dur', 'end'):   # 페이지를 닫아서 끝난 통화 (callend)
+                if cs.get(k) is not None:
+                    c[k] = cs[k]
     cl = patch.get('call_line')
     if cl:
         c = next((x for x in calls if x.get('id') == cl['id']), None)
@@ -4693,7 +4717,7 @@ def vertex_check(cfg):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('mode', choices=['digest', 'letter', 'message', 'chat', 'reply', 'weather', 'tick', 'remind', 'call', 'aftercall', 'receipt', 'status', 'apply', 'notify', 'preview', 'vertexcheck', 'check', 'view', 'msgimg', 'emotag', 'caveep', 'caveclip', 'xlockdev'])
+    ap.add_argument('mode', choices=['digest', 'letter', 'message', 'chat', 'reply', 'weather', 'tick', 'remind', 'call', 'aftercall', 'receipt', 'status', 'apply', 'notify', 'preview', 'vertexcheck', 'check', 'view', 'msgimg', 'emotag', 'caveep', 'caveclip', 'xlockdev', 'callend'])
     ap.add_argument('patch', nargs='?')
     ap.add_argument('--date')
     ap.add_argument('--slot', choices=list(SLOTS) + [''], default='')
@@ -4736,7 +4760,7 @@ def main():
         if patch:
             write(a.out, patch)
         return
-    if a.mode not in ('vertexcheck', 'notify') and ai_paused(cfg):
+    if a.mode not in ('vertexcheck', 'notify', 'callend') and ai_paused(cfg):
         print('AI 멈춤 중 (AI 설정 맨 아래) → 아무것도 안 함')
         return
     if a.mode == 'check':   # reply.yml: 앱을 닫아도 답장 오게 — 답 안 온 말이 있으면 어느 쪽인지 출력
@@ -4776,6 +4800,22 @@ def main():
         patch = make_call(store, cfg, a.id)
     elif a.mode == 'aftercall':
         patch = make_aftercall(store, cfg, a.id)
+    elif a.mode == 'callend':   # 페이지를 닫아서 끝난 통화 → 끝 처리하고 바로 이어서 시온 메시지 (aftercall)
+        patch = make_callend(store, a.id)
+        if patch and patch['call_set'][0]['status'] == 'done' and not ai_paused(cfg):
+            store_c = next((x for x in store.get('calls') or [] if x.get('id') == a.id), None)
+            if store_c is not None:
+                store_c['status'] = 'done'   # 아래 aftercall · call_busy 가 끝난 전화로 보게
+            try:
+                ac = make_aftercall(store, cfg, a.id)
+                if ac:
+                    for k, v in ac.items():
+                        if isinstance(v, list) and isinstance(patch.get(k), list):
+                            patch[k].extend(v)
+                        else:
+                            patch.setdefault(k, v)
+            except Exception as er:
+                print(f'[aftercall 실패] {er}')
     elif a.mode == 'status':
         patch = make_status(store, cfg)
     elif a.mode == 'tick':
@@ -4815,6 +4855,12 @@ def main():
             patch = {'emo_tag': list(tags.values())} if tags else None
     else:
         patch = make_reply(store, cfg, a.date or letter_day())
+    if patch and a.mode in ('chat', 'message', 'remind', 'tick', 'status', 'reply', 'letter') and call_busy(store):   # 전화 중엔 문자 안 보냄 (끝나면 tick · aftercall 이 이어서)
+        rows = patch.get('chat') or []
+        keep = [r for r in rows if r.get('from') != 'ai' or r.get('kind') == 'call']
+        if len(keep) != len(rows):
+            print(f'[통화 중] 시온 메시지 {len(rows) - len(keep)}개 안 보냄')
+            patch['chat'] = keep
     patch = finish_chat(patch, cfg, store) if patch else patch
     if patch and a.out:
         write(a.out, patch)

@@ -781,7 +781,7 @@ export function init() {
         // 불러오는 동안 까맣게 안 보이게: Status 로딩 화면 색 · 대화로 바로면 대화 테마 색
         let th = null; if (talk === true) try { th = JSON.parse(localStorage.getItem('st-talk-theme') || 'null'); } catch (e) {}
         box.style.background = talk === true ? ((th && th.colors && th.colors.bg) || '#fff') : '';
-        box.innerHTML = '<iframe src="category/minjung/status/index.html?v=re65' + (talk === true ? '#talk' : '') + '" title="Status"></iframe>';   // #talk = 대화창 바로
+        box.innerHTML = '<iframe src="category/minjung/status/index.html?v=re66' + (talk === true ? '#talk' : '') + '" title="Status"></iframe>';   // #talk = 대화창 바로
         document.body.appendChild(box);
         document.documentElement.classList.add('mj-status-open');
         // 대화도 메시지처럼: 키보드가 떠 있으면 Status 칸을 키보드 위 보이는 칸에 딱 맞춤 (입력칸이 키보드 뒤로 안 내려가게)
@@ -5939,6 +5939,15 @@ export function init() {
         if (st) st.stick = true;
         sionRefresh();
     }
+    // 통화하던 페이지를 완전히 닫으면 (탭 닫기 · 앱 종료 · 새로고침) → 서버가 통화 끝 처리 + 시온 이어서 메시지 (letter.yml callend)
+    //   닫히는 순간이라 요청 하나만 (keepalive) · 다른 앱으로 잠깐 가는 건(화면만 숨김) 그대로 통화 중
+    if (window.__mjCallEnd) window.removeEventListener('pagehide', window.__mjCallEnd);   // 화면을 다시 열 때마다 하나만
+    window.addEventListener('pagehide', window.__mjCallEnd = e => {
+        if (e.persisted) return;
+        const st = wins.sion && wins.sion.st, c = st && st.view === 'call' && callOf(st.callId);
+        if (!c || !['ringing', 'live'].includes(c.status) || !window.ghdb.hasToken()) return;
+        repo.api(SION_WF + '/dispatches', { method: 'POST', keepalive: true, body: { ref: 'main', inputs: { mode: 'callend', date: '', id: c.id } } }).catch(() => {});
+    });
     function callSay(text) {
         const st = wins.sion && wins.sion.st, c = st && callOf(st.callId);
         text = (text || '').trim(); if (!text || !c) return;

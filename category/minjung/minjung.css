@@ -29,10 +29,12 @@
     position: relative;
     width: 100vw; margin-left: calc(50% - 50vw); margin-top: 0;
     height: calc(100vh - var(--hdr-h, 40px)); height: calc(100svh - var(--hdr-h, 40px)); min-height: 420px;
-    font-family: 'Galmuri11', 'Noto Serif KR', sans-serif; font-size: 12px; color: var(--mj-ink);
+    font-family: 'Galmuri11', 'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', sans-serif;   /* 갈무리에 없는 글자 · 불러오기 전에도 세리프 말고 Pretendard */ font-size: 12px; color: var(--mj-ink);
     letter-spacing: 0; -webkit-font-smoothing: none;
 }
 /* 사이트 공통 글꼴(* { Noto Serif }, div/span/button 14.5px)을 이 화면에서는 갈무리로 — 뒤의 클래스 규칙이 이기도록 :where 사용 */
+/* 이 화면(김민정 · 메시지 · 대화)이 떠 있는 동안은 사이트 공통 세리프(game-page '* { Noto Serif KR }') 대신 Pretendard — 방 밖에 뜨는 창 · 배너 · 카드도 (같은 0점 규칙이라 뒤에 온 이게 이김) */
+body:where(.game-page), :where(body.game-page) :where(*) { font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif; }
 .mj-root :where(*) { font-family: inherit; letter-spacing: inherit; }
 .mj-root :where(div, span, button, input, textarea, p, a, label, b, i, em) { font-size: inherit; line-height: inherit; }
 .mj-root { line-height: 1.5; }

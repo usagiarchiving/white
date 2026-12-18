@@ -4,6 +4,7 @@
 //   --scroll <px>        누른 뒤 이만큼 내려서
 //   --type <셀렉터> <글>  입력칸에 글 넣기 (input 이벤트) · --enter <셀렉터> 엔터 (--click 과 순서대로)
 //   --see <셀렉터>       그 요소가 보이게 스크롤 (안쪽 스크롤 칸 · iframe 도)
+//   --fonts              첫 글꼴이 세리프인 글자 요소 목록
 //   --shot               스크린샷 저장 (경로 출력) · 없으면 숫자 검사만
 //   --pc                 PC 크기 (기본은 iPhone 13)
 // 출력: 가로 넘침(scrollWidth) · 화면 밖으로 나간 요소 · JS 에러 · 가짜 데이터에 없는 json
@@ -58,6 +59,10 @@ const srv = http.createServer((q, r) => {
         return out.slice(0, 15).join('\n');
     });
     console.log(r);
+    if (a.includes('--fonts')) {   // 글자가 보이는 요소 중 첫 글꼴이 세리프인 것 (iframe 안도)
+        const f = await p.evaluate(() => { const out = {}; const scan = d => { for (const e of d.querySelectorAll('body *')) { if (![...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue; const r = e.getBoundingClientRect(); if (!r.width || !r.height) continue; const ff = getComputedStyle(e).fontFamily, first = ff.split(',')[0].replace(/["']/g, '').trim(); if (/serif|batang|myeongjo|garamond|cinzel|times/i.test(first) && !/sans/i.test(first)) { const k = e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/).slice(0, 2).join('.') : '') + ' ← ' + first; out[k] = (out[k] || 0) + 1; } } for (const fr of d.querySelectorAll('iframe')) { try { fr.contentDocument && scan(fr.contentDocument); } catch (er) {} } }; scan(document); return Object.entries(out).slice(0, 25).map(([k, n]) => '  세리프 ' + k + ' ×' + n).join('\n'); });
+        console.log(f || '세리프 없음');
+    }
     if (errs.length) console.log('JS 에러: ' + errs.slice(0, 5).join(' | '));
     if (miss.size) console.log('가짜 데이터 없음(필요하면 fake.js 에 추가): ' + [...miss].slice(0, 8).join(', '));
     if (a.includes('--shot')) { const f = path.join(CACHE, `shot-${hash}.png`); await p.screenshot({ path: f }); console.log('스샷: ' + f); }

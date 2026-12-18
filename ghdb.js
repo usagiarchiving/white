@@ -422,7 +422,8 @@
             var res = await nfetch(this.base + path, {
                 method: opts.method || 'GET',
                 headers: headers(opts.body ? { 'Content-Type': 'application/json' } : {}),
-                body: opts.body ? JSON.stringify(opts.body) : undefined
+                body: opts.body ? JSON.stringify(opts.body) : undefined,
+                keepalive: !!opts.keepalive   // 페이지가 닫히는 순간에도 끝까지 보냄 (작은 요청만)
             });
             // 짧은 시간에 너무 많이 올리면 GitHub이 잠시 막음 → 기다렸다 다시
             if ((res.status === 403 || res.status === 429) && attempt < 5) {
