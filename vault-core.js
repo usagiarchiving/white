@@ -126,7 +126,13 @@
 
     // 기억한 키 꺼내기: CryptoKey 그대로 (안 되는 브라우저는 바이트로 저장해 둔 것)
     async function loadKey(scopePath) {
-        var v = await idbGet(scopePath, 'dek');
+        // 아이폰 웹앱: 오래 백그라운드에 있다 돌아오면 IndexedDB 연결이 끊겨 한두 번 실패함 → 잠깐 뒤 다시 (실패를 '키 없음'으로 보고 잠금 화면 띄우지 않게)
+        var v, err;
+        for (var i = 0; i < 4; i++) {
+            try { v = await idbGet(scopePath, 'dek'); err = null; break; }
+            catch (e) { err = e; await new Promise(function (r) { setTimeout(r, 250 * (i + 1)); }); }
+        }
+        if (err) throw err;
         if (!v) return null;
         if (v.raw) return importDek(unb64(v.raw), false);
         return v.key || null;

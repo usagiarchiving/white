@@ -145,6 +145,7 @@
         return false;
     }
     async function start() {
+        try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}   // 기기가 이 사이트 저장소(잠금 키 · 토큰 · 알림)를 함부로 비우지 않게 부탁
         var cached = null;
         try { cached = JSON.parse(lsGet(CFG_CACHE) || 'null'); } catch (e) {}
         // 이 기기가 이미 열려 있으면 기다리지 않고 바로 (설정은 뒤에서 새로 받음)

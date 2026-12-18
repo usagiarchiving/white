@@ -781,7 +781,7 @@ export function init() {
         // 불러오는 동안 까맣게 안 보이게: Status 로딩 화면 색 · 대화로 바로면 대화 테마 색
         let th = null; if (talk === true) try { th = JSON.parse(localStorage.getItem('st-talk-theme') || 'null'); } catch (e) {}
         box.style.background = talk === true ? ((th && th.colors && th.colors.bg) || '#fff') : '';
-        box.innerHTML = '<iframe src="category/minjung/status/index.html?v=re66' + (talk === true ? '#talk' : '') + '" title="Status"></iframe>';   // #talk = 대화창 바로
+        box.innerHTML = '<iframe src="category/minjung/status/index.html?v=re67' + (talk === true ? '#talk' : '') + '" title="Status"></iframe>';   // #talk = 대화창 바로
         document.body.appendChild(box);
         document.documentElement.classList.add('mj-status-open');
         // 대화도 메시지처럼: 키보드가 떠 있으면 Status 칸을 키보드 위 보이는 칸에 딱 맞춤 (입력칸이 키보드 뒤로 안 내려가게)
@@ -6534,8 +6534,22 @@ export function init() {
             const reg = await navigator.serviceWorker.getRegistration();
             const sub = reg && await reg.pushManager.getSubscription();
             sion.push = !!sub && Notification.permission === 'granted';
+            if (!sion.push) sionPushHeal(reg);   // 켜 둔 기기인데 알림 연결만 사라졌으면 (아이폰이 웹앱 저장소를 비웠을 때) 조용히 다시
         } catch (e) {}
         if (wins.sion && sion.push) renderWin('sion');
+    }
+    // 알림 저절로 다시 잇기: 알림 허용은 그대로인데 구독이 없으면 (내가 끈 기기(push_off)는 빼고) → 새로 구독해서 push.json 에 (끈 건 그대로 둠)
+    async function sionPushHeal(reg) {
+        try {
+            if (sion.pushHealing || Notification.permission !== 'granted' || localStorage.getItem('push_off') === '1' || !window.ghdb.hasToken()) return;   // 알림 허용은 기기 설정이라 저장소가 비워져도 남음 · 내가 끈 기기만 빼고
+            sion.pushHealing = true;
+            reg = reg || await navigator.serviceWorker.register('sw.js'); await navigator.serviceWorker.ready;
+            const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(VAPID_PUBLIC) });
+            const j = sub.toJSON(), row = { endpoint: j.endpoint, keys: j.keys, device: /iPhone|iPad/.test(navigator.userAgent) ? 'iOS' : /Android/.test(navigator.userAgent) ? 'Android' : 'PC', at: stamp() };
+            await repo.commit('김민정: 알림 켜기', {}, { [PUSH_FILE]: { fallback: { subs: [] }, mutate: d => { d.subs = (d.subs || []).filter(x => x.endpoint !== row.endpoint).concat([row]); return d; } } });
+            sion.push = true; if (wins.sion) renderWin('sion');
+        } catch (e) { console.warn('push heal', e); }
+        finally { sion.pushHealing = false; }
     }
     const keyBytes = b64 => { const s = atob((b64 + '='.repeat((4 - b64.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(s, c => c.charCodeAt(0)); };
     async function sionPushToggle() {
@@ -6551,7 +6565,7 @@ export function init() {
             if (cur && sion.push) {
                 if (!await mjConfirm('이 기기의 알림을 끌까요?', '끄기')) return;
                 const ep = cur.endpoint;
-                await cur.unsubscribe();
+                await cur.unsubscribe(); try { localStorage.setItem('push_off', '1'); } catch (e) {}
                 sion.push = false; renderWin('sion');
                 await repo.commit('김민정: 알림 끄기', {}, { [PUSH_FILE]: { fallback: { subs: [] }, mutate: d => { d.subs = (d.subs || []).filter(x => x.endpoint !== ep); return d; } } });
                 return toast('알림을 껐어요');
@@ -6561,7 +6575,7 @@ export function init() {
             const j = sub.toJSON();
             const row = { endpoint: j.endpoint, keys: j.keys, device: /iPhone|iPad/.test(navigator.userAgent) ? 'iOS' : /Android/.test(navigator.userAgent) ? 'Android' : 'PC', at: stamp() };
             await repo.commit('김민정: 알림 켜기', {}, { [PUSH_FILE]: { fallback: { subs: [] }, mutate: d => { d.subs = (d.subs || []).filter(x => x.endpoint !== row.endpoint).concat([row]); return d; } } });
-            sion.push = true; renderWin('sion');
+            sion.push = true; renderWin('sion'); try { localStorage.removeItem('push_off'); } catch (e) {}   // 저절로 끊기면 다시 잇게
             toast('알림을 켰어요 ♡');
         } catch (e) {
             console.error(e);
