@@ -486,7 +486,7 @@ html.theme-dark #page-veil:not(.pink) .bun-row svg .e { fill: #e8e8e8; }
 #page-veil .bun-row > * { opacity: 0; }
 /* 메시지: 카톡 로딩처럼 노란 바탕 + TALK 말풍선 */
 #page-veil .kt-logo { display: none; }
-#page-veil.talk { background: #f6e24b; }
+#page-veil.talk { background: #fff linear-gradient(#fff 0 env(safe-area-inset-top, 0px), #f6e24b 0) no-repeat; }   /* 위 상태바 자리만 흰색 → 아이폰 사파리가 상태바를 노랗게 물들이지 않게 */
 #page-veil.talk .bun-row { display: none; }
 #page-veil.talk .kt-logo { display: block; position: absolute; left: 50%; top: 48.55%; width: 99px; transform: translate(-50%, -50%); }   /* 진짜 카톡 시작 화면과 같은 자리 · 크기 */
 #page-veil.talk .kt-logo img { display: block; width: 100%; height: auto; }

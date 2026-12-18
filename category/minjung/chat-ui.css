@@ -271,7 +271,7 @@ html.talk-only .hm-talk :is(.st-talk-find, .st-talk-selbar) .st-btn { height: 32
     --ci-send: var(--kk-send, var(--kt-sbtn, #f3b3c5)); --ci-send-fg: var(--kk-send-fg, var(--kt-sbtn-fg, #2e282c));
     flex: none; display: flex; align-items: center; gap: 0; margin: 0 10px calc(10px + env(safe-area-inset-bottom)); padding: 6px;
     position: relative; z-index: 3; border: 1px solid color-mix(in srgb, var(--ci-fg) 9%, transparent); border-radius: 26px;
-    background: color-mix(in srgb, var(--ci-bg) 72%, transparent); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
+    background: color-mix(in srgb, var(--ci-bg) 88%, transparent); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%);
     box-shadow: 0 6px 22px rgba(0, 0, 0, .08), inset 0 1px 0 rgba(255, 255, 255, .45); }   /* 유리: 대화가 밑으로 흐리게 비침 (진짜 카톡처럼) */
 /* 대화 목록을 입력창 밑까지 늘림 → 유리 너머로 지나감 (답장 줄 · 이모티콘 미리보기도 위에 뜸) */
 .mj-win-sion .sn-chat, .hm-talk .st-talk-list { margin-bottom: -58px; padding-bottom: 66px; }
