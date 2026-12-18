@@ -2,6 +2,7 @@
 // 사용: node .claude/preview/preview.js <해시> [옵션]
 //   --click "<셀렉터>"   열고 나서 누를 것 (여러 번 가능, 순서대로)
 //   --scroll <px>        누른 뒤 이만큼 내려서
+//   --type <셀렉터> <글>  입력칸에 글 넣기 (input 이벤트) · --enter <셀렉터> 엔터 (--click 과 순서대로)
 //   --see <셀렉터>       그 요소가 보이게 스크롤 (안쪽 스크롤 칸 · iframe 도)
 //   --shot               스크린샷 저장 (경로 출력) · 없으면 숫자 검사만
 //   --pc                 PC 크기 (기본은 iPhone 13)
@@ -11,7 +12,7 @@ const path = require('path'), fs = require('fs'), os = require('os'), http = req
 const ROOT = path.resolve(__dirname, '../..'), CACHE = path.join(os.tmpdir(), 'white-preview');
 const a = process.argv.slice(2), hash = (a[0] || 'home').replace(/^#/, '');
 const opt = (k) => { const i = a.indexOf(k); return i < 0 ? null : a[i + 1]; };
-const clicks = a.flatMap((x, i) => x === '--click' ? [a[i + 1]] : []);
+const clicks = a.flatMap((x, i) => x === '--click' ? [a[i + 1]] : x === '--type' ? ['\u0001' + a[i + 1] + '\u0001' + a[i + 2]] : x === '--enter' ? ['\u0002' + a[i + 1]] : []);   // 순서대로 (누르기 · 글 넣기 · 엔터)
 // 바깥 CDN 이 막혀 있어서 jquery · supabase 는 npm 에서 한 번 받아 둠
 const nm = path.join(CACHE, 'node_modules');
 if (!fs.existsSync(path.join(nm, 'jquery'))) { fs.mkdirSync(CACHE, { recursive: true }); execSync('npm i -s --prefix ' + CACHE + ' jquery @supabase/supabase-js', { stdio: 'ignore' }); }
@@ -44,7 +45,7 @@ const srv = http.createServer((q, r) => {
     await p.route(/api\.github\.com/, r => r.fulfill({ status: 404, body: '' }));
     p.on('pageerror', e => errs.push(e.message));
     await p.goto(`http://localhost:${port}/#${hash}`); await p.waitForTimeout(3000);
-    for (const s of clicks) { await p.evaluate(s => { const q = d => { const e = d.querySelector(s); if (e) return e; for (const f of d.querySelectorAll('iframe')) { try { const x = f.contentDocument && q(f.contentDocument); if (x) return x; } catch (er) {} } return null; }; const e = q(document); e ? e.click() : console.log('no ' + s); }, s); await p.waitForTimeout(1500); }   // iframe(대화) 안도 찾음
+    for (const s0 of clicks) { await p.evaluate(s0 => { const [m, s, t] = s0[0] === '\u0001' ? ['t', ...s0.slice(1).split('\u0001')] : s0[0] === '\u0002' ? ['k', s0.slice(1)] : ['c', s0]; const q = d => { const e = d.querySelector(s); if (e) return e; for (const f of d.querySelectorAll('iframe')) { try { const x = f.contentDocument && q(f.contentDocument); if (x) return x; } catch (er) {} } return null; }; const e = q(document); if (!e) return console.log('no ' + s); const W = e.ownerDocument.defaultView; if (m === 't') { e.focus(); e.value = t; e.dispatchEvent(new W.Event('input', { bubbles: true })); } else if (m === 'k') e.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); else e.click(); }, s0); await p.waitForTimeout(1500); }   // iframe(대화) 안도 찾음
     if (opt('--see')) await p.evaluate(s => { const q = d => { const e = d.querySelector(s); if (e) return e; for (const f of d.querySelectorAll('iframe')) { try { const x = f.contentDocument && q(f.contentDocument); if (x) return x; } catch (er) {} } return null; }; const e = q(document); e && e.scrollIntoView({ block: 'center' }); }, opt('--see')).then(() => p.waitForTimeout(400));   // --see 셀렉터 = 그 요소가 보이게 스크롤
     if (opt('--scroll')) { await p.evaluate(y => scrollTo(0, +y), opt('--scroll')); await p.waitForTimeout(400); }
     const r = await p.evaluate(() => {

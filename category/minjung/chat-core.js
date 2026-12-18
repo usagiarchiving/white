@@ -165,6 +165,38 @@
         setTimeout(() => { const el = go(); if (!el) { if (miss) miss(); return; } flash(el); setTimeout(go, 400); }, 60);   // 맨 아래 붙잡기가 먼저 끝난 뒤
     }
 
+    /* ---------------- 찾기 (카톡처럼): 대화는 전부 그대로 · 찾은 말에 표시 · ↑ 이전 · ↓ 다음 · 닫으면 그 자리 ----------------
+       S = 각 화면이 들고 있는 상태 { key, ids, i, go } · 찾기 칸 옆 <span class="ch-seek"></span> 에 '3/12 ↑ ↓' */
+    const SEEK_UP = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>';
+    const SEEK_DN = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+    function seek(S, list, o) {   // o = find() 와 같은 것 { q, who, txt } → S.ids (오래된 → 최근) · 검색어가 바뀌면 가장 최근 것 (날짜면 그날 첫 말)
+        const q = String(o.q || '').trim(), key = q.toLowerCase() + '|' + (o.who || '');
+        const ids = q || o.who ? find(list, Object.assign({}, o, { q })).map(r => r.id) : [];
+        if (key !== S.key) { S.key = key; S.i = ids.length ? (dateQ(q.toLowerCase()) ? 0 : ids.length - 1) : -1; S.go = S.i >= 0; }
+        else if (S.ids && S.i >= 0 && S.ids[S.i] !== ids[S.i]) { const k = ids.indexOf(S.ids[S.i]); S.i = k >= 0 ? k : Math.min(S.i, ids.length - 1); }   // 새 말이 와도 보던 것 그대로
+        S.ids = ids;
+        return S;
+    }
+    const seekCur = S => (S && S.ids && S.i >= 0 && S.ids[S.i]) || null;
+    function seekMove(S, d) { const n = (S.i == null ? -1 : S.i) + d; if (!S.ids || n < 0 || n >= S.ids.length) return false; S.i = n; S.go = true; return true; }
+    function seekReset(S) { S.key = null; S.ids = []; S.i = -1; S.go = false; }
+    // 그린 뒤: 지금 것에 표시 (.ch-hit) · 처음/↑↓ 때만 가운데로 (그림이 늦게 떠서 밀리면 한 번 더) · 찾기 칸 옆 숫자 · 화살표
+    function seekShow(list, S, attr, bar, on) {
+        if (!list) return null;
+        list.querySelectorAll('.ch-hit').forEach(x => x.classList.remove('ch-hit'));
+        const id = on === false ? null : seekCur(S), n = (S.ids || []).length;
+        if (bar) bar.innerHTML = on === false || !S.key || S.key === '|' ? '' : `<b>${n ? (S.i + 1) + '/' + n : '0'}</b><button type="button" data-chseek="-1" aria-label="이전 (위)"${S.i > 0 ? '' : ' disabled'}>${SEEK_UP}</button><button type="button" data-chseek="1" aria-label="다음 (아래)"${S.i >= 0 && S.i < n - 1 ? '' : ' disabled'}>${SEEK_DN}</button>`;
+        if (!id) return null;
+        const els = list.querySelectorAll(`[${attr}="${CSS.escape(id)}"]`); els.forEach(x => x.classList.add('ch-hit'));
+        const el = els[0]; if (!el) return null;
+        if (S.go) {
+            S.go = false;
+            const go = () => { const c = list.querySelector(`[${attr}="${CSS.escape(id)}"]`); if (c && seekCur(S) === id) c.scrollIntoView({ block: 'center' }); };
+            go(); flash(el); setTimeout(go, 350); setTimeout(go, 900);
+        }
+        return el;
+    }
+
     /* ---------------- 메뉴 (말풍선 두 번 누르기 · ☰) — 같은 모양 · 같은 순서 ---------------- */
     const SVG = p => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
     const ICON = {
@@ -395,7 +427,7 @@
         OOC_RE, noOoc, dateQ, find, mark,
         REACT_DEF, mine, setReact, emoImg, firstEmo, pill,
         quoteOf, lastMine, editCmd, moveAt, josa, cardSys, cardWhat, voteSys, dupes,
-        morph, kbHold, kbBack, copy, flash, stagger, pop, goAsk, goClear, goTo,
+        morph, kbHold, kbBack, copy, flash, stagger, pop, goAsk, goClear, goTo, seek, seekCur, seekMove, seekReset, seekShow,
         ICON, headItems, bubbleItems, menu, closeMenu, menuOpen
     };
 })();
