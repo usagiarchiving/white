@@ -11,6 +11,7 @@
     var CACHE = 'site_settings';
     var ICON_DIR = 'data/images/appicons/';
     var DEFAULT_ICON = 'https://i.ibb.co/tTdNpX19/IMG-2904.jpg';
+    var BOARD = 'category/board/?b=';   // 글 · 갤러리 카테고리 (bang 엔진 · 카테고리 편집 #cats 에서 만듦) — 한 화면을 같이 씀
     var BASE = CATEGORIES.map(function (c) { return Object.assign({}, c); });   // index.html 기본값
     var cfg = null;
 
@@ -27,7 +28,9 @@
         var list = [], left = {};
         BASE.forEach(function (b) { left[b.hash] = b; });
         if (cfg) cfg.categories.forEach(function (x) {
-            var b = left[x.hash]; if (!b) return;
+            var b = left[x.hash];
+            if (!b && x.board) { list.push({ hash: x.hash, name: x.name || x.hash, path: BOARD + encodeURIComponent(x.hash), active: x.active !== false, board: true, photo: !!x.photo, icon: x.icon || '', app: x.app || '' }); return; }
+            if (!b) return;
             list.push(Object.assign({}, b, { name: x.name || b.name, active: x.hash === 'home' ? true : (typeof x.active === 'boolean' ? x.active : b.active), icon: x.icon || '', app: x.app || '' }));
             delete left[x.hash];
         });
@@ -40,6 +43,7 @@
             }
             list.splice(at, 0, Object.assign({}, b));
         });
+        list.push({ hash: 'cats', name: '카테고리 편집', path: BOARD + 'cats', active: true, hidden: true });   // 메뉴엔 안 보임 (사이드 도구 · 설정에서 들어감)
         CATEGORIES.length = 0;
         list.forEach(function (x) { CATEGORIES.push(x); });
         window.SITE_START = (cfg && cfg.start) || 'home';
@@ -99,10 +103,10 @@
             st = {
                 tab: tab === 'design' ? 'design' : 'cate',
                 start: window.SITE_START || 'home',
-                rows: CATEGORIES.filter(function (c, i) { return ok[i]; }).map(function (c) {
-                    return { hash: c.hash, def: (BASE.find(function (b) { return b.hash === c.hash; }) || c).name, name: c.name, active: c.active, icon: c.icon || '', app: c.app || '', file: null, preview: '' };
+                rows: CATEGORIES.filter(function (c, i) { return ok[i] && !c.hidden; }).map(function (c) {
+                    return { hash: c.hash, def: (BASE.find(function (b) { return b.hash === c.hash; }) || c).name, name: c.name, active: c.active, icon: c.icon || '', app: c.app || '', file: null, preview: '', board: !!c.board, photo: !!c.photo };
                 }),
-                hidden: CATEGORIES.filter(function (c, i) { return !ok[i]; }).map(function (c) { return c.hash; })
+                hidden: CATEGORIES.filter(function (c, i) { return !ok[i] && !c.hidden; }).map(function (c) { return c.hash; })
             };
             render();
         });
@@ -148,13 +152,13 @@
         bg.querySelectorAll('.dz-only').forEach(function (b) { b.hidden = st.tab !== 'design'; });
         var pane = bg.querySelector('[data-pane=cate]'), list = pane.querySelector('.ss-list'), top = list ? list.scrollTop : 0;
         var actives = st.rows.filter(function (r) { return r.active; });
-        pane.innerHTML =
+        pane.innerHTML =   // 카테고리(순서 · 이름 · 숨김 · 홈 화면 사진/이름 · 새 글/갤러리 카테고리)는 bang 과 같은 편집 화면 하나로 (bang 엔진 #cats)
                 '<div class="ss-sec">카테고리</div>' +
-                '<p class="ss-hint">순서 · 메뉴 이름 · 메뉴에 보이기 · 홈 화면 사진과 이름. 사진을 누르면 바꿀 수 있어요.<br>홈 화면에 추가하면 <b>그때 보고 있는 카테고리</b>의 사진과 이름으로 추가돼요.</p>' +
-                '<div class="ss-list">' + st.rows.map(function (r, i) { return rowHtml(r, i, st.rows.length); }).join('') + '</div>' +
+                '<p class="ss-hint">순서 · 메뉴 이름 · 숨기기 · 카테고리마다 홈 화면 사진과 이름 · 글/갤러리 카테고리 추가는 <b>카테고리 편집</b>에서 해요 (bang 과 같은 화면).<br>홈 화면에 추가하면 <b>그때 보고 있는 카테고리</b>의 사진과 이름으로 추가돼요.</p>' +
+                '<button type="button" class="ss-btn ss-catgo" data-act="cats-go" style="display:block;margin:6px 0 16px">카테고리 편집 열기</button>' +
                 '<div class="ss-sec">처음 열 화면</div>' +
                 '<select class="ss-select" data-f="start">' + actives.map(function (r) { return '<option value="' + r.hash + '"' + (r.hash === st.start ? ' selected' : '') + '>' + esc(r.name || r.def) + '</option>'; }).join('') + '</select>';
-        pane.querySelector('.ss-list').scrollTop = top;
+
     }
     function bind(bg) {
         bg.addEventListener('click', function (e) {
@@ -163,6 +167,7 @@
             var row = b.closest('.ss-row'), i = row ? Number(row.dataset.i) : -1, act = b.dataset.act;
             if (act === 'close') return close();
             if (act === 'save') return save();
+            if (act === 'cats-go') { close(); location.hash = 'cats'; return; }
             if (act === 'tab') { st.tab = b.dataset.v; return render(); }
             if (act === 'dz-reset') return window.siteDesign && window.siteDesign.reset(bg.querySelector('[data-pane=design]'));
             if (act === 'up' || act === 'down') {
@@ -274,7 +279,8 @@
                 version: 1, start: st.start,
                 categories: st.rows.map(function (r) {
                     var o = { hash: r.hash, active: r.hash === 'home' ? true : r.active };
-                    if (r.name.trim() && r.name.trim() !== r.def) o.name = r.name.trim();
+                    if (r.board) { o.board = true; if (r.photo) o.photo = true; o.name = r.name.trim() || r.def; }   // 글 · 갤러리 카테고리
+                    else if (r.name.trim() && r.name.trim() !== r.def) o.name = r.name.trim();
                     if (r.icon) o.icon = r.icon;
                     if (r.app.trim()) o.app = r.app.trim();
                     return o;
@@ -310,5 +316,36 @@
         (window.vault ? window.vault.ready : Promise.resolve()).then(load);   // 잠금을 푼 뒤에
     });
 
-    window.siteSettings = { open: open, identity: identity, showGear: showGear, reload: load };
+    // 카테고리 편집(#cats · bang 엔진과 같은 화면)에서 저장: 순서 · 이름 · 보임 + 글 · 갤러리 카테고리 + 홈 화면(웹앱) 사진 · 이름
+    //   rows[].icon (지금 사진 · '' = 기본) · app (홈 화면 이름) · iconBytes (새로 고른 사진 → 여기서 올림 · 폰이 직접 받아 가서 암호화 안 함)
+    function setCats(rows) {
+        var prev = {}; (cfg && cfg.categories || []).forEach(function (c) { prev[c.hash] = c; });
+        var repo = window.ghdb.repo(), files = {}, ups = rows.filter(function (r) { return r.iconBytes; });
+        return Promise.all(ups.map(function (r) { return repo.putBlob(r.iconBytes, null, true); })).then(function (shas) {
+        ups.forEach(function (r, k) { var p = ICON_DIR + r.hash + '-' + Date.now().toString(36) + '.jpg'; files[p] = shas[k]; r.icon = p; });
+        rows.forEach(function (r) { var o = prev[r.hash] && prev[r.hash].icon; if (o && r.icon != null && o !== r.icon && o.indexOf(ICON_DIR) === 0) files[o] = null; });
+        var cats = rows.map(function (r) {
+            var o = { hash: r.hash, active: r.hash === 'home' ? true : r.active !== false }, b = BASE.find(function (x) { return x.hash === r.hash; }), p = prev[r.hash];
+            if (r.board) { o.board = true; o.name = r.name; if (r.photo) o.photo = true; }
+            else if (r.name && (!b || r.name !== b.name)) o.name = r.name;
+            var ic = r.icon != null ? r.icon : p && p.icon, ap = r.app != null ? r.app : p && p.app;
+            if (ic) o.icon = ic;
+            if (ap) o.app = ap;
+            return o;
+        });
+        (cfg && cfg.categories || []).forEach(function (c) { if (!c.board && !cats.some(function (x) { return x.hash === c.hash; })) cats.push(c); });
+        var j = {}; j[FILE] = { fallback: {}, mutate: function (cur) {
+            var out = Object.assign({}, cur && typeof cur === 'object' ? cur : {}, { version: 1, start: (cfg && cfg.start) || 'home', categories: cats });
+            out.updated_at = new Date().toISOString(); return out;
+        } };
+        return repo.commit('설정: 카테고리', files, j).then(function (res) {
+            var c = (res && res[FILE]) || { start: (cfg && cfg.start) || 'home', categories: cats };
+            cfg = c; writeCache(c); apply(c);
+            if (window.renderMenu) window.renderMenu();
+            identity(current());
+        });
+        });
+    }
+
+    window.siteSettings = { open: open, identity: identity, showGear: showGear, reload: load, setCats: setCats, defIcon: DEFAULT_ICON };
 })();

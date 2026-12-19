@@ -343,9 +343,10 @@ function setTab(t) {
 
 function render() {
     if (!main || !main.isConnected) return;
-    if (st.tab === 'mj') { main.innerHTML = mjView(); return; }
+    if (st.tab === 'mj') { main.innerHTML = mjView(); tool.paint(); return; }
     if (st.day && D.ready && !D.days[st.day]) st.day = null;
     main.innerHTML = st.day ? dayView(st.day) : st.tag ? tagView() : st.q ? searchView() : listView();
+    tool.paint();   // 형광펜 다시 칠하기 · 툴바 보이기
 }
 function remember() { try { st.day ? sessionStorage.setItem('sl_day', st.day) : sessionStorage.removeItem('sl_day'); } catch (e) {} }
 
@@ -366,6 +367,8 @@ function back() {
     const y = st.y; requestAnimationFrame(() => { scroller().scrollTop = y; });
 }
 
+import * as tool from './sltool.js?v=1';
+
 export async function init() {
     root = document.getElementById('sl'); main = document.getElementById('sl-main');
     if (!root) return;
@@ -375,6 +378,8 @@ export async function init() {
         document.head.appendChild(sc);
     } else if (window.PlusSheet) window.PlusSheet.css(document);
     root.querySelector('.sl-tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab); });
+    tool.mount({ root, main, day: () => st.tab === 'log' && D.ready && D.days[st.day] ? st.day : '', rerender: render, open: openDay,
+        top: () => scroller().scrollTo({ top: 0, behavior: 'smooth' }) });
     setTab(st.tab);
     main.addEventListener('click', e => {
         const m = e.target.closest('[data-mon]');
@@ -396,7 +401,7 @@ export async function init() {
     // 말풍선 꾹 → 반응
     let lp = null;
     main.addEventListener('pointerdown', e => {
-        const b = e.target.closest('[data-ri]'); if (!b) return;
+        const b = e.target.closest('[data-ri]'); if (!b || tool.penOn()) return;   // 펜 모드면 꾹 = 글자 고르기
         const x0 = e.clientX, y0 = e.clientY;
         lp = { t: setTimeout(() => {
             lp = null;

@@ -1593,8 +1593,9 @@ export function init() {
                     });
                     break;
                 }
-                case 'bg-dgcp': { const d = (sion.data.days || {})[v]; if (d) navigator.clipboard.writeText(d.text || '').then(() => toast('복사했어요'), () => mjAlert('복사하지 못했어요')); break; }
-                case 'bg-dgall': { const D = sion.data.days || {}, t = Object.keys(D).sort().slice(-7).map(k => D[k].text || '').join('\n'); navigator.clipboard.writeText(t).then(() => toast('최근 7일을 복사했어요'), () => mjAlert('복사하지 못했어요')); break; }
+                case 'bg-dgraw': dgRaw[v] = !dgRaw[v]; fresh(); break;
+                case 'bg-dgcp': { const d = (sion.data.days || {})[v], raw = d && d.final && dgRaw[v]; if (d) navigator.clipboard.writeText((raw ? d.text : d.final || d.text) || '').then(() => toast('복사했어요'), () => mjAlert('복사하지 못했어요')); break; }
+                case 'bg-dgall': { const D = sion.data.days || {}, t = Object.keys(D).sort().slice(-7).map(k => D[k].final || D[k].text || '').join('\n'); navigator.clipboard.writeText(t).then(() => toast('최근 7일을 복사했어요'), () => mjAlert('복사하지 못했어요')); break; }
                 case 'dl-open': st.dday = v; fresh(); break;
                 case 'dl-back': st.dday = null; fresh(); break;
                 case 'dl-del': dailyDelete(v); break;
@@ -4644,7 +4645,8 @@ export function init() {
         const digestHtml = `<div class="bg-group">하루 결산 (장기기억)</div>
             <div class="mj-btns"><button class="mj-btn ghost" data-act="bg-dg" data-v="${yday}"${dgBusy ? ' disabled' : ''}>${dgBusy ? '정리하는 중…' : '어제 결산 ' + (days[yday] ? '다시 만들기' : '지금 만들기')}</button>
                 ${dk.length ? '<button class="mj-btn ghost" data-act="bg-dgall">최근 7일 복사</button>' : ''}<span class="sp"></span></div>
-            ${dk.length ? dk.slice(0, 30).map(k => `<div class="bg-log" data-dk="${k}"><div class="d">${esc(k.replace(/-/g, '.'))} <button class="mj-link" data-act="bg-dgcp" data-v="${k}">복사</button> <button class="mj-link" data-act="bg-dg" data-v="${k}"${dgBusy ? ' disabled' : ''}>다시</button></div><div class="tx">${nl(days[k].text || '')}</div></div>`).join('')
+            ${dk.length ? dk.slice(0, 30).map(k => { const D = days[k], raw = !!(D.final && dgRaw[k]);   // 케덕 합친 최종본(final)이 있으면 그것 · 원본은 그대로 남아 있음 (letter.py mix_pass)
+                return `<div class="bg-log" data-dk="${k}"><div class="d">${esc(k.replace(/-/g, '.'))}${D.final ? ` <span class="bg-mix">${raw ? '원본' : '케덕 합침'}</span>` : ''} <button class="mj-link" data-act="bg-dgcp" data-v="${k}">복사</button> <button class="mj-link" data-act="bg-dg" data-v="${k}"${dgBusy || (D.final && !D.text) ? ' disabled' : ''}>다시</button>${D.final ? ` <button class="mj-link" data-act="bg-dgraw" data-v="${k}">${raw ? '최종본' : '원본'}</button>` : ''}</div><div class="tx">${nl(raw ? D.text || '(원본 없음 · 케덕 장면만)' : D.final || D.text || '')}</div></div>`; }).join('')
                 : empty('아직 하루 결산이 없어요.<br>내일 새벽부터 매일 쌓여요. 지금 어제 것을 만들어 봐도 돼요.')}`;
         // 사건 연표: 하루 결산에서 뽑은 그날 사건 0~3줄 · ★ = 큰 일정(오래 기억 · 시온이 정하거나 내가 고정) · 지난달은 몇 줄로 접힘
         const tl = (sion.data.timeline || []).map((x, i) => Object.assign({ _i: i }, x)).filter(x => x.t).reverse(), mo = sion.data.months || {};
@@ -4807,8 +4809,32 @@ export function init() {
             ${REC_ITEMS.map(([g, items]) => `<div class="bg-group">${esc(g)}</div><div class="rec-list">${items.map(([k, l, sub, now]) => { const cur = recLv(st, k, !!now);
                 return `<div class="rec-row"><div class="rec-name"><b>${esc(l)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>
                     <div class="rec-seg" role="radiogroup" aria-label="${esc(l)}">${REC_LV.map(([lv, ll]) => `<button type="button" role="radio" aria-checked="${cur === lv}" class="${cur === lv ? 'on' : ''}" data-act="rec-lv" data-v="${k}:${lv}">${ll}</button>`).join('')}</div></div>`; }).join('')}</div>`).join('')}
-            <p class="rec-foot">바로: 오늘 남긴 기록만 알려요 (일정 · D-day 는 날짜 상관없이). 아이폰 캘린더 · ATracker 는 동기화될 때 (15분마다) 알려요.</p>`;
+            <p class="rec-foot">바로: 오늘 남긴 기록만 알려요 (일정 · D-day 는 날짜 상관없이). 아이폰 캘린더 · ATracker 는 동기화될 때 (15분마다) 알려요.</p>` + REC_MAP;
     }
+    // 시온 기억 지도 (letter.py memory() · make_digest 와 같게 — 바꾸면 여기도)
+    const REC_MAP = `<details class="rec-map"><summary>시온 기억 지도 · 어디서 모이고 어디서 읽나</summary>
+        <div class="bg-group">말할 때 읽는 순서 (메시지 · 대화 · 편지 · 전화 다 같음)</div>
+        <ol>
+            <li><b>정리된 기억</b> (Memory 맨 위 칸) — 하루 결산이 생길 때마다 500자로 다시 씀 · 내가 고쳐도 됨 · 예전 것은 Log</li>
+            <li><b>케덕에서 골라 넣은 것</b> (케덕 백업 화면 → 시온 기억에 넣기 · 저장 letters.json cave_mem)
+                <ul><li>메모리 칸 · 고른 부분: 글 그대로 늘 붙음 (최근 것부터 6000자)</li>
+                <li>이 턴 기억에 넣기: <u>제목 · 메모 한 줄만 늘</u> 붙고, 대화에 떠올릴 단어나 그 날짜가 나오면 원문(minjung/caveduck/mem.json)을 많아야 2개 읽음</li>
+                <li>모은 글 상자: 기억 칸 = 순간 원문 · 대사 칸 = 말투 참고</li></ul></li>
+            <li><b>사건 연표</b> — 큰 일정 ★ (계속) · 지난 달들 (달마다 접은 몇 줄) · 요즘 사건</li>
+            <li><b>떠오른 날</b> — 대화에 나온 날짜 · 키워드에 맞는 옛날 하루 결산 (많아야 3일)</li>
+            <li><b>최근 하루 결산 3일</b> (자세히 · 케덕 합친 날은 최종본)</li>
+        </ol>
+        <div class="bg-group">하루 결산 재료 (새벽 · 민정이 잠든 뒤)</div>
+        <ul><li>메시지 · Status 옆에서 한 말 · 행동 · 통화 + 위 Record '바로'로 알린 기록</li>
+            <li>그날 김민정 · 다이어리 기록 (참고 · 비밀은 빠짐)</li>
+            <li><b>케덕 '이 턴 기억에 넣기'</b> 한 날은 결산 <u>최종본</u>이 따로 생김 (넣거나 빼면 바로 · 원본 결산은 그대로 남음 · 시온은 최종본을 읽음) — 겹치면 케덕 장면이 먼저 · 넣을 때 적은 지시사항은 그 장면 자리에 &lt;지시사항&gt; 그대로</li>
+            <li>최종본은 Memory 에서 꾹 → 고치기 (원본에서 부분 복붙해도 됨) · '원본' 버튼으로 원본 보기</li>
+            <li>지우거나 고친 줄은 다음 결산 때 결산 · 기억 · 연표에서 빠짐</li></ul>
+        <div class="bg-group">잠든 뒤에 만드는 것</div>
+        <ul><li>하루 결산 → 사건 연표 · 정리된 기억 → 시온의 민정 (한 단어 · 일기) → 밤 편지 (그날 결산 최종본을 읽고 · 이미 받았으면 안 씀)</li></ul>
+        <div class="bg-group">따로 늘 붙는 것</div>
+        <ul><li>Profile · Prompt · 세계관(기본 / 현대물) · 기념일 · Lore(대화에 키워드 나올 때)</li></ul>
+    </details>`;
     // BANG → etc.: 기억 정리 · 운세 번역 · 영수증 · 이모티콘 · 번역 · 하루 결산
     function bangEtcView(st) {
         return aiCatRows(st, ['etc', 'emo', 'tr', 'digest']) + `
@@ -5180,8 +5206,10 @@ export function init() {
         });
     }
     // Memory 의 하루 결산(days) · Log 의 지난 기억(memory_log) 하나 고치기 · 지우기 (저장소 최신본에서 같은 것을 찾아서)
+    const dgRaw = {};   // Memory 하루 결산: 케덕 합친 날 원본 보기 (날짜별)
     function bangLogRef(b) {
-        if (b.dataset.dk) { const k = b.dataset.dk, d = (sion.data.days || {})[k]; return d && { title: k.replace(/-/g, '.') + ' 하루 결산', text: d.text || '', find: c => (c.days || {})[k] || null, drop: c => { if (c.days) delete c.days[k]; } }; }
+        if (b.dataset.dk) { const k = b.dataset.dk, d = (sion.data.days || {})[k], fin = !!(d && d.final && !dgRaw[k]);   // 최종본이 보이면 최종본을 고침 (원본은 그대로)
+            return d && { title: k.replace(/-/g, '.') + (fin ? ' 결산 최종본' : ' 하루 결산'), key: fin ? 'final' : 'text', text: (fin ? d.final : d.text) || '', find: c => (c.days || {})[k] || null, drop: c => { if (c.days) delete c.days[k]; } }; }
         const o = (sion.data.memory_log || [])[+b.dataset.lg]; if (!o) return null;
         const same = x => x.upto === o.upto && x.summary === o.summary;
         return { title: '지난 기억 · ' + (o.upto || '').slice(5).replace('-', '.'), text: o.summary || '', find: c => (c.memory_log || []).find(same) || null, drop: c => { c.memory_log = (c.memory_log || []).filter(x => !same(x)); } };
@@ -5189,7 +5217,7 @@ export function init() {
     async function bangLogEdit(b) {
         const r = bangLogRef(b); if (!r || sionNeedToken()) return;
         const v = await mjEdit(r.title, r.text); if (v == null || v.trim() === r.text.trim()) return;
-        const key = b.dataset.dk ? 'text' : 'summary', at = stamp();
+        const key = r.key || 'summary', at = stamp();
         const set = c => { const x = r.find(c); if (x) { x[key] = v.trim(); x.edited = at; } };
         set(sion.data); renderWin('bang');
         sionCommit('시온 기억 고치기', set).then(() => toast('고쳤어요'), e => { mjAlert('저장하지 못했어요.\n' + (e.message || e)); loadSion(true); });

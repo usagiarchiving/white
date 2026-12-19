@@ -126,15 +126,16 @@
             { hash: 'playlist', name: 'Playlist', path: 'category/playlist.html', active: false },
             { hash: 'check',    name: 'Check',    path: 'category/check.html',    active: false }
         ];
+        window.CATEGORIES = CATEGORIES;   // 글 · 갤러리 화면(category/board/frame.html · bang 엔진)이 메뉴를 읽고 고침
     </script>
 
     <!-- 같이 하기 · 혼자 하기 타이머: 사이트 전체에 하나 (카테고리를 옮겨도 그대로) -->
     <script src="category/minjung/status/sess-bar.js?v=7"></script>
-    <script src="site-settings.js?v=6"></script>
+    <script src="site-settings.js?v=8"></script>
     <script src="site-edit.js?v=1"></script>
     <script src="lightbox.js?v=4"></script>
     <script src="site-noti.js?v=2"></script>
     <script src="site-bgm.js?v=16"></script>
-    <script src="script.js?v=38"></script>
+    <script src="script.js?v=39"></script>
 </body>
 </html>

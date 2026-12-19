@@ -115,11 +115,11 @@ function renderMenu() {
     menuContainer.empty();
     const cur = (location.hash.replace('#', '') || window.SITE_START || 'home');
     CATEGORIES.forEach(cat => {
-        if (!cat.active) return;
+        if (!cat.active || cat.hidden) return;
         const a = $('<a class="cate-item">').attr('href', '#' + cat.hash).attr('data-hash', cat.hash)
-            .html('<span class="ci">' + (CAT_ICON[cat.hash] || CAT_ICON.dot) + '</span><span class="cl"></span><span class="cn"></span>');
+            .html('<span class="ci">' + (CAT_ICON[cat.hash] || (cat.board ? (cat.photo ? CAT_ICON.capture : CAT_ICON.memo) : CAT_ICON.dot)) + '</span><span class="cl"></span><span class="cn"></span>');
         a.find('.cl').text(cat.name);
-        if (cat.hash === cur) a.addClass('on').attr('aria-current', 'page');
+        if (cat.hash === cur.split('/')[0]) a.addClass('on').attr('aria-current', 'page');
         // 메뉴 클릭 시 페이지 로드와 동시에 주소창의 hash(#)도 함께 변경
         a.on('click', () => { closeSide(); loadPageByHash(cat.hash); return false; });
         menuContainer.append($('<li>').append(a));
@@ -139,7 +139,7 @@ function renderSideTools() {
     const box = document.getElementById('side-tools'); if (!box) return;
     const editing = window.siteEdit && window.siteEdit.isOn();
     const btn = (act, ic, label, on) => '<li><button type="button" class="tool-btn' + (on ? ' on' : '') + '" data-tool="' + act + '" title="' + label + '" aria-label="' + label + '"' + (act === 'edit' ? ' aria-pressed="' + (on ? 'true' : 'false') + '"' : '') + '>' + CAT_ICON[ic] + '</button></li>';
-    box.innerHTML = '<li><button type="button" class="tool-btn noti-btn" data-tool="noti" title="알림" aria-label="알림">' + CAT_ICON.bell + '<i class="nb-dot" hidden></i></button></li>' + '<li><button type="button" class="tool-btn bgm-btn" data-tool="bgm" title="브금" aria-label="브금">' + CAT_ICON.music + '</button></li>' + btn('edit', 'edit', editing ? '편집 끝내기' : '글 · 사진 편집', editing) + btn('design', 'design', '디자인 · 포인트 색') + btn('settings', 'gear', '카테고리 관리');
+    box.innerHTML = '<li><button type="button" class="tool-btn noti-btn" data-tool="noti" title="알림" aria-label="알림">' + CAT_ICON.bell + '<i class="nb-dot" hidden></i></button></li>' + '<li><button type="button" class="tool-btn bgm-btn" data-tool="bgm" title="브금" aria-label="브금">' + CAT_ICON.music + '</button></li>' + btn('edit', 'edit', editing ? '편집 끝내기' : '글 · 사진 편집', editing) + btn('design', 'design', '디자인 · 포인트 색') + btn('cats', 'memo', '카테고리 편집 (글 · 갤러리 추가)') + btn('settings', 'gear', '카테고리 관리');
     if (window.siteNoti) window.siteNoti.refresh();
     if (window.siteBgm) window.siteBgm.redraw();
 }
@@ -152,10 +152,17 @@ $(document).on('click', '#side-tools [data-tool]', function () {
     if (t === 'edit' && window.siteEdit) window.siteEdit.toggle();
     if (t === 'design' && window.siteSettings) window.siteSettings.open('design');
     if (t === 'settings' && window.siteSettings) window.siteSettings.open('cate');
+    if (t === 'cats') loadPageByHash('cats');   // bang 과 같은 카테고리 편집 (category/board · 순서 · 이름 · 숨김 · 글/갤러리 카테고리)
 });
 
 // 주소창의 해시(#)를 분석해서 맞는 페이지를 찾아 대령하는 함수
 // 주소는 #카테고리 그대로 (예쁘게). ?c=카테고리 로 들어와도 그 카테고리로 열고, 주소는 #카테고리로 정리
+// 주소의 카테고리 찾기: 글 · 갤러리 카테고리는 #카테고리/글주소 처럼 뒤에 더 붙음 (bang 엔진 화면 안 주소)
+function catOf(h) {
+    if (typeof CATEGORIES === 'undefined') return null;
+    return CATEGORIES.find(cat => cat.hash === h && cat.active) || CATEGORIES.find(cat => cat.board && cat.active && cat.hash === String(h).split('/')[0]) || null;
+}
+window.catOf = catOf;
 function setCatUrl(hash) {
     if (!location.search.includes('c=')) return;
     history.replaceState(history.state, '', location.pathname + (hash ? '#' + hash : ''));
@@ -169,13 +176,13 @@ function initPageLoad() {
     if (start) targetPage = start.path;
 
     if (currentHash && typeof CATEGORIES !== 'undefined') {
-        const matched = CATEGORIES.find(cat => cat.hash === (isFriendReq(currentHash) ? 'insta' : currentHash) && cat.active);
+        const matched = catOf(isFriendReq(currentHash) ? 'insta' : currentHash);
         if (matched) {
             targetPage = matched.path;
         }
     }
     const cur = typeof CATEGORIES !== 'undefined' && CATEGORIES.find(cat => cat.path === targetPage);
-    if (cur && !isFriendReq(currentHash)) setCatUrl(cur.hash);
+    if (cur && !isFriendReq(currentHash) && !cur.board) setCatUrl(cur.hash);
     loadPage(targetPage);
 }
 
@@ -227,7 +234,7 @@ window.addEventListener('hashchange', function () {
 window.addEventListener('popstate', function () {
     if (typeof CATEGORIES === 'undefined') return;
     const h = location.hash.replace('#', '') || 'home';
-    const m = CATEGORIES.find(cat => cat.hash === h);
+    const m = catOf(h);
     if (m && m.path !== curPage) loadPage(m.path);
 });
 

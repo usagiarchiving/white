@@ -1,0 +1,24 @@
+<!-- 글 · 갤러리 카테고리 (#카테고리 · #cats 카테고리 편집): bang 엔진 화면을 그대로 (frame.html) — bang 하나 고치면 여기도 같이 -->
+<style>
+    #board-fr { position: fixed; left: 0; right: 0; bottom: 0; top: var(--hdr-h, 56px); width: 100%; height: calc(100% - var(--hdr-h, 56px)); border: 0; background: var(--back-color, #fff); z-index: 1; }
+</style>
+<iframe id="board-fr" title="글 · 갤러리" allow="clipboard-read; clipboard-write"></iframe>
+<script>
+(function () {
+    var fr = document.getElementById('board-fr');
+    var h = decodeURIComponent(location.hash.slice(1)) || 'cats';
+    var cat = window.catOf ? window.catOf(h) : null;
+    var bid = cat ? cat.hash : h.split('/')[0];
+    var route = bid === 'cats' ? 'cats' : (h.split('/')[0] === bid ? h : bid);
+    window.__pageHold = new Promise(function (ok) { fr.addEventListener('load', function () { setTimeout(ok, 400); }, { once: true }); setTimeout(ok, 6000); });
+    fr.src = 'category/board/frame.html?v=3#' + route;
+    // 화면 안에서 글을 열면 주소도 #카테고리/글주소 로 (새로고침 · 공유해도 그 글)
+    function onMsg(e) {
+        if (!fr.isConnected) return window.removeEventListener('message', onMsg);
+        if (e.source !== fr.contentWindow || !e.data || e.data.bang !== 'hash') return;
+        var nh = String(e.data.hash || ''), to = bid === 'cats' ? 'cats' : (nh.split('/')[0] === bid ? nh : bid);
+        if (decodeURIComponent(location.hash.slice(1)) !== to) history.replaceState(history.state, '', location.pathname + location.search + '#' + to);
+    }
+    window.addEventListener('message', onMsg);
+})();
+</script>

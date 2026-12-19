@@ -1619,6 +1619,15 @@ button.kk-smile.on { background: rgba(127, 127, 127, .32); color: inherit; }
 .rec-seg button:not(:disabled):active { transform: scale(.95); }
 .rec-seg button:focus-visible { outline: 2px solid var(--mj-deep); outline-offset: 1px; }
 .rec-foot { margin: 14px 0 0; font-size: 11px; color: var(--mj-sub); line-height: 1.5; word-break: keep-all; }
+.rec-map { margin: 16px 0 0; padding: 10px 12px; border: 1px solid var(--mj-line); border-radius: 2px; background: var(--mj-card); font-size: 12px; line-height: 1.65; color: var(--mj-ink); word-break: keep-all; }
+.rec-map summary { cursor: pointer; font-weight: 700; list-style: none; }
+.rec-map summary::-webkit-details-marker { display: none; }
+.rec-map summary::after { content: ' +'; color: var(--mj-sub); }
+.rec-map[open] summary::after { content: ' −'; }
+.rec-map ol, .rec-map ul { margin: 4px 0 8px; padding-left: 18px; }
+.rec-map li { margin: 2px 0; }
+.rec-map li ul { margin: 2px 0; color: var(--mj-sub); }
+.bg-mix { display: inline-block; margin-left: 2px; padding: 0 6px; border-radius: 999px; background: var(--mj-line); color: var(--mj-ink); font-size: 10px; line-height: 16px; vertical-align: 1px; }
 
 /* AI 구동 멈춤 · 시작 (AI 탭 맨 아래 · 불러오기/내보내기 아래 오른쪽) */
 .bg-pause { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; margin: 12px 0 4px; padding: 12px 12px 12px 14px; border: 1px solid var(--mj-line); border-radius: 2px; background: var(--mj-card); color: var(--mj-ink); }
