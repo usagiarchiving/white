@@ -8,7 +8,7 @@
 (function () {
     var fr = document.getElementById('cave-fr'), CAVE = /^https:\/\/([a-z0-9-]+\.)?caveduck\.io$/, src = null;
     window.__pageHold = new Promise(function (ok) { fr.addEventListener('load', function () { setTimeout(ok, 400); }, { once: true }); setTimeout(ok, 6000); });
-    fr.src = 'category/board/frame.html?v=4&cave=1#' + (location.hash === '#view' ? 'view' : 'caveduck');   // #view = 사이드 도구 '보기 설정' (케덕 백업 · 글 기본 보기 같이)
+    fr.src = 'category/board/frame.html?v=5&cave=1#' + (location.hash === '#view' ? 'view' : 'caveduck');   // #view = 사이드 도구 '보기 설정' (케덕 백업 · 글 기본 보기 같이)
     // 북마클릿(케덕 창) ↔ 안쪽 화면: 받은 건 그대로 넘기고, 안쪽 답은 케덕 창으로
     function onMsg(e) {
         if (!fr.isConnected) return window.removeEventListener('message', onMsg);

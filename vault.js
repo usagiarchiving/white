@@ -10,7 +10,7 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
     var V = window.VaultCore;
     var root = document.documentElement;
     root.classList.add('vault-wait');
-    var SCOPE = new URL('./', location.href).pathname;       // sw.js 범위와 같음 (/white/)
+    var SCOPE = new URL('./', document.baseURI).pathname;   // sw.js 범위와 같음 (사이트 맨 위 /) · 글·케덕 화면(board/frame.html)도 <base> 로 같은 키
     var CFG_CACHE = 'vault_cfg';
     var KEEP = ['theme', 'gh_token'];                           // 잠글 때 남겨 두는 것 (나머지 기억은 지움)
     var MIN_LEN = 10;
