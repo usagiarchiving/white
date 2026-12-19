@@ -793,8 +793,7 @@ body.st-desk-on #gl, body.st-desk-on .stage { touch-action: none; }
 .hm-talk.tf-galmuri, .hm-talk.tf-galmuri :is(.st-talk-b, .st-talk-act, .st-talk-t, .st-talk-day, .st-nm, textarea, input, button, .st-talk-selbar, .st-talk-find span, .hm-sheet-h b, .st-talk-b.line b) { font-family: 'Galmuri11', sans-serif; }
 .hm-talk.tf-system, .hm-talk.tf-system :is(.st-talk-b, .st-talk-act, .st-talk-t, .st-talk-day, .st-nm, textarea, input, button, .st-talk-selbar, .st-talk-find span, .hm-sheet-h b, .st-talk-b.line b) { font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif; }
 .hm-talk.tf-mine, .hm-talk.tf-mine :is(.st-talk-b, .st-talk-act, .st-talk-t, .st-talk-day, .st-nm, textarea, input, button, .st-talk-selbar, .st-talk-find span, .hm-sheet-h b, .st-talk-b.line b) { font-family: 'STMine', 'Pretendard Variable', Pretendard, sans-serif; }
-.hm-talk.tz-s .st-talk-b { font-size: 12px; }
-.hm-talk.tz-l .st-talk-b { font-size: 15px; }
+.hm-talk.tz .st-talk-b, .st-tprev.tz .st-talk-b { font-size: var(--tz-fs) !important; }   /* 채팅방 설정 → 메시지 크기 */
 .hm-talk.no-act .st-talk-act { display: none; }
 
 /* 대화창 테마 (카톡 테마 파일을 넣었을 때) */

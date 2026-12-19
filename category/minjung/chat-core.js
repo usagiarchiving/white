@@ -327,6 +327,8 @@
        각 화면은 값과 '버튼에 붙일 속성'만 넘김 → 누르면 그 화면의 원래 핸들러가 받음 */
     const FONTS = [['pretendard', 'Pretendard'], ['system', '시스템'], ['galmuri', '갈무리'], ['mine', '내 글꼴']];
     const SIZES = [['s', '작게'], ['m', '보통'], ['l', '크게']];
+    // 메시지 글씨 크기 (px · 11~20) — o.fs 가 있으면 그것, 예전 s/m/l 은 12/기본/15.5 · 0 = 기본(13)
+    function fsPx(o) { o = o || {}; const n = +o.fs; if (n) return Math.max(11, Math.min(20, n)); return o.size === 's' ? 12 : o.size === 'l' ? 15.5 : 0; }
     const cSec = (t, note) => `<div class="ch-set-sec">${t}${note ? ` <em>· ${note}</em>` : ''}</div>`;
     const cCard = (h, cls) => `<div class="ch-card${cls ? ' ' + cls : ''}">${h}</div>`;
     const cSeg = opts => `<div class="ch-seg">${opts.map(([l, attr, on]) => `<button type="button" class="${on ? 'on' : ''}" aria-pressed="${!!on}" ${attr}>${esc(l)}</button>`).join('')}</div>`;
@@ -345,7 +347,7 @@
     /* o = {
          preview: 미리보기 HTML, dirty, busy, err, hint,
          models: AI 모델 고르기 HTML (메시지 · 통화 · 대화 모델 — 같은 함수),
-         font: { cur, a: k => 속성, file: 속성 | '', fileLabel },  size: { cur, a: k => 속성 },
+         font: { cur, a: k => 속성, file: 속성 | '', fileLabel },  size: { v: px, attr: 슬라이더 속성 },
          stk: { v, attr },
          who: { name, rename: 속성 | '', avatar: HTML, photo: [[이름, 속성]], showName: [on, 속성], showPic: [on, 속성] },
          theme: { name, sub, modes: [[이름, 속성, on]], file: 속성, fileLabel, reset: 속성 | '', presets: [[이름, 속성, on]] },
@@ -357,7 +359,8 @@
         if (o.models) h += cSec('AI 모델') + cCard(o.models, 'ch-models');
         h += cSec('글꼴') + cCard(cSeg(FONTS.map(([k, l]) => [l, o.font.a(k), o.font.cur === k]))
             + (o.font.cur === 'mine' && o.font.file ? cSeg([[o.font.fileLabel || '글꼴 파일 넣기 (.ttf · .otf · .woff)', o.font.file, false]]) : o.font.cur === 'mine' ? '' : '<small>‘내 글꼴’을 누르면 글꼴 파일(.ttf · .otf · .woff)을 넣을 수 있어요</small>'));
-        h += cSec('글씨 크기') + cCard(cSeg(SIZES.map(([k, l]) => [l, o.size.a(k), (o.size.cur || 'm') === k])));
+        const fv = o.size.v || 13;
+        h += cSec('메시지 크기') + cCard(`<label class="ch-range"><i>작게</i><input type="range" min="11" max="20" step="0.5" value="${fv}" aria-label="메시지 글씨 크기" ${o.size.attr}><i>크게</i><b>${fv}</b></label><small>말풍선 글씨 · 밀면 바로 보여요</small>`);
         h += cSec('이모티콘 크기') + cCard(`<label class="ch-range"><i>작게</i><input type="range" min="90" max="220" step="5" value="${o.stk.v}" aria-label="이모티콘 크기" ${o.stk.attr}><i>크게</i><b>${o.stk.v}</b></label><small>메시지 · 대화 같이 · 모든 기기</small>`);
         const w = o.who;
         h += cSec('대화 상대') + cCard(`<div class="ch-who"><span class="ch-av">${w.avatar || ''}</span><b>${esc(w.name)}</b>${w.rename ? cLink('이름 바꾸기', w.rename) : ''}</div>`
@@ -422,7 +425,7 @@
     })();
 
     window.ChatCore = {
-        inputBar, inputFit, holdSend, IN_ICON, settings, listEd, mvList, FONTS, SIZES,
+        inputBar, inputFit, holdSend, IN_ICON, settings, listEd, mvList, FONTS, SIZES, fsPx,
         esc, pad, parts, hm, day, dayKey, minKey, when,
         OOC_RE, noOoc, dateQ, find, mark,
         REACT_DEF, mine, setReact, emoImg, firstEmo, pill,

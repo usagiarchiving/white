@@ -1040,6 +1040,14 @@
     document.documentElement.style.setProperty('--stk-w', d.stk + 'px'); const b = e.target.parentNode.querySelector('b'); if (b) b.textContent = d.stk;
     const sv = document.querySelector('#stPop [data-tsave]'); if (sv) sv.disabled = false;
   });
+  // 채팅방 설정 → 메시지 크기: 밀면 미리보기에 바로 · 저장을 눌러야 저장
+  document.addEventListener('input', e => {
+    if (!e.target.matches || !e.target.matches('[data-tfs]') || !card || card.kind !== 'tset' || !card.draft) return;
+    const d = card.draft; d.opt = Object.assign({}, d.opt, { fs: +e.target.value }); delete d.opt.size; d.dirty = true;
+    const b = e.target.parentNode.querySelector('b'); if (b) b.textContent = e.target.value;
+    const pv = document.querySelector('#stCard .st-tprev'); if (pv) lookOn(pv, d.opt, effTheme(d.opt, d.theme));
+    const sv = document.querySelector('#stPop [data-tsave]'); if (sv) sv.disabled = false;
+  });
   function closeCard(saved) {
     if (card && card.kind === 'tset' && card.draft && card.draft.stk && !card.draft.stkDone) { let v = 150; try { v = (P && P.stkW && P.stkW()) || 150; } catch (e) {} document.documentElement.style.setProperty('--stk-w', v + 'px'); }   // 저장 안 하고 닫으면 되돌림
     if (card && card.kind === 'now' && card.prev && !saved) {   // 저장 안 하고 닫으면 되돌림
@@ -1106,7 +1114,7 @@
         preview, dirty: d.dirty, busy: card.busy, err: card.err,
         models: P && P.chatSet ? P.chatSet.models() : '',
         font: { cur: o.font, a: k => `data-tset="font" data-v="${k}"`, file: 'data-tfont', fileLabel: d.theme && d.theme.font ? '글꼴 파일 바꾸기 · ' + (d.theme.font.name || '') : '글꼴 파일 넣기 (.ttf · .otf · .woff)' },
-        size: { cur: o.size, a: k => `data-tset="size" data-v="${k}"` },
+        size: { v: CC.fsPx(o) || 13, attr: 'data-tfs' },
         stk: { v: d.stk || (P && P.stkW && P.stkW()) || 150, attr: 'data-stkw' },
         who: { name: sname, rename: '', avatar: av, photo: [['프사 바꾸기', 'data-tphoto="pick"']].concat(hasPhoto ? [['프사 빼기', 'data-tphoto="del"']] : []),
           showName: [o.name !== false, `data-tset="name" data-v="${o.name === false}"`], showPic: [o.pic !== false, `data-tset="pic" data-v="${o.pic === false}"`] },
@@ -1770,7 +1778,7 @@
     const mine = o.font === 'mine' && th && th.font && th.font.path;
     ['pretendard', 'galmuri', 'system'].forEach(f => el.classList.toggle('tf-' + f, o.font === f));
     el.classList.toggle('tf-mine', !!mine);
-    ['s', 'm', 'l'].forEach(z => el.classList.toggle('tz-' + z, o.size === z));
+    const fs = CC.fsPx(o); el.classList.toggle('tz', !!fs); if (fs) el.style.setProperty('--tz-fs', fs + 'px');   // 메시지 크기 (메시지와 같은 값 꼴)
     el.classList.toggle('show-pic', !!o.pic); el.classList.toggle('show-name', !!o.name); el.classList.toggle('no-act', !o.act); el.classList.toggle('act-text', o.actStyle === 'text');
     if (mine) fontOn(th.font.path);
     if (TALK_ONLY && el === SHEETS.talk)   // 대화 화면 전체(메뉴 · 설정 · 팝업)도 채팅방 글꼴 하나로 (chat-ui.css)
