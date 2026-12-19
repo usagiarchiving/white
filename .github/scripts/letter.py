@@ -91,6 +91,17 @@ def stamp(t=None):
     return (t or now()).isoformat(timespec='seconds')
 
 
+def kst_at(a):
+    """'…Z'(세계 표준시)로 적힌 시각 → 한국 시간 '+09:00' (예전 사진 말이 9시간 앞에 끼던 것 바로잡기)"""
+    a = str(a or '')
+    if not a.endswith('Z'):
+        return a
+    try:
+        return stamp(datetime.fromisoformat(a[:-1] + '+00:00').astimezone(KST))
+    except Exception:
+        return a
+
+
 def new_id(prefix):
     return prefix + format(int(time.time() * 1000), 'x') + os.urandom(2).hex()
 
@@ -4713,6 +4724,9 @@ def apply(store, patch):
     cut = (now() - timedelta(days=KEEP_CHAT_DAYS)).strftime('%Y-%m-%d')
     archive_chat(store)   # 지난달까지 대화·통화·결산은 지워지기 전에 월별 기록으로
     store['chat'] = [r for r in store['chat'] if r['at'][:10] >= cut]
+    for r in store['chat']:
+        if str(r.get('at') or '').endswith('Z'):
+            r['at'] = kst_at(r['at'])
     store['chat'].sort(key=lambda r: r['at'])
     store['updated_at'] = stamp()
     return store

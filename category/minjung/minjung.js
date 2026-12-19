@@ -2549,7 +2549,7 @@ export function init() {
     const PUSH_FILE = 'minjung/push.json';
     const sion = { data: null, cfg: null, wait: {}, timer: null, last: Promise.resolve(), lastAi: null, lastLetters: null, push: null };
     const SION_CACHE = 'mj_sion_cache';   // 마지막으로 받은 메시지·설정 (창을 열 때 '불러오는 중' 없이 바로)
-    try { const c = JSON.parse(localStorage.getItem(SION_CACHE) || 'null'); if (c && c.data) { sion.data = c.data; sion.cfg = c.cfg || null; } } catch (e) {}
+    try { const c = JSON.parse(localStorage.getItem(SION_CACHE) || 'null'); if (c && c.data) { sion.data = c.data; sionFixAt(sion.data); sion.cfg = c.cfg || null; } } catch (e) {}
     const contact = () => (sion.cfg && sion.cfg.contact) || '내 여보♡';
     // BANG에서 넣은 시온 프로필 사진 (없으면 기본 아이콘)
     const sionPhoto = () => sion.cfg && sion.cfg.photo ? imgTag(sion.cfg.photo, 'sn-photo-img') : '';
@@ -2682,7 +2682,7 @@ export function init() {
             sion.lastServer = d;   // 보내기 줄: 이미 들어간 말 확인용
             // 방금 저장한 직후엔 GitHub가 잠깐 옛 내용을 줄 때가 있음 → 30초 동안은 화면을 되돌리지 않음 (시온 새 글은 force 로 바로)
             oldIds = sion.data ? new Set((sion.data.chat || []).map(r => r.id)) : null;
-            if (force || !(sion.writeAt && Date.now() - sion.writeAt < 30000)) { const oldSt = sion.data && sion.data.status; sion.data = Object.assign({ letters: {}, chat: [] }, d || {}); keepPending(oldSt); }
+            if (force || !(sion.writeAt && Date.now() - sion.writeAt < 30000)) { const oldSt = sion.data && sion.data.status; sion.data = Object.assign({ letters: {}, chat: [] }, d || {}); sionFixAt(sion.data); keepPending(oldSt); }
             if (c) { if (emoQ.length) emoQ.forEach(f => f(c)); sion.cfg = c; WIN.sion.title = contact(); stkApply(); }   // 아직 저장 줄에 있는 이모티콘 고친 것은 새로 받은 설정에도
             try { localStorage.setItem(SION_CACHE, JSON.stringify({ data: sion.data, cfg: sion.cfg })); } catch (e) {}
         } catch (e) { console.error(e); if (!sion.data) sion.data = { letters: {}, chat: [] }; }
@@ -4069,6 +4069,12 @@ export function init() {
     const kkTime = at => CC.hm(at);   // 오후 3:20 (대화와 같은 것)
     const kkDay = at => CC.day(at);
     const snMark = (s, q) => CC.mark(s, q), snDateQ = q => CC.dateQ(q);   // 검색 · 날짜 찾기 (대화와 같은 것)
+    // 예전 사진 말: 세계 표준시('…Z')로 적혀 9시간 앞(새벽)에 끼어 있던 것 → 한국 시간으로 바꿔 제자리에 (서버도 같이 바로잡아 저장)
+    function sionFixAt(d) {
+        const ch = d && d.chat; if (!ch || !ch.some(r => /Z$/.test(r.at || ''))) return;
+        ch.forEach(r => { if (/Z$/.test(r.at || '')) { const t = new Date(r.at), o = -t.getTimezoneOffset(); r.at = new Date(t.getTime() + o * 60000).toISOString().slice(0, 19) + (o >= 0 ? '+' : '-') + pad(Math.floor(Math.abs(o) / 60)) + ':' + pad(Math.abs(o) % 60); } });
+        ch.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+    }
     function sionBubbles(st) {
         const all = sion.data.chat || [], q = (st.q || '').trim().toLowerCase(), dq = q && snDateQ(q);
         const who = st.searching && st.who;   // 찾기 물방울: fav · si · me
@@ -6245,7 +6251,7 @@ export function init() {
             if (gone.size) st.talk = t.filter(r => !gone.has(r.id) && !gone.has(r.re)); }).catch(e => console.warn('sion record', e));
     }
     function sionTellRecord(text, cid) {
-        const at = new Date().toISOString(), row = Object.assign({ id: 'h' + Date.now().toString(36), from: 'me', kind: 'act', src: 'record', text, at }, cid ? { cid } : {});
+        const at = stamp(), row = Object.assign({ id: 'h' + Date.now().toString(36), from: 'me', kind: 'act', src: 'record', text, at }, cid ? { cid } : {});
         sionCommit('Status 기록 ' + text, cur => { const st = cur.status = cur.status || {}; st.talk = (st.talk || []).concat([row]).slice(-3000); })
             .then(() => sionRun('status')).catch(e => console.warn('sion record', e));
     }
@@ -6499,7 +6505,7 @@ export function init() {
                 // 가로 사진이면 4:3, 세로면 3:4 말풍선
                 const land = await new Promise(res => { const im = new Image(); im.onload = () => res(im.naturalWidth > im.naturalHeight); im.onerror = () => res(false); im.src = localImg[up.path] || ''; });
                 files[up.path] = up.sha;
-                ms.push({ id: uid('m'), from: 'me', text: '', img: up.path, land, at: new Date(t0 + ms.length).toISOString() });
+                ms.push({ id: uid('m'), from: 'me', text: '', img: up.path, land, at: stamp() });   // 한국 시간으로 (toISOString 은 세계 표준시라 대화에서 9시간 앞에 끼었음)
             }
             if (!ms.length) return;
             if (st.reply) { ms[0].q = st.reply; st.reply = null; }
