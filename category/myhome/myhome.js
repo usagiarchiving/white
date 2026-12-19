@@ -1069,6 +1069,11 @@ export function init() {
     function runSion() {   // GitHub Actions letter.yml → status (시온이 반응 · 알림)
         repo.api('/actions/workflows/letter.yml/dispatches', { method: 'POST', body: { ref: 'main', inputs: { mode: 'status', date: '' } } }).catch(e => console.warn('sion', e));
     }
+    // 지운 메모 · 장보기 → 공통 휴지통 (bang trash.js · 사이드 도구 휴지통에서 30일 동안 되살리기)
+    function mhTrash(kind, key, list, title, text) {
+        if (!list.length || !window.ghdb.hasToken()) return;
+        window.ghdb.trash(list.map(x => ({ kind, title: title(x), text: text(x), path: DATA, key, item: JSON.parse(JSON.stringify(x)) })));
+    }
     function save(message, fn, extra, tell, ref, untell) {
         fn(db);
         if (!window.ghdb.hasToken()) { alert('저장하려면 오른쪽 위 자물쇠에 GitHub 토큰을 넣어 주세요.'); load().then(() => card && drawCard()); return; }
@@ -1421,7 +1426,8 @@ export function init() {
         }
         if (e.target.closest('.mh-note-del')) {
             if (!confirm('이 메모를 뗄까요?')) return;
-            const id = card.edit;
+            const id = card.edit, gone = (db.notes || []).find(x => x.id === id);
+            if (gone) mhTrash('메모', 'notes', [gone], x => x.title || x.date || '메모', x => x.body);
             save('myhome: 현관 메모 지우기', d => { d.notes = (d.notes || []).filter(x => x.id !== id); });
             card.edit = null; drawNotes(); drawList(); return;
         }
@@ -1539,6 +1545,7 @@ export function init() {
         if (e.target.closest('[data-act=fold]')) { card.showDone = !card.showDone; drawShop(); return; }
         if (e.target.closest('.mh-shop-clear')) {
             if (!confirm('산 것을 목록에서 모두 지울까요?')) return;
+            mhTrash('장보기', 'shopping', (db.shopping || []).filter(x => x.done), x => x.name, x => [x.tag, '산 것'].filter(Boolean).join(' · '));
             save('myhome: 장바구니 산 것 비우기', d => { d.shopping = (d.shopping || []).filter(x => !x.done); });
             drawShop(); drawList(); return;
         }
@@ -1553,6 +1560,7 @@ export function init() {
                     x.done = on; if (on) x.done_at = stamp(); else delete x.done_at;
                 });
             } else if (act.dataset.act === 'del') {
+                mhTrash('장보기', 'shopping', [item], x => x.name, x => x.tag || '');
                 save('myhome: 장바구니 지우기 ' + item.name, d => { d.shopping = (d.shopping || []).filter(y => y.id !== id); });
             }
             drawShop(); drawList(); return;

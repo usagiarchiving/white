@@ -657,6 +657,9 @@
         owner: OWNER, repoName: REPO,
         hasToken: function () { return !!getToken(); },
         live: live,
+        // 공통 휴지통 (bang 엔진 trash.js · data/trash.json · 사이드 도구 휴지통에서 30일 동안 되살리기)
+        // list = [{ kind: '메시지' · '메모' · '장보기', title, text, path(되살릴 파일), key(배열 'chat' · 'a.b'), item(지운 줄 그대로) }]
+        trash: function (list) { return import('https://xn--oi3b.love/trash.js?v=1').then(function (T) { return T.keep(list); }).catch(function (e) { console.warn('[trash]', e); }); },
         setToken: function (t) { setToken(t); updateKeyIcon(); }
     };
 

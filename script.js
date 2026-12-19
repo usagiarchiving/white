@@ -104,6 +104,7 @@ const CAT_ICON = (function () {
         bell: sv('<path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5h-14z"/><path d="M10.2 20a2 2 0 0 0 3.6 0"/>'),
         edit: sv('<path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="m14.5 7.5 3 3"/>'),
         design: sv('<circle cx="12" cy="12" r="8"/><circle cx="9" cy="9.5" r="1" fill="currentColor"/><circle cx="14.5" cy="8.5" r="1" fill="currentColor"/><circle cx="16" cy="13" r="1" fill="currentColor"/><path d="M12 20a2 2 0 0 1-1-3.7c.8-.5.5-2.3-1-2.3H8"/>'),
+        trash: sv('<path d="M4 7h16M9.5 7V4.5h5V7M6 7l1 13h10l1-13M10 11v5M14 11v5"/>'),
         gear: sv('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>')
     };
 })();
@@ -140,7 +141,7 @@ function renderSideTools() {
     const box = document.getElementById('side-tools'); if (!box) return;
     const editing = window.siteEdit && window.siteEdit.isOn();
     const btn = (act, ic, label, on) => '<li><button type="button" class="tool-btn' + (on ? ' on' : '') + '" data-tool="' + act + '" title="' + label + '" aria-label="' + label + '"' + (act === 'edit' ? ' aria-pressed="' + (on ? 'true' : 'false') + '"' : '') + '>' + CAT_ICON[ic] + '</button></li>';
-    box.innerHTML = '<li><button type="button" class="tool-btn noti-btn" data-tool="noti" title="알림" aria-label="알림">' + CAT_ICON.bell + '<i class="nb-dot" hidden></i></button></li>' + '<li><button type="button" class="tool-btn bgm-btn" data-tool="bgm" title="브금" aria-label="브금">' + CAT_ICON.music + '</button></li>' + btn('edit', 'edit', editing ? '편집 끝내기' : '글 · 사진 편집', editing) + btn('design', 'design', '디자인 · 포인트 색') + btn('view', 'sliders', '보기 설정 (케덕 백업 · 글)') + btn('settings', 'gear', '카테고리 편집');
+    box.innerHTML = '<li><button type="button" class="tool-btn noti-btn" data-tool="noti" title="알림" aria-label="알림">' + CAT_ICON.bell + '<i class="nb-dot" hidden></i></button></li>' + '<li><button type="button" class="tool-btn bgm-btn" data-tool="bgm" title="브금" aria-label="브금">' + CAT_ICON.music + '</button></li>' + btn('edit', 'edit', editing ? '편집 끝내기' : '글 · 사진 편집', editing) + btn('design', 'design', '디자인 · 포인트 색') + btn('view', 'sliders', '보기 설정 (케덕 백업 · 글)') + btn('trash', 'trash', '휴지통 (30일)') + btn('settings', 'gear', '카테고리 편집');
     if (window.siteNoti) window.siteNoti.refresh();
     if (window.siteBgm) window.siteBgm.redraw();
 }
@@ -153,7 +154,8 @@ $(document).on('click', '#side-tools [data-tool]', function () {
     if (t === 'edit' && window.siteEdit) window.siteEdit.toggle();
     if (t === 'design' && window.siteSettings) window.siteSettings.open('design');
     if (t === 'settings') loadPageByHash('cats');   // 카테고리 편집 하나로 (bang 엔진 #cats · 순서 · 이름 · 숨김 · 처음 열 화면 · 글/갤러리 카테고리)
-    if (t === 'view') loadPageByHash('view');   // 보기 설정: 케덕 백업 · 글 기본 보기 같이 (bang 엔진 #view)
+    if (t === 'view') loadPageByHash('view');
+    if (t === 'trash') loadPageByHash('trash');   // 공통 휴지통 (bang 엔진 trash.js · #trash · data/trash.json): 글 · 메시지 · 메모 · 장보기 …   // 보기 설정: 케덕 백업 · 글 기본 보기 같이 (bang 엔진 #view)
 });
 
 // 주소창의 해시(#)를 분석해서 맞는 페이지를 찾아 대령하는 함수

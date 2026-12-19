@@ -184,6 +184,8 @@ function normalize(d) {
     return d;
 }
 
+// 지운 메모 → 공통 휴지통 (bang trash.js · 사이드 도구 휴지통에서 30일 동안 되살리기)
+const memoTrash = it => { if (it && window.ghdb && window.ghdb.trash && window.ghdb.hasToken()) window.ghdb.trash([{ kind: '메모', title: it.title || it.date || '메모', text: it.html || '', path: 'diary/memos.json', key: 'items', item: JSON.parse(JSON.stringify(it)) }]); };
 /* ========================================================================== */
 export function init() {
     // 다른 메뉴에 다녀오면 예전 화면의 이벤트를 정리
@@ -1944,6 +1946,7 @@ export function init() {
             if (a === 'close') { const ok = await closeCard(); cardBox.parentElement.classList.remove('wide'); return ok; }
             if (a === 'del') {
                 if (!(await ask('이 메모를 지울까요?', '지우기', true))) return;
+                memoTrash((ext.memos.items || []).find(x => x.id === d0.id));
                 save('메모 지우기', null, null, { memos: dd => { dd.items = dd.items.filter(x => x.id !== d0.id); } });
                 cardBox.parentElement.classList.remove('wide'); return closeCard(true);
             }
@@ -2269,6 +2272,7 @@ export function init() {
             case 'mi-del': {
                 const id = rowId(t), it = ext.memos.items.find(x => x.id === id); if (!it) return;
                 if (!(await ask('"' + (it.title || memoFirst(it.html).slice(0, 20) || '무제') + '" 메모를 지울까요?', '지우기', true))) return;
+                memoTrash(it);
                 return save('메모 지우기', null, null, { memos: d => { d.items = d.items.filter(x => x.id !== id); } });
             }
         }

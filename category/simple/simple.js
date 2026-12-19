@@ -943,6 +943,7 @@ function openMemo(x0) {
                 if (s === 'tab') { d.tab = b.dataset.v; sh.querySelectorAll('[data-s=tab]').forEach(c => c.classList.toggle('on', c.dataset.v === d.tab)); return; }
                 if (s === 'del') {
                     if (!(await confirmSheet('이 메모를 지울까요?', '지우기', true))) return;
+                    memoTrash(Hub.get('memos').items.find(y => y.id === d.id));
                     Hub.write('memos', '메모 지우기', dd => { dd.items = dd.items.filter(y => y.id !== d.id); }).catch(() => {});
                     return;
                 }
@@ -1090,7 +1091,7 @@ function lpItems(kind, id) {
         const x = Hub.get('memos').items.find(y => y.id === id); if (!x) return null;
         out.title = stripHtml(x.html).split('\n')[0];
         out.push(['고치기', () => openMemo(x)], ['복사', () => copyText(stripHtml(x.html))], ['-'],
-            ['지우기', async () => { if (await confirmSheet('이 메모를 지울까요?', '지우기', true)) Hub.write('memos', '메모 지우기', d => { d.items = d.items.filter(y => y.id !== id); }).catch(() => {}); }, 'danger']);
+            ['지우기', async () => { if (await confirmSheet('이 메모를 지울까요?', '지우기', true)) memoTrash(x), Hub.write('memos', '메모 지우기', d => { d.items = d.items.filter(y => y.id !== id); }).catch(() => {}); }, 'danger']);
     } else if (kind === 'cond') {
         const x = Hub.get('mj').condition.find(y => y.id === id); if (!x) return null;
         out.title = x.time + ' 기록';
@@ -1299,6 +1300,8 @@ function onFab() {
 /* ==========================================================================
    시작
    ========================================================================== */
+// 지운 메모 → 공통 휴지통 (bang trash.js · 사이드 도구 휴지통에서 30일 동안 되살리기)
+const memoTrash = it => { if (it && window.ghdb && window.ghdb.trash && window.ghdb.hasToken()) window.ghdb.trash([{ kind: '메모', title: it.title || it.date || '메모', text: it.html || '', path: 'diary/memos.json', key: 'items', item: JSON.parse(JSON.stringify(it)) }]); };
 export function init() {
     root = $('sp'); main = $('sp-main');
     if (!root) return;

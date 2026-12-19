@@ -45,6 +45,7 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
             list.splice(at, 0, Object.assign({}, b));
         });
         list.push({ hash: 'cats', name: '카테고리 편집', path: BOARD + 'cats', active: true, hidden: true });   // 메뉴엔 안 보임 (사이드 도구 톱니 · 머리 톱니)
+        list.push({ hash: 'trash', name: '휴지통', path: BOARD + 'trash', active: true, hidden: true });   // 사이드 도구 휴지통 → bang 엔진 #trash (공통 trash.js)
         list.push({ hash: 'view', name: '보기 설정', path: 'category/caveduck/?view', active: true, hidden: true });   // 사이드 도구 '보기 설정': 케덕 백업 · 글 기본 보기 (bang 엔진 #view · minjung/caveduck/index.json view)
         CATEGORIES.length = 0;
         list.forEach(function (x) { CATEGORIES.push(x); });

@@ -3125,8 +3125,9 @@ export function init() {
         const ids = [...(st.msel || [])]; if (!ids.length || sionNeedToken()) return;
         if (!await mjConfirm(ids.length + '개를 지울까요?', '삭제')) return;
         const gone = new Set(ids), drop = cur => { cur.chat = (cur.chat || []).filter(x => !gone.has(x.id)); };
+        const keep = (sion.data.chat || []).filter(x => gone.has(x.id));
         drop(sion.data); st.msel = null; renderWin('sion'); drawSionBtn();
-        sionCommit('메시지 ' + ids.length + '개 삭제', drop).then(() => toast('지웠어요'), e => { mjAlert('지우지 못했어요.\n' + (e.message || e)); loadSion(true); });
+        sionCommit('메시지 ' + ids.length + '개 삭제', drop).then(() => { toast('휴지통으로 옮겼어요'); sionTrash(keep); }, e => { mjAlert('지우지 못했어요.\n' + (e.message || e)); loadSion(true); });
     }
     // 시온 사진 · 이모티콘 꾹 누르기: 사진 다시 만들기(인스타 사진 설정 그대로) · 사진 빼기(사진 카드로) · 지우기
     function sionImgMenu(b) {
@@ -3656,6 +3657,7 @@ export function init() {
             del: async () => {
                 if (!await mjConfirm('이 메시지를 지울까요?', '삭제')) return;
                 sionEditMsg(m.id, null, '메시지 삭제');
+                sionTrash([m]);
             }
         });
     }
@@ -4045,6 +4047,9 @@ export function init() {
     }
     window.__chEdit = editMsgCard; window.__chCopy = copyText;   // 대화(Status)도 같은 카드 · 복사
     // 메시지 하나 고치기(fn) 또는 지우기(fn 없음)
+    // 지운 메시지 → 공통 휴지통 (bang trash.js · 30일 동안 사이드 도구 휴지통에서 되살리기 · 시간 자리로 돌아감)
+    const sionTrash = list => window.ghdb.trash(list.map(m => ({ kind: '메시지', title: (m.from === 'me' ? '나' : '시온') + ' · ' + String(m.at || '').slice(0, 16).replace('T', ' '),
+        text: m.text || (m.stk ? '(이모티콘)' : m.img ? '(사진)' : ''), path: SION_DATA, key: 'chat', item: m })));
     function sionEditMsg(mid, fn, message, resort) {
         if (sionNeedToken()) return;
         const apply = list => {
