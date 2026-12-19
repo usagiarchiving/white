@@ -504,9 +504,10 @@
             }
             var tree = [];
             for (var p in files) tree.push({ path: p, mode: '100644', type: 'blob', sha: files[p] });
-            var results = {};
+            var results = {}, bef = {};
             for (var jp in json) {
                 var cur = last && last.json[jp] !== undefined ? last.json[jp] : await this.readJSON(jp, json[jp].fallback, head);
+                bef[jp] = cur;
                 var next = json[jp].mutate(JSON.parse(JSON.stringify(cur)));
                 results[jp] = next;
                 tree.push({ path: jp, mode: '100644', type: 'blob', content: await sealText(jp, JSON.stringify(next, null, 1) + '\n') });
@@ -519,6 +520,8 @@
                 var keep = last ? Object.assign({}, last.json) : {};
                 for (var k in results) keep[k] = results[k];
                 this.last = { head: newCommit.sha, tree: newTree.sha, json: keep };
+                // 되돌리기 엔진(bang undo.js · 공통)에 알림: 그 전 · 후 (기록은 기기 메모리에만)
+                try { window.dispatchEvent(new CustomEvent('ghdb-commit', { detail: { repo: this, base: this.base, message: message, head: head, sha: newCommit.sha, before: bef, after: results, raw: Object.keys(files) } })); } catch (e) {}
                 return results;
             } catch (e) {
                 this.last = null;

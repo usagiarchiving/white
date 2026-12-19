@@ -8,6 +8,7 @@ GitHub Pages 정적 사이트. 빌드·테스트 없음. 데이터는 화면에�
   - `category/minjung/minjung.js` (380KB) · `category/minjung/status/` (index.html 320KB) · `category/diary/diary.js` (210KB) — **매우 큼**
 - `editor/` 에디터·스킨 · `apt-sim/` 별도 앱 · `.github/workflows/` 봇(insta·letter·ohaasa·calendar·vault·x)
 - **규칙: white · bang 두 곳에 같은 기능을 넣거나 고칠 땐 묻지 말고 공통 엔진(bang 저장소 파일 하나)으로 만들고 양쪽에서 불러 씀** (복사본 금지 · 예: 휴지통 `trash.js` · 케덕 `caveduck/kit.js`)
+- **되돌리기 · 다시 = bang 공통 엔진 `undo.js`** (index.html 맨 아래에서 부름 · 메뉴 아이콘 `.hd-menu` / `.cat-mb` 밑 작은 버튼 · 위 유리 알림 `glass-toast.js`): ghdb.js 커밋이 끝나면 'ghdb-commit' 이벤트 → 자동 기록 (이 사이트 것만 · bang 과 안 섞임) · **새 기능에 되돌리기가 필요하면 따로 만들지 말고 저장을 ghdb.commit 으로 하면 끝** (기록 빼기 `skip(/메시지/)` · 알림은 `toast()`) · 알림에 나오는 이름 = 커밋 메시지
 - **휴지통 = bang 공통 엔진 `trash.js`**: 지울 때 `ghdb.trash([{ kind, title, text, path, key, item }])` → white `data/trash.json` (형식 bang data/README.md) · 사이드 도구 휴지통 → `board/?b=trash` (bang #trash · 30일 · 되살리기 = 원래 파일 · 배열로) · 연결된 곳: 메시지(minjung.js sionTrash) · 장보기 · 현관 메모(myhome.js mhTrash) · 메모(diary.js · simple.js memoTrash) · 글(bang script.js) · 새로 지우기 기능 만들면 여기도 연결
 - **글 · 갤러리 카테고리 = bang 엔진 그대로** (`category/board/` · 메뉴 path `category/board/?b=<id>` · 고칠 땐 bang 저장소의 `shell.js` `script.js` `kinds.js` `gallery.js` `write.js` `caveduck/` — 여기는 고치지 말 것, 두 사이트 같이 바뀜)
   - `category/board/index.html` = 화면 가득 iframe · `frame.html` = `BANG_SITE`(usagiarchiving/white · 토큰 `gh_token` · 사진 저장소 `white-img-N`) + white 잠금(vault.js) + 뱅.love/shell.js
