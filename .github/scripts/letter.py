@@ -1967,10 +1967,10 @@ def memory(store):
         parts.append('# 요즘 사건\n' + '\n'.join(f"- {dl(x['d'])} {x['t']}" for x in sorted(small, key=lambda x: x.get('d', ''))[-60:]))
     rc = recall(store, recent)
     if rc:
-        parts.append('# 떠오른 날 (지금 얘기에 나온 날짜·일)\n' + rc)
-    tail = '\n'.join(days[k].get('text', '') for k in recent)
+        parts.append('# 떠오른 날 (지금 얘기에 나온 날짜·일)' + note_head(rc) + '\n' + rc)
+    tail = '\n'.join(day_txt(days[k]) for k in recent)
     if tail:
-        parts.append('# 최근 하루 결산\n' + tail)
+        parts.append('# 최근 하루 결산' + note_head(tail) + '\n' + tail)
     return '\n\n'.join(parts).strip() or '(아직 없음)'
 
 
@@ -2095,7 +2095,7 @@ def recall(store, skip=()):
     pick = [d for d, _ in sorted(score.items(), key=lambda x: (-x[1], x[0]), reverse=False) if d not in skip][:3]
     out, left = [], 3600
     for d in sorted(pick):
-        t = clip(days[d].get('text', ''), 1200)
+        t = clip(day_txt(days[d]), 1200)
         if t and len(t) <= left:
             out.append(t)
             left -= len(t)
@@ -2230,7 +2230,7 @@ def make_view(store, cfg, day, force=False):
     if day in (v.get('days') or {}) and not force:
         print(f'{day} 시온 일기는 이미 있어요.')
         return None
-    dg = ((store.get('days') or {}).get(day) or {}).get('text') or ''
+    dg = day_txt((store.get('days') or {}).get(day))
     if not dg:
         start, end, _ = day_span(store, cfg, day)
         dg = clip(day_talk(store, day, start, end), 6000)
@@ -2268,15 +2268,23 @@ def make_digest(store, cfg, day, force):
         return None
     start, end, slept = day_span(store, cfg, day)
     convo, rec = day_talk(store, day, start, end), gather(day)
-    if not convo.strip():
+    scenes = cave_day_scenes(store, day)   # 케덕 '이 턴 기억에 넣기' 장면 → 최종본 (원본은 text 그대로)
+    if not convo.strip() and not scenes:
         print(f'{day} 은 메시지·대화가 없어서 결산 안 함')
         return None
-    text, model = digest_text(cfg, day, start, end, convo, rec)
-    if not text:
+    text, model = digest_text(cfg, day, start, end, convo, rec) if convo.strip() else ('', '')
+    if not text and not scenes:
         return None
     patch = {'digest': {'date': day, 'text': text, 'at': stamp(), 'model': model, 'from': stamp(start), 'end': stamp(end), '_src': src_marks(convo, rec)}}
     if slept:
         patch['digest']['slept'] = slept
+    if scenes:
+        final, mm = mix_text(cfg, day, text, scenes)
+        if final:
+            patch['digest'].update(final=final, mix=mix_sig(patch['digest'], scenes), mix_at=stamp(), mix_model=mm)
+        elif not text:
+            return None
+    text = day_txt(patch['digest'])   # 연표 · 정리된 기억은 최종본으로
     tl = make_timeline(cfg, day, text)   # 사건 연표 0~3줄 + 찾기 키워드
     if tl:
         patch['timeline'] = tl
@@ -2291,6 +2299,116 @@ def make_digest(store, cfg, day, force):
     except SystemExit as e:
         print(f'[기억 정리 건너뜀] {e}', file=sys.stderr)
     return patch
+
+
+# ---------------------------------------------------------------- 케덕 장면 → 하루 결산 최종본
+# 케덕 백업 '이 턴 기억에 넣기' (cave_mem type turns) 가 걸친 날: 원본 결산(text)은 그대로 두고 둘을 합친 final 을 따로 · AI 는 final 을 읽음
+#   넣을 때 적은 지시사항(note)은 final 에 <지시사항> 그대로 (그 장면 자리) · 민정이 final 을 직접 고칠 수 있음 (Memory)
+CAVE_MEMF = 'minjung/caveduck/mem.json'
+
+
+def note_head(t):
+    """결산에 <지시사항> 줄이 있으면 머리에 읽는 법 한 줄"""
+    return ' (<…> 줄 = 민정이 남긴 지시사항: 글로 꺼내지 말고 감안해서 자연스럽게 이어갈 것)' if re.search(r'^<[^>\n]+>$', t or '', re.M) else ''
+
+
+def day_txt(v):
+    """AI 가 읽는 그날 결산: 케덕 합친 최종본이 있으면 그것"""
+    v = v or {}
+    return v.get('final') or v.get('text') or ''
+
+
+def day_part(raw, day):
+    """턴 원문(turnsText: '=== YYYY-MM-DD ===' 로 날짜가 나뉨)에서 그날 부분만"""
+    m = re.split(r'^=== (\S+) ===[ \t]*$', raw, flags=re.M)
+    if len(m) == 1:
+        return raw.strip()
+    return '\n'.join(m[i + 1].strip() for i in range(1, len(m) - 1, 2) if m[i] == day).strip()
+
+
+def cave_dates(x):
+    d1, d2 = str(x.get('d') or ''), str(x.get('d2') or x.get('d') or '')
+    try:
+        a, b = datetime.strptime(d1, '%Y-%m-%d'), datetime.strptime(d2, '%Y-%m-%d')
+    except ValueError:
+        return []
+    return [(a + timedelta(days=i)).strftime('%Y-%m-%d') for i in range(min((b - a).days, 31) + 1)]
+
+
+def cave_day_scenes(store, day):
+    """그날에 걸친 턴 기억: [(기억, 그날 원문)] · 원문도 지시사항도 없으면 뺌"""
+    items = None
+    out = []
+    for x in store.get('cave_mem') or []:
+        if not (isinstance(x, dict) and x.get('type') == 'turns' and day in cave_dates(x)):
+            continue
+        if items is None:
+            items = cave_load(CAVE_MEMF).get('items') or {}
+        t = day_part(str((items.get(f"{x.get('room')}|{x.get('key')}") or {}).get('text') or ''), day)
+        if t or (str(x.get('note') or '').strip() and day == x.get('d')):
+            out.append((x, t))
+    return sorted(out, key=lambda y: (y[0].get('at') or ''))
+
+
+def mix_sig(v, scenes):
+    import hashlib
+    s = str((v or {}).get('text') or '') + ''.join(f"\n{x.get('key')}|{x.get('title')}|{x.get('note') or ''}|{t}" for x, t in scenes)
+    return hashlib.md5(s.encode()).hexdigest()[:10]
+
+
+def mix_text(cfg, day, base, scenes):
+    """원본 결산 + 케덕 장면 → 최종본 (DIGEST_RULE 형식) · 지시사항은 글자 그대로 <...>"""
+    notes = {i + 1: str(x.get('note') or '').strip() if day == (x.get('d') or day) else '' for i, (x, _) in enumerate(scenes)}   # 여러 날에 걸친 턴은 첫날에만
+    sc = '\n\n'.join(f"## 장면 {i + 1} · {x.get('title') or ''}" + (f" ({x['memo']})" if x.get('memo') else '')
+                     + (f"\n(이 장면 시작 줄 바로 앞에 {{{{지시{i + 1}}}}} 을 한 줄로)" if notes[i + 1] else '')
+                     + f"\n{clip(t, 6000) or '(원문 없음 · 이 날 있었던 일로만)'}" for i, (x, t) in enumerate(scenes))
+    prompt = (f"아래는 {date_label(day)} 하루 결산(갠홈에서 민정과 하시온이 주고받은 일)과, 같은 날 케덕(다른 곳)에서 둘이 나눈 장면 원문이야 (민정이 골라 넣음). "
+              "둘을 합쳐 이 날 하루 결산 최종본을 만들어.\n"
+              "- 케덕 장면도 이 날 실제로 있었던 일. 시간 흐름에 맞게 끼워 넣어 (시각을 모르면 앞뒤 흐름으로 자리를 정함).\n"
+              "- 둘이 겹치거나 어긋나면 케덕 장면을 따르고, 하루 결산 원본의 나머지는 빠뜨리지 마.\n"
+              "- {{지시N}} 표시는 고치지 말고 그대로 한 줄로 둬.\n\n"
+              f"# 형식 (그대로 지킬 것)\n{DIGEST_RULE}\n\n"
+              f"# 하루 결산 원본\n{clip(base, 8000) or '(이 날은 갠홈 기록 없음 · 케덕 장면만으로)'}\n\n# 케덕 장면\n{sc}\n\n"
+              f"첫 줄은 [{day.replace('-', '.')}]. 최종본 본문만 출력.")
+    text, model = gemini(cfg['models']['light'], '너는 대화 기록을 시간순으로 압축 요약하는 비서야.', prompt, max_tokens=4096, temperature=0.3, think=TH(cfg, 'digest'), cat='digest', cfg=cfg)
+    lines = [x for x in (re.sub(r'[ \t]{2,}', ' ', l.replace('*', '').replace('#', '')).strip() for l in text.strip().split('\n')) if x]
+    for n, t in notes.items():
+        tag = '{{지시%d}}' % n
+        if not t:
+            lines = [l.replace(tag, '').strip() for l in lines]
+            continue
+        hit = [i for i, l in enumerate(lines) if tag in l]
+        lines = [l.replace(tag, '').strip() for l in lines]
+        lines.insert(hit[0] if hit else min(1, len(lines)), f'<{t}>')   # 표시가 없어졌으면 날짜 줄 바로 아래
+    return '\n'.join(l for l in lines if l), model
+
+
+def mix_pass(store, cfg, limit=1):
+    """케덕 턴 기억이 걸친 날 중 바뀐 날(원본 결산 · 장면 · 지시사항)만 최종본 다시 · 장면을 다 뺀 날은 최종본 없앰
+    아직 결산 전인 날(어제 · 오늘)은 하루 결산 때 같이 만듦"""
+    days = store.get('days') or {}
+    cut = (now() - timedelta(days=1)).strftime('%Y-%m-%d')
+    want = {d for d, v in days.items() if isinstance(v, dict) and (v.get('final') or v.get('mix'))}
+    for x in store.get('cave_mem') or []:
+        if isinstance(x, dict) and x.get('type') == 'turns':
+            want.update(cave_dates(x))
+    out = {}
+    for d in sorted(want, reverse=True):
+        v = days.get(d)
+        if v is None and d >= cut:
+            continue
+        scenes = cave_day_scenes(store, d)
+        if not scenes:
+            if v and (v.get('final') or v.get('mix')):
+                out[d] = None
+        elif (v or {}).get('mix') != mix_sig(v, scenes):
+            print(f'[케덕 합치기] {d}: 장면 {len(scenes)}개')
+            final, model = mix_text(cfg, d, (v or {}).get('text') or '', scenes)
+            if final:
+                out[d] = {'final': final, 'mix': mix_sig(v, scenes), 'mix_at': stamp(), 'mix_model': model}
+        if len(out) >= limit:
+            break
+    return {'mix': out} if out else None
 
 
 def forget_pass(store, cfg):
@@ -2327,7 +2445,7 @@ def forget_pass(store, cfg):
             s0 = start or datetime.strptime(d, '%Y-%m-%d').replace(tzinfo=KST, hour=5)
             text, model = digest_text(cfg, d, s0, end or s0 + timedelta(days=1), convo, rec)
         if text:
-            patch['digest'] = dict(v, text=text, at=stamp(), model=model, _src=cur)
+            patch['digest'] = dict({k: x for k, x in v.items() if k not in ('final', 'mix', 'mix_at', 'mix_model')}, text=text, at=stamp(), model=model, _src=cur)   # 케덕 최종본은 mix_pass 가 새 원본으로 다시
         else:
             patch['digest_del'] = d
         mem = store.get('memory') or {}
@@ -2397,16 +2515,19 @@ def make_fold(store, cfg):
 
 
 # ---------------------------------------------------------------- 밤 편지
-def make_letter(store, cfg, day, force):
+def make_letter(store, cfg, day, force, asleep=False):
     if day in store['letters'] and not force:
         print(f'{day} 편지는 이미 있어요. (다시 쓰려면 force)')
         return None
     r = cfg['recipient']
-    prompt = (f"오늘은 {date_label(day)}. 자기 전, {r}에게 남길 오늘의 편지를 써 줘.\n\n"
+    dg = day_txt((store.get('days') or {}).get(day)) if asleep else ''
+    head = f"{r}이 잠든 뒤, 머리맡에 남길 오늘의 편지를 써 줘 ({r}은 일어나서 읽어)." if asleep else f"자기 전, {r}에게 남길 오늘의 편지를 써 줘."
+    today = f"# 오늘 있었던 일 (하루 결산)\n{dg}" if dg else f"# 오늘 주고받은 메시지\n{chat_history(store, 20, days=1) or '(없음)'}"
+    prompt = (f"오늘은 {date_label(day)}. {head}\n\n"
               f"# {r}에 대해 기억하는 것\n{memory(store)}\n\n"
               f"# 최근에 쓴 편지 (같은 말 되풀이하지 않기)\n{recent_letters(store, day) or '(없음)'}\n\n"
               f"{trip_note(cfg, day)}"
-              f"# 오늘 주고받은 메시지\n{chat_history(store, 20, days=1) or '(없음)'}\n\n"
+              f"{today}\n\n"
               f"# 내일부터 사흘 일정 (내일 챙길 것)\n{upcoming(day) or '(없음)'}\n\n"
               f"# 오늘 {r}의 기록\n{gather(day) or '(오늘은 남긴 기록이 거의 없음)'}\n\n"
               f"# 쓰는 법\n{P(cfg, 'letter', '손편지. 600~1000자. 마지막은 잘 자라는 말로.')}\n- 서명 없이 편지 본문만 출력.")
@@ -2886,6 +3007,25 @@ def make_tick(store, cfg):
                     patch.update(vw)
             except SystemExit as e:
                 print(f'[시온 일기 실패] {e}')
+        # 결산이 생긴 날: 밤 편지도 민정이 잠든 뒤에 (그날 결산 최종본을 읽고 · 이미 받았으면 안 씀)
+        if yday in (store.get('days') or {}) and yday not in (store.get('letters') or {}):
+            try:
+                lt = make_letter(store, cfg, yday, False, asleep=True)
+                if lt:
+                    if 'memory' in patch:   # 결산이 방금 정리한 기억이 먼저
+                        lt.pop('memory', None)
+                    lt.pop('force', None)
+                    patch.update(lt)
+            except SystemExit as e:
+                print(f'[편지 실패] {e}')
+    # 케덕 '이 턴 기억에 넣기' → 그날 결산 최종본 (바뀐 날 하나씩 · 사이트가 넣자마자 cavemerge 로도 부름)
+    if 'digest' not in patch:
+        try:
+            mx = mix_pass(store, cfg)
+            if mx:
+                patch.update(mx)
+        except SystemExit as e:
+            print(f'[케덕 합치기 실패] {e}')
     # 지운 건 기억 안 함: 지우거나 고친 메시지 · 대화 · 기록이 있으면 그날 결산 · 기억 · 연표에서도 빼기
     if 'digest' not in patch and 'memory' not in patch:
         try:
@@ -2897,9 +3037,9 @@ def make_tick(store, cfg):
     # 사건 연표: 예전 결산 중 아직 안 뽑은 날 하나씩 (최근 것부터) · 지난달 접기
     if 'timeline' not in patch:
         dd = store.get('days') or {}
-        left = [k for k in sorted(dd, reverse=True) if not dd[k].get('tl') and dd[k].get('text')]
+        left = [k for k in sorted(dd, reverse=True) if not dd[k].get('tl') and day_txt(dd[k])]
         if left:
-            r = make_timeline(cfg, left[0], dd[left[0]]['text'])
+            r = make_timeline(cfg, left[0], day_txt(dd[left[0]]))
             if r:
                 patch['timeline'] = r
     if 'fold' not in patch and h >= 4:
@@ -4512,6 +4652,18 @@ def apply(store, patch):
         days = store.setdefault('days', {})
         days[dg['date']] = dg
         store['days'] = {k: days[k] for k in sorted(days)[-400:]}
+    for d, mx in (patch.get('mix') or {}).items():   # 케덕 합친 최종본 (원본 text 는 그대로) · None = 최종본 없앰
+        days = store.setdefault('days', {})
+        if mx is None:
+            if d in days:
+                for k in ('final', 'mix', 'mix_at', 'mix_model', 'tl'):
+                    days[d].pop(k, None)
+                if not days[d].get('text'):
+                    days.pop(d)
+        else:
+            days.setdefault(d, {'date': d, 'text': ''}).update(mx)
+            days[d].pop('tl', None)   # 연표는 tick 이 최종본으로 다시 뽑음
+        store['days'] = {k: days[k] for k in sorted(days)[-400:]}
     for d, marks in (patch.get('day_src') or {}).items():   # 결산 재료 지문 (지운 것 찾기용)
         if d in (store.get('days') or {}):
             store['days'][d]['_src'] = marks
@@ -4717,7 +4869,7 @@ def vertex_check(cfg):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('mode', choices=['digest', 'letter', 'message', 'chat', 'reply', 'weather', 'tick', 'remind', 'call', 'aftercall', 'receipt', 'status', 'apply', 'notify', 'preview', 'vertexcheck', 'check', 'view', 'msgimg', 'emotag', 'caveep', 'caveclip', 'xlockdev', 'callend'])
+    ap.add_argument('mode', choices=['digest', 'letter', 'message', 'chat', 'reply', 'weather', 'tick', 'remind', 'call', 'aftercall', 'receipt', 'status', 'apply', 'notify', 'preview', 'vertexcheck', 'check', 'view', 'msgimg', 'emotag', 'caveep', 'caveclip', 'xlockdev', 'callend', 'cavemerge'])
     ap.add_argument('patch', nargs='?')
     ap.add_argument('--date')
     ap.add_argument('--slot', choices=list(SLOTS) + [''], default='')
@@ -4790,6 +4942,8 @@ def main():
         patch = make_view(store, cfg, a.date or now().strftime('%Y-%m-%d'), True)
     elif a.mode == 'letter':
         patch = make_letter(store, cfg, a.date or letter_day(), a.force)
+    elif a.mode == 'cavemerge':   # 케덕 백업 '이 턴 기억에 넣기' · 빼기 직후 (사이트가 부름) → 바뀐 날 결산 최종본
+        patch = mix_pass(store, cfg, limit=5)
     elif a.mode == 'message':
         patch = make_message(store, cfg, a.slot)
     elif a.mode == 'chat':
