@@ -1,7 +1,7 @@
 /* 케이브덕 → 갠홈 백업 (북마클릿)
    케이브덕 대화방에서 북마크를 누르면 오른쪽 위에 패널이 뜸.
    - 범위: 북마크 1 = 최근 턴 (기본 10턴 · 케덕 화면에서 위로 올려 불러온 만큼은 그만큼 · [+10 더보기] 누를 때마다 더) / 북마크 2 = 대화 전부 (window.__cvdMode='all')
-     / 북마크 3 = 새 턴만 (window.__cvdMode='new'): 이 기기에서 갠홈에 보낸 적 있는 글(지문)이 5턴 연속 나오면 그 위(옛날)는 안 읽음 · 분기 방도 같은 글이면 멈춤
+     / 북마크 3 = 새 턴만 (window.__cvdMode='new'): 이 기기에서 갠홈에 보낸 적 있거나 이미 있는 글(지문 · 보낼 때 사이트가 그 방 것 전부 알려 줌, 방마다 한 번)이 5턴 연속 나오면 그 위(옛날)는 안 읽음 · 분기 방도 같은 글이면 멈춤
    - 복사 · 갠홈 보내기 · 파일 내보내기 · 구조 확인
    - 글은 고치지 않음: 갠홈으로는 케이브덕이 준 원본(content.data)을 그대로 보냄
    대화 API 참고: AI 채팅 txt 추출기 https://github.com/e-e1ght/text-extraction */
@@ -24,8 +24,14 @@
     }
     function sigOf(c) { var x = textOf(c), t = ((x.q || '') + '\u0001' + (x.a || '')).replace(/\s+/g, ' ').trim(); return t.length >= 20 ? hash(t) : ''; }
     var SENT = (function () { try { return new Set(JSON.parse(localStorage.getItem(SIG_KEY) || '[]')); } catch (e) { return new Set(); } })();
+    // 사이트에게 이 방 '이미 있는 턴' 지문을 받은 적 있나 (방마다 한 번 · 그 뒤론 보낸 것만 더함)
+    function learned(set) {
+        var k = SIG_KEY + '_rooms', r; try { r = JSON.parse(localStorage.getItem(k) || '{}'); } catch (e) { r = {}; }
+        if (!set) return !!r[S.uuid];
+        r[S.uuid] = 1; try { localStorage.setItem(k, JSON.stringify(r)); } catch (e) {}
+    }
     function remember(chats) {
-        chats.forEach(function (c) { var g = sigOf(c); if (g) SENT.add(g); });
+        chats.forEach(function (c) { var g = c.sig || sigOf(c); if (g) SENT.add(g); });   // sig = 사이트가 알려 준 '이미 있는 턴'
         try { localStorage.setItem(SIG_KEY, JSON.stringify(Array.from(SENT))); } catch (e) {}
     }
 
@@ -151,7 +157,7 @@
     // 새 턴만: 최근부터 읽다가 보낸 적 있는 글이 STOP_RUN 턴 연속이면 멈춤 (그 위는 이미 갠홈에 있음)
     async function fillNew() {
         var run = 0, i = 0, stop = false, out = [];
-        if (!SENT.size) say('이 기기에서 보낸 기록이 아직 없어요 · 처음은 끝까지 읽어요');
+        if (!learned()) say('이 방은 이 기기에서 아직 기억이 없어요 · 이번만 끝까지 읽어요');
         for (;;) {
             for (; i < S.pool.length; i++) {
                 var c = S.pool[i], g = sigOf(c);
@@ -269,7 +275,7 @@
     }
     function packet() {
         return {
-            type: 'cvd-data', v: 1, uuid: S.uuid, url: location.href,
+            type: 'cvd-data', v: 1, uuid: S.uuid, url: location.href, mode: MODE, want: learned() ? 0 : 1,
             charName: opts.charName.trim() || S.charName, userName: opts.userName.trim() || S.userName,
             grabbed_at: new Date().toISOString(),
             // 상태창 틀(HTML 2만 자 · 매 턴 같음)은 턴마다 넣지 않고 가장 최근 것 하나만 따로 · 상태창 값은 턴에 그대로
@@ -291,7 +297,7 @@
             if (e.origin !== SITE || !e.data || typeof e.data !== 'object') return;
             if (e.data.type === 'cvd-ready' && !done && !sent) { sent = true; e.source.postMessage(pk, SITE); say('갠홈에 보내는 중… 저장될 때까지 기다려 주세요'); }
             if (e.data.type === 'cvd-progress') { tries = 0; say(e.data.msg); }
-            if (e.data.type === 'cvd-saved') { done = true; cleanup(); remember(S.chats); say('갠홈에 저장했어요 · 새로 ' + e.data.added + '턴' + (e.data.changed ? ' · 바뀐 ' + e.data.changed + '턴' : '') + ' · 중복 ' + e.data.same + '턴' + (e.data.dup ? ' · 글이 같은 ' + e.data.dup + '턴은 하나로' : '')); }
+            if (e.data.type === 'cvd-saved') { done = true; cleanup(); remember(S.chats.concat((e.data.known || []).map(function (g) { return { sig: g }; }))); if (e.data.known) learned(1); say('갠홈에 저장했어요 · 새로 ' + e.data.added + '턴' + (e.data.changed ? ' · 바뀐 ' + e.data.changed + '턴' : '') + ' · 중복 ' + e.data.same + '턴' + (e.data.dup ? ' · 글이 같은 ' + e.data.dup + '턴은 하나로' : '')); }
             if (e.data.type === 'cvd-error') { done = true; cleanup(); say('저장 실패: ' + e.data.msg); }
         }
         var iv = setInterval(function () {
