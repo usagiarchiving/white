@@ -137,7 +137,7 @@
     <script src="site-noti.js?v=2"></script>
     <script src="site-bgm.js?v=16"></script>
     <script src="script.js?v=41"></script>
-    <!-- 되돌리기 · 다시 (bang 공통 엔진 undo.js): 이 사이트에서 한 저장만 · 메뉴 아이콘 밑 작은 버튼 · 위 유리 알림 -->
-    <script type="module">import('https://xn--oi3b.love/undo.js?v=1').then(U => U.mount({ anchors: ['.hd-menu', '.cat-mb'], refresh: () => { const c = window.catOf && catOf(decodeURIComponent(location.hash.slice(1)) || 'home'); if (c && window.loadPage) loadPage(c.path); else location.reload(); } })).catch(e => console.warn('[undo]', e));</script>
+    <!-- 되돌리기 · 다시 (bang 공통 엔진 undo.js): 이 사이트에서 한 저장만 · 사이드바 꾸미기 도구 ↔ CATEGORY 사이 작은 버튼 · 위 유리 알림 -->
+    <script type="module">import('https://xn--oi3b.love/undo.js?v=2').then(U => U.mount({ after: '#side .sb-tools', cls: 'sb-el', refresh: () => { const c = window.catOf && catOf(decodeURIComponent(location.hash.slice(1)) || 'home'); if (c && window.loadPage) loadPage(c.path); else location.reload(); } })).catch(e => console.warn('[undo]', e));</script>
 </body>
 </html>
