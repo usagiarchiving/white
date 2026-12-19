@@ -28,9 +28,11 @@
         // bang 엔진이 이 사이트 저장소를 쓰게: 계정 · 저장소 · 토큰(white 토큰 그대로) · 사진 저장소(usagiarchiving/white-img-1 …)
         window.BANG_SITE = {
             owner: 'usagiarchiving', repo: 'white', tokenKey: 'gh_token', imgPre: 'white-img-', pre: 'white_b_', name: '갠홈', embed: true,
-            pages: P ? P.CATEGORIES.map(function (c) { return { hash: c.hash, name: c.name, path: c.path, active: c.active, board: !!c.board, hidden: !!c.hidden, icon: c.icon || '', app: c.app || '' }; }) : null,
+            get pages() { return P ? P.CATEGORIES.map(function (c) { return { hash: c.hash, name: c.name, path: c.path, active: c.active, board: !!c.board, hidden: !!c.hidden, icon: c.icon || '', app: c.app || '' }; }) : null; },   // 늘 지금 메뉴 (저장 뒤 다시 그려도 새 것)
+            get start() { return P ? P.SITE_START || 'home' : ''; },   // 처음 열 화면 (카테고리 편집 맨 위)
+            cvLocal: { base: 'minjung/caveduck/', vdef: { ds: 'bold' } },   // 글 보기 설정 · 형광펜 = 케덕 백업과 같은 곳 (보기 설정 하나로)
             defIcon: P && P.siteSettings ? P.siteSettings.defIcon : '',   // 홈 화면 사진 안 정한 카테고리
-            onCats: function (rows) { return P && P.siteSettings && P.siteSettings.setCats ? P.siteSettings.setCats(rows) : Promise.resolve(); }   // 메뉴(data/site.json)도 같이
+            onCats: function (rows, o) { return P && P.siteSettings && P.siteSettings.setCats ? P.siteSettings.setCats(rows, o) : Promise.resolve(); }   // 메뉴(data/site.json)도 같이
         };
         // 케덕 백업 (category/caveduck/ → 이 화면?cave): bang 케덕 엔진이 이 저장소 minjung/caveduck/ 를 그대로 (시온 기억 · 모은 글 상자 켜짐)
         if (/[?&]cave\b/.test(location.search)) BANG_SITE.cave = { base: 'minjung/caveduck/', grab: location.origin + '/category/caveduck/grab.js', vdef: { ds: 'bold' } };
