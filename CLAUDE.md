@@ -20,6 +20,9 @@ GitHub Pages 정적 사이트. 빌드·테스트 없음. 데이터는 화면에�
 - 하시온(캡처 갤러리)은 bang 으로 옮김 → 뱅.love/bunny 의 사진 갤러리 (dailycapture). white 에는 없음.
 - 데이터(코드 아님): `data/` `minjung/*.json` `myhome/*.json` `diary/*.json` — 형식은 각 폴더 README.md
 
+## 디자인 규칙
+- **글 넣는 칸(input · textarea · 수정 칸) 글자 크기 = 그 화면 기본 글자 크기 그대로** (OOC 13px · 정보 줄 12px …). 16px 처럼 크게 키우지 말 것 · 아이폰 확대가 걱정되면 화면의 maximum-scale(bunny 는 이미 있음) 이나 scale 트릭으로 보이는 크기만 맞춤 · 수정은 보던 모양 그대로 그 자리에서 (칸 테두리 · 크기 바뀌지 않게, 밑에 저장 · 취소만)
+
 ## 토큰 규칙
 1. **큰 파일 통째로 Read 금지.** 먼저 `Grep`(-n)으로 위치 찾고 `Read`에 offset/limit(≈80줄)으로 그 부분만.
 2. 데이터 JSON·이미지·`vendor/`·`.claude/skills/`는 읽지 말 것 (`.ignore`로 검색에서 제외됨). 형식이 필요하면 README.md만.
