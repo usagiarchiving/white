@@ -1,5 +1,5 @@
 // 같이 하기 타이머 (sess-bar.js · Status 와 같은 것) — 같이 하기 할 때만 뜸
-function withSessBar(fn) { if (window.SessBar) return fn(); const sc = document.createElement('script'); sc.src = 'category/minjung/status/sess-bar.js?v=7'; sc.onload = fn; document.head.appendChild(sc); }
+function withSessBar(fn) { if (window.SessBar) return fn(); const sc = document.createElement('script'); sc.src = 'category/minjung/status/sess-bar.js?v=8'; sc.onload = fn; document.head.appendChild(sc); }
 /* ==========================================================================
    마이홈 — 내 방 디오라마 + 가구별 해빗 트래커
    - 방: three.js (vendor/three), 좌우 360도 회전, 카메라 쪽 벽은 자동으로 숨김
@@ -9,6 +9,7 @@ function withSessBar(fn) { if (window.SessBar) return fn(); const sc = document.
 import * as THREE from '../../vendor/three/three.module.min.js';
 import { OrbitControls } from '../../vendor/three/OrbitControls.js';
 import { RoundedBoxGeometry } from '../../vendor/three/RoundedBoxGeometry.js';
+var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); return isNaN(d) ? '' : new Date(d.getTime() + 324e5).toISOString().slice(0, 23) + '+09:00'; };   // 저장 시각은 한국 시간 (세계 표준시 'Z' 쓰지 않음)
 
 /* ---------------- 가구 설정 (이름/기록할 행동/도장) — 가구마다 규칙 바꿀 곳 ---------------- */
 // zone: 메뉴에서 묶어 보여줄 구역 (보통 집처럼)
@@ -1059,7 +1060,7 @@ export function init() {
     }
     function statusExtra(text, extra, ref) {
         if (!text) return extra;
-        const at = new Date().toISOString(), row = Object.assign({ id: 'h' + Date.now().toString(36), from: 'me', kind: 'act', src: 'myhome', text, at }, ref ? { ref } : {});
+        const at = __kstAt(), row = Object.assign({ id: 'h' + Date.now().toString(36), from: 'me', kind: 'act', src: 'myhome', text, at }, ref ? { ref } : {});
         const memo = text.replace(/^\S+\s/, '');   // 이모지 뗀 글
         const cook = /^🍳/.test(text);
         const me = cook ? { acts: ['요리'], etc: '', memo, at, src: 'myhome' } : { acts: ['집안일'], etc: '', memo, at, src: 'myhome' };   // Status 민정 하는 중 바로 바뀜 (요리 → Status '요리' · 부엌)
@@ -1444,7 +1445,7 @@ export function init() {
     }
     function toggleCurtain() {
         const close = !curtainClosed();
-        save('myhome: 커튼 ' + (close ? '닫기' : '열기'), d => { d.curtain = { closed: close, at: new Date().toISOString() }; });
+        save('myhome: 커튼 ' + (close ? '닫기' : '열기'), d => { d.curtain = { closed: close, at: __kstAt() }; });
         applySky();
     }
 

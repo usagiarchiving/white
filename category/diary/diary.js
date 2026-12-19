@@ -1,4 +1,5 @@
 import { pad, keyOf as ymd, todayKey, parseKey, addDays, esc, uid, clone, stamp, TODO_COLORS, TODO_CAT, QUAD_OPT, withSessBar } from '../common.js?v=1';
+var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); return isNaN(d) ? '' : new Date(d.getTime() + 324e5).toISOString().slice(0, 23) + '+09:00'; };   // 저장 시각은 한국 시간 (세계 표준시 'Z' 쓰지 않음)
 /* ==========================================================================
    다이어리 — 바탕화면 + 창(다이어리 / 할 일 / 영수증 / 메모) + 꾸미기
    - 기록: 이 저장소의 diary/diary.json (마이홈처럼 GitHub에 커밋)
@@ -2198,7 +2199,7 @@ export function init() {
             case 't-add': {
                 const inp = document.querySelector('[data-enter="t-add"]'); const v = inp && inp.value.trim(); if (!v) { inp && inp.focus(); return; }
                 const now = Date.now();
-                const row = { id: now, created_at: new Date().toISOString(), content: v, category: V.tCat || 'gray', matrix_quadrant: V.tQuad || 0, is_completed: false,
+                const row = { id: now, created_at: __kstAt(), content: v, category: V.tCat || 'gray', matrix_quadrant: V.tQuad || 0, is_completed: false,
                     target_date: V.tDate, parent_id: null, subtasks: [], repeat_type: null, repeat_days: null, sort_order: now, completed_date: null };
                 inp.value = ''; V.tDraft = '';
                 save('할 일 추가', null, null, { todos: L => { L.push(JSON.parse(JSON.stringify(row))); } });

@@ -6,6 +6,7 @@
    - <head>에서 바로 읽혀서 화면을 그리기 전에 적용됨 (깜빡임 없음)
    ========================================================================== */
 (function () {
+var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); return isNaN(d) ? '' : new Date(d.getTime() + 324e5).toISOString().slice(0, 23) + '+09:00'; };   // 저장 시각은 한국 시간 (세계 표준시 'Z' 쓰지 않음)
     var CACHE = 'site_design';
     var GF = 'https://fonts.googleapis.com/css2?family=';
     var KO = {
@@ -203,7 +204,7 @@
         var d = clone(draft), small = diff(d);
         saved = d; writeCache(small); apply(d);
         if (!window.ghdb || !window.ghdb.hasToken()) return Promise.resolve('local');
-        var j = {}; j['data/site.json'] = { fallback: {}, mutate: function (cur) { cur = cur && typeof cur === 'object' ? cur : {}; cur.design = small; cur.updated_at = new Date().toISOString(); return cur; } };
+        var j = {}; j['data/site.json'] = { fallback: {}, mutate: function (cur) { cur = cur && typeof cur === 'object' ? cur : {}; cur.design = small; cur.updated_at = __kstAt(); return cur; } };
         return window.ghdb.repo().commit('설정: 디자인', {}, j).then(function () { return 'repo'; });
     }
 

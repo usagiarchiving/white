@@ -32,4 +32,4 @@ export const TODO_CAT = { gray: '기본', red: '공부', orange: '', yellow: '�
 export const QUAD_OPT = [[0, '미지정'], [1, '실행'], [2, '계획'], [3, '위임'], [4, '제거']];
 
 /* ---------------- 같이 하기 타이머 (sess-bar.js · Status 와 같은 것) — 같이 하기 할 때만 불러옴 ---------------- */
-export function withSessBar(fn) { if (window.SessBar) return fn(); const sc = document.createElement('script'); sc.src = 'category/minjung/status/sess-bar.js?v=7'; sc.onload = fn; document.head.appendChild(sc); }
+export function withSessBar(fn) { if (window.SessBar) return fn(); const sc = document.createElement('script'); sc.src = 'category/minjung/status/sess-bar.js?v=8'; sc.onload = fn; document.head.appendChild(sc); }

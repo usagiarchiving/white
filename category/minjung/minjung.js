@@ -781,7 +781,7 @@ export function init() {
         // 불러오는 동안 까맣게 안 보이게: Status 로딩 화면 색 · 대화로 바로면 대화 테마 색
         let th = null; if (talk === true) try { th = JSON.parse(localStorage.getItem('st-talk-theme') || 'null'); } catch (e) {}
         box.style.background = talk === true ? ((th && th.colors && th.colors.bg) || '#fff') : '';
-        box.innerHTML = '<iframe src="category/minjung/status/index.html?v=re69' + (talk === true ? '#talk' : '') + '" title="Status"></iframe>';   // #talk = 대화창 바로
+        box.innerHTML = '<iframe src="category/minjung/status/index.html?v=re70' + (talk === true ? '#talk' : '') + '" title="Status"></iframe>';   // #talk = 대화창 바로
         document.body.appendChild(box);
         document.documentElement.classList.add('mj-status-open');
         // 대화도 메시지처럼: 키보드가 떠 있으면 Status 칸을 키보드 위 보이는 칸에 딱 맞춤 (입력칸이 키보드 뒤로 안 내려가게)
@@ -1530,12 +1530,12 @@ export function init() {
                 case 'io-in': if (v === 'Prompt') cardImport(w); else tabImport(w, v); break;
                 case 'io-all': allExport(); break;
                 case 'pz-stop': {   // AI 멈추기: 기간 안 넣으면 지금부터 '시작' 누를 때까지
-                    const box = b.closest('.bg-pause'), val = k => { const i = box && box.querySelector(`[data-pz="${k}"]`); const d = i && i.value ? new Date(i.value) : null; return d && !isNaN(d) ? d.toISOString() : ''; };
+                    const box = b.closest('.bg-pause'), val = k => { const i = box && box.querySelector(`[data-pz="${k}"]`); const d = i && i.value ? new Date(i.value) : null; return d && !isNaN(d) ? CC.at(d) : ''; };
                     const from = val('from'), until = val('until');
-                    if (until && until <= (from || new Date().toISOString())) { mjAlert('끝나는 때가 시작보다 뒤여야 해요.'); break; }
-                    pauseSave({ on: true, from, until, at: new Date().toISOString() }, from > new Date().toISOString() ? '멈춤을 예약했어요' : 'AI를 멈췄어요'); fresh(); break;
+                    if (until && Date.parse(until) <= (from ? Date.parse(from) : Date.now())) { mjAlert('끝나는 때가 시작보다 뒤여야 해요.'); break; }
+                    pauseSave({ on: true, from, until, at: CC.at() }, from && Date.parse(from) > Date.now() ? '멈춤을 예약했어요' : 'AI를 멈췄어요'); fresh(); break;
                 }
-                case 'pz-go': pauseSave({ on: false, at: new Date().toISOString() }, 'AI를 다시 시작했어요'); fresh(); break;
+                case 'pz-go': pauseSave({ on: false, at: CC.at() }, 'AI를 다시 시작했어요'); fresh(); break;
                 case 'io-out': if (v === 'Prompt') cardExport('json').catch(e => mjAlert('내보내지 못했어요.\n' + (e.message || e))); else tabExport(w, v); break;
                 case 'bg-world': {   // 한 번 = 그 세계 내용 보기·고치기 (Save) · 보고 있는 걸 한 번 더 = 그 세계로 바꾸기 (바로 저장)
                     const wv = v || '';
@@ -2585,8 +2585,8 @@ export function init() {
     // AI 구동 멈춤 (AI 카테고리 → AI 탭 맨 아래): sion.json ai_pause {on, from, until} — letter.py · insta.py 도 같은 규칙으로 쉼
     function pauseOf() { return (sion.cfg && sion.cfg.ai_pause) || {}; }
     function aiPaused(t) {
-        const p = pauseOf(); t = t || new Date().toISOString();
-        return !!p.on && (!p.from || p.from <= t) && (!p.until || t < p.until);
+        const p = pauseOf(), n = t ? Date.parse(t) : Date.now(), T = x => Date.parse(x);   // 시각은 글자 말고 시간으로 비교 (예전 'Z' · 새 '+09:00' 섞여도)
+        return !!p.on && (!p.from || T(p.from) <= n) && (!p.until || n < T(p.until));
     }
     function pauseSave(p, msg) {
         if (sionNeedToken()) return;
@@ -2595,7 +2595,7 @@ export function init() {
             .then(() => toast(msg), e => mjAlert('저장하지 못했어요.\n' + (e.message || e)));
     }
     function pauseView() {
-        const p = pauseOf(), now = new Date().toISOString(), off = aiPaused(now), wait = p.on && p.from && p.from > now && !(p.until && p.until <= now);
+        const p = pauseOf(), now = Date.now(), off = aiPaused(), wait = p.on && p.from && Date.parse(p.from) > now && !(p.until && Date.parse(p.until) <= now);
         const fmt = iso => { const d = new Date(iso); return `${d.getMonth() + 1}.${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
         const loc = iso => { if (!iso) return ''; const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
         const st = off ? `멈춤 · ${p.until ? fmt(p.until) + '까지' : '시작 누를 때까지'}` : wait ? `${fmt(p.from)}부터 멈춤 예정${p.until ? ' · ' + fmt(p.until) + '까지' : ''}` : '구동 중';
@@ -3971,7 +3971,7 @@ export function init() {
                 const t = ta.value.trim(); if (!t && had) return;
                 const r = {};
                 if (t !== had) r.text = t;
-                if (di && di.value && ti.value && (di.value !== d0 || ti.value !== t0)) r.at = kst ? `${di.value}T${ti.value}:00${off}` : new Date(`${di.value}T${ti.value}`).toISOString();
+                if (di && di.value && ti.value && (di.value !== d0 || ti.value !== t0)) r.at = kst ? `${di.value}T${ti.value}:00${off}` : CC.at(new Date(`${di.value}T${ti.value}`));
                 done(r.text != null || r.at ? r : null);
             });
             setTimeout(() => { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }, 60);
@@ -4176,7 +4176,7 @@ export function init() {
         const done = () => { if (wins.sion) renderWin('sion'); };
         const items = list.map(p => ({ label: (p === cur ? '✓ ' : '') + esc(p), cls: p === cur ? 'main' : '', run: () => {
             if (p === cur) return;
-            put('Status: 민정 ' + p, o => { o.me = p; o.meAt = new Date().toISOString(); if (p === '집') o.mode = undefined; });
+            put('Status: 민정 ' + p, o => { o.me = p; o.meAt = CC.at(); if (p === '집') o.mode = undefined; });
             done();
         } }));
         items.push({ label: '시온이랑 함께 끄기', run: () => {
@@ -5014,8 +5014,8 @@ export function init() {
         if (!sion.cfg) return mjAlert('설정을 아직 못 불러왔어요.');
         const drop = o => Array.isArray(o) ? o.map(drop) : o && typeof o === 'object'
             ? Object.fromEntries(Object.entries(o).filter(([k]) => !/token|secret|password|apikey|api_key/i.test(k)).map(([k, v]) => [k, drop(v)])) : o;
-        const out = { white_all: 1, at: new Date().toISOString(), name: sion.cfg.name || '', cfg: drop(JSON.parse(JSON.stringify(sion.cfg))), prompt_defaults: PROMPT_DEF };
-        download(((sion.cfg.name || 'sion') + '-ALL-' + new Date().toISOString().slice(0, 10)).replace(/[\\/:*?"<>|]/g, '') + '.json', new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }));
+        const out = { white_all: 1, at: CC.at(), name: sion.cfg.name || '', cfg: drop(JSON.parse(JSON.stringify(sion.cfg))), prompt_defaults: PROMPT_DEF };
+        download(((sion.cfg.name || 'sion') + '-ALL-' + CC.at().slice(0, 10)).replace(/[\\/:*?"<>|]/g, '') + '.json', new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }));
     }
     function tabImport(w, tab) {
         pickFile(async f => {

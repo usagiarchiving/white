@@ -8,6 +8,7 @@
  */
 (function () {
     'use strict';
+var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); return isNaN(d) ? '' : new Date(d.getTime() + 324e5).toISOString().slice(0, 23) + '+09:00'; };   // 저장 시각은 한국 시간 (세계 표준시 'Z' 쓰지 않음)
     var PATH = 'minjung/insta.json', IMG = 'minjung/images/insta/', WF = '/actions/workflows/insta.yml', CACHE = 'ig_cache';
     var root = document.getElementById('ig-feed');
     if (!root || !window.InstaKit || !window.ghdb) return;
@@ -111,7 +112,7 @@
             Object.keys(known).forEach(function (p) { if (!now[p]) files[p] = null; });
             known = now; snap = sig(data);
             var json = {};
-            json[PATH] = { fallback: {}, mutate: function (cur) { cur = norm(cur); fn(cur); cur.updated_at = new Date().toISOString(); return cur; } };
+            json[PATH] = { fallback: {}, mutate: function (cur) { cur = norm(cur); fn(cur); cur.updated_at = __kstAt(); return cur; } };
             pending++;
             var go = function (f) { return repo.commit('인스타: 저장', f, json); };
             return go(files).catch(function (e) {
@@ -212,7 +213,7 @@
             host.dataset.loaded = '1';
             try { var c = ((JSON.parse(localStorage.getItem('mj_kk_theme') || 'null') || {}).colors || {}).bg; if (c) host.style.setProperty('--ik-dm-bg', c); } catch (e) {}
             window.__mjOnly = 'sion'; window.__mjCat = 'insta';
-            $(host).load('category/minjung/index.html?v=192');
+            $(host).load('category/minjung/index.html?v=193');
         },
         logoMenu: function () {          // 왼쪽 위 이름 = 토끼굴 메뉴 (위 틀을 없애서 여기로)
             var cats = typeof CATEGORIES !== 'undefined' ? CATEGORIES : [];

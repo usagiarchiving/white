@@ -7,6 +7,7 @@
    홈 화면에 추가할 때는 그때 보고 있는 카테고리의 주소·사진·이름이 쓰임 (카테고리를 옮길 때마다 바꿔 둠)
    ========================================================================== */
 (function () {
+var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); return isNaN(d) ? '' : new Date(d.getTime() + 324e5).toISOString().slice(0, 23) + '+09:00'; };   // 저장 시각은 한국 시간 (세계 표준시 'Z' 쓰지 않음)
     var FILE = 'data/site.json';
     var CACHE = 'site_settings';
     var ICON_DIR = 'data/images/appicons/';
@@ -289,7 +290,7 @@
             var j = {}; j[FILE] = { fallback: {}, mutate: function (cur) {
                 // 디자인 등 다른 설정은 그대로 두고 카테고리만
                 var out = Object.assign({}, cur && typeof cur === 'object' ? cur : {}, next);
-                out.updated_at = new Date().toISOString(); return out;
+                out.updated_at = __kstAt(); return out;
             } };
             return (dz ? window.siteDesign.save() : Promise.resolve()).then(function () { return repo.commit('설정: 카테고리', files, j); }).then(function () {
                 writeCache(next); apply(next);
@@ -336,7 +337,7 @@
         (cfg && cfg.categories || []).forEach(function (c) { if (!c.board && !cats.some(function (x) { return x.hash === c.hash; })) cats.push(c); });
         var j = {}; j[FILE] = { fallback: {}, mutate: function (cur) {
             var out = Object.assign({}, cur && typeof cur === 'object' ? cur : {}, { version: 1, start: (cfg && cfg.start) || 'home', categories: cats });
-            out.updated_at = new Date().toISOString(); return out;
+            out.updated_at = __kstAt(); return out;
         } };
         return repo.commit('설정: 카테고리', files, j).then(function (res) {
             var c = (res && res[FILE]) || { start: (cfg && cfg.start) || 'home', categories: cats };

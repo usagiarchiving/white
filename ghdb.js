@@ -5,6 +5,7 @@
    - 쓰기(추가/수정/삭제/업로드)는 이 기기에 저장된 GitHub 토큰으로 커밋합니다.
    ========================================================================== */
 (function () {
+    var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); return isNaN(d) ? '' : new Date(d.getTime() + 324e5).toISOString().slice(0, 23) + '+09:00'; };   // 저장 시각은 한국 시간 (세계 표준시 'Z' 쓰지 않음)
     // 저장소는 사이트 주소에서 알아서 찾음 → 다른 GitHub 계정/저장소에 그대로 복사해도 동작
     //   <계정>.github.io/<저장소>/  →  계정/저장소
     //   <계정>.github.io/           →  계정/<계정>.github.io
@@ -277,7 +278,7 @@
             this.payload.forEach(function (row) {
                 var r = normalize(row);
                 if (r.id == null) r.id = id++;
-                if (!r.created_at) r.created_at = new Date().toISOString();
+                if (!r.created_at) r.created_at = __kstAt();
                 var file = self.files(r)[0];
                 (groups[file] = groups[file] || []).push(r);
                 inserted.push(r);
@@ -692,7 +693,7 @@
         if (opts.date) { var d = new Date(), t = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); if (opts.date !== t) return Promise.resolve(false); }
         return recLevel(rk).then(function (lv) {
             if (lv !== 'now') return false;
-            var r = new Repo(REPO), at = new Date().toISOString();
+            var r = new Repo(REPO), at = __kstAt();
             var row = { id: 'h' + Date.now().toString(36), from: 'me', kind: 'act', src: 'record', rk: rk, text: text.length > 200 ? text.slice(0, 200) + '…' : text, at: at };
             if (opts.cid) row.cid = opts.cid;
             var j = {}; j['minjung/letters.json'] = { fallback: {}, mutate: function (cur) { cur = cur || {}; var st = cur.status = cur.status || {}; st.talk = (st.talk || []).concat([row]).slice(-3000); return cur; } };

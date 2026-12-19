@@ -298,7 +298,7 @@
     const map = defMap(); Object.keys(cfg.map || {}).forEach(k => { if (BG.some(b => b[0] === cfg.map[k])) map[k] = cfg.map[k]; });
     // 방: 시온 AI가 고른 방(부엌에서 저녁 준비 · 공부 → 서재 · 잘 자 → 침실, 3시간 동안 · 그 뒤 민정이 하는 일을 바꾸면 그게 먼저) → 하는 일에 맞춰
     const sio = ai().sion || {}, aiMe = ai().me || {};
-    const aiRoom = ['living', 'kitchen', 'study', 'bedroom'].includes(sio.room) && fresh(sio.at, 3) && !(aiMe.at && sio.at && aiMe.at > sio.at) ? sio.room : '';
+    const aiRoom = ['living', 'kitchen', 'study', 'bedroom'].includes(sio.room) && fresh(sio.at, 3) && !(aiMe.at && sio.at && Date.parse(aiMe.at) > Date.parse(sio.at)) ? sio.room : '';
     const hmNow = new Date().getHours() * 60 + new Date().getMinutes(), lateBed = hmNow >= 23 * 60 + 30 || hmNow < 5 * 60;   // 밤 11시 30분 넘으면 침실 (새벽 5시까지)
     const room = mode === 'home' && inMj && lateBed ? 'bedroom' : mode === 'home' && inMj ? (aiRoom && !(aiRoom === 'living' && cfg.byAct !== false && actRoom(my)) ? aiRoom : cfg.byAct !== false ? actRoom(my) : '') : '';
     const now = cfg.nowBg && BG.some(b => b[0] === cfg.nowBg) ? cfg.nowBg : '';   // 꾹 눌러 고른 지금 배경이 먼저
@@ -668,7 +668,7 @@
   });
   // solo: 혼자 하기 (타이머 · 민정 몸짓은 같게, 시온은 안 끼어듦)
   function sessStart(act, name, solo) {
-    const at = new Date().toISOString();
+    const at = CC.at();
     setCfg({ session: Object.assign({ act, name, at }, solo ? { solo: true } : {}) }, 'Status: ' + (solo ? '혼자 하기 ' : '같이 하기 ') + act);
     if (P && P.ai) {
       const prev = snapMe(), rid = 'a' + Date.now().toString(36);
@@ -681,7 +681,7 @@
   function sessEnd(endAt) {   // endAt: 끝난 시각을 직접 정할 때 (End 를 늦게 눌렀을 때)
     const x = cfg.session; if (!x) return;
     const endT = endAt ? Math.min(Date.now(), Math.max(Date.parse(x.at), endAt)) : null;
-    const ms = endT ? Math.max(0, (x.paused ? Math.min(endT, Date.parse(x.paused)) : endT) - Date.parse(x.at) - (x.pausedMs || 0)) : sessMs(), at = new Date(endT || Date.now()).toISOString();
+    const ms = endT ? Math.max(0, (x.paused ? Math.min(endT, Date.parse(x.paused)) : endT) - Date.parse(x.at) - (x.pausedMs || 0)) : sessMs(), at = CC.at(endT || Date.now());
     setCfg(Object.assign({ session: undefined }, x.act === '식사' ? { eatStop: at } : {}), 'Status: ' + (x.solo ? '혼자 하기' : '같이 하기') + ' 끝');   // 식사를 끝내면 밥 먹는 장면도 끝
     if (P && P.ai) {
       const prev = snapMe(), rid = 'a' + Date.now().toString(36);
@@ -921,8 +921,8 @@
     thinking = true; drawTop(s); if (!quiet) say(n.si, '…', SI);
     try {
       const wp = P.ai.write('Status: ' + (why || '시온 상태'), st => {
-        st.ctx = { gapH: Math.round(gapH), mode: s.mode, me: s.inMj ? 'home' : 'out', place: s.ms.place, si: s.inSi ? 'home' : s.si === 'work' ? 'work' : 'out', ph: s.ph, bg: (BG.find(b => b[0] === s.bg) || [0, ''])[1], weather: wx ? `${wx.d} ${wx.t}°` : '', at: new Date().toISOString(), why: why || '시온 상태' };   // why: 직접 물어본 것(시온 상태 · 지시사항)만 새 말 없이도 대답
-        if (s.my.auto) st.me = { acts: s.my.acts, etc: '', at: new Date().toISOString(), auto: true };   // 캘린더에서 자동으로 고른 것도 시온이 알게
+        st.ctx = { gapH: Math.round(gapH), mode: s.mode, me: s.inMj ? 'home' : 'out', place: s.ms.place, si: s.inSi ? 'home' : s.si === 'work' ? 'work' : 'out', ph: s.ph, bg: (BG.find(b => b[0] === s.bg) || [0, ''])[1], weather: wx ? `${wx.d} ${wx.t}°` : '', at: CC.at(), why: why || '시온 상태' };   // why: 직접 물어본 것(시온 상태 · 지시사항)만 새 말 없이도 대답
+        if (s.my.auto) st.me = { acts: s.my.acts, etc: '', at: CC.at(), auto: true };   // 캘린더에서 자동으로 고른 것도 시온이 알게
         if (pre) pre(st);
       });
       if (openSheet === 'talk') drawTalk(true);   // 내 말·생각 중 … 은 바로
@@ -1245,20 +1245,20 @@
       if (!(E > S)) return;
       // ▶ 시작 줄도 같이 옮김 (대화에 보이는 시작 시각)
       const moveStart = (old, nu) => { if (old === nu) return; talkFix(st => { (st.talk || []).forEach(r => {
-        if (r.sess === old) { r.sess = nu; r.at = nu; r.edited = new Date().toISOString(); }
-        if (r.prevSess && r.prevSess.at === old) { r.prevSess = Object.assign({}, r.prevSess, { at: nu }); r.edited = new Date().toISOString(); } }); }, 'Status: 같이 하기 시작 시간 고침'); };
-      if (e.target.closest('[data-sf-start]')) { const old = cfg.session.at, nu = new Date(S).toISOString(); setCfg({ session: Object.assign({}, cfg.session, { at: nu }) }, 'Status: 같이 하기 시작 시간 고침'); moveStart(old, nu); closeCard(); apply(); drawSess(); return; }
-      if (e.target.closest('[data-sf-end]')) { if (S !== Date.parse(cfg.session.at)) { const old = cfg.session.at, nu = new Date(S).toISOString(); setCfg({ session: Object.assign({}, cfg.session, { at: nu }) }); moveStart(old, nu); } closeCard(); sessEnd(E); return; }
+        if (r.sess === old) { r.sess = nu; r.at = nu; r.edited = CC.at(); }
+        if (r.prevSess && r.prevSess.at === old) { r.prevSess = Object.assign({}, r.prevSess, { at: nu }); r.edited = CC.at(); } }); }, 'Status: 같이 하기 시작 시간 고침'); };
+      if (e.target.closest('[data-sf-start]')) { const old = cfg.session.at, nu = CC.at(S); setCfg({ session: Object.assign({}, cfg.session, { at: nu }) }, 'Status: 같이 하기 시작 시간 고침'); moveStart(old, nu); closeCard(); apply(); drawSess(); return; }
+      if (e.target.closest('[data-sf-end]')) { if (S !== Date.parse(cfg.session.at)) { const old = cfg.session.at, nu = CC.at(S); setCfg({ session: Object.assign({}, cfg.session, { at: nu }) }); moveStart(old, nu); } closeCard(); sessEnd(E); return; }
       if (e.target.closest('[data-sf-save]')) {
         const id = card.id, ms = E - S; closeCard();
-        const er = (ai().talk || []).find(r => r.id === id), oldS = er && (er.start || (er.prevSess && er.prevSess.at)), nuS = new Date(S).toISOString();
+        const er = (ai().talk || []).find(r => r.id === id), oldS = er && (er.start || (er.prevSess && er.prevSess.at)), nuS = CC.at(S);
         talkFix(st => { (st.talk || []).forEach(r => {
-          if (oldS && oldS !== nuS && r.sess === oldS) { r.sess = nuS; r.at = nuS; r.edited = new Date().toISOString(); }   // ▶ 시작 줄도 같이
+          if (oldS && oldS !== nuS && r.sess === oldS) { r.sess = nuS; r.at = nuS; r.edited = CC.at(); }   // ▶ 시작 줄도 같이
           if (r.id !== id) return;
           if (r.prevSess && oldS) r.prevSess = Object.assign({}, r.prevSess, { at: nuS });
-          r.start = new Date(S).toISOString(); r.at = new Date(E).toISOString(); r.mins = Math.round(ms / 60000);
+          r.start = CC.at(S); r.at = CC.at(E); r.mins = Math.round(ms / 60000);
           r.text = r.act === '숙면' ? '■ ' + durTxt(ms) + ' 잠 · 일어남' : '■ ' + (r.name || r.act) + ' ' + durTxt(ms) + ' 끝';
-          r.edited = new Date().toISOString(); }); }, 'Status: 같이 하기 시간 고침');
+          r.edited = CC.at(); }); }, 'Status: 같이 하기 시간 고침');
         return;
       }
       return;
@@ -1375,7 +1375,7 @@
     if (card.kind === 'loc') {
       const b = e.target.closest('[data-loc]');
       if (b && b.getAttribute('aria-pressed') !== 'true') logTalk('place', '📍 ' + (b.dataset.loc === 'auto' ? '집' : b.dataset.loc), 'Status: 민정 위치');
-      if (b) { const v = b.dataset.loc, home = v === 'auto' || v === '집'; setCfg(Object.assign(v === 'auto' ? { me: undefined, meAt: undefined } : { me: v, meAt: new Date().toISOString() }, home && cfg.mode === 'together' ? { mode: undefined } : {}), 'Status: 민정 ' + v); apply(); return drawExtra(); }
+      if (b) { const v = b.dataset.loc, home = v === 'auto' || v === '집'; setCfg(Object.assign(v === 'auto' ? { me: undefined, meAt: undefined } : { me: v, meAt: CC.at() }, home && cfg.mode === 'together' ? { mode: undefined } : {}), 'Status: 민정 ' + v); apply(); return drawExtra(); }
       if (e.target.closest('[data-with]')) { toggleWith(); return drawExtra(); }   // 대화엔 안 남김 (같이 하는 일 줄과 겹쳐서)
       // 목록 고치기는 초안에서 → '저장'을 눌러야 반영 (닫으면 그대로)
       if (e.target.closest('[data-pedit]')) { card.edit = true; card.pdraft = places().map(v => ({ o: v, v })); return drawExtra(); }
@@ -1396,7 +1396,7 @@
       if (e.target.closest('[data-tedit-save]')) {
         const t = ($('#stTedit').value || '').trim(), id = card.id; if (!t) return;
         closeCard();
-        talkFix(st => { (st.talk || []).forEach(r => { if (r.id === id) { r.text = t; r.edited = new Date().toISOString(); } }); }, 'Status: 대화 고침');
+        talkFix(st => { (st.talk || []).forEach(r => { if (r.id === id) { r.text = t; r.edited = CC.at(); } }); }, 'Status: 대화 고침');
       }
       return;
     }
@@ -1407,7 +1407,7 @@
         sayLine = P && P.myLineObj ? P.myLineObj() : { id: card.id, text: t };
         closeCard(); say(names().mj, t, MJ, true);
         // 한 줄 바뀐 것도 대화 기록에 → 시온이 그걸 보고 대답
-        tellSion('민정 한 줄', st => { st.talk = (st.talk || []).concat([{ id: 'l' + Date.now().toString(36), from: 'me', kind: 'line', text: t, at: new Date().toISOString() }]).slice(-3000); });
+        tellSion('민정 한 줄', st => { st.talk = (st.talk || []).concat([{ id: 'l' + Date.now().toString(36), from: 'me', kind: 'line', text: t, at: CC.at() }]).slice(-3000); });
       }
       return;
     }
@@ -1475,9 +1475,9 @@
     const sb = e.target.closest('.st-seg button');
     if (sb) {
       const k = sb.closest('[data-k]').dataset.k, v = sb.dataset.v;
-      if (k === 'me') setCfg(v === 'auto' ? { me: undefined, meAt: undefined } : { me: v, meAt: new Date().toISOString() }, 'Status: 민정 ' + sb.textContent);
+      if (k === 'me') setCfg(v === 'auto' ? { me: undefined, meAt: undefined } : { me: v, meAt: CC.at() }, 'Status: 민정 ' + sb.textContent);
       if (k === 'si') setCfg({ si: v === 'out' || v === 'work' ? v : AU() ? 'home' : undefined }, 'Status: 시온 ' + sb.textContent);
-      if (k === 'face') setCfg(v === 'auto' ? { mjFace: undefined, mjFaceAt: undefined } : { mjFace: v, mjFaceAt: new Date().toISOString() }, 'Status: 민정 표정 ' + sb.textContent);
+      if (k === 'face') setCfg(v === 'auto' ? { mjFace: undefined, mjFaceAt: undefined } : { mjFace: v, mjFaceAt: CC.at() }, 'Status: 민정 표정 ' + sb.textContent);
       apply(); drawCard();
       return;
     }
@@ -1487,13 +1487,13 @@
       closeCard();   // 타이머는 위 '혼자 ▶ · 같이 ▶' 로 (저장은 하는 일 기록만, 하던 타이머는 그대로)
       if (!P || !P.ai) return;
       const was = ((ai().me || {}).acts || []).filter(a => a !== 'etc.'), prev = snapMe();
-      const me = Object.assign({ acts, etc, at: new Date().toISOString() }, memo ? { memo } : {}), rid = 'a' + Date.now().toString(36);
+      const me = Object.assign({ acts, etc, at: CC.at() }, memo ? { memo } : {}), rid = 'a' + Date.now().toString(36);
       me.row = rid;
       P.ai.local(st => { st.me = me; });
       apply();
       const now = acts.filter(a => a !== 'etc.'), done = was.filter(a => !now.includes(a));
       const what = (memo || doingTxt(now, etc) || '쉬는 중') + (done.length ? ` (${done.join(' · ')} 끝)` : '');
-      const row = st => { st.me = me; st.talk = (st.talk || []).concat([withPrev({ id: rid, from: 'me', kind: 'act', text: what, at: new Date().toISOString() }, prev)]).slice(-3000); };
+      const row = st => { st.me = me; st.talk = (st.talk || []).concat([withPrev({ id: rid, from: 'me', kind: 'act', text: what, at: CC.at() }, prev)]).slice(-3000); };
       // '저장': 시온한테 안 알림 (대화 기록엔 남김) · '저장♡': 시온한테 알림
       const quiet = () => { if (P.ai.hasToken()) P.ai.write('Status: 민정 하는 일', row).catch(er => console.warn(er)); else P.ai.local(row); if (openSheet === 'talk') drawTalk(true); };
       // Record (AI → Log → Record) 하는 일 기록이 '바로'면 '저장'도 시온한테 알림
@@ -1952,7 +1952,7 @@
     const q = (talkQ || '').trim().toLowerCase(), who = talkQ != null && talkWho, filtering = talkFav && talkQ == null, dq = q && talkDateQ(q);   // 걸러 보기는 하트 모아 보기만 · 찾기는 전체 대화 그대로
     const n = names(), dayKey = r => { const d = new Date(r.at); return isNaN(d) ? '' : d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate(); };
     // 대화방은 들어온 순서 그대로 · 날짜는 거슬러 가지 않음: 이미 지나간 날짜로 나중에 추가된 기록은 대화방엔 안 보임 (기록·시온 기억엔 그대로)
-    const today = dayKey({ at: new Date().toISOString() });   // 날짜가 잘못돼 '내일'로 된 줄이 있어도 오늘 것까지 숨기지 않게 (오늘 줄은 늘 보임)
+    const today = dayKey({ at: CC.at() });   // 날짜가 잘못돼 '내일'로 된 줄이 있어도 오늘 것까지 숨기지 않게 (오늘 줄은 늘 보임)
     talkStagger(ai().talk || []);
     let maxDay = 0; const all = (ai().talk || []).filter(r => { if (talkHide.has(r.id)) return false; const k = Math.min(dayKey(r) || 0, today); if (k && k < today && k < maxDay) return false; if (k > maxDay) maxDay = k; return true; });
     const seeking = talkQ != null;
@@ -2113,7 +2113,7 @@
       if (pv) {   // 투표: 내 표 (다시 누르면 빼기)
         const id = (pv.closest('[data-tid]') || {}).dataset?.tid, i = +pv.dataset.v; if (!id) return;
         const v0 = (ai().talk || []).find(r => r.id === id), pick = v0 && v0.card && v0.card.me !== i;
-        talkFix(st => { (st.talk || []).forEach(r => { if (r.id !== id || !r.card) return; r.card = Object.assign({}, r.card); if (r.card.me === i) delete r.card.me; else r.card.me = i; r.edited = new Date().toISOString(); }); }, 'Status: 투표');
+        talkFix(st => { (st.talk || []).forEach(r => { if (r.id !== id || !r.card) return; r.card = Object.assign({}, r.card); if (r.card.me === i) delete r.card.me; else r.card.me = i; r.edited = CC.at(); }); }, 'Status: 투표');
         if (pick && v0.from === 'ai') talkSys(CC.voteSys(names().si, v0.card, i));
         return;
       }
@@ -2157,7 +2157,7 @@
   }
   function logTalk(kind, text, msg) {
     if (!P || !P.ai || !text) return;
-    const row = { id: (kind === 'act' ? 'a' : 'p') + Date.now().toString(36), from: 'me', kind: 'act', text, at: new Date().toISOString() };
+    const row = { id: (kind === 'act' ? 'a' : 'p') + Date.now().toString(36), from: 'me', kind: 'act', text, at: CC.at() };
     const add = st => { st.talk = (st.talk || []).concat([row]).slice(-3000); };
     if (P.ai.hasToken()) P.ai.write(msg || 'Status: 기록', add).catch(er => console.warn(er)); else P.ai.local(add);
     if (openSheet === 'talk') drawTalk(true);
@@ -2172,9 +2172,9 @@
   function undoFor(gone) {
     const st = ai(), byId = {}; (st.talk || []).forEach(r => { byId[r.id] = r; });
     let me = st.me, changed = false;
-    while (me && me.row && gone.has(me.row) && byId[me.row] && 'prevMe' in byId[me.row]) { me = byId[me.row].prevMe || { acts: [], etc: '', at: new Date().toISOString() }; changed = true; }
+    while (me && me.row && gone.has(me.row) && byId[me.row] && 'prevMe' in byId[me.row]) { me = byId[me.row].prevMe || { acts: [], etc: '', at: CC.at() }; changed = true; }
     let sess;   // undefined = 그대로 · null = 같이 하기 끄기 · 객체 = 다시 켜기
-    [...gone].map(id => byId[id]).filter(Boolean).sort((a, b) => (a.at < b.at ? 1 : -1)).forEach(r => {
+    [...gone].map(id => byId[id]).filter(Boolean).sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).forEach(r => {
       if (r.sess && cfg.session && cfg.session.at === r.sess) sess = null;            // 지금 하는 같이 하기의 '시작' 줄
       else if (r.prevSess && !cfg.session && sess === undefined) sess = r.prevSess;   // 방금 끝낸 같이 하기의 '끝' 줄 → 다시 이어서
     });
@@ -2198,7 +2198,7 @@
       get: () => (ai().talk || []).filter(r => r.from === 'me' && r.kind !== 'act' && /\*\s*OOC\s*[:：]/i.test(r.text || '')),
       save: (id, text) => {
         if (!text.trim()) return talkDelete([id], 'Status: 대화 OOC 지움');
-        talkFix(st => { const x = (st.talk || []).find(y => y.id === id); if (x) { x.text = text; x.edited = new Date().toISOString(); } }, 'Status: 대화 OOC 고침');
+        talkFix(st => { const x = (st.talk || []).find(y => y.id === id); if (x) { x.text = text; x.edited = CC.at(); } }, 'Status: 대화 OOC 고침');
       }
     });
   }
@@ -2232,7 +2232,7 @@
           const list = st.talk || [], i = list.findIndex(x => x.id === id); if (i < 0) return;
           const x = list[i];
           if (r.text != null) x.text = r.text;
-          x.edited = new Date().toISOString();
+          x.edited = CC.at();
           if (r.at) { x.at = r.at; CC.moveAt(list, i); }   // 시간을 바꿨으면 그 시간 자리로 옮김
         }, r.at && r.text == null ? 'Status: 대화 시간 고침' : 'Status: 대화 고침');
       },
@@ -2242,7 +2242,7 @@
     });
     const cur = act ? null : myReact(row);
     CC.menu({ anchor: el, bubble: el.querySelector('.st-talk-b, .st-talk-pic, .st-talk-card') || el, right: row.from === 'me', font: talkFont(), items,
-      react: act ? null : { cur, list: reactsNow(), run: e => talkFix(st => { (st.talk || []).forEach(r => { if (r.id !== id) return; CC.setReact(r, e); r.edited = new Date().toISOString(); }); }, e === cur ? 'Status: 대화 반응 빼기' : 'Status: 대화 반응 ' + e) } });
+      react: act ? null : { cur, list: reactsNow(), run: e => talkFix(st => { (st.talk || []).forEach(r => { if (r.id !== id) return; CC.setReact(r, e); r.edited = CC.at(); }); }, e === cur ? 'Status: 대화 반응 빼기' : 'Status: 대화 반응 ' + e) } });
   }
   function sendTalk(asAct) {
     if (talkEmoPv != null) { const i = talkEmoPv; talkEmoPvSet(null); talkEmoSend(i); }   // 미리보기 이모티콘 먼저
@@ -2276,10 +2276,10 @@
       const add = [];
       if (act) {
         const cur = st.me || {}, acts = ((cur.acts || []).filter(a => a !== 'etc.')).concat('etc.');
-        st.me = { acts, etc: '', memo: act, at: new Date().toISOString() };
-        add.push(withPrev({ id: 'a' + t0.toString(36), from: 'me', kind: 'act', text: act, at: new Date(t0).toISOString() }, prev, st.me));
+        st.me = { acts, etc: '', memo: act, at: CC.at() };
+        add.push(withPrev({ id: 'a' + t0.toString(36), from: 'me', kind: 'act', text: act, at: CC.at(t0) }, prev, st.me));
       }
-      if (text) add.push(Object.assign({ id: 'm' + t0.toString(36), from: 'me', text, at: new Date(t0 + 1).toISOString() }, q ? { q } : {}));
+      if (text) add.push(Object.assign({ id: 'm' + t0.toString(36), from: 'me', text, at: CC.at(t0 + 1) }, q ? { q } : {}));
       const has = new Set((st.talk || []).map(r => r.id));
       st.talk = (st.talk || []).concat(add.filter(r => !has.has(r.id))).slice(-3000);
     }, null, ['a' + t0.toString(36), 'm' + t0.toString(36)]);   // 보내는 중 · 실패하면 ↻ × (메시지와 같게)
@@ -2327,18 +2327,18 @@
     if (!mine) { say('', '고칠 내 메시지가 없어요', -1); return; }
     if (k === '수정' && !t) { talkDraft = '/수정 ' + noOoc(mine.text); if (ta) { ta.value = talkDraft; ta.focus(); } return; }
     talkDraft = ''; if (ta) ta.value = '';
-    talkFix(st => { (st.talk || []).forEach(r => { if (r.id !== mine.id) return; if (k === '수정') { r.text = t.slice(0, 600); r.ed = 1; } else { r.text = ''; r.del = 1; delete r.q; } r.edited = new Date().toISOString(); }); }, k === '수정' ? 'Status: 대화 수정' : 'Status: 대화 삭제됨');
+    talkFix(st => { (st.talk || []).forEach(r => { if (r.id !== mine.id) return; if (k === '수정') { r.text = t.slice(0, 600); r.ed = 1; } else { r.text = ''; r.del = 1; delete r.q; } r.edited = CC.at(); }); }, k === '수정' ? 'Status: 대화 수정' : 'Status: 대화 삭제됨');
   }
   // 송금 · 선물 받기 · 거절 / 시온 투표에 표 → 내 쪽 한 줄 + 시온 답 기다리기
   function talkSys(text) {
-    const t0 = Date.now(), row = { id: 'm' + t0.toString(36), from: 'me', text, sys: 1, at: new Date(t0).toISOString() };
+    const t0 = Date.now(), row = { id: 'm' + t0.toString(36), from: 'me', text, sys: 1, at: CC.at(t0) };
     talkSend('Status: ' + text, st => { const has = new Set((st.talk || []).map(r => r.id)); if (!has.has(row.id)) st.talk = (st.talk || []).concat([row]).slice(-3000); }, null, [row.id]);
     talkRedraw(); talkReplyLater();
   }
   function talkCardAct(id, take) {
     const row = (ai().talk || []).find(r => r.id === id); if (!row || !row.card) return;
     const what = CC.cardWhat(row.card);
-    talkFix(st => { (st.talk || []).forEach(r => { if (r.id === id) { r.card = Object.assign({}, r.card, { st: take, stAt: new Date().toISOString() }); r.edited = new Date().toISOString(); } }); }, 'Status: ' + what + (take === 'ok' ? ' 받음' : ' 거절'));
+    talkFix(st => { (st.talk || []).forEach(r => { if (r.id === id) { r.card = Object.assign({}, r.card, { st: take, stAt: CC.at() }); r.edited = CC.at(); } }); }, 'Status: ' + what + (take === 'ok' ? ' 받음' : ' 거절'));
     talkSys(CC.cardSys(names().si, row.card, take));   // 메시지와 같은 안내 줄
   }
   const talkPend = new Set(), talkFail = new Set();
@@ -2372,7 +2372,7 @@
   function talkCard(c) {
     const ps = PS(); if (!c || !ps) return;
     const t0 = Date.now();
-    talkAdd({ id: 'm' + t0.toString(36), from: 'me', text: ps.text(c), card: c, at: new Date(t0).toISOString() }, null, 'Status: 대화 ' + ps.text(c));
+    talkAdd({ id: 'm' + t0.toString(36), from: 'me', text: ps.text(c), card: c, at: CC.at(t0) }, null, 'Status: 대화 ' + ps.text(c));
   }
   function talkPhoto(cam) {
     if (!P || !P.upPhoto) return;
@@ -2385,7 +2385,7 @@
         let up; try { up = await P.upPhoto(f); } catch (er) { say('', '사진을 올리지 못했어요.', -1); continue; }
         try { TPIC[up.path] = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(f); }); } catch (er) {}   // 올리자마자 바로 보이게
         files[up.path] = up.sha;
-        rows.push({ id: 'm' + (t0 + i).toString(36), from: 'me', text: '', img: up.path, at: new Date(t0 + i).toISOString() });
+        rows.push({ id: 'm' + (t0 + i).toString(36), from: 'me', text: '', img: up.path, at: CC.at(t0 + i) });
       }
       if (rows.length) talkAdd(rows, files, rows.length > 1 ? `Status: 대화 사진 ${rows.length}장` : 'Status: 대화 사진');
     };
@@ -2439,7 +2439,7 @@
   function talkEmoSend(i) {
     const e = (P && P.emo ? P.emo() : [])[i]; if (!e) return;
     const t0 = Date.now();
-    talkAdd({ id: 'm' + t0.toString(36), from: 'me', text: '(이모티콘: ' + e.name + ')', img: e.img, stk: e.name, at: new Date(t0).toISOString() }, null, 'Status: 대화 이모티콘');
+    talkAdd({ id: 'm' + t0.toString(36), from: 'me', text: '(이모티콘: ' + e.name + ')', img: e.img, stk: e.name, at: CC.at(t0) }, null, 'Status: 대화 이모티콘');
   }
   const TALK_WAIT = 60000;
   let talkTimer = null;
@@ -2507,7 +2507,7 @@
     if (e.target.closest('[data-sitrevert]')) { sitRevert(); return drawSit(); }
     const b = e.target.closest('.hm-chips button'); if (!b) return;
     const k = b.closest('[data-k]').dataset.k, v = b.dataset.v;
-    if (k === 'me') setCfg(v === 'auto' ? { me: undefined, meAt: undefined } : { me: v, meAt: new Date().toISOString() }, 'Status: 민정 ' + b.textContent);
+    if (k === 'me') setCfg(v === 'auto' ? { me: undefined, meAt: undefined } : { me: v, meAt: CC.at() }, 'Status: 민정 ' + b.textContent);
     else if (k === 'si') setCfg({ si: v === 'out' || v === 'work' ? v : AU() ? 'home' : undefined }, 'Status: 시온 ' + b.textContent);
     else if (k === 'autoReact') setCfg({ autoReact: v === 'off' ? false : undefined }, 'Status: 자동 리액션 ' + b.textContent);
     else if (k === 'byAct') setCfg({ byAct: v === 'off' ? false : undefined }, 'Status: 방 ' + b.textContent);
@@ -2580,7 +2580,7 @@
     const needAI = !!(s0.inSi && P && P.ai && P.ai.hasToken() && !(sio0.at && Date.now() - Date.parse(sio0.at) < 3600000));
     window.__bootWait = needAI;
     const done = bootScreen();
-    if (!cfg.seen || Date.now() - Date.parse(cfg.seen) > 30 * 60000) setCfg({ seen: new Date().toISOString() }, 'Status: 들어옴');
+    if (!cfg.seen || Date.now() - Date.parse(cfg.seen) > 30 * 60000) setCfg({ seen: CC.at() }, 'Status: 들어옴');
     apply(true);
     if (!needAI) { setTimeout(done, 1500); say(...openLine(situation(), true)); }      // 들어오자마자: 시간대 대사 → 최근 시온 대사 → 기본
     else {

@@ -6,6 +6,7 @@
    SessBar.mount(anchor, opts) : 파일에서 읽고 쓰는 타이머 (메인·마이홈·다이어리) — anchor 가 화면에서 사라지면 같이 사라짐 */
 (function () {
     if (window.SessBar) return;
+    const kstAt = t => { const d = new Date(t == null ? Date.now() : t); return isNaN(d) ? '' : new Date(d.getTime() + 324e5).toISOString().slice(0, 23) + '+09:00'; };   // 저장 시각은 한국 시간
     const DATA = 'minjung/minjung.json', TALK = 'minjung/letters.json';
     const LOOKS = [['cap', '미니 캡슐'], ['glass', '글라스 카드'], ['clear', '투명 미니멀']];
     const GROUP = { 숙면: 'sleep', 공부: 'study', 작업: 'work', 독서: 'mind', 마음: 'mind', 운동: 'body', 집안일: 'life', 요리: 'life', 식사: 'life', 장보기: 'life', 취미: 'fun' };
@@ -17,7 +18,7 @@
     // 잠깐 ↔ 계속 (멈춘 시간은 pausedMs 에 모음)
     const togglePause = x => x.paused
         ? Object.assign({}, x, { paused: undefined, pausedMs: (x.pausedMs || 0) + (Date.now() - Date.parse(x.paused)) })
-        : Object.assign({}, x, { paused: new Date().toISOString() });
+        : Object.assign({}, x, { paused: kstAt() });
     // 끝낼 때 대화에 남는 줄 (Status 와 같은 모양)
     const endRow = (x, ms, at, id) => Object.assign({ id, prevSess: x, from: 'me', kind: 'act', src: 'record',
         text: x.act === '숙면' ? '■ ' + durTxt(ms) + ' 잠 · 일어남' : '■ ' + (x.name || x.act) + ' ' + durTxt(ms) + ' 끝' + (x.solo ? ' (혼자)' : ''),
@@ -184,7 +185,7 @@
             end: () => { const x = st.session; if (!x) return;
                 ask(x.solo ? '타이머를 끝낼까요?' : '같이 하기를 끝낼까요?', '끝내기').then(ok => {
                     if (!ok) return;
-                    const at = new Date().toISOString(), rid = 'a' + Date.now().toString(36), row = endRow(x, sessMs(x), at, rid);
+                    const at = kstAt(), rid = 'a' + Date.now().toString(36), row = endRow(x, sessMs(x), at, rid);
                     const talkFn = c => { c = c || {}; const t = c.status = c.status || {}; if ((t.talk || []).some(r => r.id === rid)) return c; row.prevMe = t.me || null; t.me = { acts: [], etc: '', at, row: rid }; t.talk = (t.talk || []).concat([row]).slice(-3000); return c; };
                     hookList(opts).forEach(o2 => { if (o2.letters) try { o2.letters(talkFn); } catch (e) { console.warn(e); } });
                     save('Status: ' + (x.solo ? '혼자 하기' : '같이 하기') + ' 끝', s => { if (s.session && s.session.at === x.at) s.session = undefined; if (x.act === '식사') s.eatStop = at; },   // 식사를 끝내면 밥 먹는 장면도 끝

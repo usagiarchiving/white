@@ -328,6 +328,8 @@
     const FONTS = [['pretendard', 'Pretendard'], ['system', '시스템'], ['galmuri', '갈무리'], ['mine', '내 글꼴']];
     const SIZES = [['s', '작게'], ['m', '보통'], ['l', '크게']];
     // 메시지 글씨 크기 (px · 11~20) — o.fs 가 있으면 그것, 예전 s/m/l 은 12/기본/15.5 · 0 = 기본(13)
+    // 저장하는 시각은 늘 한국 시간 '…+09:00' (toISOString 은 세계 표준시 'Z' 라서 날짜·시간이 9시간 어긋나 보이고 정렬이 섞임)
+    const at = t => { const d = new Date(t == null ? Date.now() : t); return isNaN(d) ? '' : new Date(d.getTime() + 324e5).toISOString().slice(0, 23) + '+09:00'; };
     function fsPx(o) { o = o || {}; const n = +o.fs; if (n) return Math.max(11, Math.min(20, n)); return o.size === 's' ? 12 : o.size === 'l' ? 15.5 : 0; }
     const cSec = (t, note) => `<div class="ch-set-sec">${t}${note ? ` <em>· ${note}</em>` : ''}</div>`;
     const cCard = (h, cls) => `<div class="ch-card${cls ? ' ' + cls : ''}">${h}</div>`;
@@ -425,7 +427,7 @@
     })();
 
     window.ChatCore = {
-        inputBar, inputFit, holdSend, IN_ICON, settings, listEd, mvList, FONTS, SIZES, fsPx,
+        inputBar, inputFit, holdSend, IN_ICON, settings, listEd, mvList, FONTS, SIZES, fsPx, at,
         esc, pad, parts, hm, day, dayKey, minKey, when,
         OOC_RE, noOoc, dateQ, find, mark,
         REACT_DEF, mine, setReact, emoImg, firstEmo, pill,

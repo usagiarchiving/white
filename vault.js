@@ -6,6 +6,7 @@
    - 화면은 window.vault.ready 가 끝난 뒤에 그려짐 (script.js · site-settings.js)
    ========================================================================== */
 (function () {
+var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); return isNaN(d) ? '' : new Date(d.getTime() + 324e5).toISOString().slice(0, 23) + '+09:00'; };   // 저장 시각은 한국 시간 (세계 표준시 'Z' 쓰지 않음)
     var V = window.VaultCore;
     var root = document.documentElement;
     root.classList.add('vault-wait');
@@ -410,7 +411,7 @@
             var raw = crypto.getRandomValues(new Uint8Array(32));
             var w = await V.wrapWithPassword(raw, pw);
             var k = await V.importDek(raw, false);
-            var next = { v: 1, kdf: w.kdf, wrap: w.wrap, hint: hint, check: await V.makeCheck(k), created_at: new Date().toISOString() };
+            var next = { v: 1, kdf: w.kdf, wrap: w.wrap, hint: hint, check: await V.makeCheck(k), created_at: __kstAt() };
             setupKey(raw, next);
         };
     }
@@ -531,7 +532,7 @@
                     if (!r) throw new Error('지금 비밀번호가 맞지 않아요.');
                 }
                 var w = await V.wrapWithPassword(r, pw);
-                var next = Object.assign({}, cfg, { kdf: w.kdf, wrap: w.wrap, hint: hint, updated_at: new Date().toISOString() });
+                var next = Object.assign({}, cfg, { kdf: w.kdf, wrap: w.wrap, hint: hint, updated_at: __kstAt() });
                 await window.ghdb.repo().commit('보안: 비밀번호 변경', {}, { 'vault.json': { fallback: null, mutate: function () { return next; } } });
                 r.fill(0);
                 cfg = next; lsSet(CFG_CACHE, JSON.stringify(next));

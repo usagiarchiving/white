@@ -13,6 +13,7 @@
      키(home.hello)는 사이트 안에서 겹치지 않게. 원래 적힌 글 · 사진이 '원래대로'의 값이에요.
    ========================================================================== */
 (function () {
+var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); return isNaN(d) ? '' : new Date(d.getTime() + 324e5).toISOString().slice(0, 23) + '+09:00'; };   // 저장 시각은 한국 시간 (세계 표준시 'Z' 쓰지 않음)
     var FILE = 'data/content.json';
     var CACHE = 'site_content';
     var IMG_DIR = 'data/images/site/';
@@ -243,7 +244,7 @@
                 cur = cur && typeof cur === 'object' ? cur : {};
                 var it = cur.items && typeof cur.items === 'object' ? cur.items : {};
                 Object.keys(d).forEach(function (k) { if (d[k] === null) delete it[k]; else it[k] = d[k].src ? { src: d[k].src } : { t: d[k].t }; });
-                return { version: 1, items: it, updated_at: new Date().toISOString() };
+                return { version: 1, items: it, updated_at: __kstAt() };
             } };
             return repo.commit('편집: ' + Object.keys(d).join(', ').slice(0, 60), files, j);
         }).then(function (res) {

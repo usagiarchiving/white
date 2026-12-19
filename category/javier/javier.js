@@ -1,3 +1,4 @@
+var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); return isNaN(d) ? '' : new Date(d.getTime() + 324e5).toISOString().slice(0, 23) + '+09:00'; };   // 저장 시각은 한국 시간 (세계 표준시 'Z' 쓰지 않음)
 /* ==========================================================================
    Javier — 롤플레잉 채팅 (Gemini)
    - 화면: 위(뒤로 · 프로필 · 설정) / 대화 / 입력창
@@ -109,7 +110,7 @@ const I = {
 /* ---------------- 작은 도우미 ---------------- */
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const clone = o => JSON.parse(JSON.stringify(o));
-const stamp = () => new Date().toISOString();
+const stamp = () => __kstAt();
 const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { console.warn('[javier] localStorage', e); } };

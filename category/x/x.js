@@ -6,6 +6,7 @@
  */
 (function () {
     'use strict';
+var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); return isNaN(d) ? '' : new Date(d.getTime() + 324e5).toISOString().slice(0, 23) + '+09:00'; };   // 저장 시각은 한국 시간 (세계 표준시 'Z' 쓰지 않음)
     var PATH = 'data/x.json', IMG = 'data/images/x/', WF = '/actions/workflows/x.yml', LIMIT = 280, CACHE = 'x_cache';
     var SCOPE = 'tweet.read tweet.write users.read media.write offline.access';
     var app = document.getElementById('x-app');
@@ -241,7 +242,7 @@
         if (!window.ghdb.hasToken()) { needToken(); return Promise.reject(new Error('token')); }
         mutate(data); draw();
         var json = {};
-        json[PATH] = { fallback: {}, mutate: function (cur) { cur = norm(cur); mutate(cur); cur.updated_at = new Date().toISOString(); return cur; } };
+        json[PATH] = { fallback: {}, mutate: function (cur) { cur = norm(cur); mutate(cur); cur.updated_at = __kstAt(); return cur; } };
         return repo.commit(msg, files || {}, json).then(function (res) {
             if (res && res[PATH]) { data = norm(res[PATH]); try { localStorage.setItem(CACHE, JSON.stringify(data)); } catch (e) {} draw(); }
         }, function (e) { console.error(e); toast('저장하지 못했어요'); load(); throw e; });
@@ -257,18 +258,18 @@
         try {
             if (editing) {
                 var id = editing;
-                await save('X: 글 고침', function (d) { d.posts.forEach(function (p) { if (p.id === id) { p.text = text; p.edited = new Date().toISOString(); } }); });
+                await save('X: 글 고침', function (d) { d.posts.forEach(function (p) { if (p.id === id) { p.text = text; p.edited = __kstAt(); } }); });
                 endEdit();
             } else {
                 var files = {}, imgs = [];
                 for (var i = 0; i < picks.length; i++) {
                     var blob = await shrink(picks[i].file, 2048);
-                    var path = IMG + new Date().toISOString().slice(0, 10).replace(/-/g, '') + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) + '.jpg';
+                    var path = IMG + __kstAt().slice(0, 10).replace(/-/g, '') + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) + '.jpg';
                     files[path] = await repo.putBlob(new Uint8Array(await blob.arrayBuffer()));
                     opened[path] = picks[i].url;
                     imgs.push(path);
                 }
-                var post = { id: 'x' + Date.now().toString(36), text: text, at: new Date().toISOString(), status: 'draft' };
+                var post = { id: 'x' + Date.now().toString(36), text: text, at: __kstAt(), status: 'draft' };
                 if (imgs.length) post.imgs = imgs;
                 ta.value = ''; picks = []; drawThumbs(); grow();
                 try { localStorage.removeItem('x_draft'); } catch (er) {}
@@ -437,7 +438,7 @@
     }
     function drawUse() {
         var box = $('x-use'), list = (data && data.usage) || [];
-        var ym = new Date().toISOString().slice(0, 7), lm = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 15).toISOString().slice(0, 7);
+        var ym = __kstAt().slice(0, 7), lm = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 15).toISOString().slice(0, 7);
         function sum(f) { var o = {}; list.filter(f).forEach(function (u) { KINDS.forEach(function (k) { o[k[0]] = (o[k[0]] || 0) + (u[k[0]] || 0); }); }); return o; }
         var mon = sum(function (u) { return String(u.at || '').slice(0, 7) === ym; }), last = sum(function (u) { return String(u.at || '').slice(0, 7) === lm; }), all = sum(function () { return true; });
         var noPrice = !KINDS.some(function (k) { return price(k[0]); });

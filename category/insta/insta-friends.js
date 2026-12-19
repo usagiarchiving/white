@@ -154,7 +154,7 @@
                     likes: (p.likes || []).map(mk), comments: (p.comments || []).map(function (c) { return Object.assign({}, c, { by: mk(c.by) }); }) });
                 F().acts.forEach(function (a) { if (a.f === fid && a.pid === p.id) { add(v, a, ''); if (a.saved) v.saved = [ME]; } });
                 others(v, fid, p.id);
-                v.comments.sort(function (a, b) { return a.at < b.at ? -1 : 1; });
+                v.comments.sort(function (a, b) { return Date.parse(a.at) - Date.parse(b.at); });
                 return v;
             }
             function add(v, a, pre) {

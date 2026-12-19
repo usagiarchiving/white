@@ -1,3 +1,4 @@
+var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); return isNaN(d) ? '' : new Date(d.getTime() + 324e5).toISOString().slice(0, 23) + '+09:00'; };   // 저장 시각은 한국 시간 (세계 표준시 'Z' 쓰지 않음)
 /* Log 툴바 — 떠 있는 버튼(펜 모드 · 형광펜 모음 · 되돌리기 · 다시 · 위로)은 Log 모양 그대로
    안쪽 기능 · 모양은 bang 케덕 엔진 공통 조각 그대로 (뱅.love/caveduck/kit.js · caveduck.css — 케덕 백업이랑 같이 바뀜)
    - 글 드래그 → 아래 드래그 바 [되돌리기 · 다시] [민트 형광] [핑크 형광] · 칠한 곳 누르면 '지울까요?'
@@ -51,7 +52,7 @@ async function work(local, remote) {
 async function addHl(c) {
     if (!sel) return;
     const { text } = flat(), now = Date.now();
-    const h = { id: 'h' + now.toString(36), room: 'log', tid: O.day(), d: O.day(), text: sel.q, vis: sel.q, pre: text.slice(Math.max(0, sel.a - 24), sel.a), suf: text.slice(sel.b, sel.b + 24), c, at: new Date().toISOString() };
+    const h = { id: 'h' + now.toString(36), room: 'log', tid: O.day(), d: O.day(), text: sel.q, vis: sel.q, pre: text.slice(Math.max(0, sel.a - 24), sel.a), suf: text.slice(sel.b, sel.b + 24), c, at: __kstAt() };
     popDone();
     await work(() => { H = H.concat(h); }, () => addHls([h]));
     HIST.rec(c === 'p' ? '핑크 형광' : '민트 형광', () => work(() => { H = H.filter(y => y.id !== h.id); }, () => delHls([h.id])), () => work(() => { H = H.concat(h); }, () => addHls([h])));

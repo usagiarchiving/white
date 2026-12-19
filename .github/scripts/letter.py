@@ -2603,7 +2603,11 @@ def mj_at_work(st=None):
             continue
         if s0 - pad <= t <= s1 + pad:
             me_at = str((st or {}).get('meAt') or '')
-            if (st or {}).get('me') and me_at and me_at > (s0 - pad).astimezone(timezone.utc).isoformat():
+            try:
+                me_t = datetime.fromisoformat(me_at.replace('Z', '+00:00')) if me_at else None
+            except ValueError:
+                me_t = None
+            if (st or {}).get('me') and me_t and me_t > s0 - pad:   # 시각은 글자 말고 시간으로 (예전 'Z' · 새 '+09:00')
                 return False
             return True
     return False
@@ -2620,7 +2624,7 @@ def last_contact(store, channel=None):
     if not ats:
         return None
     try:
-        return datetime.fromisoformat(max(ats).replace('Z', '+00:00'))
+        return max(datetime.fromisoformat(str(a).replace('Z', '+00:00')) for a in ats)   # 'Z' · '+09:00' 섞여도 시간으로 비교
     except ValueError:
         return None
 
@@ -4724,8 +4728,8 @@ def apply(store, patch):
     cut = (now() - timedelta(days=KEEP_CHAT_DAYS)).strftime('%Y-%m-%d')
     archive_chat(store)   # 지난달까지 대화·통화·결산은 지워지기 전에 월별 기록으로
     store['chat'] = [r for r in store['chat'] if r['at'][:10] >= cut]
-    for r in store['chat']:
-        if str(r.get('at') or '').endswith('Z'):
+    for r in store['chat'] + list((store.get('status') or {}).get('talk') or []) + list(store.get('calls') or []):   # 예전 '…Z'(세계 표준시) → 한국 시간
+        if isinstance(r, dict) and str(r.get('at') or '').endswith('Z'):
             r['at'] = kst_at(r['at'])
     store['chat'].sort(key=lambda r: r['at'])
     store['updated_at'] = stamp()

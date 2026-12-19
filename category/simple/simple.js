@@ -1,4 +1,5 @@
 import { pad, keyOf, todayKey, hmOf, parseKey, addDays, esc, uid, clone, noOoc, stamp, KDOW, TODO_COLORS, TODO_CAT, QUAD_OPT } from '../common.js?v=1';
+var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); return isNaN(d) ? '' : new Date(d.getTime() + 324e5).toISOString().slice(0, 23) + '+09:00'; };   // 저장 시각은 한국 시간 (세계 표준시 'Z' 쓰지 않음)
 /* ==========================================================================
    simple — 김민정 · Status · 마이홈 · 다이어리 · 하시온을 한 화면에
    - 저장소는 하나: ghdb.js (GitHub 저장소 + vault.js 암호화). 다른 화면들이 쓰는 파일을 그대로 읽고 씀
@@ -214,7 +215,7 @@ function settleWaits(keys) {
 const phaseNow = () => { const h = new Date().getHours(); return h < 5 ? 'night' : h < 7 ? 'dawn' : h < 17 ? 'day' : h < 19 ? 'dusk' : h < 22 ? 'eve' : 'night'; };
 function situationCtx(why) {
     const cfg = (Hub.get('mj').settings || {}).status || {};
-    return { mode: cfg.mode === 'together' || cfg.mode === 'sleep' ? cfg.mode : 'home', ph: phaseNow(), at: new Date().toISOString(), why: why || '시온 상태' };
+    return { mode: cfg.mode === 'together' || cfg.mode === 'sleep' ? cfg.mode : 'home', ph: phaseNow(), at: __kstAt(), why: why || '시온 상태' };
 }
 
 /* ==========================================================================
@@ -542,7 +543,7 @@ function openEmbed(mode) {
     el.hidden = false;
     el.innerHTML = '<div class="ld">불러오는 중…</div>';
     window.__mjOnly = mode === 'talk' ? 'talk' : 'sion';
-    fetch('category/minjung/index.html?v=192', { cache: 'no-cache' }).then(r => r.text()).then(html => {
+    fetch('category/minjung/index.html?v=193', { cache: 'no-cache' }).then(r => r.text()).then(html => {
         if (!root.isConnected) return;
         if (window.jQuery) return window.jQuery(el).html(html);
         el.innerHTML = html;   // jQuery 가 없으면 스크립트를 직접 다시 넣어서 실행
@@ -860,7 +861,7 @@ function openTodo(x0) {
                 close();
                 if (!x0) {
                     const now = Date.now();
-                    const row = { id: now, created_at: new Date().toISOString(), content, category: d.category, matrix_quadrant: 0, is_completed: false,
+                    const row = { id: now, created_at: __kstAt(), content, category: d.category, matrix_quadrant: 0, is_completed: false,
                         target_date: d.target_date || null, parent_id: null, subtasks: [], repeat_type: null, repeat_days: null, sort_order: now, completed_date: null };
                     Hub.write('todos', '할 일 추가', L => { L.push(row); }).catch(() => {});
                     tellRec('todo', '📝 할 일 추가: ' + content, { date: row.target_date || todayKey() });
@@ -1238,8 +1239,8 @@ async function onClick(e) {
             V.acts = null; V.memo = null;
             return Hub.write('sion', 'Status: 민정 하는 일', d => {
                 const prev = d.status.me ? clone(d.status.me) : null;
-                d.status.me = Object.assign({ acts, etc: '', at: new Date().toISOString(), row: rid }, memo.trim() ? { memo: memo.trim() } : {});
-                d.status.talk = (d.status.talk || []).concat([{ id: rid, from: 'me', kind: 'act', text, at: new Date(t0).toISOString(), prevMe: prev }]).slice(-3000);
+                d.status.me = Object.assign({ acts, etc: '', at: __kstAt(), row: rid }, memo.trim() ? { memo: memo.trim() } : {});
+                d.status.talk = (d.status.talk || []).concat([{ id: rid, from: 'me', kind: 'act', text, at: __kstAt(t0), prevMe: prev }]).slice(-3000);
                 d.status.ctx = Object.assign({}, d.status.ctx || {}, situationCtx('민정 하는 일'));
             }).then(() => { toast('저장했어요'); runSion('status'); }, () => {});
         }
@@ -1271,7 +1272,7 @@ function onSubmit(e) {
     if (kind === 'todo') {
         const inp = f.querySelector('input'), v = inp.value.trim(); if (!v) return inp.focus();
         const now = Date.now();
-        const row = { id: now, created_at: new Date().toISOString(), content: v, category: V.tCat || 'gray', matrix_quadrant: V.tQuad || 0, is_completed: false,
+        const row = { id: now, created_at: __kstAt(), content: v, category: V.tCat || 'gray', matrix_quadrant: V.tQuad || 0, is_completed: false,
             target_date: V.tdate || todayKey(), parent_id: null, subtasks: [], repeat_type: null, repeat_days: null, sort_order: now, completed_date: null };
         V.tDraft = ''; inp.value = '';
         Hub.write('todos', '할 일 추가', L => { L.push(row); }).catch(() => {});

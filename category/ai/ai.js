@@ -4,6 +4,7 @@
    - 단가: data/ai/prices.json — 모델별 $/100만 토큰 · 사진 1장 · 환율 · 요금 안 나오는 키
    - Prompt (예전 BANG): 김민정 화면 코드를 그대로 불러서 BANG 창만 이 페이지 안에 (window.__mjOnly = 'bang') */
 (function () {
+var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); return isNaN(d) ? '' : new Date(d.getTime() + 324e5).toISOString().slice(0, 23) + '+09:00'; };   // 저장 시각은 한국 시간 (세계 표준시 'Z' 쓰지 않음)
     const page = document.getElementById('ai-page');
     if (!page || !window.ghdb) return;
     const repo = window.ghdb.repo();
@@ -26,7 +27,7 @@
             window.__mjCat = 'ai';
             window.__mjEmbedClose = null;
             $b.innerHTML = '<div class="ai-empty">불러오는 중…</div>';
-            $($b).load('category/minjung/index.html?v=192');
+            $($b).load('category/minjung/index.html?v=193');
         }
     }
     page.addEventListener('click', e => { const b = e.target.closest('[data-ai-tab]'); if (b) setTab(b.dataset.aiTab); });
@@ -357,7 +358,7 @@
         else if (act === 'cr-cancel') { ui.creditEdit = false; draw(); }
         else if (act === 'cr-save') {
             const f = k => ($u.querySelector(`[data-cr=${k}]`).value || '').trim().replace(/[₩,\s원]/g, '');
-            const credit = { total: +f('total') || 0, left: +f('left') || 0, at: new Date().toISOString(), key: ($u.querySelector('[data-cr=key]').value || '').trim() || '버텍스' };
+            const credit = { total: +f('total') || 0, left: +f('left') || 0, at: __kstAt(), key: ($u.querySelector('[data-cr=key]').value || '').trim() || '버텍스' };
             ui.creditEdit = false;
             savePrices(Object.assign({}, prices, { credit }), b, 'AI: 크레딧 잔액');
         }

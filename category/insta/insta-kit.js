@@ -16,6 +16,7 @@
  */
 (function (global) {
     'use strict';
+var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); return isNaN(d) ? '' : new Date(d.getTime() + 324e5).toISOString().slice(0, 23) + '+09:00'; };   // 저장 시각은 한국 시간 (세계 표준시 'Z' 쓰지 않음)
 
     // ------------------------------------------------------------ 아이콘 (선 그림)
     var FI = {
@@ -98,7 +99,7 @@
     }
     function clip(s, n) { s = String(s || ''); return s.length > n ? s.slice(0, n) + '…' : s; }
     function uid(p) { return (p || 'x') + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
-    function stamp() { return new Date().toISOString(); }
+    function stamp() { return __kstAt(); }
     function clone(o) { return JSON.parse(JSON.stringify(o)); }
     function when(at) {
         var s = (Date.now() - new Date(at)) / 1000;
@@ -985,7 +986,7 @@
                     else if (mine && !p.fr) out.push({ t: 'cm', p: p, who: c.by, at: c.at, text: c.text });
                 });
             });
-            return out.filter(function (e) { return e && e.at; }).sort(function (a, b) { return a.at < b.at ? 1 : -1; });
+            return out.filter(function (e) { return e && e.at; }).sort(function (a, b) { return Date.parse(b.at) - Date.parse(a.at); });
         }
         function actNew() { var e = events()[0]; return !!(e && e.at > (data.actSeen || '')); }
         function actHTML() {
