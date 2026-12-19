@@ -456,7 +456,7 @@ html.editing .ed-hide-edit { display: none !important; }
 .dz-val { white-space: nowrap; }
 
 /* 사이드바 꾸미기: 아이콘만 */
-.sb-tools .menu-list { flex-direction: row; gap: 8px; }
+.sb-tools .menu-list { flex-direction: row; flex-wrap: wrap; gap: 8px; }
 .tool-btn {
     width: 38px; height: 38px; display: grid; place-items: center; padding: 0; cursor: pointer;
     border: var(--border); border-radius: var(--round); background: var(--color-bg); color: var(--color-font-sub);

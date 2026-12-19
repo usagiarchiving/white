@@ -44,7 +44,8 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
             }
             list.splice(at, 0, Object.assign({}, b));
         });
-        list.push({ hash: 'cats', name: '카테고리 편집', path: BOARD + 'cats', active: true, hidden: true });   // 메뉴엔 안 보임 (사이드 도구 · 설정에서 들어감)
+        list.push({ hash: 'cats', name: '카테고리 편집', path: BOARD + 'cats', active: true, hidden: true });   // 메뉴엔 안 보임 (사이드 도구 톱니 · 머리 톱니)
+        list.push({ hash: 'view', name: '보기 설정', path: 'category/caveduck/?view', active: true, hidden: true });   // 사이드 도구 '보기 설정': 케덕 백업 · 글 기본 보기 (bang 엔진 #view · minjung/caveduck/index.json view)
         CATEGORIES.length = 0;
         list.forEach(function (x) { CATEGORIES.push(x); });
         window.SITE_START = (cfg && cfg.start) || 'home';
@@ -102,7 +103,7 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
         if (document.getElementById('ss-bg')) return;
         Promise.all(CATEGORIES.map(exists)).then(function (ok) {
             st = {
-                tab: tab === 'design' ? 'design' : 'cate',
+                tab: 'design',   // 카테고리 · 처음 열 화면은 카테고리 편집(#cats) 한 곳으로
                 start: window.SITE_START || 'home',
                 rows: CATEGORIES.filter(function (c, i) { return ok[i] && !c.hidden; }).map(function (c) {
                     return { hash: c.hash, def: (BASE.find(function (b) { return b.hash === c.hash; }) || c).name, name: c.name, active: c.active, icon: c.icon || '', app: c.app || '', file: null, preview: '', board: !!c.board, photo: !!c.photo };
@@ -135,7 +136,6 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
             bg = document.createElement('div'); bg.id = 'ss-bg'; bg.className = 'ss-bg';
             bg.innerHTML = '<div class="ss-card" role="dialog" aria-label="설정">' +
                 '<div class="ss-head"><div class="ss-tabs" role="tablist">' +
-                    '<button type="button" data-act="tab" data-v="cate" role="tab">카테고리</button>' +
                     '<button type="button" data-act="tab" data-v="design" role="tab">디자인</button>' +
                 '</div><button class="ss-x" data-act="close" aria-label="닫기">✕</button></div>' +
                 '<div class="ss-scroll"><div class="ss-pane" data-pane="cate"></div><div class="ss-pane" data-pane="design"></div></div>' +
@@ -312,15 +312,16 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
     }
     document.addEventListener('DOMContentLoaded', function () {
         var b = document.getElementById('btn-settings');
-        if (b) { b.innerHTML = GEAR; b.addEventListener('click', open); }
+        if (b) { b.innerHTML = GEAR; b.addEventListener('click', function () { if (window.loadPageByHash) window.loadPageByHash('cats'); else location.hash = 'cats'; }); }   // 톱니 = 카테고리 편집 바로
         identity(current());
         (window.vault ? window.vault.ready : Promise.resolve()).then(load);   // 잠금을 푼 뒤에
     });
 
     // 카테고리 편집(#cats · bang 엔진과 같은 화면)에서 저장: 순서 · 이름 · 보임 + 글 · 갤러리 카테고리 + 홈 화면(웹앱) 사진 · 이름
     //   rows[].icon (지금 사진 · '' = 기본) · app (홈 화면 이름) · iconBytes (새로 고른 사진 → 여기서 올림 · 폰이 직접 받아 가서 암호화 안 함)
-    function setCats(rows) {
+    function setCats(rows, opt) {
         var prev = {}; (cfg && cfg.categories || []).forEach(function (c) { prev[c.hash] = c; });
+        var START = (opt && opt.start) || (cfg && cfg.start) || 'home';   // 처음 열 화면 (카테고리 편집 맨 위)
         var repo = window.ghdb.repo(), files = {}, ups = rows.filter(function (r) { return r.iconBytes; });
         return Promise.all(ups.map(function (r) { return repo.putBlob(r.iconBytes, null, true); })).then(function (shas) {
         ups.forEach(function (r, k) { var p = ICON_DIR + r.hash + '-' + Date.now().toString(36) + '.jpg'; files[p] = shas[k]; r.icon = p; });
@@ -336,11 +337,11 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
         });
         (cfg && cfg.categories || []).forEach(function (c) { if (!c.board && !cats.some(function (x) { return x.hash === c.hash; })) cats.push(c); });
         var j = {}; j[FILE] = { fallback: {}, mutate: function (cur) {
-            var out = Object.assign({}, cur && typeof cur === 'object' ? cur : {}, { version: 1, start: (cfg && cfg.start) || 'home', categories: cats });
+            var out = Object.assign({}, cur && typeof cur === 'object' ? cur : {}, { version: 1, start: START, categories: cats });
             out.updated_at = __kstAt(); return out;
         } };
         return repo.commit('설정: 카테고리', files, j).then(function (res) {
-            var c = (res && res[FILE]) || { start: (cfg && cfg.start) || 'home', categories: cats };
+            var c = (res && res[FILE]) || { start: START, categories: cats };
             cfg = c; writeCache(c); apply(c);
             if (window.renderMenu) window.renderMenu();
             identity(current());

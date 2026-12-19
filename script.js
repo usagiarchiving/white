@@ -100,6 +100,7 @@ const CAT_ICON = (function () {
         hasion: sv('<path d="M6 4h9l3 3v13H6z"/><path d="M15 4v3h3M9 11h6M9 15h4"/>'),
         dot: sv('<circle cx="12" cy="12" r="3"/>'),
         music: sv('<path d="M9 17.5V6.5l10-2v11"/><circle cx="6.8" cy="17.5" r="2.2"/><circle cx="16.8" cy="15.5" r="2.2"/>'),
+        sliders: sv('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
         bell: sv('<path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5h-14z"/><path d="M10.2 20a2 2 0 0 0 3.6 0"/>'),
         edit: sv('<path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17v3z"/><path d="m14.5 7.5 3 3"/>'),
         design: sv('<circle cx="12" cy="12" r="8"/><circle cx="9" cy="9.5" r="1" fill="currentColor"/><circle cx="14.5" cy="8.5" r="1" fill="currentColor"/><circle cx="16" cy="13" r="1" fill="currentColor"/><path d="M12 20a2 2 0 0 1-1-3.7c.8-.5.5-2.3-1-2.3H8"/>'),
@@ -139,7 +140,7 @@ function renderSideTools() {
     const box = document.getElementById('side-tools'); if (!box) return;
     const editing = window.siteEdit && window.siteEdit.isOn();
     const btn = (act, ic, label, on) => '<li><button type="button" class="tool-btn' + (on ? ' on' : '') + '" data-tool="' + act + '" title="' + label + '" aria-label="' + label + '"' + (act === 'edit' ? ' aria-pressed="' + (on ? 'true' : 'false') + '"' : '') + '>' + CAT_ICON[ic] + '</button></li>';
-    box.innerHTML = '<li><button type="button" class="tool-btn noti-btn" data-tool="noti" title="알림" aria-label="알림">' + CAT_ICON.bell + '<i class="nb-dot" hidden></i></button></li>' + '<li><button type="button" class="tool-btn bgm-btn" data-tool="bgm" title="브금" aria-label="브금">' + CAT_ICON.music + '</button></li>' + btn('edit', 'edit', editing ? '편집 끝내기' : '글 · 사진 편집', editing) + btn('design', 'design', '디자인 · 포인트 색') + btn('cats', 'memo', '카테고리 편집 (글 · 갤러리 추가)') + btn('settings', 'gear', '카테고리 관리');
+    box.innerHTML = '<li><button type="button" class="tool-btn noti-btn" data-tool="noti" title="알림" aria-label="알림">' + CAT_ICON.bell + '<i class="nb-dot" hidden></i></button></li>' + '<li><button type="button" class="tool-btn bgm-btn" data-tool="bgm" title="브금" aria-label="브금">' + CAT_ICON.music + '</button></li>' + btn('edit', 'edit', editing ? '편집 끝내기' : '글 · 사진 편집', editing) + btn('design', 'design', '디자인 · 포인트 색') + btn('view', 'sliders', '보기 설정 (케덕 백업 · 글)') + btn('settings', 'gear', '카테고리 편집');
     if (window.siteNoti) window.siteNoti.refresh();
     if (window.siteBgm) window.siteBgm.redraw();
 }
@@ -151,8 +152,8 @@ $(document).on('click', '#side-tools [data-tool]', function () {
     closeSide();
     if (t === 'edit' && window.siteEdit) window.siteEdit.toggle();
     if (t === 'design' && window.siteSettings) window.siteSettings.open('design');
-    if (t === 'settings' && window.siteSettings) window.siteSettings.open('cate');
-    if (t === 'cats') loadPageByHash('cats');   // bang 과 같은 카테고리 편집 (category/board · 순서 · 이름 · 숨김 · 글/갤러리 카테고리)
+    if (t === 'settings') loadPageByHash('cats');   // 카테고리 편집 하나로 (bang 엔진 #cats · 순서 · 이름 · 숨김 · 처음 열 화면 · 글/갤러리 카테고리)
+    if (t === 'view') loadPageByHash('view');   // 보기 설정: 케덕 백업 · 글 기본 보기 같이 (bang 엔진 #view)
 });
 
 // 주소창의 해시(#)를 분석해서 맞는 페이지를 찾아 대령하는 함수

@@ -29,7 +29,7 @@ const srv = http.createServer((q, r) => {
 }).listen(0, async () => {
     const port = srv.address().port, { chromium, devices } = require('playwright');
     const b = await chromium.launch();
-    const c = await b.newContext(a.includes('--pc') ? { viewport: { width: 1280, height: 860 } } : { ...devices['iPhone 13'], deviceScaleFactor: 1 });
+    const c = await b.newContext(Object.assign(a.includes('--pc') ? { viewport: { width: 1280, height: 860 } } : { ...devices['iPhone 13'], deviceScaleFactor: 1 }, { serviceWorkers: 'block' }));   // 일꾼(sw)이 가로채면 가짜 데이터가 안 감
     const p = await c.newPage(), miss = new Set(), errs = [];
     const js = f => r => r.fulfill({ body: fs.readFileSync(path.join(nm, f)), contentType: 'text/javascript' });
     await p.route('**/code.jquery.com/**', js('jquery/dist/jquery.min.js'));
@@ -43,6 +43,9 @@ const srv = http.createServer((q, r) => {
         miss.add(pn.replace(/^\/(white\/|usagiarchiving\/white\/main\/)?/, ''));
         return r.fulfill({ status: 404, body: '' });
     });
+    const BANG = path.resolve(ROOT, '../bang');   // 뱅.love(bang 엔진) = 옆에 받아 둔 bang 저장소 (없으면 그대로 인터넷)
+    if (fs.existsSync(BANG)) await p.route(/xn--oi3b\.love/, r => { const pn = decodeURIComponent(new URL(r.request().url()).pathname), f = path.join(BANG, pn); if (/\.json$/.test(pn)) return r.fallback(); if (!fs.existsSync(f) || !fs.statSync(f).isFile()) return r.fulfill({ status: 404, body: '' }); r.fulfill({ body: fs.readFileSync(f), contentType: MIME[path.extname(f)] || 'text/plain' }); });
+    await p.route(/\.txt(\?|$)/, r => { const pn = new URL(r.request().url()).pathname, k = Object.keys(F).find(k => pn.endsWith('/' + k)); return k ? r.fulfill({ body: F[k], contentType: 'text/plain; charset=utf-8' }) : r.fallback(); });   // 글 본문(.txt)도 fake.js 에서
     await p.route(/api\.github\.com/, r => r.fulfill({ status: 404, body: '' }));
     p.on('pageerror', e => errs.push(e.message));
     await p.goto(`http://localhost:${port}/#${hash}`); await p.waitForTimeout(3000);
