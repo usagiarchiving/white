@@ -1,0 +1,2 @@
+2026-12-20T13:34:14Z keygen
+Secret 을 넣지 못함 (STORE_ADMIN 토큰에 이 저장소 Secrets 쓰기 권한이 없나 봐요) → 키는 버림
