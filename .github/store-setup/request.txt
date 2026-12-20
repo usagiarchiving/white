@@ -1,1 +1,1 @@
-2026-12-20 저장소 준비 요청 20: backup:white-full-2026-12-20-2115 verify:white-full-2026-12-20-2115 delete-branches:white-full-2026-12-20-2115 (토끼가 옛 기록 정리 고름)
+2026-12-20 저장소 준비 요청 21: runs check (옛 기록 정리 뒤 확인)
