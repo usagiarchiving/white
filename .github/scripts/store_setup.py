@@ -686,6 +686,62 @@ def delete_branches(tag):
     sh('rm', '-rf', d)
 
 
+def presplit(key, only):
+    """나눠 저장 규칙이 있는 파일을 지금 미리 조각으로 (다음 저장 때 통째로 한 번 더 쌓이지 않게)
+    only: 파일 이름에 들어 있어야 하는 글자 (예: 2026-12 · .json 이면 방 정보) · 합쳐 읽어서 원래와 같을 때만 올림"""
+    vault = _setup_vault()
+    eng = vault._engine()
+    p, S = _stores(vault)
+    r = ROUTES.get(key)
+    cur = r and next((x for x in (S.get('paths') or []) + (S.get('paths2') or []) if x['from'] == r['from'] and x.get('on') is not False), None)
+    if not cur:
+        say(f'{key}: 켜진 길 없음')
+        return
+    for attempt in range(3):
+        names = sorted({S['kinds'][cur['kind']]['prefix'] + str(n['n']) for n in S['kinds'][cur['kind']]['repos']})
+        ok_all = True
+        for name in names:
+            d = os.path.join('/tmp', 'ps-' + name)
+            sh('rm', '-rf', d)
+            eng.clone(OWNER, name, d)
+            src = os.path.join(d, cur['to'])
+            done = []
+            for root, dirs, fs in os.walk(src):
+                dirs[:] = [x for x in dirs if x != '.git']
+                for fn in fs:
+                    rel = os.path.relpath(os.path.join(root, fn), src).replace(os.sep, '/')
+                    sp = eng.split_for(cur, rel)
+                    if not sp or not any(o in rel for o in only):
+                        continue
+                    q = os.path.join(src, rel)
+                    whole = vault._read_file_json(q)
+                    if isinstance(whole, dict) and whole.get('_split'):
+                        say(f'  {rel}: 이미 조각')
+                        continue
+                    base, parts = eng.split_doc(whole, sp)
+                    for nm, v in parts.items():
+                        k, n = nm.split('/', 1)
+                        vault._write_if_changed(eng.part_file(q, k, n), eng.stringify(v))
+                    vault._write_if_changed(q, eng.stringify(base))
+                    back = vault._read_split(q, sp)
+                    if back != whole:
+                        raise RuntimeError(f'{rel}: 합쳐 읽은 게 원래와 다름 → 안 올림')
+                    cnt = {k: len(v) for k, v in whole.items() if isinstance(v, (list, dict)) and k in sp}
+                    size = sum(os.path.getsize(os.path.join(rr, f)) for rr, _, ff in os.walk(q[:-5]) for f in ff)
+                    done.append(f'{rel} {os.path.getsize(q) // 1024}KB + 조각 {len(parts)}개 {size / 1048576:.1f}MB · ' + ', '.join(f'{k} {n}' for k, n in cnt.items()) + ' 같음')
+            if done:
+                if not eng.push(d, '미리 나눔'):
+                    ok_all = False
+                    break
+                for x in done:
+                    say('  ' + x)
+                say(f'{name}: 올림')
+        if ok_all:
+            return
+        say('그 사이 저장이 있어서 다시')
+    say('미리 나누기 실패')
+
+
 def main():
     say('== 토큰')
     admin_login = who('STORE_ADMIN', ADMIN)
@@ -735,6 +791,14 @@ def main():
     if m and ADMIN and GH:
         say('== 브랜치 지우기 (main 빼고 · 백업 ' + m.group(1) + ' 에 있는 것만)')
         delete_branches(m.group(1))
+
+    m = re.search(r'presplit:(\w+):(\S+)', req)
+    if m:
+        say('== 미리 조각으로 ' + m.group(1))
+        try:
+            presplit(m.group(1), m.group(2).split(','))
+        except Exception as e:
+            say('멈춤: ' + hide(str(e)))
 
     if 'routes-on:' in req:
         say('== 길 켜기 (옮겨 적기 → data/stores.json → 옛 파일 막이)')
