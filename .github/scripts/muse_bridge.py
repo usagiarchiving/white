@@ -720,7 +720,9 @@ def cmd_run(in_dir, jpath):
                 continue
             ok += res['ok']
             bad += not res['ok']
-            J['out'][rid_of(res['id'])] = MC.seal_json(res, 'res', bot, spub)
+            # 이미 쓴 id 로 다시 온 명령: 그 id 의 결과 파일이 남아 있으면 덮지 않음 (처음 결과가 그대로 보이게)
+            soft = not res['ok'] and res.get('error', '').startswith('이미 쓴 id')
+            J['out'][rid_of(res['id'])] = {'env': MC.seal_json(res, 'res', bot, spub), 'soft': soft}
     changed = D.save()
     with open(jpath, 'w') as f:
         json.dump(J, f, ensure_ascii=False)
@@ -762,9 +764,12 @@ def apply_white(J):
         wj(TODO_BACK, {'items': []})
     os.makedirs(p(OUT_DIR), exist_ok=True)
     stamp_s = str(int(t0))
-    for rid, env in J['out'].items():
+    have = {f.split('-', 1)[1][:-5] for f in os.listdir(p(OUT_DIR)) if re.match(r'^\d+-[0-9a-f]+\.json$', f)}
+    for rid, o in J['out'].items():
+        if o['soft'] and rid in have:
+            continue
         with open(p(f'{OUT_DIR}/{stamp_s}-{rid}.json'), 'w') as f:
-            json.dump(env, f, separators=(',', ':'))
+            json.dump(o['env'], f, separators=(',', ':'))
             f.write('\n')
     clear = set(J['clear'])
     for f in os.listdir(p(OUT_DIR)):

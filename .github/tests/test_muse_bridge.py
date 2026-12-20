@@ -136,7 +136,7 @@ class World:
         import muse_bridge as B
         rid = B.rid_of(cid)
         d = os.path.join(self.root, '.muse', 'out')
-        fs = [f for f in os.listdir(d) if f.endswith(rid + '.json')] if os.path.isdir(d) else []
+        fs = sorted(f for f in os.listdir(d) if f.endswith(rid + '.json')) if os.path.isdir(d) else []
         if not fs:
             return None
         return MC.open_json(json.load(open(os.path.join(d, fs[-1]))), 'res', key or self.muse, self.bot.public_key())
@@ -178,6 +178,7 @@ def main():
     except MC.EnvelopeError:
         ok(True, '지문만 바꾼 위조 거부 (고정 키 DH)')
 
+    import muse_bridge as B0
     # --- 할 일 읽기 (처음 단계)
     cid, env = W.cmd([{'op': 'todos.list'}])
     out = W.run([env])
@@ -195,9 +196,19 @@ def main():
     ok(len(W.result(cid2)['results'][0]['data']['items']) == 2, 'all=true 면 전부')
 
     # --- 같은 명령 다시 · 만료 · 너무 긴 만료 · 낯선 키 · 시험 키
+    used = W.read('data/muse/used.json')
     W.run([env])
     rr = W.result(cid)
-    ok(rr and not rr['ok'] and '이미 쓴' in rr['error'], '재실행 막음')
+    ok(rr and rr['ok'] and len([f for f in os.listdir(os.path.join(W.root, '.muse', 'out')) if B0.rid_of(cid) in f]) == 1, '재실행: 처음 결과 그대로 (덮지 않음)')
+    lu = W.read('data/muse/used.json')
+    ok(lu == used, '재실행: 다시 처리 안 함')
+    import muse_bridge as B1
+    for f in os.listdir(os.path.join(W.root, '.muse', 'out')):
+        if B1.rid_of(cid) in f:
+            os.remove(os.path.join(W.root, '.muse', 'out', f))
+    W.run([env])
+    rr = W.result(cid)
+    ok(rr and not rr['ok'] and '이미 쓴' in rr['error'], '재실행 막음 (결과 없으면 알려 줌)')
     c3, e3 = W.cmd([{'op': 'bridge.ping'}], exp=int(time.time()) - 5)
     W.run([e3])
     ok('만료' in W.result(c3)['error'], '만료 거부')
