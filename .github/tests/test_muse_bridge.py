@@ -94,7 +94,11 @@ class World:
         self.write('myhome/myhome.json', {'version': 1, 'updated_at': 'x', 'shopping': [{'id': 'sm1', 'name': '우유', 'tag': '마트', 'done': False}], 'notes': []}, sealed=True)
         self.write('diary/calendar.json', {'updated_at': 'u', 'events': [{'id': 'c1', 'title': '병원', 'date': '2026-12-21', 'endDate': '2026-12-21', 'start': '09:00'},
                                                                         {'id': 'c2', 'title': '먼 일정', 'date': '2027-06-01'}]}, sealed=True)
-        self.write('minjung/minjung.json', {'version': 1, 'updated_at': 'x', 'condition': [], 'diary': [], 'settings': {}}, sealed=True)
+        self.write('minjung/minjung.json', {'version': 1, 'updated_at': 'x', 'settings': {},
+                   'condition': [{'id': 'cd_cook_2026-12-01_dinner', 'type': 'meal', 'date': '2026-12-01', 'time': '19:00', 'slot': 'dinner', 'memo': '찌개', 'from': 'myhome-cook'},
+                                 {'type': 'mood', 'date': '2026-12-01', 'time': '20:00', 'mood': 'good'}],
+                   'diary': [{'date': '2026-12-01', 'time': '23:00', 'title': '옛 일기', 'body': 'id 없는 옛 글'},
+                             {'id': 'dyphoto', 'date': '2026-12-01', 'time': '22:00', 'body': '사진\n![](minjung/images/diary/a.jpg)', 'imgs': ['minjung/images/diary/a.jpg']}]}, sealed=True)
 
     def write(self, rel, obj, sealed=False):
         f = os.path.join(self.root, rel)
@@ -338,6 +342,65 @@ def main():
     c, e = W.cmd([{'op': 'entrance.delete', 'id': nid_}], sender=W.tester)
     W.run([e])
     ok('읽기만' in W.result(c, key=W.tester)['error'], '시험 키는 현관 메모 못 지움')
+    # --- 일기 · 컨디션 고치기 · 지우기, 장바구니 고치기
+    c, e = W.cmd([{'op': 'day.get', 'date': '2026-12-01'}])
+    W.run([e])
+    d0 = W.result(c)['results'][0]['data']
+    ok(all(x.get('id') for x in d0['condition'] + d0['diary']), 'day.get: id 없던 옛 기록에도 id')
+    c, e = W.cmd([{'op': 'day.get', 'date': '2026-12-01'}])
+    W.run([e])
+    d1 = W.result(c)['results'][0]['data']
+    ok([x['id'] for x in d1['condition'] + d1['diary']] == [x['id'] for x in d0['condition'] + d0['diary']], 'day.get: 다음에도 같은 id')
+    old_dy = [x for x in d1['diary'] if x.get('title') == '옛 일기'][0]['id']
+    old_cd = [x for x in d1['condition'] if x['type'] == 'mood'][0]['id']
+    diary_id, mood_id, med_id = d[8]['item']['id'], d[6]['item']['id'], d[7]['item']['id']
+    c, e = W.cmd([{'op': 'diary.edit', 'id': diary_id, 'set': {'text': '고친 일기', 'title': '제목', 'tags': ['기분'], 'time': '23:30'}},
+                  {'op': 'condition.edit', 'id': mood_id, 'set': {'mood': 'sad', 'memo': ''}},
+                  {'op': 'condition.edit', 'id': med_id, 'set': {'meds': [], 'other': '타이레놀'}},
+                  {'op': 'condition.edit', 'id': old_cd, 'set': {'date': '2026-12-02'}},
+                  {'op': 'diary.edit', 'id': old_dy, 'set': {'text': '고친 옛 글'}}])
+    W.run([e])
+    r = W.result(c)
+    dd = [x['data']['item'] for x in r['results']] if r['ok'] else []
+    ok(r['ok'] and dd[0]['body'] == '고친 일기' and dd[0]['tags'] == ['기분'] and dd[0]['time'] == '23:30', '일기 고침 ' + str(r.get('error', '')))
+    ok(dd[1]['mood'] == 'sad' and 'memo' not in dd[1] and dd[2]['name'] == '타이레놀' and 'meds' not in dd[2], '컨디션 고침 (type 별 칸)')
+    ok(dd[3]['date'] == '2026-12-02' and dd[4]['body'] == '고친 옛 글', 'id 붙인 옛 기록도 고침')
+    for bad_set, word in (({'slot': 'lunch'}, '바꿀 수 없는'), ({'mood': 'xx'}, 'mood'), ({'type': 'meal'}, '바꿀 수 없는'), ({'time': '25'}, 'HH:MM')):
+        c, e = W.cmd([{'op': 'condition.edit', 'id': mood_id, 'set': bad_set}])
+        W.run([e])
+        ok(word in (W.result(c).get('error') or ''), '컨디션 고침 검사 ' + json.dumps(bad_set))
+    c, e = W.cmd([{'op': 'condition.edit', 'id': med_id, 'set': {'other': ''}}])
+    W.run([e])
+    ok('meds 나 other' in W.result(c)['error'], '약 기록이 비면 거부')
+    c, e = W.cmd([{'op': 'diary.edit', 'id': 'dyphoto', 'set': {'text': 'x'}}])
+    W.run([e])
+    ok('사진' in W.result(c)['error'], '사진 든 일기 글은 못 바꿈')
+    c, e = W.cmd([{'op': 'condition.edit', 'id': 'cd_cook_2026-12-01_dinner', 'set': {'memo': 'x'}}])
+    W.run([e])
+    ok('마이홈 요리' in W.result(c)['error'], '마이홈 요리에서 온 식사는 못 고침')
+    before = W.read('minjung/minjung.json')
+    c, e = W.cmd([{'op': 'diary.delete', 'id': diary_id}, {'op': 'condition.delete', 'id': 'nope'}])
+    W.run([e])
+    ok('찾지 못했' in W.result(c)['error'] and W.read('minjung/minjung.json') == before, '없는 id 면 통째로 취소')
+    sh_id = W.read('myhome/myhome.json')['shopping'][0]['id']
+    c, e = W.cmd([{'op': 'diary.delete', 'id': diary_id}, {'op': 'condition.delete', 'id': mood_id}, {'op': 'diary.delete', 'id': 'dyphoto'},
+                  {'op': 'cart.edit', 'id': sh_id, 'set': {'name': '계란 30구', 'tag': '쿠팡'}}])
+    W.run([e])
+    r = W.result(c)
+    ok(r['ok'] and r['results'][0]['data'] == {'deleted': [diary_id]} and r['results'][1]['data'] == {'deleted': [mood_id]}, '일기 · 컨디션 지움 {deleted}')
+    ok(r['results'][3]['data']['item']['name'] == '계란 30구' and r['results'][3]['data']['item']['tag'] == '쿠팡', '장바구니 고침 {item}')
+    T = W.read('data/trash.json')['items']
+    td = {x['kind']: x for x in T[-3:]}
+    ok(td['일기']['path'] == 'minjung/minjung.json' and td['일기']['key'] == 'diary' and td['컨디션']['key'] == 'condition'
+       and td['컨디션']['item']['id'] == mood_id, '일기 · 컨디션 휴지통 (원래 자리로 되살림)')
+    M = W.read('minjung/minjung.json')
+    ok(all(x['id'] not in (diary_id, 'dyphoto') for x in M['diary']) and all(x['id'] != mood_id for x in M['condition']), '지워짐')
+    c, e = W.cmd([{'op': 'cart.edit', 'id': sh_id, 'set': {'done': True}}])
+    W.run([e])
+    ok('바꿀 수 없는' in W.result(c)['error'], '장바구니 없는 칸 거부')
+    c, e = W.cmd([{'op': 'day.get', 'date': '2026-12-01'}], sender=W.tester)
+    W.run([e])
+    ok(W.result(c, key=W.tester)['ok'], '시험 키 day.get 됨')
     c, e = W.cmd([{'op': 'condition.add', 'type': 'mood', 'mood': 'happyyy'}])
     W.run([e])
     ok('mood' in W.result(c)['error'], '없는 기분 거부')

@@ -79,15 +79,20 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 | `memos.delete` | `id` | 휴지통으로 |
 | `cart.list` | `changedSince` | `items` (장바구니 `shopping`) · `tags` · `cursor` |
 | `cart.add` | `name` 필수 · `tag` (기본 장보기) | `item` |
+| `cart.edit` | `id` · `set` {name, tag} | `item` |
 | `cart.delete` | `id` | 휴지통으로 |
 | `entrance.list` | `changedSince` | `items` (현관 메모 `notes`) · `cursor` |
 | `entrance.add` | `body` 필수 · `title` · `date` | `item` |
 | `entrance.edit` | `id` · `set` {body, title, date} (title 을 빈 글자로 주면 지움) | `item` |
 | `entrance.delete` | `id` | 휴지통으로 |
 | `calendar.list` | `from` · `to` (기본 오늘부터 7일 · 최대 120일) | `events` (읽기만 · 쓰기는 아이폰 캘린더) |
-| `day.get` | `date` (기본 오늘) | 그날 `condition` · `diary` |
+| `day.get` | `date` (기본 오늘) | 그날 `condition` · `diary` (모두 `id` 있음 · id 없던 옛 기록엔 처음 읽을 때 한 번 붙임) |
 | `condition.add` | `type` meal(`slot`) · medicine(`meds` [] · `other`) · symptom(`tags` [] · `level` 1~5) · mood(`mood` 키) · `memo` · `date` · `time` | `item` |
+| `condition.edit` | `id` · `set` 에 바꿀 칸만 (type 별 칸 + memo · date · time) | `item` |
+| `condition.delete` | `id` | `deleted` · 휴지통으로 |
 | `diary.add` | `text` 필수 · `title` · `tags` · `date` · `time` | `item` (김민정 Diary 한 칸) |
+| `diary.edit` | `id` · `set` {text, title, tags, date, time} | `item` (사진 든 일기는 글 못 바꿈) |
+| `diary.delete` | `id` | `deleted` · 휴지통으로 (사진 파일은 그대로) |
 
 ### 바뀐 것만 받기 (`changedSince`)
 
@@ -103,6 +108,9 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 - 미리알림 집안일은 할 일 `category: "yellow"` 로 넣고 읽음 (마이홈 전용 명령은 없음).
 - cursor 는 보낸 키마다 따로. Muse 가 같은 명령에서 한 추가 · 수정도 다음 changed 에 나옴.
 
+- 고치기 · 지우기 공통: 없는 id 면 그 명령 전체가 취소되고 `error`. 고치기는 `{ "item": … }`, 지우기는 `{ "deleted": [id] }`. 지운 건 사이트 휴지통에 30일, 되살리면 원래 자리(같은 목록)로 돌아감.
+- `condition.edit`: type 은 못 바꿈 (지우고 새로 넣기). meal = `slot` · medicine = `meds` · `other` (둘 다 비면 거부) · symptom = `tags` · `level` (`null` 이면 지움) · mood = `mood`, 공통 `memo` (`""` 면 지움) · `date` · `time`. 다른 칸은 거부.
+- 마이홈 요리 칸에서 온 식사 기록(`id` 가 `cd_cook_` 로 시작)은 마이홈에서만 고치고 지움 (Muse 명령은 거부).
 - 할 일 `category` = gray 기본 · red 공부 · yellow 일상 · green 기록 · mint 자기돌봄 · blue 운동 · navy 작업 · purple 학업 · pink 취미
 - Muse 가 넣은 기록에는 `"from": "muse"` 가 붙음 (할 일 빼고).
 - 기록 형식은 `diary/README.md` · `myhome/README.md` · `minjung/README.md`.

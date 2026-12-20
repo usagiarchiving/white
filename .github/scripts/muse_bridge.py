@@ -566,51 +566,124 @@ def mj(D):
 def op_day_get(D, a, J):
     X = mj(D)
     d = date_arg(a.get('date')) or today()
-    return {'date': d, 'condition': [c for c in X.get('condition') or [] if isinstance(c, dict) and c.get('date') == d],
-            'diary': [c for c in X.get('diary') or [] if isinstance(c, dict) and c.get('date') == d]}
+    cs = [c for c in X.get('condition') or [] if isinstance(c, dict) and c.get('date') == d]
+    ds = [c for c in X.get('diary') or [] if isinstance(c, dict) and c.get('date') == d]
+    # id 없는 옛 기록이 있으면 한 번만 id 를 붙여 둠 (사이트 화면은 그대로 · 다음부터 같은 id) · 시험 키는 안 붙임
+    miss = [(c, 'cd') for c in cs if not c.get('id')] + [(c, 'dy') for c in ds if not c.get('id')]
+    if miss and not J.get('_test'):
+        for c, pre in miss:
+            c['id'] = nid(pre)
+        D.touch(MJ)
+    return {'date': d, 'condition': cs, 'diary': ds}
+
+
+COND_FIELDS = {'meal': {'slot'}, 'medicine': {'meds', 'other'}, 'symptom': {'tags', 'level'}, 'mood': {'mood'}}
+COND_COMMON = {'memo', 'date', 'time'}
+
+
+def _cond_fields(X, c, a):
+    """type 별 칸 검사 + 넣기 (a 에 있는 칸만 · 넣은 뒤 그 type 에 꼭 있어야 할 칸 확인)"""
+    typ = c['type']
+    if typ == 'meal' and 'slot' in a:
+        if a['slot'] not in ('breakfast', 'lunch', 'dinner', 'snack', 'night'):
+            raise OpError('slot 은 breakfast · lunch · dinner · snack · night')
+        c['slot'] = a['slot']
+    elif typ == 'medicine' and ('meds' in a or 'other' in a):
+        if 'meds' in a:
+            meds = str_list(a['meds'], 'meds') or []
+            if meds:
+                c['meds'] = meds
+            else:
+                c.pop('meds', None)
+        if 'other' in a:
+            other = s(a['other'], 'other', 200)
+            if other:
+                c['other'] = other
+            else:
+                c.pop('other', None)
+        c['name'] = ', '.join((c.get('meds') or []) + ([c['other']] if c.get('other') else []))
+    elif typ == 'symptom' and ('tags' in a or 'level' in a):
+        if 'tags' in a:
+            c['tags'] = str_list(a['tags'], 'tags') or []
+        if 'level' in a:
+            if a['level'] is None:
+                c.pop('level', None)
+            elif not isinstance(a['level'], int) or isinstance(a['level'], bool) or not 1 <= a['level'] <= 5:
+                raise OpError('level 은 1~5')
+            else:
+                c['level'] = a['level']
+    elif typ == 'mood' and 'mood' in a:
+        keys = [m.get('key') for m in ((X.get('settings') or {}).get('mood_list') or []) if isinstance(m, dict)] or ['love', 'good', 'okay', 'meh', 'tired', 'sad', 'anxious', 'angry']
+        if a['mood'] not in keys:
+            raise OpError('mood 는 ' + ' · '.join(keys))
+        c['mood'] = a['mood']
+    if 'memo' in a:
+        memo = s(a['memo'], 'memo', 1000)
+        if memo:
+            c['memo'] = memo
+        else:
+            c.pop('memo', None)
+    if 'date' in a:
+        c['date'] = date_arg(a['date']) or c.get('date') or today()
+    if 'time' in a:
+        c['time'] = time_arg(a['time']) or c.get('time') or hm()
+    if typ == 'meal' and not c.get('slot'):
+        raise OpError('slot 은 breakfast · lunch · dinner · snack · night')
+    if typ == 'medicine' and not c.get('meds') and not c.get('other'):
+        raise OpError('meds 나 other 를 넣어 주세요')
+    if typ == 'symptom' and not c.get('tags'):
+        raise OpError('tags 를 넣어 주세요')
+    if typ == 'mood' and not c.get('mood'):
+        raise OpError('mood 를 넣어 주세요')
 
 
 def op_condition_add(D, a, J):
     X = mj(D)
     typ = a.get('type')
+    if typ not in COND_FIELDS:
+        raise OpError('type 은 meal · medicine · symptom · mood')
     t = now()
     c = {'id': nid('cd'), 'type': typ, 'date': date_arg(a.get('date')) or today(t), 'time': time_arg(a.get('time')) or hm(t), 'at': stamp(t), 'from': 'muse'}
-    if typ == 'meal':
-        if a.get('slot') not in ('breakfast', 'lunch', 'dinner', 'snack', 'night'):
-            raise OpError('slot 은 breakfast · lunch · dinner · snack · night')
-        c['slot'] = a['slot']
-    elif typ == 'medicine':
-        meds = str_list(a.get('meds'), 'meds') or []
-        other = s(a.get('other'), 'other', 200)
-        if not meds and not other:
-            raise OpError('meds 나 other 를 넣어 주세요')
-        if meds:
-            c['meds'] = meds
-        if other:
-            c['other'] = other
-        c['name'] = ', '.join(meds + ([other] if other else []))
-    elif typ == 'symptom':
-        tags = str_list(a.get('tags'), 'tags')
-        if not tags:
-            raise OpError('tags 를 넣어 주세요')
-        c['tags'] = tags
-        if a.get('level') is not None:
-            if not isinstance(a['level'], int) or isinstance(a['level'], bool) or not 1 <= a['level'] <= 5:
-                raise OpError('level 은 1~5')
-            c['level'] = a['level']
-    elif typ == 'mood':
-        keys = [m.get('key') for m in ((X.get('settings') or {}).get('mood_list') or []) if isinstance(m, dict)] or ['love', 'good', 'okay', 'meh', 'tired', 'sad', 'anxious', 'angry']
-        if a.get('mood') not in keys:
-            raise OpError('mood 는 ' + ' · '.join(keys))
-        c['mood'] = a['mood']
-    else:
-        raise OpError('type 은 meal · medicine · symptom · mood')
-    memo = s(a.get('memo'), 'memo', 1000)
-    if memo:
-        c['memo'] = memo
+    _cond_fields(X, c, {k: v for k, v in a.items() if k in COND_FIELDS[typ] | {'memo'}})
     X.setdefault('condition', []).append(c)
     D.touch(MJ)
     return {'item': c}
+
+
+def _not_cook(c):
+    if str(c.get('id') or '').startswith('cd_cook_') or c.get('from') == 'myhome-cook':
+        raise OpError('마이홈 요리 칸에서 온 식사 기록이라 마이홈 요리에서 고쳐 주세요')
+
+
+def op_condition_edit(D, a, J):
+    X = mj(D)
+    c = find(X.get('condition') or [], a.get('id'), '컨디션 기록')
+    _not_cook(c)
+    sets = a.get('set')
+    if not isinstance(sets, dict) or not sets:
+        raise OpError('set 에 바꿀 칸을 넣어 주세요')
+    typ = c.get('type')
+    if typ not in COND_FIELDS:
+        raise OpError(f'고칠 수 없는 종류예요 ({typ})')
+    bad = set(sets) - COND_FIELDS[typ] - COND_COMMON
+    if bad:
+        raise OpError(f'{typ} 에서 바꿀 수 없는 칸: ' + ', '.join(sorted(bad)) + ' (type 을 바꾸려면 지우고 새로 넣어 주세요)')
+    _cond_fields(X, c, sets)
+    c['at'] = stamp()
+    D.touch(MJ)
+    return {'item': c}
+
+
+def op_condition_delete(D, a, J):
+    X = mj(D)
+    c = find(X.get('condition') or [], a.get('id'), '컨디션 기록')
+    _not_cook(c)
+    X['condition'] = [y for y in X['condition'] if y is not c]
+    label = {'meal': '식사', 'medicine': '약', 'symptom': '증상', 'mood': '기분'}.get(c.get('type'), '컨디션')
+    trash_put(J, '컨디션', ' '.join(filter(None, [label, c.get('date'), c.get('time')])),
+              c.get('memo') or c.get('name') or ' '.join(c.get('tags') or []) or c.get('mood') or '', MJ, 'condition', c)
+    D.touch(MJ)
+    return {'deleted': [c.get('id')]}
 
 
 def op_diary_add(D, a, J):
@@ -621,6 +694,60 @@ def op_diary_add(D, a, J):
     X.setdefault('diary', []).append(d)
     D.touch(MJ)
     return {'item': d}
+
+
+def op_diary_edit(D, a, J):
+    X = mj(D)
+    d = find(X.get('diary') or [], a.get('id'), '일기')
+    sets = a.get('set')
+    if not isinstance(sets, dict) or not sets:
+        raise OpError('set 에 바꿀 칸을 넣어 주세요')
+    bad = set(sets) - {'text', 'title', 'tags', 'date', 'time'}
+    if bad:
+        raise OpError('바꿀 수 없는 칸: ' + ', '.join(sorted(bad)))
+    if 'text' in sets:
+        if '![](' in (d.get('body') or '') or d.get('imgs'):
+            raise OpError('사진이 들어간 일기라 글을 바꾸면 사진 자리가 사라져요. 갠홈에서 고쳐 주세요')
+        d['body'] = s(sets['text'], 'text', 5000, True)
+    if 'title' in sets:
+        d['title'] = s(sets['title'], 'title', 200) or ''
+    if 'tags' in sets:
+        d['tags'] = str_list(sets['tags'], 'tags') or []
+    if 'date' in sets:
+        d['date'] = date_arg(sets['date']) or d.get('date') or today()
+    if 'time' in sets:
+        d['time'] = time_arg(sets['time']) or d.get('time') or hm()
+    d['at'] = stamp()
+    D.touch(MJ)
+    return {'item': d}
+
+
+def op_diary_delete(D, a, J):
+    X = mj(D)
+    d = find(X.get('diary') or [], a.get('id'), '일기')
+    X['diary'] = [y for y in X['diary'] if y is not d]
+    # 사진 파일은 그대로 둠 (휴지통에서 되살리면 다시 보이게)
+    trash_put(J, '일기', d.get('title') or d.get('date') or '일기', d.get('body') or '', MJ, 'diary', d)
+    D.touch(MJ)
+    return {'deleted': [d.get('id')]}
+
+
+def op_cart_edit(D, a, J):
+    H = myhome(D)
+    x = find(H.get('shopping') or [], a.get('id'), '장보기')
+    sets = a.get('set')
+    if not isinstance(sets, dict) or not sets:
+        raise OpError('set 에 바꿀 칸을 넣어 주세요')
+    bad = set(sets) - {'name', 'tag'}
+    if bad:
+        raise OpError('바꿀 수 없는 칸: ' + ', '.join(sorted(bad)))
+    if 'name' in sets:
+        x['name'] = s(sets['name'], 'name', 200, True)
+    if 'tag' in sets:
+        x['tag'] = s(sets['tag'], 'tag', 40) or '장보기'
+    x['at'] = stamp()
+    D.touch(MYHOME)
+    return {'item': x}
 
 
 def op_clear(D, a, J):
@@ -635,10 +762,11 @@ OPS = {
     'bridge.ping': op_ping, 'bridge.clear': op_clear,
     'todos.list': op_todos_list, 'todos.add': op_todos_add, 'todos.edit': op_todos_edit, 'todos.complete': op_todos_complete, 'todos.delete': op_todos_delete,
     'memos.list': op_memos_list, 'memos.add': op_memos_add, 'memos.edit': op_memos_edit, 'memos.delete': op_memos_delete,
-    'cart.list': op_cart_list, 'cart.add': op_cart_add, 'cart.delete': op_cart_delete,
+    'cart.list': op_cart_list, 'cart.add': op_cart_add, 'cart.edit': op_cart_edit, 'cart.delete': op_cart_delete,
     'entrance.list': op_entrance_list, 'entrance.add': op_entrance_add, 'entrance.edit': op_entrance_edit, 'entrance.delete': op_entrance_delete,
     'calendar.list': op_calendar_list,
-    'day.get': op_day_get, 'condition.add': op_condition_add, 'diary.add': op_diary_add,
+    'day.get': op_day_get, 'condition.add': op_condition_add, 'condition.edit': op_condition_edit, 'condition.delete': op_condition_delete,
+    'diary.add': op_diary_add, 'diary.edit': op_diary_edit, 'diary.delete': op_diary_delete,
 }
 READ_ONLY = {'bridge.ping', 'todos.list', 'memos.list', 'cart.list', 'entrance.list', 'calendar.list', 'day.get'}
 
@@ -724,7 +852,7 @@ def handle(env, D, J, keys, bot, used_now, t0):
             raise OpError('ops 는 1~50개 목록')
         D.begin()
         tr0, cl0, sy0 = len(J['trash']), len(J['clear']), copy.deepcopy(J['sync'])
-        J['_fp'] = frm
+        J['_fp'], J['_test'] = frm, test
         out = []
         try:
             for i, o in enumerate(ops):
