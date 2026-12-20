@@ -1,0 +1,819 @@
+"""Muse ↔ hasion.love 봇 다리 (muse-bridge.yml 이 부름)
+
+Muse 가 봇 공개키(.muse/bot.pub.pem)로 잠근 명령을 보내면, 여기서 풀어서 기록을 읽고 고친 뒤
+결과를 Muse 공개키(.muse/muse.pub.pem)로 잠가 .muse/out/ 에 둠. 형식은 .muse/README.md.
+
+  python muse_bridge.py run <명령 폴더> <기록 파일>   # 명령 처리 · 데이터는 _data/ 에, white 쪽 바뀐 것은 기록 파일에도
+  python muse_bridge.py replay <기록 파일>            # white push 가 밀렸을 때: 최신 white 위에 white 쪽만 다시 적용
+  python muse_bridge.py keygen                         # 봇 키쌍 만들기 (비밀키는 표준 출력으로만 · 워크플로가 바로 Secret 에 넣음)
+  python muse_bridge.py selftest                       # MUSE_BRIDGE_KEY 가 .muse/bot.pub.pem 과 맞는지
+
+로그에는 개수 · 성공 여부만 (명령 · 기록 내용은 절대 안 찍음).
+"""
+import copy
+import hashlib
+import html as _html
+import json
+import os
+import re
+import secrets
+import sys
+import time
+from datetime import datetime, timedelta, timezone
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import muse_crypto as MC  # noqa: E402
+import vault  # noqa: E402
+
+ROOT = vault.ROOT
+KST = timezone(timedelta(hours=9))
+DAY_START_H = 4                      # 하루 시작 = 새벽 4시 (letter.py 와 같음)
+MAX_TTL = 24 * 3600                  # 명령 유효 시간 최대 하루
+OUT_KEEP = 72 * 3600                 # 결과 파일은 사흘 뒤 저절로 지움
+MUSE_PUB = '.muse/muse.pub.pem'
+BOT_PUB = '.muse/bot.pub.pem'
+IN_DIR = '.muse/in'
+OUT_DIR = '.muse/out'
+USED = 'data/muse/used.json'          # 쓴 명령 id (해시) · 잠김
+TRASH = 'data/trash.json'             # 공통 휴지통 (bang trash.js 형식)
+TODO_BACK = 'data/todo-restore.json'  # 휴지통에서 되살린 할 일이 잠깐 머무는 곳 (todos.json 은 맨 위가 배열이라 trash.js 가 직접 못 넣음)
+
+TODOS = 'data/todos.json'
+MEMOS = 'diary/memos.json'
+MYHOME = 'myhome/myhome.json'
+CAL = 'diary/calendar.json'
+MJ = 'minjung/minjung.json'
+
+CATS = ('gray', 'red', 'yellow', 'green', 'mint', 'blue', 'navy', 'purple', 'pink')
+TODO_OLD = {'is_completed': 'done', 'target_date': 'date', 'completed_date': 'doneDate', 'completed_at': 'doneAt', 'created_at': 'createdAt',
+            'matrix_quadrant': 'quad', 'parent_id': 'parent', 'sort_order': 'order', 'repeat_type': 'repeat', 'repeat_days': 'repeatDays'}
+DATE_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
+TIME_RE = re.compile(r'^\d{2}:\d{2}$')
+ID_RE = re.compile(r'^[A-Za-z0-9_-]{8,64}$')
+
+
+class OpError(Exception):
+    pass
+
+
+# ---------------------------------------------------------------- 시간 · 모양
+def now():
+    return datetime.now(KST)
+
+
+def stamp(t=None):
+    return (t or now()).strftime('%Y-%m-%dT%H:%M:%S+09:00')
+
+
+def today(t=None):
+    return ((t or now()) - timedelta(hours=DAY_START_H)).strftime('%Y-%m-%d')
+
+
+def hm(t=None):
+    return (t or now()).strftime('%H:%M')
+
+
+def nid(prefix):
+    return prefix + _b36(int(time.time() * 1000)) + _b36(secrets.randbelow(36 ** 3)).rjust(3, '0')
+
+
+def _b36(n):
+    s = ''
+    while True:
+        n, r = divmod(n, 36)
+        s = '0123456789abcdefghijklmnopqrstuvwxyz'[r] + s
+        if not n:
+            return s
+
+
+def p(path):
+    return os.path.join(ROOT, path)
+
+
+def s(v, name, n=2000, need=False):
+    if v is None or v == '':
+        if need:
+            raise OpError(f'{name} 이(가) 비어 있어요')
+        return None
+    if not isinstance(v, str):
+        raise OpError(f'{name} 은(는) 글자여야 해요')
+    v = v.strip()
+    if need and not v:
+        raise OpError(f'{name} 이(가) 비어 있어요')
+    if len(v) > n:
+        raise OpError(f'{name} 이(가) 너무 길어요 ({n}자까지)')
+    return v
+
+
+def date_arg(v, name='date'):
+    if v is None:
+        return None
+    if not isinstance(v, str) or not DATE_RE.match(v):
+        raise OpError(f'{name} 은(는) YYYY-MM-DD')
+    return v
+
+
+def time_arg(v, name='time'):
+    if v is None:
+        return None
+    if not isinstance(v, str) or not TIME_RE.match(v):
+        raise OpError(f'{name} 은(는) HH:MM')
+    return v
+
+
+def str_list(v, name, n=30, each=100):
+    if v is None:
+        return None
+    if not isinstance(v, list) or len(v) > n or not all(isinstance(x, str) and 0 < len(x.strip()) <= each for x in v):
+        raise OpError(f'{name} 은(는) 글자 목록 ({n}개 · {each}자까지)')
+    return [x.strip() for x in v]
+
+
+def text_of_html(h):
+    h = re.sub(r'(?i)<br\s*/?>|</p>|</div>', '\n', h or '')
+    return _html.unescape(re.sub(r'<[^>]*>', '', h)).strip()
+
+
+def html_of_text(t):
+    return _html.escape(t, quote=True).replace('&#x27;', '&#39;').replace('\n', '<br>')
+
+
+# ---------------------------------------------------------------- 문서 (한 명령 = 한 덩어리)
+class Docs:
+    """기록 파일을 읽어 두고 바꾼 것만 나중에 씀. 명령 하나가 실패하면 그 명령이 바꾼 것은 버림"""
+
+    def __init__(self):
+        self.cur = {}      # path → 값 (확정)
+        self.dirty = set()
+        self.tx = None     # 명령 하나 처리하는 동안의 복사본
+
+    def _load(self, path, default):
+        if path not in self.cur:
+            try:
+                self.cur[path] = vault.read_json(p(path))
+            except FileNotFoundError:
+                self.cur[path] = copy.deepcopy(default)
+        return self.cur[path]
+
+    def get(self, path, default=None):
+        if self.tx is not None:
+            if path not in self.tx:
+                self.tx[path] = copy.deepcopy(self._load(path, default))
+            return self.tx[path]
+        return self._load(path, default)
+
+    def touch(self, path):
+        self.txd.add(path)
+
+    def begin(self):
+        self.tx, self.txd = {}, set()
+
+    def commit(self):
+        for k in self.txd:
+            self.cur[k] = self.tx[k]
+            self.dirty.add(k)
+        self.tx = None
+
+    def rollback(self):
+        self.tx = None
+
+    def save(self):
+        for k in sorted(self.dirty):
+            v = self.cur[k]
+            if isinstance(v, dict) and 'updated_at' in v:
+                v['updated_at'] = stamp()
+            vault.write_json(p(k), v)
+        return sorted(self.dirty)
+
+
+def norm_todo(t):
+    if isinstance(t, dict):
+        for k, v in TODO_OLD.items():
+            if k in t:
+                if v not in t:
+                    t[v] = t[k]
+                del t[k]
+        for x in t.get('subtasks') or []:
+            norm_todo(x)
+    return t
+
+
+def todos(D):
+    L = D.get(TODOS, [])
+    if not isinstance(L, list):
+        raise OpError('할 일 파일 모양이 달라요')
+    for t in L:
+        norm_todo(t)
+    return L
+
+
+def find(L, id_, what):
+    for x in L:
+        if isinstance(x, dict) and str(x.get('id')) == str(id_):
+            return x
+    raise OpError(f'{what} {id_} 을(를) 찾지 못했어요')
+
+
+def trash_put(J, kind, title, text, path, key, item):
+    """공통 휴지통 항목 (bang trash.js part() 와 같은 모양 · 30일 뒤 사이트가 지움)"""
+    def cut(v, n):
+        v = re.sub(r'[ \t]+', ' ', re.sub(r'<[^>]*>', ' ', str(v or ''))).strip()
+        return v[:n] + '…' if len(v) > n else v
+    J['trash'].append({'id': 't' + _b36(int(time.time() * 1000)) + _b36(secrets.randbelow(36 ** 4)), 'del': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z'),
+                       'kind': kind, 'title': cut(title, 80), 'text': cut(text, 4000), 'path': path, 'key': key, 'item': copy.deepcopy(item), 'from': 'muse'})
+
+
+# ---------------------------------------------------------------- 명령들
+def op_ping(D, a, J):
+    return {'at': stamp(), 'today': today()}
+
+
+def todo_out(t):
+    return {k: t.get(k) for k in ('id', 'content', 'category', 'quad', 'done', 'date', 'doneDate', 'doneAt', 'createdAt', 'parent', 'subtasks', 'repeat', 'repeatDays', 'order') if k in t}
+
+
+def op_todos_list(D, a, J):
+    L = todos(D)
+    since = date_arg(a.get('since')) or (now() - timedelta(days=14)).strftime('%Y-%m-%d')
+    every = a.get('all') is True
+    out = [todo_out(t) for t in L if isinstance(t, dict) and (every or not t.get('done') or (t.get('doneDate') or t.get('date') or '') >= since)]
+    return {'items': out, 'total': len(L), 'today': today()}
+
+
+def _todo_fields(a, t):
+    if 'content' in a:
+        t['content'] = s(a['content'], 'content', 500, True)
+    if 'category' in a:
+        if a['category'] not in CATS:
+            raise OpError('category 는 ' + ' · '.join(CATS))
+        t['category'] = a['category']
+    if 'quad' in a:
+        if not isinstance(a['quad'], int) or isinstance(a['quad'], bool) or not 0 <= a['quad'] <= 4:
+            raise OpError('quad 는 0~4')
+        t['quad'] = a['quad']
+    if 'date' in a:
+        t['date'] = date_arg(a['date'])
+    if 'subtasks' in a:
+        st = a['subtasks']
+        if not isinstance(st, list) or len(st) > 50:
+            raise OpError('subtasks 는 [{content, done}] 목록')
+        t['subtasks'] = [{'content': s(x.get('content') if isinstance(x, dict) else None, 'subtasks.content', 300, True), 'done': bool(x.get('done'))} for x in st]
+    if 'repeat' in a:
+        if a['repeat'] not in (None, 'daily', 'weekly', 'monthly', 'yearly'):
+            raise OpError('repeat 는 null · daily · weekly · monthly · yearly')
+        t['repeat'] = a['repeat']
+    if 'repeatDays' in a:
+        rd = a['repeatDays']
+        if rd is not None and (not isinstance(rd, list) or not all(isinstance(x, int) and 0 <= x <= 6 for x in rd)):
+            raise OpError('repeatDays 는 null 또는 [0~6]')
+        t['repeatDays'] = rd
+
+
+def op_todos_add(D, a, J):
+    L = todos(D)
+    n = int(time.time() * 1000)
+    ids = {str(x.get('id')) for x in L if isinstance(x, dict)}
+    while str(n) in ids:
+        n += 1
+    t = {'id': n, 'createdAt': now().strftime('%Y-%m-%dT%H:%M:%S.000+09:00'), 'content': None, 'category': 'gray', 'quad': 0, 'done': False,
+         'date': today(), 'parent': None, 'subtasks': [], 'repeat': None, 'repeatDays': None, 'order': n, 'doneDate': None}
+    if 'content' not in a:
+        raise OpError('content 가 비어 있어요')
+    _todo_fields(a, t)
+    if a.get('parent') is not None:
+        find(L, a['parent'], '할 일')
+        t['parent'] = a['parent']
+    L.append(t)
+    D.touch(TODOS)
+    return {'item': todo_out(t)}
+
+
+def op_todos_edit(D, a, J):
+    t = find(todos(D), a.get('id'), '할 일')
+    sets = a.get('set')
+    if not isinstance(sets, dict) or not sets:
+        raise OpError('set 에 바꿀 칸을 넣어 주세요')
+    bad = set(sets) - {'content', 'category', 'quad', 'date', 'subtasks', 'repeat', 'repeatDays'}
+    if bad:
+        raise OpError('바꿀 수 없는 칸: ' + ', '.join(sorted(bad)))
+    _todo_fields(sets, t)
+    D.touch(TODOS)
+    return {'item': todo_out(t)}
+
+
+def op_todos_complete(D, a, J):
+    t = find(todos(D), a.get('id'), '할 일')
+    on = a.get('done', True)
+    if not isinstance(on, bool):
+        raise OpError('done 은 true · false')
+    t['done'] = on
+    t['doneDate'] = (date_arg(a.get('date')) or today()) if on else None
+    if on:
+        t['doneAt'] = stamp()
+    else:
+        t.pop('doneAt', None)
+    for x in t.get('subtasks') or []:
+        if isinstance(x, dict):
+            x['done'] = on
+    D.touch(TODOS)
+    return {'item': todo_out(t)}
+
+
+def op_todos_delete(D, a, J):
+    L = todos(D)
+    t = find(L, a.get('id'), '할 일')
+    kids = [x for x in L if isinstance(x, dict) and x.get('parent') is not None and str(x.get('parent')) == str(t.get('id'))]
+    gone = [t] + kids
+    L[:] = [x for x in L if x not in gone]
+    for x in gone:
+        trash_put(J, '할 일', x.get('content') or '할 일', ' · '.join(filter(None, [x.get('date'), x.get('category')])), TODO_BACK, 'items', x)
+    D.touch(TODOS)
+    return {'deleted': [x.get('id') for x in gone]}
+
+
+def memos(D):
+    M = D.get(MEMOS, {'tabs': [], 'items': []})
+    if not isinstance(M, dict):
+        raise OpError('메모 파일 모양이 달라요')
+    M.setdefault('tabs', [])
+    M.setdefault('items', [])
+    return M
+
+
+def memo_out(m):
+    o = {k: m.get(k) for k in ('id', 'tab', 'title', 'tags', 'date', 'time', 'at', 'from') if k in m}
+    o['text'] = text_of_html(m.get('html') or m.get('body') or '')
+    return o
+
+
+def op_memos_list(D, a, J):
+    M = memos(D)
+    lim = a.get('limit', 50)
+    if not isinstance(lim, int) or not 1 <= lim <= 500:
+        raise OpError('limit 은 1~500')
+    items = [m for m in M['items'] if isinstance(m, dict) and (not a.get('tab') or m.get('tab') == a.get('tab'))]
+    return {'tabs': M['tabs'], 'items': [memo_out(m) for m in items[:lim]], 'total': len(items)}
+
+
+def _tab(M, v):
+    if v is None:
+        return M['tabs'][0]['id'] if M['tabs'] else None
+    if not any(t.get('id') == v for t in M['tabs']):
+        raise OpError(f'tab {v} 이(가) 없어요')
+    return v
+
+
+def op_memos_add(D, a, J):
+    M = memos(D)
+    t = now()
+    m = {'id': nid('m'), 'tab': _tab(M, a.get('tab')), 'html': html_of_text(s(a.get('text'), 'text', 20000, True)),
+         'date': date_arg(a.get('date')) or t.strftime('%Y-%m-%d'), 'time': hm(t), 'at': stamp(t), 'from': 'muse'}
+    if a.get('title'):
+        m['title'] = s(a['title'], 'title', 200)
+    if a.get('tags') is not None:
+        m['tags'] = str_list(a['tags'], 'tags')
+    if m['tab'] is None:
+        del m['tab']
+    M['items'].insert(0, m)
+    D.touch(MEMOS)
+    return {'item': memo_out(m)}
+
+
+def op_memos_edit(D, a, J):
+    M = memos(D)
+    m = find(M['items'], a.get('id'), '메모')
+    sets = a.get('set')
+    if not isinstance(sets, dict) or not sets:
+        raise OpError('set 에 바꿀 칸을 넣어 주세요')
+    bad = set(sets) - {'text', 'title', 'tab', 'tags', 'date'}
+    if bad:
+        raise OpError('바꿀 수 없는 칸: ' + ', '.join(sorted(bad)))
+    if 'text' in sets:
+        if re.search(r'(?i)<(img|a|b|i|u|span|ul|ol|table|mark|font)\b', m.get('html') or ''):
+            raise OpError('꾸민 메모(사진 · 링크 · 서식)라 글을 바꾸면 꾸밈이 사라져요. 다이어리에서 고쳐 주세요')
+        m['html'] = html_of_text(s(sets['text'], 'text', 20000, True))
+    if 'title' in sets:
+        v = s(sets['title'], 'title', 200)
+        if v:
+            m['title'] = v
+        else:
+            m.pop('title', None)
+    if 'tab' in sets:
+        m['tab'] = _tab(M, sets['tab'])
+    if 'tags' in sets:
+        m['tags'] = str_list(sets['tags'], 'tags') or []
+    if 'date' in sets:
+        m['date'] = date_arg(sets['date'])
+    m['at'] = stamp()
+    D.touch(MEMOS)
+    return {'item': memo_out(m)}
+
+
+def op_memos_delete(D, a, J):
+    M = memos(D)
+    m = find(M['items'], a.get('id'), '메모')
+    M['items'] = [x for x in M['items'] if x is not m]
+    trash_put(J, '메모', m.get('title') or m.get('date') or '메모', m.get('html') or '', MEMOS, 'items', m)
+    D.touch(MEMOS)
+    return {'deleted': [m.get('id')]}
+
+
+def myhome(D):
+    H = D.get(MYHOME, {})
+    if not isinstance(H, dict):
+        raise OpError('마이홈 파일 모양이 달라요')
+    return H
+
+
+def op_cart_list(D, a, J):
+    H = myhome(D)
+    return {'items': H.get('shopping') or [], 'tags': H.get('shop_tags') or []}
+
+
+def op_cart_add(D, a, J):
+    H = myhome(D)
+    x = {'id': nid('sm'), 'name': s(a.get('name'), 'name', 200, True), 'tag': s(a.get('tag'), 'tag', 40) or '장보기', 'done': False, 'at': stamp(), 'from': 'muse'}
+    H.setdefault('shopping', []).append(x)
+    D.touch(MYHOME)
+    return {'item': x}
+
+
+def op_cart_delete(D, a, J):
+    H = myhome(D)
+    x = find(H.get('shopping') or [], a.get('id'), '장보기')
+    H['shopping'] = [y for y in H['shopping'] if y is not x]
+    trash_put(J, '장보기', x.get('name') or '장보기', x.get('tag') or '', MYHOME, 'shopping', x)
+    D.touch(MYHOME)
+    return {'deleted': [x.get('id')]}
+
+
+def op_entrance_list(D, a, J):
+    return {'items': myhome(D).get('notes') or []}
+
+
+def op_entrance_add(D, a, J):
+    H = myhome(D)
+    x = {'id': nid('nm'), 'date': date_arg(a.get('date')) or today(), 'body': s(a.get('body'), 'body', 2000, True), 'at': stamp(), 'from': 'muse'}
+    if a.get('title'):
+        x['title'] = s(a['title'], 'title', 100)
+    H.setdefault('notes', []).append(x)
+    D.touch(MYHOME)
+    return {'item': x}
+
+
+def op_calendar_list(D, a, J):
+    C = D.get(CAL, {})
+    d0 = date_arg(a.get('from'), 'from') or today()
+    d1 = date_arg(a.get('to'), 'to') or (datetime.strptime(d0, '%Y-%m-%d') + timedelta(days=7)).strftime('%Y-%m-%d')
+    if d1 < d0 or (datetime.strptime(d1, '%Y-%m-%d') - datetime.strptime(d0, '%Y-%m-%d')).days > 120:
+        raise OpError('기간은 120일까지 (from ≤ to)')
+    ev = [e for e in (C.get('events') or []) if isinstance(e, dict) and (e.get('date') or '') <= d1 and (e.get('endDate') or e.get('date') or '') >= d0]
+    ev.sort(key=lambda e: (e.get('date') or '', e.get('start') or ''))
+    return {'from': d0, 'to': d1, 'events': ev, 'updated_at': C.get('updated_at')}
+
+
+def mj(D):
+    X = D.get(MJ, {})
+    if not isinstance(X, dict):
+        raise OpError('김민정 파일 모양이 달라요')
+    return X
+
+
+def op_day_get(D, a, J):
+    X = mj(D)
+    d = date_arg(a.get('date')) or today()
+    return {'date': d, 'condition': [c for c in X.get('condition') or [] if isinstance(c, dict) and c.get('date') == d],
+            'diary': [c for c in X.get('diary') or [] if isinstance(c, dict) and c.get('date') == d]}
+
+
+def op_condition_add(D, a, J):
+    X = mj(D)
+    typ = a.get('type')
+    t = now()
+    c = {'id': nid('cd'), 'type': typ, 'date': date_arg(a.get('date')) or today(t), 'time': time_arg(a.get('time')) or hm(t), 'at': stamp(t), 'from': 'muse'}
+    if typ == 'meal':
+        if a.get('slot') not in ('breakfast', 'lunch', 'dinner', 'snack', 'night'):
+            raise OpError('slot 은 breakfast · lunch · dinner · snack · night')
+        c['slot'] = a['slot']
+    elif typ == 'medicine':
+        meds = str_list(a.get('meds'), 'meds') or []
+        other = s(a.get('other'), 'other', 200)
+        if not meds and not other:
+            raise OpError('meds 나 other 를 넣어 주세요')
+        if meds:
+            c['meds'] = meds
+        if other:
+            c['other'] = other
+        c['name'] = ', '.join(meds + ([other] if other else []))
+    elif typ == 'symptom':
+        tags = str_list(a.get('tags'), 'tags')
+        if not tags:
+            raise OpError('tags 를 넣어 주세요')
+        c['tags'] = tags
+        if a.get('level') is not None:
+            if not isinstance(a['level'], int) or isinstance(a['level'], bool) or not 1 <= a['level'] <= 5:
+                raise OpError('level 은 1~5')
+            c['level'] = a['level']
+    elif typ == 'mood':
+        keys = [m.get('key') for m in ((X.get('settings') or {}).get('mood_list') or []) if isinstance(m, dict)] or ['love', 'good', 'okay', 'meh', 'tired', 'sad', 'anxious', 'angry']
+        if a.get('mood') not in keys:
+            raise OpError('mood 는 ' + ' · '.join(keys))
+        c['mood'] = a['mood']
+    else:
+        raise OpError('type 은 meal · medicine · symptom · mood')
+    memo = s(a.get('memo'), 'memo', 1000)
+    if memo:
+        c['memo'] = memo
+    X.setdefault('condition', []).append(c)
+    D.touch(MJ)
+    return {'item': c}
+
+
+def op_diary_add(D, a, J):
+    X = mj(D)
+    t = now()
+    d = {'id': nid('dy'), 'date': date_arg(a.get('date')) or today(t), 'time': time_arg(a.get('time')) or hm(t),
+         'title': s(a.get('title'), 'title', 200) or '', 'body': s(a.get('text'), 'text', 5000, True), 'tags': str_list(a.get('tags'), 'tags') or [], 'at': stamp(t), 'from': 'muse'}
+    X.setdefault('diary', []).append(d)
+    D.touch(MJ)
+    return {'item': d}
+
+
+def op_clear(D, a, J):
+    rids = a.get('rids')
+    if not isinstance(rids, list) or not all(isinstance(r, str) and re.match(r'^[0-9a-f]{16,64}$', r) for r in rids):
+        raise OpError('rids 는 결과 id 목록')
+    J['clear'].extend(rids)
+    return {'clear': len(rids)}
+
+
+OPS = {
+    'bridge.ping': op_ping, 'bridge.clear': op_clear,
+    'todos.list': op_todos_list, 'todos.add': op_todos_add, 'todos.edit': op_todos_edit, 'todos.complete': op_todos_complete, 'todos.delete': op_todos_delete,
+    'memos.list': op_memos_list, 'memos.add': op_memos_add, 'memos.edit': op_memos_edit, 'memos.delete': op_memos_delete,
+    'cart.list': op_cart_list, 'cart.add': op_cart_add, 'cart.delete': op_cart_delete,
+    'entrance.list': op_entrance_list, 'entrance.add': op_entrance_add,
+    'calendar.list': op_calendar_list,
+    'day.get': op_day_get, 'condition.add': op_condition_add, 'diary.add': op_diary_add,
+}
+READ_ONLY = {'bridge.ping', 'todos.list', 'memos.list', 'cart.list', 'entrance.list', 'calendar.list', 'day.get'}
+
+
+# ---------------------------------------------------------------- 키
+def bot_key():
+    pem = os.environ.get('MUSE_BRIDGE_KEY') or ''
+    if not pem.strip():
+        raise SystemExit('MUSE_BRIDGE_KEY Secret 이 없어요')
+    k = MC.load_private(pem)
+    with open(p(BOT_PUB), 'rb') as f:
+        if MC.raw_pub(MC.load_public(f.read())) != MC.raw_pub(k):
+            raise SystemExit('MUSE_BRIDGE_KEY 가 .muse/bot.pub.pem 과 맞지 않아요')
+    return k
+
+
+def senders():
+    """보낼 수 있는 쪽: Muse 공개키 (+ 시험 키 .muse/test-*.pub.pem 은 읽기만)"""
+    out = {}
+    with open(p(MUSE_PUB), 'rb') as f:
+        k = MC.load_public(f.read())
+        out[MC.fingerprint(k)] = (k, False)
+    d = p('.muse')
+    for n in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        if n.startswith('test-') and n.endswith('.pub.pem'):
+            with open(os.path.join(d, n), 'rb') as f:
+                k = MC.load_public(f.read())
+                out.setdefault(MC.fingerprint(k), (k, True))
+    return out
+
+
+def rid_of(cid):
+    return hashlib.sha256(('muse-bridge/rid/' + cid).encode()).hexdigest()[:24]
+
+
+def used_key(cid):
+    return hashlib.sha256(('muse-bridge/used/' + cid).encode()).hexdigest()[:32]
+
+
+def parse_exp(v):
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return float(v)
+    if isinstance(v, str):
+        try:
+            return datetime.fromisoformat(v.replace('Z', '+00:00')).timestamp()
+        except ValueError:
+            pass
+    raise OpError('exp 는 유닉스 초 또는 ISO 시각')
+
+
+# ---------------------------------------------------------------- 실행
+def new_journal():
+    return {'trash': [], 'used': {}, 'out': {}, 'drop_in': [], 'clear': [], 'restore_clear': False}
+
+
+def handle(env, D, J, keys, bot, used_now, t0):
+    """봉투 하나 → (결과 dict, 보낼 공개키) · 못 열면 (None, None)"""
+    frm = env.get('from') if isinstance(env, dict) else None
+    if frm not in keys:
+        return None, None
+    spub, test = keys[frm]
+    try:
+        cmd = MC.open_json(env, 'cmd', bot, spub)
+    except (MC.EnvelopeError, ValueError):
+        return None, None
+    res = {'v': 1, 'at': stamp(), 'ok': False}
+    cid = cmd.get('id') if isinstance(cmd, dict) else None
+    if not isinstance(cid, str) or not ID_RE.match(cid):
+        return None, None   # id 없으면 결과 파일 이름도 못 정함
+    res['id'] = cid
+    try:
+        exp = parse_exp(cmd.get('exp'))
+        if exp <= t0:
+            raise OpError('만료된 명령이에요')
+        if exp - t0 > MAX_TTL + 60:
+            raise OpError('exp 는 24시간 안이어야 해요')
+        uk = used_key(cid)
+        if uk in used_now or uk in J['used']:
+            raise OpError('이미 쓴 id 예요 (재실행 막음)')
+        J['used'][uk] = int(exp)
+        ops = cmd.get('ops')
+        if not isinstance(ops, list) or not 1 <= len(ops) <= 50:
+            raise OpError('ops 는 1~50개 목록')
+        D.begin()
+        tr0, cl0 = len(J['trash']), len(J['clear'])
+        out = []
+        try:
+            for i, o in enumerate(ops):
+                name = o.get('op') if isinstance(o, dict) else None
+                if name not in OPS:
+                    raise OpError(f'ops[{i}]: 모르는 명령 {name!r}')
+                if test and name not in READ_ONLY:
+                    raise OpError(f'ops[{i}]: 시험 키는 읽기만 돼요')
+                try:
+                    out.append({'op': name, 'ok': True, 'data': OPS[name](D, o, J)})
+                except OpError as e:
+                    raise OpError(f'ops[{i}] {name}: {e}')
+        except Exception:
+            D.rollback()
+            del J['trash'][tr0:]
+            del J['clear'][cl0:]
+            raise
+        D.commit()
+        res['ok'] = True
+        res['results'] = out
+    except OpError as e:
+        res['error'] = str(e)
+    except Exception as e:   # 코드 문제 · 내용은 결과(잠김)에만
+        res['error'] = '처리하다 멈췄어요: ' + type(e).__name__
+    return res, spub
+
+
+def restore_todos(D, J):
+    """사이트 휴지통에서 되살린 할 일 → todos.json (이미 있으면 건너뜀)"""
+    try:
+        back = vault.read_json(p(TODO_BACK))
+    except FileNotFoundError:
+        return 0
+    items = [x for x in (back or {}).get('items') or [] if isinstance(x, dict) and x.get('id') is not None]
+    J['restore_clear'] = bool((back or {}).get('items'))
+    if not items:
+        return 0
+    D.begin()
+    L = todos(D)
+    have = {str(x.get('id')) for x in L if isinstance(x, dict)}
+    n = 0
+    for x in items:
+        if str(x['id']) not in have:
+            L.append(norm_todo(copy.deepcopy(x)))
+            have.add(str(x['id']))
+            n += 1
+    D.touch(TODOS)
+    D.commit()
+    return n
+
+
+def cmd_run(in_dir, jpath):
+    t0 = time.time()
+    D, J = Docs(), new_journal()
+    n_back = restore_todos(D, J)
+    files = sorted(f for f in os.listdir(in_dir) if f.endswith('.json')) if os.path.isdir(in_dir) else []
+    envs = []
+    for f in files:
+        J['drop_in'].append(f)
+        try:
+            with open(os.path.join(in_dir, f), 'rb') as fh:
+                envs.append(json.loads(fh.read().decode('utf-8')))
+        except (ValueError, OSError):
+            envs.append(None)
+    if os.environ.get('MUSE_CMD', '').strip():
+        try:
+            envs.append(json.loads(os.environ['MUSE_CMD']))
+        except ValueError:
+            envs.append(None)
+    ok = bad = rej = 0
+    if envs:
+        bot, keys = bot_key(), senders()
+        used_now = load_used(t0)
+        for env in envs:
+            res, spub = handle(env, D, J, keys, bot, used_now, t0)
+            if res is None:
+                rej += 1
+                continue
+            ok += res['ok']
+            bad += not res['ok']
+            J['out'][rid_of(res['id'])] = MC.seal_json(res, 'res', bot, spub)
+    changed = D.save()
+    with open(jpath, 'w') as f:
+        json.dump(J, f, ensure_ascii=False)
+    apply_white(J)
+    print(f'명령 {len(envs)}개: 성공 {ok} · 실패 {bad} · 거부 {rej} · 되살린 할 일 {n_back} · 바뀐 기록 파일 {len(changed)}개')
+    return 0
+
+
+def load_used(t0):
+    try:
+        U = vault.read_json(p(USED))
+    except FileNotFoundError:
+        return {}
+    return {k: v for k, v in (U.get('ids') or {}).items() if v > t0}
+
+
+def wj(path, obj):
+    os.makedirs(os.path.dirname(p(path)), exist_ok=True)
+    vault.write_json(p(path), obj)
+
+
+def apply_white(J):
+    """white 쪽: 휴지통 · 쓴 id · 결과 파일 · 받은 명령 파일 지우기 · 오래된 결과 지우기 (replay 에서도 같은 것)"""
+    t0 = time.time()
+    if J['trash']:
+        try:
+            T = vault.read_json(p(TRASH))
+        except FileNotFoundError:
+            T = {'items': []}
+        T = T if isinstance(T, dict) and isinstance(T.get('items'), list) else {'items': []}
+        have = {x.get('id') for x in T['items'] if isinstance(x, dict)}
+        T['items'] += [x for x in J['trash'] if x['id'] not in have]
+        wj(TRASH, T)
+    if J['used']:
+        U = {'v': 1, 'ids': load_used(t0)}
+        U['ids'].update(J['used'])
+        wj(USED, U)
+    if J.get('restore_clear'):
+        wj(TODO_BACK, {'items': []})
+    os.makedirs(p(OUT_DIR), exist_ok=True)
+    stamp_s = str(int(t0))
+    for rid, env in J['out'].items():
+        with open(p(f'{OUT_DIR}/{stamp_s}-{rid}.json'), 'w') as f:
+            json.dump(env, f, separators=(',', ':'))
+            f.write('\n')
+    clear = set(J['clear'])
+    for f in os.listdir(p(OUT_DIR)):
+        m = re.match(r'^(\d+)-([0-9a-f]+)\.json$', f)
+        if m and (m.group(2) in clear or t0 - int(m.group(1)) > OUT_KEEP):
+            os.remove(p(f'{OUT_DIR}/{f}'))
+    for f in J['drop_in']:
+        if os.path.exists(p(f'{IN_DIR}/{f}')):
+            os.remove(p(f'{IN_DIR}/{f}'))
+
+
+def cmd_replay(jpath):
+    with open(jpath) as f:
+        J = json.load(f)
+    apply_white(J)
+    print('white 쪽 다시 적용')
+    return 0
+
+
+def cmd_keygen():
+    """새 봇 키쌍. 공개키는 .muse/bot.pub.pem 에 쓰고, 비밀키 PEM 은 표준 출력으로만 (워크플로가 그대로 gh secret set 에 넘김)"""
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+    k = X25519PrivateKey.generate()
+    os.makedirs(p('.muse'), exist_ok=True)
+    with open(p(BOT_PUB + '.new'), 'w') as f:
+        f.write(MC.public_pem(k))
+    sys.stdout.write(MC.private_pem(k))
+    return 0
+
+
+def cmd_selftest():
+    k = bot_key()
+    m = senders()
+    print(f'봇 키 맞음 · 지문 {MC.fingerprint(k)} · 보낼 수 있는 키 {len(m)}개 ({", ".join(fp + (" 시험" if t else "") for fp, (_, t) in m.items())})')
+    return 0
+
+
+if __name__ == '__main__':
+    a = sys.argv[1:]
+    try:
+        if a[:1] == ['run'] and len(a) == 3:
+            sys.exit(cmd_run(a[1], a[2]))
+        elif a[:1] == ['replay'] and len(a) == 2:
+            sys.exit(cmd_replay(a[1]))
+        elif a == ['keygen']:
+            sys.exit(cmd_keygen())
+        elif a == ['selftest']:
+            sys.exit(cmd_selftest())
+        else:
+            sys.exit(__doc__)
+    except vault.VaultError as e:
+        sys.exit(str(e))

@@ -1,0 +1,108 @@
+# Muse ↔ hasion.love 봇 다리
+
+Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 GitHub Secret 에만 있고 Muse 는 모름.
+
+- 코드: `.github/workflows/muse-bridge.yml` · `.github/scripts/muse_bridge.py` · 암호 `.github/scripts/muse_crypto.py`
+- 키: 봇 공개키 `.muse/bot.pub.pem` (비밀키 = white Secret `MUSE_BRIDGE_KEY`) · Muse 공개키 `.muse/muse.pub.pem` (비밀키 = Muse 워크스페이스에만)
+- Muse 쪽 참고 도우미: `.muse/client.py` (만들기 · 결과 열기)
+- 시험: `python .github/tests/test_muse_bridge.py` (가짜 저장소 · 시험 키만 씀)
+
+## 흐름
+
+1. Muse 가 명령 JSON 을 만들어 **봇 공개키 + Muse 비밀키**로 잠근 봉투를 만든다.
+2. 보내기 (둘 중 하나)
+   - 파일: `.muse/in/<아무 이름>.json` 으로 white main 에 올림 (GitHub API `PUT /repos/usagiarchiving/white/contents/.muse/in/<이름>.json`) → push 로 워크플로가 돎. **이 방법 권장** (몇 개를 연달아 올려도 다음 실행이 다 처리)
+   - Run workflow: `muse-bridge` 의 `cmd` 입력에 봉투 JSON 한 줄. 실행이 겹치면 기다리던 실행이 취소될 수 있어서 한 번에 하나만.
+   - 어느 쪽이든 Muse 에게 white 에 쓸 수 있는 GitHub 토큰이 필요함 (토끼가 정함 · Contents 쓰기, Run workflow 쓰면 Actions 쓰기).
+3. 봇이 풀어서 처리하고, 기록은 데이터 저장소(white-minjung-1 등)에 잠근 채로 커밋, white 에는 휴지통 · 쓴 id · 결과만 커밋.
+4. 결과: `.muse/out/<유닉스초>-<rid>.json` (봉투, **Muse 공개키**로 잠김). `rid = sha256("muse-bridge/rid/" + 명령 id)` hex 앞 24자리.
+   GitHub API `GET /repos/usagiarchiving/white/contents/.muse/out` 로 찾음 (raw 주소는 몇 분 늦게 보일 수 있음).
+5. 다 읽었으면 지우기: 다음 명령에 `{"op":"bridge.clear","rids":[…]}` 넣거나 API 로 지움. 안 지워도 사흘 뒤 저절로 지워짐.
+
+받은 명령 파일은 처리 뒤 지워짐. 로그 · 커밋 메시지에는 개수 · 성공 여부만 (내용 없음).
+
+## 봉투 (명령 `cmd` · 결과 `res` 같은 모양)
+
+```json
+{ "v": 1, "suite": "X25519-HKDF-SHA256-AES256GCM-auth", "typ": "cmd",
+  "from": "보낸 쪽 지문", "to": "받는 쪽 지문",
+  "epk": "base64(임시 공개키 32바이트)", "nonce": "base64(12바이트)", "ct": "base64(암호문+태그)" }
+```
+
+- 지문 = `sha256(X25519 공개키 원본 32바이트)` hex 앞 16자리. (Muse 지금 키: `edecfb3f59850cad`)
+- 보낼 때 (S = 보내는 쪽 고정 키, R = 받는 쪽 공개키, E = 이번만 쓰는 임시 키)
+  - `ikm  = X25519(E비밀, R) ‖ X25519(S비밀, R)` (각 32바이트)
+  - `salt = E공개 ‖ S공개 ‖ R공개` (원본 32바이트씩)
+  - `info = "muse-bridge/v1/" + typ` · `key = HKDF-SHA256(ikm, salt, info, 32바이트)`
+  - `aad  = "muse-bridge/v1|" + typ + "|" + from + "|" + to` (UTF-8)
+  - `ct = AES-256-GCM(key, nonce, 평문 JSON UTF-8, aad)` · 태그 16바이트는 ct 끝에
+- 받을 때: `ikm = X25519(R비밀, E공개) ‖ X25519(R비밀, S공개)` 로 같은 키.
+- 두 번째 DH(고정 키끼리) 때문에 **보낸 쪽 비밀키를 가진 쪽만** 열리는 봉투를 만들 수 있음 (봇 공개키는 공개돼 있으니까). 결과도 봇 비밀키로만 만들 수 있어서 Muse 는 진짜 봇 결과인지 앎.
+- base64 는 표준(`+/`, `=` 채움). Python `cryptography`, Node/브라우저 WebCrypto(X25519 · HKDF · AES-GCM) 모두 됨.
+
+## 명령 (봉투 안 평문)
+
+```json
+{ "id": "무작위 16자 이상 (A-Z a-z 0-9 _ -, 8~64자)", "exp": 1797780000,
+  "ops": [ { "op": "todos.list" }, { "op": "todos.add", "content": "장보기", "category": "yellow" } ] }
+```
+
+- `exp` 만료 (유닉스 초 또는 ISO 시각). 지금보다 뒤 · 24시간 안. 지난 명령은 거부.
+- `id` 는 한 번만. 같은 id 를 다시 보내면 거부 (재실행 막음 · 쓴 id 는 해시로 잠근 `data/muse/used.json` 에 만료까지).
+- `ops` 1~50개, 순서대로. **하나라도 실패하면 그 명령 전체를 취소** (아무것도 안 바뀜). 그래서 디바운스로 모은 변경을 한 명령에 넣으면 커밋 · 되돌리기가 한 번.
+- 하루 기준: 새벽 4시 (그 전은 어제). 시각은 한국 시간 `+09:00`.
+
+## 결과 (평문)
+
+```json
+{ "v": 1, "id": "명령 id", "at": "2026-12-21T09:00:03+09:00", "ok": true,
+  "results": [ { "op": "todos.list", "ok": true, "data": { … } } ] }
+{ "v": 1, "id": "…", "ok": false, "error": "ops[1] todos.delete: 할 일 123 을(를) 찾지 못했어요" }
+```
+
+봉투를 못 열거나(다른 키 · 고친 봉투) id 가 없으면 결과 파일 없이 버림.
+
+## 명령 목록 (1차)
+
+| op | 넣는 것 | 돌려받는 것 |
+| --- | --- | --- |
+| `bridge.ping` | | `at` · `today` |
+| `bridge.clear` | `rids` [결과 rid] | 그 결과 파일 지움 |
+| `todos.list` | `all` (true 면 전부) · `since` 날짜 (기본 14일 전) | `items` (안 끝난 것 전부 + since 뒤에 끝난 것) · `total` · `today` |
+| `todos.add` | `content` 필수 · `category` · `quad` 0~4 · `date` (기본 오늘) · `subtasks` [{content, done}] · `repeat` · `repeatDays` · `parent` | `item` (id = 숫자) |
+| `todos.edit` | `id` · `set` {content, category, quad, date, subtasks, repeat, repeatDays} | `item` |
+| `todos.complete` | `id` · `done` (기본 true, false 면 되돌림) · `date` (완료 날짜, 기본 오늘) | `item` |
+| `todos.delete` | `id` (하위 할 일도 같이) | `deleted` · 휴지통으로 |
+| `memos.list` | `tab` · `limit` (기본 50) | `tabs` · `items` (`text` = 글자만) · `total` |
+| `memos.add` | `text` 필수 · `title` · `tab` (기본 첫 탭) · `tags` · `date` | `item` |
+| `memos.edit` | `id` · `set` {text, title, tab, tags, date} | `item` · 사진 · 링크 · 서식 있는 메모는 글 못 바꿈 |
+| `memos.delete` | `id` | 휴지통으로 |
+| `cart.list` | | `items` (장바구니 `shopping`) · `tags` |
+| `cart.add` | `name` 필수 · `tag` (기본 장보기) | `item` |
+| `cart.delete` | `id` | 휴지통으로 |
+| `entrance.list` | | `items` (현관 메모 `notes`) |
+| `entrance.add` | `body` 필수 · `title` · `date` | `item` |
+| `calendar.list` | `from` · `to` (기본 오늘부터 7일 · 최대 120일) | `events` (읽기만 · 쓰기는 아이폰 캘린더) |
+| `day.get` | `date` (기본 오늘) | 그날 `condition` · `diary` |
+| `condition.add` | `type` meal(`slot`) · medicine(`meds` [] · `other`) · symptom(`tags` [] · `level` 1~5) · mood(`mood` 키) · `memo` · `date` · `time` | `item` |
+| `diary.add` | `text` 필수 · `title` · `tags` · `date` · `time` | `item` (김민정 Diary 한 칸) |
+
+- 할 일 `category` = gray 기본 · red 공부 · yellow 일상 · green 기록 · mint 자기돌봄 · blue 운동 · navy 작업 · purple 학업 · pink 취미
+- Muse 가 넣은 기록에는 `"from": "muse"` 가 붙음 (할 일 빼고).
+- 기록 형식은 `diary/README.md` · `myhome/README.md` · `minjung/README.md`.
+
+## 지우기 = 휴지통
+
+지운 것은 사이트 공통 휴지통(`data/trash.json`, bang `trash.js` 형식)에 30일 있다가 사라짐. 사이트 휴지통에서 되살리기 · 완전히 지우기.
+할 일은 `data/todos.json` 이 맨 위부터 배열이라 휴지통이 직접 못 넣어서, 되살리면 `data/todo-restore.json` 에 들어갔다가 봇이 바로 할 일로 돌려놓음 (그 파일이 바뀌면 muse-bridge 가 돎). 완전 삭제는 사이트 휴지통에서만.
+
+## 준비 · 키 바꾸기
+
+`.muse/setup/request.txt` 첫 줄 끝 낱말 `keygen` (처음) · `keygen-force` (바꾸기) · `selftest` → `muse-setup` 워크플로 · 결과 `.muse/setup/result.txt`.
+keygen 은 비밀키를 Actions 안에서 만들어 바로 Secret 으로 넣음 (STORE_ADMIN 토큰에 white Secrets 쓰기 권한 필요). 비밀키는 화면 · 로그 · 저장소 어디에도 안 남음.
+시험 키: `.muse/test-<이름>.pub.pem` 은 읽기 명령만 됨 (시험 끝나면 지움).
+
+## 되돌리기
+
+명령 한 번 = 데이터 저장소 커밋 하나 + white 커밋 하나 (white 커밋 메시지 `Muse 다리 · white-minjung-1 <해시>`). 둘 다 `git revert`.
+다리 전체를 끄려면 `.github/workflows/muse-bridge.yml` 을 지우거나 Actions 에서 Disable.

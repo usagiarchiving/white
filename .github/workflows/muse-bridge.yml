@@ -1,0 +1,78 @@
+# Muse(AI 비서) ↔ hasion.love 봇 다리 — 형식은 .muse/README.md · 코드 .github/scripts/muse_bridge.py
+#   명령: Muse 가 봇 공개키(.muse/bot.pub.pem)로 잠근 봉투를 .muse/in/<아무 이름>.json 으로 올리거나, Run workflow 의 cmd 칸에 넣음
+#   결과: Muse 공개키로 잠가 .muse/out/<유닉스초>-<rid>.json (사흘 뒤 저절로 지움)
+#   사이트 휴지통에서 할 일을 되살리면 data/todo-restore.json 에 잠깐 들어옴 → 여기서 할 일로 돌려놓음
+#   로그에는 개수 · 성공 여부만. 비밀키 MUSE_BRIDGE_KEY · VAULT_KEY 는 Secret 에만.
+name: muse-bridge
+
+on:
+  push:
+    branches: [main]
+    paths: ['.muse/in/**', 'data/todo-restore.json']
+  workflow_dispatch:
+    inputs:
+      cmd:
+        description: '잠긴 명령 봉투 (JSON 한 줄) · 비우면 .muse/in 만 처리'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: muse-bridge
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VAULT_KEY: ${{ secrets.VAULT_KEY }}
+      DATA_TOKEN: ${{ secrets.DATA_TOKEN }}
+      MUSE_BRIDGE_KEY: ${{ secrets.MUSE_BRIDGE_KEY }}
+      MUSE_CMD: ${{ inputs.cmd }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet cryptography
+      - name: 명령 처리
+        run: |
+          git config user.name 'muse-bridge'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          printf '\n_data/\n.github/_engine/\n' >> .git/info/exclude
+          J="$RUNNER_TEMP/journal.json"
+          done=0
+          # 1) 데이터 저장소 먼저 (밀리면 최신으로 받아서 처음부터 다시)
+          for i in 1 2 3 4 5; do
+            git fetch -q origin main && git reset -q --hard FETCH_HEAD
+            rm -rf "$RUNNER_TEMP/in" && mkdir -p "$RUNNER_TEMP/in"
+            if [ -d .muse/in ]; then find .muse/in -maxdepth 1 -name '*.json' -exec cp {} "$RUNNER_TEMP/in/" \; ; fi
+            python .github/scripts/muse_bridge.py run "$RUNNER_TEMP/in" "$J"
+            dp=0; python .github/scripts/vault.py data-push 'Muse 다리' || dp=$?
+            [ $dp = 1 ] && { sleep $((i * 3)); continue; }
+            done=1; break
+          done
+          [ $done = 1 ] || exit 1
+          msg='Muse 다리'
+          if [ $dp = 10 ]; then
+            for d in _data/*/; do
+              if [ "$(git -C "$d" log -1 --format=%s)" = 'Muse 다리' ]; then msg="$msg · $(basename "$d") $(git -C "$d" log -1 --format=%h)"; fi
+            done
+          fi
+          # 2) white 쪽 (휴지통 · 쓴 id · 결과 · 받은 명령 지우기) — 밀리면 최신 위에 white 쪽만 다시
+          for i in 1 2 3 4 5; do
+            python .github/scripts/vault.py assert-sealed data/trash.json data/muse/used.json data/todo-restore.json
+            for f in .muse data/muse data/trash.json data/todo-restore.json; do
+              if [ -e "$f" ] || git ls-files --error-unmatch "$f" > /dev/null 2>&1; then git add -A -- "$f"; fi
+            done
+            git diff --cached --quiet && exit 0
+            git commit -q -m "$msg"
+            git push -q origin HEAD:main && exit 0
+            sleep $((i * 3))
+            git fetch -q origin main && git reset -q --hard FETCH_HEAD
+            python .github/scripts/muse_bridge.py replay "$J"
+          done
+          exit 1

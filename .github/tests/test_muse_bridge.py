@@ -1,0 +1,359 @@
+"""Muse 봇 다리 시험 (가짜 white + 가짜 데이터 저장소 · 진짜 bang 엔진 store.py)
+
+  python .github/tests/test_muse_bridge.py [store.py 경로]
+  store.py 를 안 주면 raw.githubusercontent.com/lovebullets/bang/main/store.py 를 받음.
+진짜 Muse 비밀키는 없으니 시험용 키쌍을 새로 만들어 씀. 아무 데도 올리지 않음.
+"""
+import base64
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SRC = os.path.abspath(os.path.join(HERE, '..', 'scripts'))
+sys.path.insert(0, SRC)
+import muse_crypto as MC  # noqa: E402
+from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey  # noqa: E402
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM  # noqa: E402
+
+N = [0]
+
+
+def ok(c, msg):
+    N[0] += 1
+    if not c:
+        raise SystemExit('실패: ' + msg)
+    print('ok', N[0], msg)
+
+
+def sh(*a, cwd=None, env=None, check=True):
+    r = subprocess.run(list(a), cwd=cwd, env=env, capture_output=True, text=True)
+    if check and r.returncode:
+        raise SystemExit(f'{a} 실패\n{r.stdout}\n{r.stderr}')
+    return r
+
+
+class World:
+    def __init__(self, engine):
+        self.t = tempfile.mkdtemp(prefix='musebr-')
+        self.root = os.path.join(self.t, 'white')
+        R = self.root
+        os.makedirs(os.path.join(R, '.github', 'scripts'))
+        os.makedirs(os.path.join(R, '.github', '_engine'))
+        for f in ('vault.py', 'muse_crypto.py', 'muse_bridge.py'):
+            shutil.copy(os.path.join(SRC, f), os.path.join(R, '.github', 'scripts', f))
+        shutil.copy(engine, os.path.join(R, '.github', '_engine', 'store.py'))
+        self.vkey = base64.urlsafe_b64encode(os.urandom(32)).decode().rstrip('=')
+        self.env = dict(os.environ, VAULT_KEY=self.vkey, STORE_CODE_DIR=R, DATA_TOKEN='x', MUSE_CMD='')
+        self.env.pop('PYTHONPATH', None)
+        with open(os.path.join(R, 'vault.json'), 'w') as f:
+            json.dump({'v': 1, 'check': 'x'}, f)
+        # 키: 봇 · 시험용 Muse · 시험 키(읽기만) · 낯선 키
+        self.bot, self.muse, self.tester, self.stranger = (X25519PrivateKey.generate() for _ in range(4))
+        os.makedirs(os.path.join(R, '.muse'))
+        open(os.path.join(R, '.muse', 'bot.pub.pem'), 'w').write(MC.public_pem(self.bot))
+        open(os.path.join(R, '.muse', 'muse.pub.pem'), 'w').write(MC.public_pem(self.muse))
+        open(os.path.join(R, '.muse', 'test-claude.pub.pem'), 'w').write(MC.public_pem(self.tester))
+        self.env['MUSE_BRIDGE_KEY'] = MC.private_pem(self.bot)
+        # 데이터 저장소 (가짜 원격 + _data 에 받아 둔 것)
+        self.remote = os.path.join(self.t, 'remote', 'white-minjung-1.git')
+        sh('git', 'init', '-q', '--bare', '-b', 'main', self.remote)
+        seed = os.path.join(self.t, 'seed')
+        sh('git', 'clone', '-q', self.remote, seed)
+        for a in (('config', 'user.name', 't'), ('config', 'user.email', 't@t')):
+            sh('git', *a, cwd=seed)
+        open(os.path.join(seed, 'README.md'), 'w').write('x\n')
+        sh('git', 'add', '-A', cwd=seed)
+        sh('git', 'commit', '-q', '-m', 'init', cwd=seed)
+        sh('git', 'push', '-q', 'origin', 'HEAD:main', cwd=seed)
+        self.data = os.path.join(R, '_data', 'white-minjung-1')
+        sh('git', 'clone', '-q', self.remote, self.data)
+        for a in (('config', 'user.name', 't'), ('config', 'user.email', 't@t')):
+            sh('git', *a, cwd=self.data)
+        sys.path.insert(0, os.path.join(R, '.github', 'scripts'))
+        os.environ.update(VAULT_KEY=self.vkey, STORE_CODE_DIR=R)
+        import importlib
+        import vault
+        importlib.reload(vault)
+        self.vault = vault
+        assert vault.ROOT == R
+        paths = ['data/todos.json', 'diary/memos.json', 'myhome/myhome.json', 'diary/calendar.json', 'minjung/minjung.json']
+        S = {'v': 2, 'owner': 'usagiarchiving', 'kinds': {'minjung': {'prefix': 'white-minjung-', 'cur': 1, 'repos': [{'n': 1, 'from': '0000-00'}]}},
+             'paths': [{'from': x, 'kind': 'minjung', 'to': x} for x in paths]}
+        self.write('data/stores.json', S, sealed=True)
+        # 처음 기록 (옛 white 자리 · 데이터 저장소엔 아직 없음 → 처음 쓸 때 옮겨짐)
+        self.write('data/todos.json', [{'id': 1, 'content': '옛 할 일', 'category': 'red', 'is_completed': False, 'target_date': '2026-12-01', 'order': 1, 'subtasks': []},
+                                       {'id': 2, 'content': '끝난 일', 'category': 'gray', 'done': True, 'date': '2020-01-01', 'doneDate': '2020-01-02', 'order': 2}], sealed=True)
+        self.write('diary/memos.json', {'tabs': [{'id': 'tb1', 'name': '기본'}, {'id': 'tb2', 'name': '공부'}],
+                                        'items': [{'id': 'm1', 'tab': 'tb1', 'html': '첫 <b>메모</b>', 'date': '2026-12-01', 'time': '10:00'}]}, sealed=True)
+        self.write('myhome/myhome.json', {'version': 1, 'updated_at': 'x', 'shopping': [{'id': 'sm1', 'name': '우유', 'tag': '마트', 'done': False}], 'notes': []}, sealed=True)
+        self.write('diary/calendar.json', {'updated_at': 'u', 'events': [{'id': 'c1', 'title': '병원', 'date': '2026-12-21', 'endDate': '2026-12-21', 'start': '09:00'},
+                                                                        {'id': 'c2', 'title': '먼 일정', 'date': '2027-06-01'}]}, sealed=True)
+        self.write('minjung/minjung.json', {'version': 1, 'updated_at': 'x', 'condition': [], 'diary': [], 'settings': {}}, sealed=True)
+
+    def write(self, rel, obj, sealed=False):
+        f = os.path.join(self.root, rel)
+        os.makedirs(os.path.dirname(f), exist_ok=True)
+        b = json.dumps(obj, ensure_ascii=False).encode()
+        if sealed:
+            k = base64.urlsafe_b64decode(self.vkey + '=' * (-len(self.vkey) % 4))
+            iv = os.urandom(12)
+            b = b'WENC1.' + base64.b64encode(iv + AESGCM(k).encrypt(iv, b, None)) + b'\n'
+        open(f, 'wb').write(b)
+
+    def read(self, rel):
+        return self.vault.read_json(os.path.join(self.root, rel))
+
+    def raw(self, rel):
+        return open(os.path.join(self.root, rel), 'rb').read()
+
+    def cmd(self, ops, sender=None, cid=None, exp=None, to=None):
+        cid = cid or base64.urlsafe_b64encode(os.urandom(12)).decode().rstrip('=')
+        body = {'id': cid, 'exp': exp if exp is not None else int(time.time()) + 600, 'ops': ops}
+        return cid, MC.seal_json(body, 'cmd', sender or self.muse, to or self.bot.public_key())
+
+    def run(self, envs=(), dispatch=None):
+        ind = os.path.join(self.t, 'in')
+        shutil.rmtree(ind, ignore_errors=True)
+        os.makedirs(ind)
+        os.makedirs(os.path.join(self.root, '.muse', 'in'), exist_ok=True)
+        for i, e in enumerate(envs):
+            txt = e if isinstance(e, str) else json.dumps(e)
+            open(os.path.join(self.root, '.muse', 'in', f'c{i}.json'), 'w').write(txt)
+            open(os.path.join(ind, f'c{i}.json'), 'w').write(txt)
+        env = dict(self.env, MUSE_CMD=json.dumps(dispatch) if dispatch else '')
+        self.journal = os.path.join(self.t, 'j.json')
+        r = sh(sys.executable, '-I', os.path.join(self.root, '.github', 'scripts', 'muse_bridge.py'), 'run', ind, self.journal, env=env)
+        self.vault._S[0] = None
+        return r.stdout + r.stderr
+
+    def result(self, cid, key=None):
+        import muse_bridge as B
+        rid = B.rid_of(cid)
+        d = os.path.join(self.root, '.muse', 'out')
+        fs = [f for f in os.listdir(d) if f.endswith(rid + '.json')] if os.path.isdir(d) else []
+        if not fs:
+            return None
+        return MC.open_json(json.load(open(os.path.join(d, fs[-1]))), 'res', key or self.muse, self.bot.public_key())
+
+    def push(self):
+        r = sh(sys.executable, '-I', os.path.join(self.root, '.github', 'scripts', 'vault.py'), 'data-push', 'Muse 다리', env=self.env, check=False)
+        return r.returncode
+
+
+def main():
+    engine = sys.argv[1] if len(sys.argv) > 1 else None
+    if not engine:
+        engine = os.path.join(tempfile.mkdtemp(prefix='eng-'), 'store.py')
+        urllib.request.urlretrieve('https://raw.githubusercontent.com/lovebullets/bang/main/store.py', engine)
+    W = World(engine)
+    sys.path.insert(0, SRC)
+    SECRET = '비밀할일문구'
+
+    # --- 봉투
+    e = MC.seal_json({'a': 1}, 'cmd', W.muse, W.bot.public_key())
+    ok(MC.open_json(e, 'cmd', W.bot, W.muse.public_key()) == {'a': 1}, '봉투 열기')
+    for k, v in (('ct', base64.b64encode(b'x' * 40).decode()), ('typ', 'res'), ('from', '0' * 16)):
+        bad = dict(e, **{k: v})
+        try:
+            MC.open_json(bad, 'cmd', W.bot, W.muse.public_key())
+            ok(False, '고친 봉투 ' + k)
+        except MC.EnvelopeError:
+            ok(True, '고친 봉투 거부 ' + k)
+    try:
+        MC.open_json(e, 'cmd', W.bot, W.stranger.public_key())
+        ok(False, '다른 보낸 사람')
+    except MC.EnvelopeError:
+        ok(True, '보낸 사람 확인 (지문)')
+    forged = MC.seal_json({'a': 1}, 'cmd', W.stranger, W.bot.public_key())
+    forged['from'] = e['from']
+    try:
+        MC.open_json(forged, 'cmd', W.bot, W.muse.public_key())
+        ok(False, '지문만 바꾼 위조')
+    except MC.EnvelopeError:
+        ok(True, '지문만 바꾼 위조 거부 (고정 키 DH)')
+
+    # --- 할 일 읽기 (처음 단계)
+    cid, env = W.cmd([{'op': 'todos.list'}])
+    out = W.run([env])
+    r = W.result(cid)
+    ok(r and r['ok'] and r['id'] == cid, '할 일 읽기 결과 ' + out.strip())
+    items = r['results'][0]['data']['items']
+    ok([x['id'] for x in items] == [1] and items[0]['done'] is False and items[0]['date'] == '2026-12-01', '옛 이름 바꿔 읽음 · 오래된 끝난 일 뺌')
+    ok(not os.listdir(os.path.join(W.root, '.muse', 'in')), '받은 명령 파일 지움')
+    ok('옛 할 일' not in out, '로그에 내용 없음')
+    used = W.read('data/muse/used.json')
+    ok(len(used['ids']) == 1 and cid not in json.dumps(used) and W.raw('data/muse/used.json').startswith(b'WENC1.'), '쓴 id 는 해시로 · 잠김')
+    ok(W.push() == 0, '읽기만이면 데이터 저장소 안 바뀜')
+    cid2, env2 = W.cmd([{'op': 'todos.list', 'all': True}])
+    W.run([env2])
+    ok(len(W.result(cid2)['results'][0]['data']['items']) == 2, 'all=true 면 전부')
+
+    # --- 같은 명령 다시 · 만료 · 너무 긴 만료 · 낯선 키 · 시험 키
+    W.run([env])
+    rr = W.result(cid)
+    ok(rr and not rr['ok'] and '이미 쓴' in rr['error'], '재실행 막음')
+    c3, e3 = W.cmd([{'op': 'bridge.ping'}], exp=int(time.time()) - 5)
+    W.run([e3])
+    ok('만료' in W.result(c3)['error'], '만료 거부')
+    c4, e4 = W.cmd([{'op': 'bridge.ping'}], exp=int(time.time()) + 3 * 86400)
+    W.run([e4])
+    ok('24시간' in W.result(c4)['error'], '하루 넘는 만료 거부')
+    c5, e5 = W.cmd([{'op': 'todos.add', 'content': 'x'}], sender=W.stranger)
+    out = W.run([e5, 'not json'])
+    ok(W.result(c5) is None and '거부 2' in out, '낯선 키 · 깨진 파일 거부 (결과 없음)')
+    c6, e6 = W.cmd([{'op': 'todos.list'}, {'op': 'todos.add', 'content': 'x'}], sender=W.tester)
+    W.run([e6])
+    r6 = W.result(c6, key=W.tester)
+    ok(r6 and not r6['ok'] and '읽기만' in r6['error'], '시험 키는 읽기만')
+    c7, e7 = W.cmd([{'op': 'todos.list'}], sender=W.tester)
+    W.run([e7])
+    ok(W.result(c7, key=W.tester)['ok'], '시험 키 읽기 됨 (결과는 시험 키로 잠김)')
+
+    # --- 쓰기: 할 일
+    c, e = W.cmd([{'op': 'todos.add', 'content': SECRET, 'category': 'mint', 'subtasks': [{'content': '하위'}]},
+                  {'op': 'todos.add', 'content': '두번째', 'date': '2026-12-25'}])
+    out = W.run([e])
+    r = W.result(c)
+    ok(r['ok'], '할 일 추가 2개')
+    t1, t2 = r['results'][0]['data']['item'], r['results'][1]['data']['item']
+    ok(t1['category'] == 'mint' and t1['id'] != t2['id'] and t2['date'] == '2026-12-25', '할 일 칸')
+    ok(SECRET not in out, '로그에 내용 없음 (쓰기)')
+    dfile = os.path.join(W.data, 'data', 'todos.json')
+    ok(os.path.exists(dfile) and open(dfile, 'rb').read().startswith(b'WENC1.'), '데이터 저장소에 잠겨서 씀')
+    ok(W.push() == 10, '데이터 저장소 올림')
+    log = sh('git', '--git-dir', W.remote, 'log', '-1', '--format=%s').stdout.strip()
+    ok(log == 'Muse 다리', '커밋 메시지에 내용 없음')
+    c, e = W.cmd([{'op': 'todos.edit', 'id': t1['id'], 'set': {'content': '고친 할 일', 'category': 'blue', 'quad': 2}},
+                  {'op': 'todos.complete', 'id': t2['id']}])
+    W.run([e])
+    r = W.result(c)
+    ok(r['ok'] and r['results'][0]['data']['item']['content'] == '고친 할 일' and r['results'][1]['data']['item']['done'], '할 일 고침 · 완료')
+    L = W.read('data/todos.json')
+    x2 = [x for x in L if x['id'] == t2['id']][0]
+    ok(x2['doneDate'] and x2['doneAt'].endswith('+09:00'), '완료 날짜 · 시각')
+    ok(all('is_completed' not in x for x in L), '옛 이름 정리됨')
+    c, e = W.cmd([{'op': 'todos.edit', 'id': t1['id'], 'set': {'id': 5}}])
+    W.run([e])
+    ok('바꿀 수 없는' in W.result(c)['error'], '없는 칸 거부')
+    c, e = W.cmd([{'op': 'todos.add', 'content': 'x', 'category': 'rainbow'}])
+    W.run([e])
+    ok('category' in W.result(c)['error'], '없는 색 거부')
+
+    # --- 한 명령은 통째로 (중간에 실패하면 아무것도 안 바뀜)
+    before = W.read('data/todos.json')
+    c, e = W.cmd([{'op': 'todos.add', 'content': '반쯤'}, {'op': 'todos.delete', 'id': 999}])
+    W.run([e])
+    r = W.result(c)
+    ok(not r['ok'] and 'ops[1]' in r['error'] and W.read('data/todos.json') == before, '실패하면 통째로 취소')
+
+    # --- 삭제 → 휴지통 → 사이트에서 되살림 → 할 일로 돌아옴
+    c, e = W.cmd([{'op': 'todos.delete', 'id': t1['id']}])
+    W.run([e])
+    ok(W.result(c)['ok'] and all(x['id'] != t1['id'] for x in W.read('data/todos.json')), '할 일 지움')
+    T = W.read('data/trash.json')['items']
+    ok(len(T) == 1 and T[0]['kind'] == '할 일' and T[0]['path'] == 'data/todo-restore.json' and T[0]['key'] == 'items' and T[0]['item']['id'] == t1['id'], '휴지통에 들어감')
+    ok(W.raw('data/trash.json').startswith(b'WENC1.'), '휴지통 잠김')
+    # trash.js restore 가 하는 일 흉내: path 의 key 배열에 item 넣기
+    W.write('data/todo-restore.json', {'items': [T[0]['item']]}, sealed=True)
+    out = W.run([])
+    ok('되살린 할 일 1' in out and any(x['id'] == t1['id'] for x in W.read('data/todos.json')), '되살린 할 일 돌아옴')
+    ok(W.read('data/todo-restore.json') == {'items': []}, '머무는 파일 비움')
+    W.write('data/todo-restore.json', {'items': [T[0]['item']]}, sealed=True)
+    W.run([])
+    ok(sum(x['id'] == t1['id'] for x in W.read('data/todos.json')) == 1, '두 번 되살려도 하나')
+
+    # --- 메모
+    c, e = W.cmd([{'op': 'memos.add', 'text': '줄1\n<줄2>', 'tab': 'tb2', 'title': '제목'}, {'op': 'memos.list', 'tab': 'tb2'}])
+    W.run([e])
+    r = W.result(c)
+    m = r['results'][0]['data']['item']
+    ok(r['ok'] and m['text'] == '줄1\n<줄2>' and r['results'][1]['data']['total'] == 1, '메모 추가 · 읽기')
+    M = W.read('diary/memos.json')
+    ok(M['items'][0]['html'] == '줄1<br>&lt;줄2&gt;' and M['items'][0]['id'] == m['id'], '메모는 html 로 · 맨 앞')
+    c, e = W.cmd([{'op': 'memos.edit', 'id': m['id'], 'set': {'text': '고침'}}, {'op': 'memos.edit', 'id': 'm1', 'set': {'text': 'x'}}])
+    W.run([e])
+    ok('꾸민 메모' in W.result(c)['error'], '꾸민 메모는 글 못 바꿈')
+    c, e = W.cmd([{'op': 'memos.edit', 'id': m['id'], 'set': {'text': '고침', 'title': ''}}, {'op': 'memos.delete', 'id': 'm1'}])
+    W.run([e])
+    ok(W.result(c)['ok'], '메모 고침 · 지움')
+    M = W.read('diary/memos.json')
+    ok(len(M['items']) == 1 and 'title' not in M['items'][0], '메모 결과')
+    T = W.read('data/trash.json')['items']
+    ok(T[-1]['kind'] == '메모' and T[-1]['path'] == 'diary/memos.json' and T[-1]['item']['id'] == 'm1', '메모 휴지통 (사이트 되살리기 그대로)')
+
+    # --- 장바구니 · 현관 · 달력 · 컨디션 · 일기
+    c, e = W.cmd([{'op': 'cart.add', 'name': '계란', 'tag': '마트'}, {'op': 'cart.delete', 'id': 'sm1'}, {'op': 'cart.list'},
+                  {'op': 'entrance.add', 'body': '택배 경비실', 'title': '택배'}, {'op': 'entrance.list'},
+                  {'op': 'calendar.list', 'from': '2026-12-20', 'to': '2026-12-31'},
+                  {'op': 'condition.add', 'type': 'mood', 'mood': 'tired', 'memo': '졸림'},
+                  {'op': 'condition.add', 'type': 'medicine', 'meds': ['비타민C']},
+                  {'op': 'diary.add', 'text': '오늘 한 줄'}, {'op': 'day.get'}])
+    W.run([e])
+    r = W.result(c)
+    ok(r['ok'], '나머지 명령 한 번에 ' + (r.get('error') or ''))
+    d = [x['data'] for x in r['results']]
+    ok([x['name'] for x in d[2]['items']] == ['계란'], '장바구니 추가 · 지움')
+    ok(d[4]['items'][0]['body'] == '택배 경비실', '현관 메모')
+    ok([x['id'] for x in d[5]['events']] == ['c1'], '달력 기간')
+    ok(len(d[9]['condition']) == 2 and len(d[9]['diary']) == 1 and d[8]['item']['body'] == '오늘 한 줄', '오늘 컨디션 · 일기')
+    ok(d[7]['item']['name'] == '비타민C', '약 이름')
+    H = W.read('myhome/myhome.json')
+    ok(H['updated_at'] != 'x', 'updated_at 바뀜')
+    ok(W.read('data/trash.json')['items'][-1]['kind'] == '장보기', '장보기 휴지통')
+    c, e = W.cmd([{'op': 'condition.add', 'type': 'mood', 'mood': 'happyyy'}])
+    W.run([e])
+    ok('mood' in W.result(c)['error'], '없는 기분 거부')
+    c, e = W.cmd([{'op': 'calendar.write'}])
+    W.run([e])
+    ok('모르는 명령' in W.result(c)['error'], '달력 쓰기 없음')
+
+    # --- 결과 정리 · workflow_dispatch 입력 · replay
+    import muse_bridge as B
+    c, e = W.cmd([{'op': 'bridge.clear', 'rids': [B.rid_of(cid)]}], cid='clear-' + 'a' * 10)
+    W.run(dispatch=e)
+    ok(W.result(cid) is None and W.result(c)['ok'], '결과 지우기 · dispatch 입력')
+    out_dir = os.path.join(W.root, '.muse', 'out')
+    old = os.path.join(out_dir, '1000-' + 'f' * 24 + '.json')
+    open(old, 'w').write('{}')
+    W.run([])
+    ok(not os.path.exists(old), '사흘 지난 결과 지움')
+    J = json.load(open(W.journal))
+    c, e = W.cmd([{'op': 'cart.delete', 'id': [x for x in W.read('myhome/myhome.json')['shopping']][0]['id']}])
+    W.run([e])
+    J = json.load(open(W.journal))
+    W.write('data/trash.json', {'items': [{'id': 'site1', 'kind': '메모'}]}, sealed=True)   # 그사이 사이트가 휴지통에 넣음
+    sh(sys.executable, '-I', os.path.join(W.root, '.github', 'scripts', 'muse_bridge.py'), 'replay', W.journal, env=W.env)
+    T = W.read('data/trash.json')['items']
+    ok([x['id'] for x in T][0] == 'site1' and T[-1]['kind'] == '장보기' and len(T) == 2, 'replay: 최신 휴지통에 더함')
+    sh(sys.executable, '-I', os.path.join(W.root, '.github', 'scripts', 'muse_bridge.py'), 'replay', W.journal, env=W.env)
+    ok(len(W.read('data/trash.json')['items']) == 2, 'replay 두 번 해도 한 번')
+
+    # --- 봇 키가 bot.pub.pem 과 다르면 멈춤
+    env = dict(W.env, MUSE_BRIDGE_KEY=MC.private_pem(X25519PrivateKey.generate()))
+    c, e = W.cmd([{'op': 'bridge.ping'}])
+    open(os.path.join(W.root, '.muse', 'in', 'z.json'), 'w').write(json.dumps(e))
+    r = sh(sys.executable, '-I', os.path.join(W.root, '.github', 'scripts', 'muse_bridge.py'), 'run', os.path.join(W.root, '.muse', 'in'), W.journal, env=env, check=False)
+    ok(r.returncode != 0 and '맞지 않아요' in r.stderr, '다른 봇 키면 멈춤')
+
+    # --- 모든 기록 파일 잠김 · 평문 문구가 데이터 · white 어디에도 없음
+    found = []
+    for base in (W.root,):
+        for dp, _, fs in os.walk(base):
+            if '.git' in dp:
+                continue
+            for f in fs:
+                if SECRET.encode() in open(os.path.join(dp, f), 'rb').read():
+                    found.append(f)
+    ok(not found, '평문이 파일에 없음')
+    shutil.rmtree(W.t)
+    print('모두 통과', N[0])
+
+
+if __name__ == '__main__':
+    main()
