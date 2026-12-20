@@ -13,6 +13,7 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 
 | ver | 날짜 | 바뀐 것 |
 | --- | --- | --- |
+| 6 | 2026-12-21 | 추가 · 고치기 · 지우기: 목표 · 버킷 · 디데이 · 이달의 한 줄 · 날짜 칸 글 · Library · Beauty · 옷 글 · 퀘스트 체크 · 마이홈 카드 · 휴지통 되살리기 · 완전 삭제(두 단계) |
 | 5 | 2026-12-21 | 읽기만: `diary.board` · `me.get` · `library.list` · `myhome.log` · `trash.list` · `trash.get` · `receipt.get` (시온이랑 있는 건 빼고) |
 | 4 | 2026-12-21 | `diary.edit/delete` · `condition.edit/delete` · `cart.edit` · `day.get` 항목마다 `id` · 결과에 `ver` · Muse 기록은 시온을 깨우지 않음 (시온은 다음에 하루 기록으로 읽음) |
 | 3 | 2026-12-20 | `changedSince` · `cursor` (할 일 · 장바구니 · 현관 메모) |
@@ -67,7 +68,7 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 ## 결과 (평문)
 
 ```json
-{ "v": 1, "ver": 5, "id": "명령 id", "at": "2026-12-21T09:00:03+09:00", "ok": true,
+{ "v": 1, "ver": 6, "id": "명령 id", "at": "2026-12-21T09:00:03+09:00", "ok": true,
   "results": [ { "op": "todos.list", "ok": true, "data": { … } } ] }
 { "v": 1, "id": "…", "ok": false, "error": "ops[1] todos.delete: 할 일 123 을(를) 찾지 못했어요" }
 ```
@@ -110,7 +111,7 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 
 | op | 넣는 것 | 돌려받는 것 |
 | --- | --- | --- |
-| `receipt.get` | `date` (기본 오늘) | 하루 결산 = 다이어리 '오늘의 영수증' 줄 `lines` ["HH:MM 글", …] 시각 순 (끝낸 할 일 · 퀘스트 · 마이홈 집안일 · 식사 · 약 · 뷰티 · 끝낸 목표 · 버킷 · Library). 자기 전에 읽기 좋음 |
+| `receipt.get` | `date` (기본 오늘) | 하루 결산 = 다이어리 '오늘의 영수증' 줄 `lines` ["HH:MM 글", …] 시각 순 (끝낸 할 일 · 퀘스트 · 마이홈 집안일 · 식사 · 약 · 뷰티 · 끝낸 목표 · 버킷 · Library) + `quests` [{id, title, done, time}]. 자기 전에 읽기 좋음 |
 | `diary.board` | `month` (YYYY-MM, 기본 이번 달) | `mood` 이달의 한 줄 · `goals` 이달 목표 · `bucket` · `ddays` · `days` 날짜 칸 (memo · color · link · 사진은 `photo: true` 만) |
 | `me.get` | `from` · `to` (기본 최근 7일 · 최대 93일) | `hp` 하트 · `beauty` · `outfit` (글만 · `photo: true`) · 그 기간 `library` |
 | `library.list` | `type` · `changedSince` | Library 전체 (표지 주소 빼고) · `cursor` |
@@ -120,6 +121,33 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 
 - 시온이랑 있는 것은 Muse 에게 안 보임: 편지 · 메시지 · Status · 시온 기억 · 영수증 밑 시온 한 줄 · 같이 하기 · 휴지통의 메시지. 김민정 대사(혼잣말)도 뺌.
 - 일정은 아이폰 캘린더로 Muse 가 직접 (여기선 `calendar.list` 읽기만 그대로).
+
+### 추가 · 고치기 · 지우기 (ver 6)
+
+공통: 없는 id 면 그 명령 전체 취소 + `error` · 고치기 `{item}` · 지우기 `{deleted:[id]}` · 지운 건 사이트 휴지통 30일, 되살리면 원래 자리. 시온은 안 깨움.
+
+| op | 넣는 것 |
+| --- | --- |
+| `goal.add` · `goal.edit` · `goal.delete` | 이달 목표 `month`(기본 이번 달) · `text` / `id` · `set` {text, done} / `id` |
+| `bucket.add` · `bucket.edit` · `bucket.delete` | `text` / `id` · `set` {text, done} / `id` |
+| `dday.add` · `dday.edit` · `dday.delete` | `title` · `date` / `id` · `set` {title, date} / `id` |
+| `mood.set` | 이달의 한 줄 `month` · `text` (빈 글자면 지움 · 한 줄이라 휴지통 대신 결과 `old` 에 전 글) |
+| `cell.set` | 다이어리 날짜 칸 `date` · `set` {memo, color, link} (빈 글자면 그 칸 지움 · 사진 · 스티커는 안 건드림) |
+| `library.add` · `library.edit` · `library.delete` | `title` 필수 · type · creator · year · status(want·now·done) · rating(1~5, null 지움) · tags · memo · url · ep · date · time (표지는 안 건드림) |
+| `beauty.add` · `beauty.edit` · `beauty.delete` | `slot` 필수(morning·night·etc·shower) · steps · memo · date · time |
+| `outfit.edit` | 오늘의 옷 `id` · `set` {memo, date, time} — 사진은 안 건드림 (사진 넣기 · 지우기는 사이트) |
+| `quest.check` | 퀘스트 `id` · `date` · `done`(기본 true) · `time` (퀘스트 id 는 `receipt.get` 의 `quests`) |
+| `myhome.count` | 마이홈 카드 `id`(sink …) · `date` · `delta` 1 또는 -1 → 그날 횟수 |
+| `myhome.memo` | `id` · `date` · `memo` (빈 글자면 지움) |
+| `myhome.wash` | `date` · `items` 빨래 종류 목록 (빈 목록이면 지움) |
+| `myhome.meal` | 요리 칸 `slot`(breakfast·lunch·dinner·night) · `memo` (빈 글자면 그 끼니 지움) · `time` → 김민정 식사에도 같이 (사이트와 같게) |
+| `myhome.clear` | `id` · `date` → 그날 그 카드 기록 통째로 지움 (요리면 식사 복사본도) · 결과 `old` 에 지운 기록 |
+| `trash.restore` | 휴지통 `id` → 원래 자리로 |
+| `trash.purge` → `trash.purge.confirm` | 완전 삭제는 두 번: `trash.purge` {ids} 는 아무것도 안 지우고 `confirm` 을 줌 → 10분 안에 **다른 명령**으로 `trash.purge.confirm` {confirm}. 파일 · 사진 딸린 건 사이트에서만 |
+
+- 하루 결산(`receipt.get`)은 기록에서 만들어지는 거라 따로 고칠 칸이 없어. 위 명령이나 할 일 · 컨디션 명령으로 기록을 고치면 결산도 바뀜. 결산 밑 시온 한 줄은 안 보임.
+- 마이홈 카드 기록은 날짜 칸 하나라 휴지통엔 안 가 (사이트도 그래). 그 대신 `myhome.clear` 결과에 지운 기록이 남음.
+- 하트는 아직 명령 없음.
 
 ### 바뀐 것만 받기 (`changedSince`)
 

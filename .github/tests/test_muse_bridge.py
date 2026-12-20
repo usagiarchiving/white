@@ -458,6 +458,90 @@ def main():
     c, e = W.cmd([{'op': 'trash.get', 'id': tid}])
     W.run([e])
     ok(W.result(c)['results'][0]['data']['item']['kind'] == '메모', '휴지통 하나 읽기')
+    # --- 추가 · 고치기 · 지우기 (다이어리 화면 · Library · Beauty · 옷 글 · 퀘스트 · 마이홈 카드)
+    mon = tdy[:7]
+    c, e = W.cmd([{'op': 'goal.add', 'text': '책 3권'}, {'op': 'bucket.add', 'text': '바다'}, {'op': 'dday.add', 'title': '여행', 'date': '2027-01-10'},
+                  {'op': 'mood.set', 'text': '새 한 줄'}, {'op': 'cell.set', 'date': tdy, 'set': {'memo': '고친 칸', 'link': ''}},
+                  {'op': 'library.add', 'title': '영화', 'type': 'movie', 'rating': 4}, {'op': 'beauty.add', 'slot': 'morning', 'steps': ['선크림']},
+                  {'op': 'outfit.edit', 'id': 'of1', 'set': {'memo': '코트'}}, {'op': 'quest.check', 'id': 'q1', 'done': False}])
+    W.run([e])
+    r = W.result(c)
+    ok(r['ok'], '다이어리 화면 · Library · Beauty · 옷 · 퀘스트 한 번에 ' + str(r.get('error', '')))
+    g, b, dd, md, cl, lb, bt, of, qc = [x['data']['item'] for x in r['results']]
+    Y = W.read('diary/diary.json')
+    ok(Y['goals'][mon][-1]['text'] == '책 3권' and Y['mood'][mon] == '새 한 줄' and md['old'] == '이달의 한 줄', '목표 · 이달의 한 줄')
+    ok(Y['days'][tdy] == {'memo': '고친 칸', 'photo': 'diary/photos/a.jpg', 'color': 'pink'} and cl['photo'] is True, '날짜 칸 글만 (사진 그대로)')
+    M = W.read('minjung/minjung.json')
+    ok([x for x in M['outfit'] if x['id'] == 'of1'][0]['img'] == 'minjung/images/outfit/x.jpg' and of['memo'] == '코트', '옷 글만 고침 (사진 그대로)')
+    ok(M['quest_log'].get(tdy, {}).get('q1') is None and qc['done'] is False, '퀘스트 체크 풀기')
+    c, e = W.cmd([{'op': 'goal.edit', 'id': g['id'], 'set': {'done': True}}, {'op': 'bucket.edit', 'id': b['id'], 'set': {'text': '겨울 바다'}},
+                  {'op': 'dday.edit', 'id': dd['id'], 'set': {'date': '2027-02-01'}}, {'op': 'library.edit', 'id': lb['id'], 'set': {'status': 'done', 'rating': None}},
+                  {'op': 'beauty.edit', 'id': bt['id'], 'set': {'memo': '촉촉'}}, {'op': 'quest.check', 'id': 'q1', 'time': '07:30'}])
+    W.run([e])
+    r = W.result(c)
+    it = [x['data']['item'] for x in r['results']]
+    ok(r['ok'] and it[0]['done'] and it[0]['at'] and it[1]['text'] == '겨울 바다' and it[2]['date'] == '2027-02-01' and 'rating' not in it[3] and it[4]['memo'] == '촉촉' and it[5]['time'] == '07:30', '고치기 여섯 가지')
+    c, e = W.cmd([{'op': 'receipt.get'}])
+    W.run([e])
+    rc2 = W.result(c)['results'][0]['data']
+    ok(any('책 3권' in l for l in rc2['lines']) and rc2['quests'] == [{'id': 'q1', 'title': '이부자리', 'done': True, 'time': '07:30'}], '하루 결산에 반영 · 퀘스트 목록')
+    for bad, word in (({'op': 'library.edit', 'id': lb['id'], 'set': {'cover': 'x'}}, '바꿀 수 없는'), ({'op': 'beauty.add', 'slot': 'noon'}, 'slot'),
+                      ({'op': 'outfit.edit', 'id': 'of1', 'set': {'img': 'x'}}, '바꿀 수 없는'), ({'op': 'cell.set', 'date': tdy, 'set': {'photo': ''}}, '바꿀 수 없는'),
+                      ({'op': 'goal.edit', 'id': 'nope', 'set': {'done': True}}, '찾지 못했')):
+        c, e = W.cmd([bad])
+        W.run([e])
+        ok(word in (W.result(c).get('error') or ''), '거부: ' + bad['op'])
+    c, e = W.cmd([{'op': 'goal.delete', 'id': g['id']}, {'op': 'bucket.delete', 'id': b['id']}, {'op': 'dday.delete', 'id': dd['id']},
+                  {'op': 'library.delete', 'id': lb['id']}, {'op': 'beauty.delete', 'id': bt['id']}])
+    W.run([e])
+    r = W.result(c)
+    ok(r['ok'] and [x['data'] for x in r['results']] == [{'deleted': [i]} for i in (g['id'], b['id'], dd['id'], lb['id'], bt['id'])], '지우기 다섯 가지 {deleted}')
+    T = W.read('data/trash.json')['items'][-5:]
+    ok([x['key'] for x in T] == ['goals.' + mon, 'bucket', 'ddays', 'library', 'beauty'], '휴지통 자리 (목표는 그 달 목록)')
+    # 되살리기 (원래 자리로) · 완전 삭제는 두 단계
+    gtr = T[0]['id']
+    c, e = W.cmd([{'op': 'trash.restore', 'id': gtr}, {'op': 'trash.restore', 'id': T[3]['id']}])
+    W.run([e])
+    ok(W.result(c)['ok'] and any(x['id'] == g['id'] for x in W.read('diary/diary.json')['goals'][mon])
+       and any(x['id'] == lb['id'] for x in W.read('minjung/minjung.json')['library']) and all(x['id'] not in (gtr, T[3]['id']) for x in W.read('data/trash.json')['items']), '되살리기: 원래 자리 · 휴지통에서 빠짐')
+    tdel = [x for x in W.read('data/trash.json')['items'] if x['kind'] == '할 일'][0]
+    c, e = W.cmd([{'op': 'trash.restore', 'id': tdel['id']}])
+    W.run([e])
+    ok(W.result(c)['ok'], '할 일 되살리기 (할 일 목록으로 바로)')
+    c, e = W.cmd([{'op': 'trash.purge', 'ids': [T[1]['id']]}])
+    W.run([e])
+    pr = W.result(c)['results'][0]['data']
+    ok(pr['confirm'] and any(x['id'] == T[1]['id'] for x in W.read('data/trash.json')['items']), '완전 삭제 1단계: 아무것도 안 지움 · confirm')
+    c, e = W.cmd([{'op': 'trash.purge', 'ids': [T[2]['id']]}, {'op': 'trash.purge.confirm', 'confirm': 'x'}])
+    W.run([e])
+    ok('confirm' in W.result(c)['error'], '없는 confirm 거부')
+    c, e = W.cmd([{'op': 'trash.purge.confirm', 'confirm': pr['confirm']}], sender=W.tester)
+    W.run([e])
+    ok('읽기만' in W.result(c, key=W.tester)['error'], '시험 키는 완전 삭제 못 함')
+    c, e = W.cmd([{'op': 'trash.purge.confirm', 'confirm': pr['confirm']}])
+    W.run([e])
+    ok(W.result(c)['results'][0]['data'] == {'deleted': [T[1]['id']]} and all(x['id'] != T[1]['id'] for x in W.read('data/trash.json')['items']), '완전 삭제 2단계')
+    c, e = W.cmd([{'op': 'trash.purge.confirm', 'confirm': pr['confirm']}])
+    W.run([e])
+    ok('confirm' in W.result(c)['error'], 'confirm 은 한 번만')
+    ok(W.raw('data/muse/pending.json').startswith(b'WENC1.'), 'confirm 표 파일 잠김')
+    # 마이홈 카드 (요리 → 김민정 식사 복사)
+    c, e = W.cmd([{'op': 'myhome.count', 'id': 'sink'}, {'op': 'myhome.memo', 'id': 'sink', 'memo': '반짝'}, {'op': 'myhome.wash', 'items': ['양말', '속옷']},
+                  {'op': 'myhome.meal', 'slot': 'dinner', 'memo': '김치찌개', 'time': '19:00'}])
+    W.run([e])
+    r = W.result(c)
+    it = [x['data']['item'] for x in r['results']]
+    ok(r['ok'] and it[0]['count'] == 3 and it[1]['memo'] == '반짝' and it[2]['count'] == 2 and it[3]['meals']['dinner']['memo'] == '김치찌개', '마이홈 카드 기록')
+    cp = [x for x in W.read('minjung/minjung.json')['condition'] if x['id'] == 'cd_cook_%s_dinner' % tdy]
+    ok(cp and cp[0]['memo'] == '김치찌개' and cp[0]['from'] == 'myhome-cook', '요리 → 김민정 식사로 복사')
+    c, e = W.cmd([{'op': 'myhome.clear', 'id': 'cook'}, {'op': 'myhome.count', 'id': 'sink', 'delta': -1}])
+    W.run([e])
+    r = W.result(c)
+    ok(r['ok'] and not any(x['id'] == 'cd_cook_%s_dinner' % tdy for x in W.read('minjung/minjung.json')['condition'])
+       and r['results'][1]['data']['item']['count'] == 2, '요리 지우면 복사본도 · 횟수 빼기')
+    c, e = W.cmd([{'op': 'myhome.count', 'id': 'sofa'}])
+    W.run([e])
+    ok('찾지 못했' in W.result(c)['error'], '없는 카드 거부')
     c, e = W.cmd([{'op': 'myhome.log', 'from': '2026-01-01', 'to': '2026-12-31'}])
     W.run([e])
     ok('93일' in W.result(c)['error'], '기간 제한')

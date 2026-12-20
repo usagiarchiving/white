@@ -67,7 +67,7 @@ jobs:
           # 2) white 쪽 (휴지통 · 쓴 id · 결과 · 받은 명령 지우기) — 밀리면 최신 위에 white 쪽만 다시
           pushed=0
           for i in 1 2 3 4 5; do
-            python .github/scripts/vault.py assert-sealed data/trash.json data/muse/used.json data/muse/sync.json data/todo-restore.json
+            python .github/scripts/vault.py assert-sealed data/trash.json data/muse/used.json data/muse/sync.json data/muse/pending.json data/todo-restore.json
             for f in .muse data/muse data/trash.json data/todo-restore.json; do
               if [ -e "$f" ] || git ls-files --error-unmatch "$f" > /dev/null 2>&1; then git add -A -- "$f"; fi
             done
