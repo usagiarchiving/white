@@ -48,6 +48,7 @@ MEMOS = 'diary/memos.json'
 MYHOME = 'myhome/myhome.json'
 CAL = 'diary/calendar.json'
 MJ = 'minjung/minjung.json'
+DIARYD = 'diary/diary.json'           # 다이어리 화면 (목표 · 버킷 · 디데이 · 이달의 한 줄 · 날짜 칸)
 
 CATS = ('gray', 'red', 'yellow', 'green', 'mint', 'blue', 'navy', 'purple', 'pink')
 TODO_OLD = {'is_completed': 'done', 'target_date': 'date', 'completed_date': 'doneDate', 'completed_at': 'doneAt', 'created_at': 'createdAt',
@@ -614,6 +615,167 @@ def op_entrance_delete(D, a, J):
     return {'deleted': [x.get('id')]}
 
 
+# ---------------------------------------------------------------- 읽기만 (2026-12-21 · 시온이랑 있는 것은 빼고)
+# 편지 · 메시지 · Status · 시온 기억 · 영수증 밑 시온 한 줄 · 같이 하기는 Muse 에게 안 보임 (토끼 결정)
+def _range(a, back=6):
+    d1 = date_arg(a.get('to'), 'to') or today()
+    d0 = date_arg(a.get('from'), 'from') or (datetime.strptime(d1, '%Y-%m-%d') - timedelta(days=back)).strftime('%Y-%m-%d')
+    if d0 > d1 or (datetime.strptime(d1, '%Y-%m-%d') - datetime.strptime(d0, '%Y-%m-%d')).days > 92:
+        raise OpError('기간은 93일까지 (from ≤ to)')
+    return d0, d1
+
+
+def _hm(at):
+    m = re.search(r'T(\d{2}:\d{2})', str(at or ''))
+    return m.group(1) if m else ''
+
+
+def _pick(x, keys):
+    return {k: x[k] for k in keys if x.get(k) not in (None, '', [], {})}
+
+
+def op_diary_board(D, a, J):
+    """다이어리 화면: 이달 목표 · 이달의 한 줄 · 버킷리스트 · 디데이 · 날짜 칸(글만 · 사진은 있음 표시)"""
+    Y = D.get(DIARYD, {}) or {}
+    mon = a.get('month') or today()[:7]
+    if not isinstance(mon, str) or not re.match(r'^\d{4}-\d{2}$', mon):
+        raise OpError('month 는 YYYY-MM')
+    days = {}
+    for k, v in sorted((Y.get('days') or {}).items()):
+        if k.startswith(mon) and isinstance(v, dict):
+            o = _pick(v, ('memo', 'color', 'link'))
+            if v.get('photo'):
+                o['photo'] = True
+            if v.get('sticker'):
+                o['sticker'] = True
+            if o:
+                days[k] = o
+    return {'month': mon, 'mood': (Y.get('mood') or {}).get(mon), 'goals': (Y.get('goals') or {}).get(mon) or [],
+            'bucket': Y.get('bucket') or [], 'ddays': Y.get('ddays') or [], 'days': days}
+
+
+def op_me_get(D, a, J):
+    """김민정 기록 (하트 · Beauty · 옷 글 · 그 기간 Library) — 대사 · 퀘스트는 빼고"""
+    X = mj(D)
+    d0, d1 = _range(a)
+    on = lambda arr: [x for x in arr or [] if isinstance(x, dict) and d0 <= (x.get('date') or '') <= d1]
+    return {'from': d0, 'to': d1,
+            'hp': [_pick(x, ('id', 'date', 'time', 'v', 'memo')) for x in on(X.get('hp'))],
+            'beauty': [_pick(x, ('id', 'date', 'time', 'slot', 'steps', 'memo')) for x in on(X.get('beauty'))],
+            'outfit': [dict(_pick(x, ('id', 'date', 'time', 'memo')), photo=bool(x.get('img'))) for x in on(X.get('outfit'))],
+            'library': [_lib(x) for x in on(X.get('library'))]}
+
+
+def _lib(x):
+    return _pick(x, ('id', 'type', 'title', 'creator', 'year', 'status', 'rating', 'tags', 'ep', 'memo', 'url', 'date', 'time'))
+
+
+def op_library_list(D, a, J):
+    """Library 전체 (표지 그림 주소는 뺌) · changedSince"""
+    X = mj(D)
+    items = [x for x in X.get('library') or [] if isinstance(x, dict)]
+    if a.get('type'):
+        items = [x for x in items if x.get('type') == a['type']]
+    rows = [(x.get('id'), _lib(x)) for x in items]
+    return listing(J, 'library' + ('/' + a['type'] if a.get('type') else ''), rows, a, {'items': [o for _, o in rows]})
+
+
+def op_myhome_log(D, a, J):
+    """마이홈 카드 기록 (그 기간 · 한 줄에 하나) — 집안일 횟수 · 메모 · 빨래 종류 · 요리 끼니"""
+    H = myhome(D)
+    d0, d1 = _range(a)
+    objs = H.get('objects') or {}
+    out = []
+    for oid, days in (H.get('log') or {}).items():
+        o = objs.get(oid) or {}
+        for k, r in (days or {}).items():
+            if not isinstance(r, dict) or not (d0 <= k <= d1):
+                continue
+            x = {'date': k, 'id': oid, 'name': o.get('name') or oid, 'act': o.get('act') or ''}
+            n = r.get('count') or (1 if r.get('done') else 0)
+            if n:
+                x['count'] = n
+            x.update(_pick(r, ('memo', 'items')))
+            if r.get('meals'):
+                x['meals'] = {sl: _pick(m, ('memo', 'time')) for sl, m in r['meals'].items() if isinstance(m, dict)}
+            if r.get('at'):
+                x['time'] = _hm(r['at'])
+            out.append(x)
+    out.sort(key=lambda x: (x['date'], x.get('time') or ''))
+    return {'from': d0, 'to': d1, 'items': out}
+
+
+TRASH_HIDE = ('메시지',)   # 시온이랑 나눈 말은 Muse 에게 안 보임
+
+
+def _trash_items(D):
+    T = D.get(TRASH, {'items': []}) or {}
+    return [x for x in T.get('items') or [] if isinstance(x, dict) and x.get('kind') not in TRASH_HIDE
+            and x.get('path') != 'minjung/letters.json']
+
+
+def op_trash_list(D, a, J):
+    """휴지통 (보기만 · 되살리기 · 완전 삭제는 사이트에서) · changedSince"""
+    rows = []
+    for x in _trash_items(D):
+        try:
+            left = max(0, 30 - int((time.time() - datetime.fromisoformat(str(x.get('del')).replace('Z', '+00:00')).timestamp()) // 86400))
+        except ValueError:
+            left = None
+        rows.append((x.get('id'), _pick(dict(x, left=left), ('id', 'kind', 'title', 'del', 'left'))))
+    return listing(J, 'trash', rows, a, {'items': [o for _, o in rows]})
+
+
+def op_trash_get(D, a, J):
+    x = find(_trash_items(D), a.get('id'), '휴지통 항목')
+    return {'item': _pick(x, ('id', 'kind', 'title', 'text', 'del', 'item'))}
+
+
+def op_receipt_get(D, a, J):
+    """하루 결산 = 다이어리 '오늘의 영수증' 줄 (diary.js receiptLines 와 같은 재료) — 시온 한 줄 · 같이 하기는 빼고
+    lines: ["HH:MM 글"] 시각 순 (시각 없으면 ✓)"""
+    k = date_arg(a.get('date')) or today()
+    X, H, Y = mj(D), myhome(D), D.get(DIARYD, {}) or {}
+    L = []
+    for t in todos(D):
+        if isinstance(t, dict) and not t.get('parent') and t.get('done') and (t.get('doneDate') or t.get('date')) == k:
+            L.append((_hm(t.get('doneAt')), '☑️ ' + str(t.get('content') or '')))
+    qn = {q.get('id'): q.get('title') for q in X.get('quests') or [] if isinstance(q, dict)}
+    for qid, v in ((X.get('quest_log') or {}).get(k) or {}).items():
+        if qid in qn:
+            L.append((str(v or '')[:5], '☘️ ' + str(qn[qid])))
+    objs = H.get('objects') or {}
+    for oid, days in (H.get('log') or {}).items():
+        r = (days or {}).get(k)
+        if isinstance(r, dict) and r.get('done'):
+            o = objs.get(oid) or {}
+            L.append((_hm(r.get('at')), ((o.get('emoji') or '') + ' ' + (o.get('act') or oid)).strip() + (' ×%d' % r['count'] if (r.get('count') or 0) > 1 else '')))
+    meal = {'breakfast': '아침', 'lunch': '점심', 'dinner': '저녁', 'snack': '간식', 'night': '야식'}
+    for c in X.get('condition') or []:
+        if isinstance(c, dict) and c.get('date') == k:
+            if c.get('type') == 'meal':
+                L.append((c.get('time') or '', '🍽️ ' + meal.get(c.get('slot'), '') + (': ' + c['memo'] if c.get('memo') else '')))
+            elif c.get('type') == 'medicine':
+                L.append((c.get('time') or '', '💊 ' + (c.get('name') or '') + (': ' + c['memo'] if c.get('memo') else '')))
+    bk = {'morning': '아침 스킨케어', 'night': '저녁 스킨케어', 'etc': '스페셜 케어', 'shower': '샤워'}
+    for b in X.get('beauty') or []:
+        if isinstance(b, dict) and b.get('date') == k:
+            L.append((b.get('time') or '', '💅 ' + bk.get(b.get('slot'), b.get('slot') or '') + (': ' + ', '.join(b['steps']) if b.get('steps') else '')))
+    for arr in (Y.get('goals') or {}).values():
+        for g in arr or []:
+            if isinstance(g, dict) and g.get('done') and str(g.get('at') or '')[:10] == k:
+                L.append((_hm(g.get('at')), '🔫 ' + str(g.get('text') or '')))
+    for b in Y.get('bucket') or []:
+        if isinstance(b, dict) and b.get('done') and str(b.get('at') or '')[:10] == k:
+            L.append((_hm(b.get('at')), '🐰 ' + str(b.get('text') or '')))
+    emo = {'book': '📖', 'youtube': '▶️', 'movie': '🎬', 'drama': '📺', 'anime': '🌸', 'webtoon': '📱', 'game': '🎮', 'song': '🎵', 'show': '🎤'}
+    for b in X.get('library') or []:
+        if isinstance(b, dict) and b.get('date') == k and b.get('title'):
+            L.append((b.get('time') or '', emo.get(b.get('type'), '📚') + ' ' + b['title'] + (' %s회' % b['ep'] if b.get('ep') else '')))
+    L.sort(key=lambda x: x[0] or '99')
+    return {'date': k, 'lines': [(t or '✓') + ' ' + x for t, x in L]}
+
+
 def op_calendar_list(D, a, J):
     C = D.get(CAL, {})
     d0 = date_arg(a.get('from'), 'from') or today()
@@ -853,10 +1015,13 @@ OPS = {
     'cart.list': op_cart_list, 'cart.add': op_cart_add, 'cart.edit': op_cart_edit, 'cart.delete': op_cart_delete,
     'entrance.list': op_entrance_list, 'entrance.add': op_entrance_add, 'entrance.edit': op_entrance_edit, 'entrance.delete': op_entrance_delete,
     'calendar.list': op_calendar_list,
+    'diary.board': op_diary_board, 'me.get': op_me_get, 'library.list': op_library_list, 'myhome.log': op_myhome_log,
+    'trash.list': op_trash_list, 'trash.get': op_trash_get, 'receipt.get': op_receipt_get,
     'day.get': op_day_get, 'condition.add': op_condition_add, 'condition.edit': op_condition_edit, 'condition.delete': op_condition_delete,
     'diary.add': op_diary_add, 'diary.edit': op_diary_edit, 'diary.delete': op_diary_delete,
 }
-READ_ONLY = {'bridge.ping', 'todos.list', 'memos.list', 'cart.list', 'entrance.list', 'calendar.list', 'day.get'}
+READ_ONLY = {'bridge.ping', 'todos.list', 'memos.list', 'cart.list', 'entrance.list', 'calendar.list', 'day.get',
+             'diary.board', 'me.get', 'library.list', 'myhome.log', 'trash.list', 'trash.get', 'receipt.get'}
 
 
 # ---------------------------------------------------------------- 키

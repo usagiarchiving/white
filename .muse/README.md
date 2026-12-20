@@ -13,6 +13,7 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 
 | ver | 날짜 | 바뀐 것 |
 | --- | --- | --- |
+| 5 | 2026-12-21 | 읽기만: `diary.board` · `me.get` · `library.list` · `myhome.log` · `trash.list` · `trash.get` · `receipt.get` (시온이랑 있는 건 빼고) |
 | 4 | 2026-12-21 | `diary.edit/delete` · `condition.edit/delete` · `cart.edit` · `day.get` 항목마다 `id` · 결과에 `ver` · Muse 기록은 시온을 깨우지 않음 (시온은 다음에 하루 기록으로 읽음) |
 | 3 | 2026-12-20 | `changedSince` · `cursor` (할 일 · 장바구니 · 현관 메모) |
 | 2 | 2026-12-20 | `entrance.edit` · `entrance.delete` |
@@ -66,7 +67,7 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 ## 결과 (평문)
 
 ```json
-{ "v": 1, "ver": 4, "id": "명령 id", "at": "2026-12-21T09:00:03+09:00", "ok": true,
+{ "v": 1, "ver": 5, "id": "명령 id", "at": "2026-12-21T09:00:03+09:00", "ok": true,
   "results": [ { "op": "todos.list", "ok": true, "data": { … } } ] }
 { "v": 1, "id": "…", "ok": false, "error": "ops[1] todos.delete: 할 일 123 을(를) 찾지 못했어요" }
 ```
@@ -104,6 +105,21 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 | `diary.add` | `text` 필수 · `title` · `tags` · `date` · `time` | `item` (김민정 Diary 한 칸) |
 | `diary.edit` | `id` · `set` {text, title, tags, date, time} | `item` (사진 든 일기는 글 못 바꿈) |
 | `diary.delete` | `id` | `deleted` · 휴지통으로 (사진 파일은 그대로) |
+
+### 읽기만 (ver 5)
+
+| op | 넣는 것 | 돌려받는 것 |
+| --- | --- | --- |
+| `receipt.get` | `date` (기본 오늘) | 하루 결산 = 다이어리 '오늘의 영수증' 줄 `lines` ["HH:MM 글", …] 시각 순 (끝낸 할 일 · 퀘스트 · 마이홈 집안일 · 식사 · 약 · 뷰티 · 끝낸 목표 · 버킷 · Library). 자기 전에 읽기 좋음 |
+| `diary.board` | `month` (YYYY-MM, 기본 이번 달) | `mood` 이달의 한 줄 · `goals` 이달 목표 · `bucket` · `ddays` · `days` 날짜 칸 (memo · color · link · 사진은 `photo: true` 만) |
+| `me.get` | `from` · `to` (기본 최근 7일 · 최대 93일) | `hp` 하트 · `beauty` · `outfit` (글만 · `photo: true`) · 그 기간 `library` |
+| `library.list` | `type` · `changedSince` | Library 전체 (표지 주소 빼고) · `cursor` |
+| `myhome.log` | `from` · `to` (기본 최근 7일) | 마이홈 카드 기록 한 줄씩 {date, id, name, act, count, memo, items(빨래), meals(요리), time} |
+| `trash.list` | `changedSince` | 휴지통 {id, kind, title, del, left(남은 날)} · `cursor` (보기만 · 되살리기 · 완전 삭제는 사이트에서) |
+| `trash.get` | `id` | 그 항목 글 · 지운 줄 그대로 |
+
+- 시온이랑 있는 것은 Muse 에게 안 보임: 편지 · 메시지 · Status · 시온 기억 · 영수증 밑 시온 한 줄 · 같이 하기 · 휴지통의 메시지. 김민정 대사(혼잣말)도 뺌.
+- 일정은 아이폰 캘린더로 Muse 가 직접 (여기선 `calendar.list` 읽기만 그대로).
 
 ### 바뀐 것만 받기 (`changedSince`)
 

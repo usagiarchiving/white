@@ -83,7 +83,7 @@ class World:
         importlib.reload(vault)
         self.vault = vault
         assert vault.ROOT == R
-        paths = ['data/todos.json', 'diary/memos.json', 'myhome/myhome.json', 'diary/calendar.json', 'minjung/minjung.json']
+        paths = ['data/todos.json', 'diary/memos.json', 'myhome/myhome.json', 'diary/calendar.json', 'minjung/minjung.json', 'diary/diary.json']
         S = {'v': 2, 'owner': 'usagiarchiving', 'kinds': {'minjung': {'prefix': 'white-minjung-', 'cur': 1, 'repos': [{'n': 1, 'from': '0000-00'}]}},
              'paths': [{'from': x, 'kind': 'minjung', 'to': x} for x in paths]}
         self.write('data/stores.json', S, sealed=True)
@@ -408,7 +408,7 @@ def main():
     r = W.result(c)
     cid_ = r['results'][0]['data']['item']['id']
     J = json.load(open(W.journal))
-    ok(J['tell'] == [] and r['ver'] == 4 and r['results'][1]['data']['ver'] == 4, 'Muse 기록은 시온을 안 깨움 · 결과 · ping 에 ver')
+    ok(J['tell'] == [] and r['ver'] == int(open(os.path.join(W.root, '.muse', 'VERSION')).read().split()[0]) == r['results'][1]['data']['ver'] > 0, 'Muse 기록은 시온을 안 깨움 · 결과 · ping 에 ver')
     W.write('minjung/letters.json', {'status': {'talk': [
         {'id': 'h1', 'from': 'me', 'kind': 'act', 'src': 'record', 'rk': 'cond', 'cid': cid_, 'text': '🩺 기분'},
         {'id': 'h2', 'from': 'ai', 're': 'h1', 'text': '괜찮아?'}, {'id': 'h3', 'from': 'me', 'text': '다른 말'}]}}, sealed=True)
@@ -420,6 +420,47 @@ def main():
     ok([x['id'] for x in talk] == ['h3'] and not os.path.exists(flag), '지운 컨디션의 🐰 줄 + 시온 반응 뺌 · letter.yml 안 부름 ' + out.strip())
     sh(sys.executable, '-I', os.path.join(W.root, '.github', 'scripts', 'muse_bridge.py'), 'announce', W.journal, flag, env=W.env)
     ok([x['id'] for x in W.read('minjung/letters.json')['status']['talk']] == ['h3'], 'announce 다시 해도 같음')
+    # --- 읽기만: 다이어리 화면 · 김민정 · Library · 마이홈 카드 · 휴지통 · 하루 결산
+    import muse_bridge as B2
+    tdy = B2.today()
+    vw = lambda rel, obj: (setattr(W.vault, '_S', [None]) or W.vault.write_json(os.path.join(W.root, rel), obj))
+    vw('diary/diary.json', {'days': {tdy: {'memo': '칸 메모', 'photo': 'diary/photos/a.jpg', 'color': 'pink'}, '2020-01-01': {'memo': '옛'}},
+                            'mood': {tdy[:7]: '이달의 한 줄'}, 'goals': {tdy[:7]: [{'id': 'g1', 'text': '운동 10번', 'done': True, 'at': tdy + 'T10:00:00+09:00'}]},
+                            'bucket': [{'id': 'b1', 'text': '오로라', 'done': False}], 'ddays': [{'id': 'd1', 'title': '생일', 'date': '2027-03-01'}]})
+    M = W.read('minjung/minjung.json')
+    M.update(hp=[{'id': 'hp1', 'date': tdy, 'time': '09:00', 'v': 3}], beauty=[{'id': 'bt1', 'date': tdy, 'time': '23:00', 'slot': 'night', 'steps': ['토너']}],
+             outfit=[{'id': 'of1', 'date': tdy, 'time': '10:00', 'img': 'minjung/images/outfit/x.jpg', 'memo': '니트'}],
+             library=[{'id': 'lb1', 'type': 'book', 'title': '책', 'cover': 'https://img/x.jpg', 'status': 'now', 'date': tdy, 'time': '21:00'}],
+             lines=[{'id': 'ln1', 'date': tdy, 'text': '혼잣말'}], quests=[{'id': 'q1', 'kind': 'daily', 'title': '이부자리'}], quest_log={tdy: {'q1': '08:10'}})
+    vw('minjung/minjung.json', M)
+    H = W.read('myhome/myhome.json')
+    H.update(objects={'sink': {'name': '싱크대', 'act': '설거지', 'emoji': '🫧'}}, log={'sink': {tdy: {'count': 2, 'done': True, 'memo': '다 함', 'at': tdy + 'T21:40:00+09:00'}}})
+    vw('myhome/myhome.json', H)
+    T = W.read('data/trash.json')
+    T['items'].append({'id': 'tmsg', 'kind': '메시지', 'title': '시온', 'text': '비밀 대화', 'path': 'minjung/letters.json', 'key': 'chat', 'item': {}})
+    W.write('data/trash.json', T, sealed=True)
+    c, e = W.cmd([{'op': 'diary.board'}, {'op': 'me.get'}, {'op': 'library.list'}, {'op': 'myhome.log'}, {'op': 'trash.list'}, {'op': 'receipt.get'}], sender=W.tester)
+    W.run([e])
+    r = W.result(c, key=W.tester)
+    ok(r and r['ok'], '읽기 명령 6개 (시험 키로도 됨) ' + str((r or {}).get('error', '')))
+    bd, me, lib, mh, tr, rc = [x['data'] for x in r['results']]
+    ok(bd['mood'] == '이달의 한 줄' and bd['goals'][0]['text'] == '운동 10번' and list(bd['days']) == [tdy] and bd['days'][tdy] == {'memo': '칸 메모', 'color': 'pink', 'photo': True}, '다이어리 화면 (사진은 있음 표시만)')
+    ok(me['hp'][0]['v'] == 3 and me['outfit'][0] == {'id': 'of1', 'date': tdy, 'time': '10:00', 'memo': '니트', 'photo': True} and 'lines' not in me and 'cover' not in me['library'][0], '김민정 (대사 · 퀘스트 · 표지 빼고 · 옷은 글만)')
+    ok(lib['items'][0]['title'] == '책' and lib['cursor'], 'Library 목록 + cursor')
+    ok(mh['items'] == [{'date': tdy, 'id': 'sink', 'name': '싱크대', 'act': '설거지', 'count': 2, 'memo': '다 함', 'time': '21:40'}], '마이홈 카드 기록')
+    ok(all(x['kind'] != '메시지' for x in tr['items']) and all('text' not in x for x in tr['items']) and tr['items'], '휴지통 목록 (시온 메시지 빼고 · 글은 안 줌)')
+    ok(any('이부자리' in l for l in rc['lines']) and any('설거지 ×2' in l for l in rc['lines']) and any('운동 10번' in l for l in rc['lines'])
+       and any('책' in l for l in rc['lines']) and rc['lines'] == sorted(rc['lines'], key=lambda l: l[:5] if l[0].isdigit() else '99'), '하루 결산 줄 (시각 순)')
+    tid = [x for x in tr['items'] if x['kind'] == '메모'][0]['id']
+    c, e = W.cmd([{'op': 'trash.get', 'id': tid}, {'op': 'trash.get', 'id': 'tmsg'}], sender=W.tester)
+    W.run([e])
+    ok('찾지 못했' in W.result(c, key=W.tester)['error'], '휴지통 시온 메시지는 하나씩 읽기도 안 됨')
+    c, e = W.cmd([{'op': 'trash.get', 'id': tid}])
+    W.run([e])
+    ok(W.result(c)['results'][0]['data']['item']['kind'] == '메모', '휴지통 하나 읽기')
+    c, e = W.cmd([{'op': 'myhome.log', 'from': '2026-01-01', 'to': '2026-12-31'}])
+    W.run([e])
+    ok('93일' in W.result(c)['error'], '기간 제한')
     c, e = W.cmd([{'op': 'condition.add', 'type': 'mood', 'mood': 'happyyy'}])
     W.run([e])
     ok('mood' in W.result(c)['error'], '없는 기분 거부')
