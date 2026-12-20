@@ -59,6 +59,7 @@ class World:
         open(os.path.join(R, '.muse', 'bot.pub.pem'), 'w').write(MC.public_pem(self.bot))
         open(os.path.join(R, '.muse', 'muse.pub.pem'), 'w').write(MC.public_pem(self.muse))
         open(os.path.join(R, '.muse', 'test-claude.pub.pem'), 'w').write(MC.public_pem(self.tester))
+        shutil.copy(os.path.join(SRC, '..', '..', '.muse', 'VERSION'), os.path.join(R, '.muse', 'VERSION'))
         self.env['MUSE_BRIDGE_KEY'] = MC.private_pem(self.bot)
         # 데이터 저장소 (가짜 원격 + _data 에 받아 둔 것)
         self.remote = os.path.join(self.t, 'remote', 'white-minjung-1.git')
@@ -401,6 +402,24 @@ def main():
     c, e = W.cmd([{'op': 'day.get', 'date': '2026-12-01'}], sender=W.tester)
     W.run([e])
     ok(W.result(c, key=W.tester)['ok'], '시험 키 day.get 됨')
+    # --- 시온: Muse 기록은 깨우지 않음 · 지운 컨디션의 🐰 줄은 뺌 · ver
+    c, e = W.cmd([{'op': 'condition.add', 'type': 'mood', 'mood': 'okay', 'memo': '시온 시험'}, {'op': 'bridge.ping'}])
+    W.run([e])
+    r = W.result(c)
+    cid_ = r['results'][0]['data']['item']['id']
+    J = json.load(open(W.journal))
+    ok(J['tell'] == [] and r['ver'] == 4 and r['results'][1]['data']['ver'] == 4, 'Muse 기록은 시온을 안 깨움 · 결과 · ping 에 ver')
+    W.write('minjung/letters.json', {'status': {'talk': [
+        {'id': 'h1', 'from': 'me', 'kind': 'act', 'src': 'record', 'rk': 'cond', 'cid': cid_, 'text': '🩺 기분'},
+        {'id': 'h2', 'from': 'ai', 're': 'h1', 'text': '괜찮아?'}, {'id': 'h3', 'from': 'me', 'text': '다른 말'}]}}, sealed=True)
+    c, e = W.cmd([{'op': 'condition.delete', 'id': cid_}])
+    W.run([e])
+    flag = os.path.join(W.t, 'told')
+    out = sh(sys.executable, '-I', os.path.join(W.root, '.github', 'scripts', 'muse_bridge.py'), 'announce', W.journal, flag, env=W.env).stdout
+    talk = W.read('minjung/letters.json')['status']['talk']
+    ok([x['id'] for x in talk] == ['h3'] and not os.path.exists(flag), '지운 컨디션의 🐰 줄 + 시온 반응 뺌 · letter.yml 안 부름 ' + out.strip())
+    sh(sys.executable, '-I', os.path.join(W.root, '.github', 'scripts', 'muse_bridge.py'), 'announce', W.journal, flag, env=W.env)
+    ok([x['id'] for x in W.read('minjung/letters.json')['status']['talk']] == ['h3'], 'announce 다시 해도 같음')
     c, e = W.cmd([{'op': 'condition.add', 'type': 'mood', 'mood': 'happyyy'}])
     W.run([e])
     ok('mood' in W.result(c)['error'], '없는 기분 거부')

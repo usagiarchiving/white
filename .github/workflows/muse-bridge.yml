@@ -18,6 +18,7 @@ on:
 
 permissions:
   contents: write
+  actions: write   # 새 기록을 시온한테 알릴 때 letter.yml status 부르기
 
 concurrency:
   group: muse-bridge
@@ -32,6 +33,7 @@ jobs:
       DATA_TOKEN: ${{ secrets.DATA_TOKEN }}
       MUSE_BRIDGE_KEY: ${{ secrets.MUSE_BRIDGE_KEY }}
       MUSE_CMD: ${{ inputs.cmd }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -63,16 +65,27 @@ jobs:
             done
           fi
           # 2) white 쪽 (휴지통 · 쓴 id · 결과 · 받은 명령 지우기) — 밀리면 최신 위에 white 쪽만 다시
+          pushed=0
           for i in 1 2 3 4 5; do
             python .github/scripts/vault.py assert-sealed data/trash.json data/muse/used.json data/muse/sync.json data/todo-restore.json
             for f in .muse data/muse data/trash.json data/todo-restore.json; do
               if [ -e "$f" ] || git ls-files --error-unmatch "$f" > /dev/null 2>&1; then git add -A -- "$f"; fi
             done
-            git diff --cached --quiet && exit 0
+            if git diff --cached --quiet; then pushed=1; break; fi
             git commit -q -m "$msg"
-            git push -q origin HEAD:main && exit 0
+            if git push -q origin HEAD:main; then pushed=1; break; fi
             sleep $((i * 3))
             git fetch -q origin main && git reset -q --hard FETCH_HEAD
             python .github/scripts/muse_bridge.py replay "$J"
+          done
+          [ $pushed = 1 ] || exit 1
+          # 3) 시온한테 알리기 (사이트에서 새 기록을 남길 때와 같게: Status 대화 🐰 줄 → letter.yml status 한 번)
+          F="$RUNNER_TEMP/told"; rm -f "$F"
+          for i in 1 2 3 4 5; do
+            python .github/scripts/muse_bridge.py announce "$J" "$F"
+            dp=0; python .github/scripts/vault.py data-push 'Status 기록 (Muse)' || dp=$?
+            [ $dp = 1 ] && { sleep $((i * 3)); continue; }
+            if [ -f "$F" ]; then gh workflow run letter.yml --ref main -f mode=status -f date= || echo 'letter.yml 부르기 실패'; fi
+            exit 0
           done
           exit 1

@@ -31,6 +31,7 @@ DAY_START_H = 4                      # 하루 시작 = 새벽 4시 (letter.py �
 MAX_TTL = 24 * 3600                  # 명령 유효 시간 최대 하루
 OUT_KEEP = 72 * 3600                 # 결과 파일은 사흘 뒤 저절로 지움
 MUSE_PUB = '.muse/muse.pub.pem'
+VERSION = '.muse/VERSION'             # 명령 · 형식이 바뀔 때마다 올림 (README 맨 위 바뀐 것)
 BOT_PUB = '.muse/bot.pub.pem'
 IN_DIR = '.muse/in'
 OUT_DIR = '.muse/out'
@@ -40,6 +41,8 @@ SYNC_KEEP = 2                         # 목록마다 커서 몇 개까지 기억
 TRASH = 'data/trash.json'             # 공통 휴지통 (bang trash.js 형식)
 TODO_BACK = 'data/todo-restore.json'  # 휴지통에서 되살린 할 일이 잠깐 머무는 곳 (todos.json 은 맨 위가 배열이라 trash.js 가 직접 못 넣음)
 
+LETTERS = 'minjung/letters.json'      # 시온 Status 대화 (status.talk) — 🐰 기록 줄
+SION = 'minjung/sion.json'            # 시온 설정 (ai.rec_<키> = Record 바로 알림 단계)
 TODOS = 'data/todos.json'
 MEMOS = 'diary/memos.json'
 MYHOME = 'myhome/myhome.json'
@@ -225,6 +228,60 @@ def trash_put(J, kind, title, text, path, key, item):
                        'kind': kind, 'title': cut(title, 80), 'text': cut(text, 4000), 'path': path, 'key': key, 'item': copy.deepcopy(item), 'from': 'muse'})
 
 
+# ---------------------------------------------------------------- 시온한테 알리기 (사이트 ghdb.js sionRecord 와 같은 규칙)
+# 사이트에서 새 기록을 남기면: 시온 설정 Record 단계가 '바로(now)'이고 기록 날짜가 오늘이면
+#   Status 대화(letters.json status.talk)에 🐰 줄 { from:'me', kind:'act', src:'record', rk, text, cid } + letter.yml status 실행.
+#   식사는 늦게 몰아서 적은 끼니면 안 알림 (ghdb.js sionMealLate). 고치기는 안 알림. 컨디션을 지우면 그 🐰 줄 + 시온 반응도 지움.
+# 여기선 기록을 먼저 올리고(1단계), 🐰 줄은 따로 올림(announce) → letter.yml status 는 실행마다 한 번.
+# 2026-12-21 토끼: AI 토큰을 아끼려고 Muse 기록은 시온을 깨우지 않음 (🐰 줄 · letter.yml 없음).
+#   시온은 다음에 돌 때 하루 기록(letter.py day_context)으로 그대로 읽음. 다시 켜려면 True.
+MUSE_TELL = False
+REC_NOW = ('cond', 'line', 'sess', 'chore', 'cook')
+MEAL_WIN = {'breakfast': (4, 12), 'lunch': (10, 16), 'dinner': (16, 24), 'night': (20, 28)}
+
+
+def rec_level(D, rk):
+    try:
+        v = ((D.get(SION, {}) or {}).get('ai') or {}).get('rec_' + rk)
+    except Exception:
+        v = None
+    return v if v in ('now', 'mem', 'know', 'off') else ('now' if rk in REC_NOW else 'mem')
+
+
+def meal_late(slot, date, tm):
+    t = now()
+    if date and date != t.strftime('%Y-%m-%d'):
+        return True
+    h = t.hour + t.minute / 60
+    w = MEAL_WIN.get(slot)
+    if w:
+        hh = h + 24 if h < 4 and w[1] > 24 else h
+        if hh < w[0] or hh >= w[1]:
+            return True
+    m = re.match(r'^(\d{1,2}):(\d{2})', tm or '')
+    return bool(m and h - (int(m.group(1)) + int(m.group(2)) / 60) > 1.5)
+
+
+def tell(D, J, rk, text, date, cid=None, meal=None):
+    if not MUSE_TELL:
+        return
+    text = re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', str(text or ''))).strip()
+    if not text:
+        return
+    t = now()
+    if date and date not in (t.strftime('%Y-%m-%d'), today(t)):   # 오늘 기록만 (새벽 4시 전엔 어제 날짜도 오늘로)
+        return
+    if meal and meal_late(meal[0], t.strftime('%Y-%m-%d') if date == today(t) else date, meal[1]):
+        return
+    if rec_level(D, rk) != 'now':
+        return
+    row = {'id': 'h' + _b36(int(time.time() * 1000)) + _b36(secrets.randbelow(36 ** 3)), 'from': 'me', 'kind': 'act', 'src': 'record', 'rk': rk,
+           'text': text[:200] + '…' if len(text) > 200 else text, 'at': stamp(t), 'via': 'muse'}
+    if cid:
+        row['cid'] = cid
+    J['tell'].append(row)
+
+
 # ---------------------------------------------------------------- 바뀐 것만 (changedSince)
 # 사이트는 고칠 때 시각을 안 남기는 곳이 있고(할 일 내용 · 장바구니 지우기 …) 지울 때 휴지통을 안 거치는 곳도 있어서,
 # 시각 대신 '지난번에 돌려준 목록의 지문'과 비교함. 목록을 읽을 때마다 cursor(ISO 시각)를 돌려주고 그때 목록을 기억해 둠.
@@ -269,8 +326,16 @@ def listing(J, name, rows, a, full_out, window=None):
 
 
 # ---------------------------------------------------------------- 명령들
+def ver():
+    try:
+        with open(p(VERSION)) as f:
+            return int(f.read().split()[0])
+    except (OSError, ValueError, IndexError):
+        return 0
+
+
 def op_ping(D, a, J):
-    return {'at': stamp(), 'today': today()}
+    return {'at': stamp(), 'today': today(), 'ver': ver()}
 
 
 def todo_out(t):
@@ -333,6 +398,7 @@ def op_todos_add(D, a, J):
         t['parent'] = a['parent']
     L.append(t)
     D.touch(TODOS)
+    tell(D, J, 'todo', '📝 할 일 추가: ' + t['content'], t.get('date'))
     return {'item': todo_out(t)}
 
 
@@ -364,6 +430,8 @@ def op_todos_complete(D, a, J):
         if isinstance(x, dict):
             x['done'] = on
     D.touch(TODOS)
+    if on:
+        tell(D, J, 'todo', '☑️ 할 일 끝: ' + str(t.get('content') or ''), t['doneDate'])
     return {'item': todo_out(t)}
 
 
@@ -424,6 +492,7 @@ def op_memos_add(D, a, J):
         del m['tab']
     M['items'].insert(0, m)
     D.touch(MEMOS)
+    tell(D, J, 'memo', '🗒️ 메모 ' + ('[' + m['title'] + '] ' if m.get('title') else '') + text_of_html(m['html'])[:200], m['date'])
     return {'item': memo_out(m)}
 
 
@@ -645,8 +714,25 @@ def op_condition_add(D, a, J):
     t = now()
     c = {'id': nid('cd'), 'type': typ, 'date': date_arg(a.get('date')) or today(t), 'time': time_arg(a.get('time')) or hm(t), 'at': stamp(t), 'from': 'muse'}
     _cond_fields(X, c, {k: v for k, v in a.items() if k in COND_FIELDS[typ] | {'memo'}})
-    X.setdefault('condition', []).append(c)
+    L = X.setdefault('condition', [])
+    # 마이홈 요리에서 이미 들어온 같은 끼니가 있으면 새로 만들지 않고 그 기록을 고침 (사이트 minjung.js 와 같게 · 시온한테도 한 번만)
+    twin = next((x for x in L if isinstance(x, dict) and typ == 'meal' and x.get('type') == 'meal' and x.get('from') == 'myhome-cook'
+                 and x.get('date') == c['date'] and x.get('slot') == c.get('slot')), None) if typ == 'meal' else None
+    if twin:
+        c['id'], c['from'] = twin['id'], twin['from']
+        if not c.get('memo') and twin.get('memo'):
+            c['memo'] = twin['memo']
+        L[L.index(twin)] = c
+    else:
+        L.append(c)
     D.touch(MJ)
+    if not twin:
+        if typ == 'meal':
+            tell(D, J, 'cond', '🍽️ ' + {'breakfast': '아침', 'lunch': '점심', 'dinner': '저녁', 'snack': '간식', 'night': '야식'}.get(c['slot'], '식사')
+                 + (' ' + c['memo'][:80] if c.get('memo') else ''), c['date'], c['id'], meal=(c['slot'], c['time']))
+        else:
+            tell(D, J, 'cond', '🩺 ' + {'mood': '기분', 'symptom': '증상', 'medicine': '약'}[typ] + ' '
+                 + ' / '.join(x for x in [c.get('mood'), ', '.join(c.get('tags') or []), c.get('name'), c.get('memo')] if x), c['date'], c['id'])
     return {'item': c}
 
 
@@ -679,6 +765,7 @@ def op_condition_delete(D, a, J):
     c = find(X.get('condition') or [], a.get('id'), '컨디션 기록')
     _not_cook(c)
     X['condition'] = [y for y in X['condition'] if y is not c]
+    J['untell'].append(c.get('id'))
     label = {'meal': '식사', 'medicine': '약', 'symptom': '증상', 'mood': '기분'}.get(c.get('type'), '컨디션')
     trash_put(J, '컨디션', ' '.join(filter(None, [label, c.get('date'), c.get('time')])),
               c.get('memo') or c.get('name') or ' '.join(c.get('tags') or []) or c.get('mood') or '', MJ, 'condition', c)
@@ -693,6 +780,7 @@ def op_diary_add(D, a, J):
          'title': s(a.get('title'), 'title', 200) or '', 'body': s(a.get('text'), 'text', 5000, True), 'tags': str_list(a.get('tags'), 'tags') or [], 'at': stamp(t), 'from': 'muse'}
     X.setdefault('diary', []).append(d)
     D.touch(MJ)
+    tell(D, J, 'diary', '📖 일기 ' + ('[' + d['title'] + '] ' if d['title'] else '') + d['body'][:300], d['date'], d['id'])
     return {'item': d}
 
 
@@ -819,7 +907,7 @@ def parse_exp(v):
 
 # ---------------------------------------------------------------- 실행
 def new_journal():
-    return {'trash': [], 'used': {}, 'out': {}, 'drop_in': [], 'clear': [], 'restore_clear': False, 'sync': {}}
+    return {'trash': [], 'used': {}, 'out': {}, 'drop_in': [], 'clear': [], 'restore_clear': False, 'sync': {}, 'tell': [], 'untell': []}
 
 
 def handle(env, D, J, keys, bot, used_now, t0):
@@ -832,7 +920,7 @@ def handle(env, D, J, keys, bot, used_now, t0):
         cmd = MC.open_json(env, 'cmd', bot, spub)
     except (MC.EnvelopeError, ValueError):
         return None, None
-    res = {'v': 1, 'at': stamp(), 'ok': False}
+    res = {'v': 1, 'ver': ver(), 'at': stamp(), 'ok': False}
     cid = cmd.get('id') if isinstance(cmd, dict) else None
     if not isinstance(cid, str) or not ID_RE.match(cid):
         return None, None   # id 없으면 결과 파일 이름도 못 정함
@@ -851,7 +939,7 @@ def handle(env, D, J, keys, bot, used_now, t0):
         if not isinstance(ops, list) or not 1 <= len(ops) <= 50:
             raise OpError('ops 는 1~50개 목록')
         D.begin()
-        tr0, cl0, sy0 = len(J['trash']), len(J['clear']), copy.deepcopy(J['sync'])
+        tr0, cl0, sy0, te0, un0 = len(J['trash']), len(J['clear']), copy.deepcopy(J['sync']), len(J['tell']), len(J['untell'])
         J['_fp'], J['_test'] = frm, test
         out = []
         try:
@@ -870,6 +958,8 @@ def handle(env, D, J, keys, bot, used_now, t0):
             del J['trash'][tr0:]
             del J['clear'][cl0:]
             J['sync'] = sy0
+            del J['tell'][te0:]
+            del J['untell'][un0:]
             raise
         D.commit()
         res['ok'] = True
@@ -1018,6 +1108,42 @@ def cmd_replay(jpath):
     return 0
 
 
+def cmd_announce(jpath, flag):
+    """3단계: 시온 Status 대화에 🐰 줄 넣기 · 지운 컨디션의 줄과 시온 반응 빼기 (몇 번 다시 해도 같은 결과)
+    넣은 줄이 있으면 flag 파일을 만들어 둠 → 워크플로가 letter.yml status 를 한 번 부름"""
+    with open(jpath) as f:
+        J = json.load(f)
+    tells, untell = J.get('tell') or [], [c for c in J.get('untell') or [] if c]
+    if not tells and not untell:
+        print('알릴 것 없음')
+        return 0
+    try:
+        L = vault.read_json(p(LETTERS))
+    except FileNotFoundError:
+        L = {}
+    L = L if isinstance(L, dict) else {}
+    st = L.setdefault('status', {})
+    talk = [r for r in st.get('talk') or []]
+    n0 = len(talk)
+    if untell:
+        gone = {r.get('id') for r in talk if isinstance(r, dict) and ((r.get('src') == 'record' and r.get('cid') in untell)
+                or (r.get('src') == 'myhome' and isinstance(r.get('ref'), dict) and r['ref'].get('o') == 'cook'
+                    and any(c == 'cd_cook_%s_%s' % (r['ref'].get('d'), r['ref'].get('s')) for c in untell)))}
+        talk = [r for r in talk if not (isinstance(r, dict) and (r.get('id') in gone or r.get('re') in gone))]
+    have = {r.get('id') for r in talk if isinstance(r, dict)}
+    new = [r for r in tells if r['id'] not in have]
+    talk = (talk + new)[-3000:]
+    if len(talk) == n0 and not new:
+        print('알릴 것 없음 (이미 반영)')
+        return 0
+    st['talk'] = talk
+    vault.write_json(p(LETTERS), L)
+    if new:
+        open(flag, 'w').write('1')
+    print(f'시온한테 알림 {len(new)}줄 · 뺀 줄 {n0 + len(new) - len(talk)}')
+    return 0
+
+
 def cmd_keygen():
     """새 봇 키쌍. 공개키는 .muse/bot.pub.pem 에 쓰고, 비밀키 PEM 은 표준 출력으로만 (워크플로가 그대로 gh secret set 에 넘김)"""
     from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
@@ -1052,6 +1178,8 @@ if __name__ == '__main__':
     try:
         if a[:1] == ['run'] and len(a) == 3:
             sys.exit(cmd_run(a[1], a[2]))
+        elif a[:1] == ['announce'] and len(a) == 3:
+            sys.exit(cmd_announce(a[1], a[2]))
         elif a[:1] == ['replay'] and len(a) == 2:
             sys.exit(cmd_replay(a[1]))
         elif a == ['keygen']:

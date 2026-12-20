@@ -7,6 +7,17 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 - Muse 쪽 참고 도우미: `.muse/client.py` (만들기 · 결과 열기)
 - 시험: `python .github/tests/test_muse_bridge.py` (가짜 저장소 · 시험 키만 씀)
 
+## 버전 (`.muse/VERSION` · 결과마다 `"ver"` · `bridge.ping` 에도)
+
+결과의 `ver` 가 Muse 가 아는 숫자보다 크면 이 표만 다시 읽으면 돼.
+
+| ver | 날짜 | 바뀐 것 |
+| --- | --- | --- |
+| 4 | 2026-12-21 | `diary.edit/delete` · `condition.edit/delete` · `cart.edit` · `day.get` 항목마다 `id` · 결과에 `ver` · Muse 기록은 시온을 깨우지 않음 (시온은 다음에 하루 기록으로 읽음) |
+| 3 | 2026-12-20 | `changedSince` · `cursor` (할 일 · 장바구니 · 현관 메모) |
+| 2 | 2026-12-20 | `entrance.edit` · `entrance.delete` |
+| 1 | 2026-12-20 | 처음 |
+
 ## 흐름
 
 1. Muse 가 명령 JSON 을 만들어 **봇 공개키 + Muse 비밀키**로 잠근 봉투를 만든다.
@@ -55,7 +66,7 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 ## 결과 (평문)
 
 ```json
-{ "v": 1, "id": "명령 id", "at": "2026-12-21T09:00:03+09:00", "ok": true,
+{ "v": 1, "ver": 4, "id": "명령 id", "at": "2026-12-21T09:00:03+09:00", "ok": true,
   "results": [ { "op": "todos.list", "ok": true, "data": { … } } ] }
 { "v": 1, "id": "…", "ok": false, "error": "ops[1] todos.delete: 할 일 123 을(를) 찾지 못했어요" }
 ```
@@ -66,7 +77,7 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 
 | op | 넣는 것 | 돌려받는 것 |
 | --- | --- | --- |
-| `bridge.ping` | | `at` · `today` |
+| `bridge.ping` | | `at` · `today` · `ver` |
 | `bridge.clear` | `rids` [결과 rid] | 그 결과 파일 지움 |
 | `todos.list` | `all` (true 면 전부) · `since` 날짜 (기본 14일 전) · `changedSince` | `items` (안 끝난 것 전부 + since 뒤에 끝난 것) · `total` · `today` · `cursor` |
 | `todos.add` | `content` 필수 · `category` · `quad` 0~4 · `date` (기본 오늘) · `subtasks` [{content, done}] · `repeat` · `repeatDays` · `parent` | `item` (id = 숫자) |
@@ -114,6 +125,12 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 - 할 일 `category` = gray 기본 · red 공부 · yellow 일상 · green 기록 · mint 자기돌봄 · blue 운동 · navy 작업 · purple 학업 · pink 취미
 - Muse 가 넣은 기록에는 `"from": "muse"` 가 붙음 (할 일 빼고).
 - 기록 형식은 `diary/README.md` · `myhome/README.md` · `minjung/README.md`.
+
+## 시온도 읽음
+
+Muse 로 넣은 할 일 · 메모 · 일기 · 컨디션은 날짜 · 시각이 있어서, 시온이 다음에 돌 때(답장 · 선톡 · 편지) 하루 기록으로 그대로 읽어. 사이트 기록과 똑같이 봐.
+AI 토큰을 아끼려고 Muse 기록은 시온을 바로 깨우지는 않아 (Status 🐰 줄 · 바로 반응 없음). 장바구니 · 현관 메모는 사이트 기록처럼 하루 기록엔 안 들어가 (장바구니는 기록 제안에만).
+Muse 로 컨디션을 지우면 그 기록의 Status 🐰 줄과 시온 반응도 같이 지워져 (사이트와 같게).
 
 ## 지우기 = 휴지통
 
