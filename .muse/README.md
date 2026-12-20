@@ -82,6 +82,8 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 | `cart.delete` | `id` | 휴지통으로 |
 | `entrance.list` | | `items` (현관 메모 `notes`) |
 | `entrance.add` | `body` 필수 · `title` · `date` | `item` |
+| `entrance.edit` | `id` · `set` {body, title, date} (title 을 빈 글자로 주면 지움) | `item` |
+| `entrance.delete` | `id` | 휴지통으로 |
 | `calendar.list` | `from` · `to` (기본 오늘부터 7일 · 최대 120일) | `events` (읽기만 · 쓰기는 아이폰 캘린더) |
 | `day.get` | `date` (기본 오늘) | 그날 `condition` · `diary` |
 | `condition.add` | `type` meal(`slot`) · medicine(`meds` [] · `other`) · symptom(`tags` [] · `level` 1~5) · mood(`mood` 키) · `memo` · `date` · `time` | `item` |
@@ -93,7 +95,7 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 
 ## 지우기 = 휴지통
 
-지운 것은 사이트 공통 휴지통(`data/trash.json`, bang `trash.js` 형식)에 30일 있다가 사라짐. 사이트 휴지통에서 되살리기 · 완전히 지우기.
+지운 것(할 일 · 메모 · 장바구니 · 현관 메모)은 사이트 공통 휴지통(`data/trash.json`, bang `trash.js` 형식)에 30일 있다가 사라짐. 사이트 휴지통에서 되살리기 · 완전히 지우기.
 할 일은 `data/todos.json` 이 맨 위부터 배열이라 휴지통이 직접 못 넣어서, 되살리면 `data/todo-restore.json` 에 들어갔다가 봇이 바로 할 일로 돌려놓음 (그 파일이 바뀌면 muse-bridge 가 돎). 완전 삭제는 사이트 휴지통에서만.
 
 ## 준비 · 키 바꾸기

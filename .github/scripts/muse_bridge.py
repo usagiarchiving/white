@@ -461,6 +461,40 @@ def op_entrance_add(D, a, J):
     return {'item': x}
 
 
+def op_entrance_edit(D, a, J):
+    H = myhome(D)
+    x = find(H.get('notes') or [], a.get('id'), '현관 메모')
+    sets = a.get('set')
+    if not isinstance(sets, dict) or not sets:
+        raise OpError('set 에 바꿀 칸을 넣어 주세요')
+    bad = set(sets) - {'body', 'title', 'date'}
+    if bad:
+        raise OpError('바꿀 수 없는 칸: ' + ', '.join(sorted(bad)))
+    if 'body' in sets:
+        x['body'] = s(sets['body'], 'body', 2000, True)
+    if 'title' in sets:
+        v = s(sets['title'], 'title', 100)
+        if v:
+            x['title'] = v
+        else:
+            x.pop('title', None)
+    if 'date' in sets:
+        x['date'] = date_arg(sets['date']) or today()
+    x['at'] = stamp()
+    D.touch(MYHOME)
+    return {'item': x}
+
+
+def op_entrance_delete(D, a, J):
+    H = myhome(D)
+    x = find(H.get('notes') or [], a.get('id'), '현관 메모')
+    H['notes'] = [y for y in H['notes'] if y is not x]
+    # 사이트(myhome.js mhTrash)와 같은 모양 · 사이트 휴지통에서 되살리면 notes 로 돌아감
+    trash_put(J, '메모', x.get('title') or x.get('date') or '메모', x.get('body') or '', MYHOME, 'notes', x)
+    D.touch(MYHOME)
+    return {'deleted': [x.get('id')]}
+
+
 def op_calendar_list(D, a, J):
     C = D.get(CAL, {})
     d0 = date_arg(a.get('from'), 'from') or today()
@@ -552,7 +586,7 @@ OPS = {
     'todos.list': op_todos_list, 'todos.add': op_todos_add, 'todos.edit': op_todos_edit, 'todos.complete': op_todos_complete, 'todos.delete': op_todos_delete,
     'memos.list': op_memos_list, 'memos.add': op_memos_add, 'memos.edit': op_memos_edit, 'memos.delete': op_memos_delete,
     'cart.list': op_cart_list, 'cart.add': op_cart_add, 'cart.delete': op_cart_delete,
-    'entrance.list': op_entrance_list, 'entrance.add': op_entrance_add,
+    'entrance.list': op_entrance_list, 'entrance.add': op_entrance_add, 'entrance.edit': op_entrance_edit, 'entrance.delete': op_entrance_delete,
     'calendar.list': op_calendar_list,
     'day.get': op_day_get, 'condition.add': op_condition_add, 'diary.add': op_diary_add,
 }
