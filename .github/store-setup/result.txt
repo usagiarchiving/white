@@ -9,13 +9,54 @@ white-caveduck-1: 이미 있음 (public)
 white-img-1: 이미 있음 (public)
 == 백업 (white → white-archive)
 이미 있음: 릴리스 white-full-2026-12-20 · white.bundle 1572MB
-== 새 백업 white-full-2026-12-20-2115
-올림: 릴리스 white-full-2026-12-20-2115 · white.bundle 1574MB (받은 크기 같음) · 브랜치 47개 · 태그 0개 · main fd0876c
-== 백업 되살려 보기 white-full-2026-12-20-2115
-white-full-2026-12-20-2115: 1574MB · 되살림 됨 · 연결 검사 통과 · 브랜치 47개 · 커밋 6039개 (main 4786개)
-  지금 white 와 같은 브랜치 47/47 · main fd0876c
-== 브랜치 지우기 (main 빼고 · 백업 white-full-2026-12-20-2115 에 있는 것만)
-브랜치 지움 46개
+== 봇 최근 실행 (UTC)
+letter.yml: 12:00 workflow_dispatch success ac94755 | 11:30 workflow_dispatch success 0bc0dcc | 11:05 workflow_dispatch success 20585ba | 11:04 workflow_dispatch success cde4b9a | 11:04 workflow_dispatch success 6607656 | 11:00 workflow_dispatch success 3ec3764
+calendar.yml: 08:20 schedule success c15ee5d | 02:16 schedule success 6158ff5 | 23:24 schedule success 57fb2ba | 20:29 schedule success b120251 | 17:34 schedule success a5a32d9 | 13:05 schedule success d34c199
+insta.yml: 11:01 workflow_dispatch success 3ec3764 | 08:31 workflow_dispatch success c15ee5d | 08:01 workflow_dispatch success 75b4c64 | 04:31 workflow_dispatch success e0cc3b0 | 04:02 workflow_dispatch success f10bc3c | 03:31 workflow_dispatch success 1ebe9c9
+x.yml: 21:32 workflow_dispatch success 89ddd3a | 21:30 workflow_dispatch success baac5da | 01:04 workflow_dispatch success 482bc83 | 00:38 workflow_dispatch success 1f9831b | 00:36 workflow_dispatch success 00d8430
+reply.yml: 11:05 workflow_dispatch success 20585ba | 11:05 workflow_dispatch cancelled 1e6ed96 | 11:04 workflow_dispatch cancelled cde4b9a | 11:04 workflow_dispatch cancelled 6607656 | 11:04 workflow_dispatch cancelled 3ec3764 | 11:04 workflow_dispatch cancelled 3ec3764
+== 길 상태
+길: data/ai/usage.json → hasion/usage.json (켜짐)
+길: data/ai/usage/ → hasion/usage/ (켜짐)
+길: minjung/minjung.json → minjung/minjung/minjung.json (켜짐)
+길: minjung/insta.json → minjung/minjung/insta.json (켜짐)
+길: minjung/sion.json → minjung/minjung/sion.json (켜짐)
+길: minjung/push.json → minjung/minjung/push.json (켜짐)
+길: diary/calendar.json → minjung/diary/calendar.json (켜짐)
+길: diary/memos.json → minjung/diary/memos.json (켜짐)
+길: diary/diary.json → minjung/diary/diary.json (켜짐)
+길: diary/receipt.json → minjung/diary/receipt.json (켜짐)
+길: myhome/myhome.json → minjung/myhome/myhome.json (켜짐)
+길: data/todos.json → minjung/data/todos.json (켜짐)
+길: minjung/images/ → img/minjung/images/ (켜짐)
+길: minjung/letters.json → hasion/letters.json (켜짐 · 나눠 저장)
+길: minjung/caveduck/ → caveduck/ (켜짐)
+white-caveduck-1: 커밋 2개 · 크기 90.6MB (GitHub 집계)
+  README.md: 0.01MB · 안 잠김
+  clips.json: 0.00MB · 잠김 · items 1
+  ee808c04-9397-4086-9136-a9594fcabdf7.json: 1.07MB · 잠김 · months 12, ltmAcc 1858, widget 2, ltmHide 1, eps 1
+  index.json: 0.09MB · 잠김 · rooms 1, skins 3, viewSets 1, view 5, hl 4
+white-hasion-1: 커밋 9개 · 크기 3.8MB (GitHub 집계)
+  README.md: 0.00MB · 안 잠김
+  letters.json: 0.05MB · 잠김 · memory 5, reminded 17, status 4, timeline 24, xlock 5, reply_mode 2, view 4, cave_mem 0, _split 7
+  usage.json: 0.00MB · 잠김 · months 2, days 20, packs 1
+white-img-1: 커밋 2개 · 크기 0.0MB (GitHub 집계)
+  README.md: 0.00MB · 안 잠김
+white-minjung-1: 커밋 2개 · 크기 0.0MB (GitHub 집계)
+  README.md: 0.00MB · 안 잠김
+white data/ai/usage.json: 막이 (283바이트)
+white minjung/minjung.json: 막이 (299바이트)
+white minjung/insta.json: 막이 (295바이트)
+white minjung/sion.json: 막이 (295바이트)
+white minjung/push.json: 막이 (295바이트)
+white diary/calendar.json: 막이 (299바이트)
+white diary/memos.json: 막이 (295바이트)
+white diary/diary.json: 막이 (295바이트)
+white diary/receipt.json: 막이 (295바이트)
+white myhome/myhome.json: 막이 (295바이트)
+white data/todos.json: 막이 (291바이트)
+white minjung/letters.json: 막이 (287바이트)
+white minjung/caveduck/: 파일 16개 (설명 .md 빼고 막이)
 == DATA_TOKEN 쓰기 권한
 white-minjung-1: 쓰기 됨
 white-hasion-1: 쓰기 됨
