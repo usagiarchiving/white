@@ -116,7 +116,7 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 | `me.get` | `from` · `to` (기본 최근 7일 · 최대 93일) | `hp` 하트 · `beauty` · `outfit` (글만 · `photo: true`) · 그 기간 `library` |
 | `library.list` | `type` · `changedSince` | Library 전체 (표지 주소 빼고) · `cursor` |
 | `myhome.log` | `from` · `to` (기본 최근 7일) | 마이홈 카드 기록 한 줄씩 {date, id, name, act, count, memo, items(빨래), meals(요리), time} |
-| `trash.list` | `changedSince` | 휴지통 {id, kind, title, del, left(남은 날)} · `cursor` (보기만 · 되살리기 · 완전 삭제는 사이트에서) |
+| `trash.list` | `changedSince` | 휴지통 {id, kind, title, del, left(남은 날)} · `cursor` (되살리기 · 완전 삭제는 아래 ver 6) |
 | `trash.get` | `id` | 그 항목 글 · 지운 줄 그대로 |
 
 - 시온이랑 있는 것은 Muse 에게 안 보임: 편지 · 메시지 · Status · 시온 기억 · 영수증 밑 시온 한 줄 · 같이 하기 · 휴지통의 메시지. 김민정 대사(혼잣말)도 뺌.
