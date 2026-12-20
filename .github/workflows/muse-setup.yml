@@ -48,6 +48,11 @@ jobs:
               fi ;;
             selftest)
               python .github/scripts/muse_bridge.py selftest >> "$R" 2>&1 || echo '실패' >> "$R" ;;
+            check)
+              # STORE_ADMIN 이 이 저장소 Secrets 를 다룰 수 있는지 (값은 안 봄 · 상태 코드만)
+              c=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/secrets/public-key")
+              echo "STORE_ADMIN → Secrets 공개키 읽기: HTTP $c (200 이면 됨)" >> "$R"
+              if [ -n "$MUSE_BRIDGE_KEY" ]; then echo 'MUSE_BRIDGE_KEY 있음' >> "$R"; else echo 'MUSE_BRIDGE_KEY 없음' >> "$R"; fi ;;
             *) echo '모르는 모드' >> "$R" ;;
           esac
       - name: 결과 저장
