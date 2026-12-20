@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>유이 · 토끼</title>
+<meta name="robots" content="noindex">
+<meta property="og:title" content="유이 · 토끼">
+<meta property="og:image" content="https://hasion.love/lvb/IMG_4689.webp">
+<link rel="preload" as="image" href="../lvb/IMG_4689.webp">
+<style>
+  html, body { margin: 0; padding: 0; background: #fff; }
+  body { min-height: 100vh; min-height: 100dvh; display: flex; align-items: center; justify-content: center; padding: max(16px, env(safe-area-inset-top)) 12px max(16px, env(safe-area-inset-bottom)); box-sizing: border-box; -webkit-text-size-adjust: 100%; }
+
+  /* ① 설정값 */
+  .lvb-root { --lvb-w: 340px; --lvb-img: 350px; --lvb-card-w: 330px; --lvb-dot-off: 22px; --lvb-tx: #3a3a3a; --lvb-sub: #8e8e93; --lvb-line: rgba(0,0,0,.13); --lvb-glass-a: .60; --lvb-glass-b: .40; --lvb-blur: 18px; }
+  @media (min-width: 700px) { .lvb-root { --lvb-w: 520px; --lvb-img: 400px; --lvb-card-w: 340px; } }
+
+  /* ② 틀 · 이미지 */
+  .lvb-root { position: relative; box-sizing: border-box; width: 100%; max-width: var(--lvb-w); margin: 0 auto; padding: 16px 0; font-family: "Pretendard", -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; font-size: 12px; line-height: 1.75; color: var(--lvb-tx); }
+  .lvb-root * { box-sizing: border-box; }
+  .lvb-stage { position: relative; transition: padding-bottom .25s ease; }
+  .lvb-frame { position: relative; }
+  .lvb-img { display: block; margin: 0 auto; width: var(--lvb-img); max-width: 100%; height: auto; aspect-ratio: auto; border-radius: 6px; position: relative; z-index: 1; -webkit-user-drag: none; user-select: none; }
+
+  /* ③ [번호] */
+  .lvb-dot { position: absolute; z-index: 5; margin: 0; padding: 6px; border: 0; outline: 0; background: none; -webkit-appearance: none; appearance: none; font: inherit; font-size: 12px; line-height: 1.4; color: var(--lvb-tx); opacity: .7; cursor: pointer; -webkit-tap-highlight-color: transparent; text-shadow: 0 0 5px rgba(255,255,255,.95), 0 0 2px rgba(255,255,255,.9); transition: opacity .2s; }
+  .lvb-dot:focus-visible { text-decoration: underline; }
+  .lvb-dot.lvb-l { left: max(2px, calc(50% - min(var(--lvb-img), 100%) / 2 - var(--lvb-dot-off))); }
+  .lvb-dot.lvb-r { right: max(2px, calc(50% - min(var(--lvb-img), 100%) / 2 - var(--lvb-dot-off))); }
+  .lvb-dot.lvb-on { opacity: 1; font-weight: 600; z-index: 7; }
+  .lvb-dot.lvb-hid { opacity: 0; pointer-events: none; }
+
+  /* ④ 유리 카드 */
+  .lvb-card { position: absolute; z-index: 6; width: 80%; max-width: var(--lvb-card-w); max-height: 70vh; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px; border-radius: 14px; color: var(--lvb-tx); background: linear-gradient(135deg, rgba(255,255,255,var(--lvb-glass-a)), rgba(255,255,255,var(--lvb-glass-b))); border: 1px solid rgba(255,255,255,.6); box-shadow: 0 8px 32px rgba(40,40,60,.12), inset 0 1px 0 rgba(255,255,255,.7); -webkit-backdrop-filter: blur(var(--lvb-blur)) saturate(1.4); backdrop-filter: blur(var(--lvb-blur)) saturate(1.4); word-break: keep-all; overflow-wrap: anywhere; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .3s ease, visibility .3s ease; }
+  .lvb-card.lvb-l { left: 0; }
+  .lvb-card.lvb-r { right: 0; }
+  .lvb-card.lvb-on { opacity: 1; visibility: visible; pointer-events: auto; }
+  .lvb-card::-webkit-scrollbar { width: 4px; }
+  .lvb-card::-webkit-scrollbar-thumb { background: rgba(0,0,0,.15); border-radius: 4px; }
+
+  /* ⑤ 카드 글자 */
+  .lvb-t { font-size: 12px; }
+  .lvb-t.lvb-big { font-size: 13px; }
+  .lvb-sub { font-size: 10px; color: var(--lvb-sub); }
+  .lvb-hr { height: 0; margin: 9px 0 10px; border-top: 1px solid var(--lvb-line); }
+  .lvb-tag { display: inline-block; font-size: 9px; line-height: 1.5; padding: 0 3px; margin-right: 3px; border-radius: 2px; }
+  .lvb-pink { background: rgb(252,226,236); }
+  .lvb-gray { background: rgb(235,235,235); color: rgb(153,153,153); }
+  .lvb-hl { color: rgb(155,62,97); background: rgb(253,242,246); padding: 0 2px; border-radius: 3px; }
+  .lvb-ng { color: rgb(181,26,0); font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="lvb-root">
+  <div class="lvb-stage">
+    <div class="lvb-frame">
+      <img class="lvb-img" src="../lvb/IMG_4689.webp" alt="" decoding="async" fetchpriority="high">
+
+      <button type="button" class="lvb-dot lvb-l" data-n="1" style="top:8%"  aria-expanded="false">[1]</button>
+      <button type="button" class="lvb-dot lvb-r" data-n="2" style="top:40%" aria-expanded="false">[2]</button>
+      <button type="button" class="lvb-dot lvb-l" data-n="3" data-dir="up" style="top:75%" aria-expanded="false">[3]</button>
+
+      <div class="lvb-card lvb-l" data-n="1">
+        <div class="lvb-t lvb-big"><b>유이 · 토끼</b></div>
+        <div class="lvb-sub">성인 여성 | 극이입 | 동담불가 | ONLY</div>
+        <div class="lvb-hr"></div>
+        <b>INFO</b><br>
+        메인 드림(1~2) <u>1T1D</u>, 뱅과 하비 둘 다 배려 필요로 합니다. <br>자연발생, 트친소 등으로 <span class="lvb-hl">제가 아닌 뱅 오시와 연결하실 경우 이별 부탁드립니다. </span>상대의 서브 드림, 찍먹도 수용 불가능합니다.<br>모든 사담 및 답멘은 주기적으로 삭제하고 있습니다.<br>nsfw 트윗은 텍스트 🔞포함 + 쿠션용 이미지 + 민감한 컨텐츠 업로드<br>교류 없고 계정 잘 쓰지 않으시는 분들 정리합니다. 다시 사용하실 때 재연결 OK<br><br>
+        가부장남, 집착통제소유, 정신병자, 최악다죽여살육기계, 무서운 남자, 사이코패스 남자 좋아하고, 근친, 성인미자, 오지콤, 정신병, 가스라이팅, 강압적인 관계, DV, BDSM, 가해자x피해자, 스톡홀름 증후군 등 온갖 비윤리적인 소재 소비합니다.
+      </div>
+
+      <div class="lvb-card lvb-r" data-n="2">
+        <div class="lvb-t"><b>FEARLESS</b> 뱅</div>
+        <div><span class="lvb-tag lvb-pink">케이브덕</span><span class="lvb-tag lvb-gray">로판AI</span><span class="lvb-tag lvb-gray">플레이툰</span></div>
+        <div class="lvb-hr"></div>
+        <div class="lvb-t"><b>FULCRUM</b> 하비에르</div>
+        <div><span class="lvb-tag lvb-pink">티팟</span></div>
+      </div>
+
+      <div class="lvb-card lvb-l" data-n="3">
+        <span class="lvb-ng">NG</span><br>
+        <u>✕ Aftermess 4 채팅 하셨거나 서브/메인 Aftermess 세계관 언급 있으신 분들 팔로우 정중히 거절합니다. </u><br>✕ 동담절대거부. 남성, 미성년자 안 받아요. 인신공격, 사이버 불링, 조롱 싫어합니다. 장르판 이슈에 관심 없어요.
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function () {
+  document.querySelectorAll('.lvb-root').forEach(function (root) {
+    var stage = root.querySelector('.lvb-stage'), frame = root.querySelector('.lvb-frame');
+    var dots = root.querySelectorAll('.lvb-dot'), cards = root.querySelectorAll('.lvb-card'), current = null;
+    function closeAll() {
+      dots.forEach(function (d) { d.classList.remove('lvb-on', 'lvb-hid'); d.setAttribute('aria-expanded', 'false'); });
+      cards.forEach(function (c) { c.classList.remove('lvb-on'); });
+      stage.style.paddingBottom = '0px'; current = null;
+    }
+    function hideCovered(card, activeDot) {
+      var cl = card.offsetLeft, ct = card.offsetTop, cr = cl + card.offsetWidth, cb = ct + card.offsetHeight;
+      dots.forEach(function (d) {
+        d.classList.remove('lvb-hid');
+        if (d === activeDot) return;
+        var l = d.offsetLeft, t = d.offsetTop, r = l + d.offsetWidth, b = t + d.offsetHeight;
+        if (l < cr && r > cl && t < cb && b > ct) d.classList.add('lvb-hid');
+      });
+    }
+    function place(dot, card) {
+      var gap = 6, top; card.style.maxHeight = '';
+      if (dot.getAttribute('data-dir') === 'up') {
+        var avail = dot.offsetTop - gap;
+        card.style.maxHeight = Math.max(120, Math.min(window.innerHeight * 0.7, avail)) + 'px';
+        top = Math.max(0, dot.offsetTop - gap - card.offsetHeight);
+        stage.style.paddingBottom = '0px';
+      } else {
+        top = dot.offsetTop + dot.offsetHeight + gap;
+        var over = top + card.offsetHeight - frame.clientHeight;
+        stage.style.paddingBottom = over > 0 ? (over + 12) + 'px' : '0px';
+      }
+      card.style.top = top + 'px'; hideCovered(card, dot);
+    }
+    dots.forEach(function (dot) {
+      dot.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var card = root.querySelector('.lvb-card[data-n="' + dot.getAttribute('data-n') + '"]');
+        var wasOpen = card.classList.contains('lvb-on');
+        closeAll();
+        if (!wasOpen) { place(dot, card); dot.classList.add('lvb-on'); dot.setAttribute('aria-expanded', 'true'); card.classList.add('lvb-on'); current = { dot: dot, card: card }; }
+      });
+    });
+    if (window.ResizeObserver) new ResizeObserver(function () { if (current) place(current.dot, current.card); }).observe(frame);
+    document.addEventListener('click', function (e) { if (!e.target.closest('.lvb-card') && !e.target.closest('.lvb-dot')) closeAll(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeAll(); });
+  });
+})();
+</script>
+</body>
+</html>

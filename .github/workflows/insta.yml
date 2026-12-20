@@ -1,0 +1,123 @@
+# 하시온 인스타 (토끼굴 → 인스타): 시온의 좋아요 · 댓글 · 답글 · 게시물(나노바나나 사진 포함) → minjung/insta.json · minjung/images/insta/
+#   - 사이트를 안 열어도: 30분마다 확인해서 놓친 민정 댓글 · 공용 서버 친구 게시물 · 친구 댓글에 시온이 알아서 (8~80분 뒤, 새벽엔 잠)
+#   - 사이트에서 실행: 내가 게시물을 올리면(post) · 시온 게시물이나 시온 댓글에 댓글을 달면(comment) · ☆ 게시물 부탁(ask)
+#   - 하루 몇 번(tick): 놓친 내 게시물에 반응 + 가끔 시온이 먼저 올림 (BANG → Insta 하루 최소 ~ 최대)
+#     메시지 30분 확인(letter.yml)이 정해 둔 시각 · 최소를 채워야 할 때 이 tick 을 깨움
+# 키 · 캐릭터 · 모델은 메시지(letter.yml)와 같은 것: 저장소 Secrets · minjung/sion.json
+name: insta
+
+on:
+  # 예약 실행은 따로 두지 않음: 메시지 30분 확인(letter.yml)이 한국 시각 10 · 13 · 17 · 20 · 22시에 tick 을 깨움 (두 번 돌지 않게)
+  workflow_dispatch:
+    inputs:
+      task:
+        description: 'post = 내 게시물에 반응 · comment = 내 댓글에 답글 · ask = 시온 새 게시물 · tick = 놓친 것 + 가끔 먼저 · reroll = 시온 사진 다시 · fcomment = 친구 댓글에 답글 · tr = 번역'
+        required: true
+        default: tick
+        type: choice
+        options: [post, comment, ask, tick, reroll, fcomment, tr]
+      id:
+        description: '게시물 id'
+        required: false
+        default: ''
+      cid:
+        description: 'comment 일 때: 댓글 id'
+        required: false
+        default: ''
+      text:
+        description: 'fcomment 일 때: 친구 댓글 글 · tr 일 때: {열쇠: 글} JSON'
+        required: false
+        default: ''
+      who:
+        description: 'fcomment 일 때: 친구 이름'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: insta
+  cancel-in-progress: false
+
+jobs:
+  react:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VAULT_KEY: ${{ secrets.VAULT_KEY }}     # 저장소 암호화 키
+      DATA_TOKEN: ${{ secrets.DATA_TOKEN }}   # 데이터 저장소 (white-hasion-1 …) 읽고 쓰기
+    steps:
+      # 내 게시물 · 댓글: 50초 기다렸다가 (그 사이 고치거나 지울 수 있게) → 그 뒤 최신 기록을 받아 반응 · 지웠으면 반응 안 함
+      - name: 50초 기다리기
+        if: github.event_name == 'workflow_dispatch' && (inputs.task == 'post' || inputs.task == 'comment')
+        run: sleep 50
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet cryptography
+      - name: 만들기
+        env:
+          VERTEX_API_KEY: ${{ secrets.VERTEX_API_KEY }}
+          VERTEX_PROJECT: ${{ secrets.VERTEX_PROJECT || 'website-998e0' }}
+          VERTEX_LOCATION: ${{ secrets.VERTEX_LOCATION }}
+          GEMINI_API_KEY_PAID: ${{ secrets.GEMINI_API_KEY_PAID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+          GEMINI_API_KEY_4: ${{ secrets.GEMINI_API_KEY_4 }}
+          GEMINI_API_KEY_5: ${{ secrets.GEMINI_API_KEY_5 }}
+          GEMINI_API_KEY_6: ${{ secrets.GEMINI_API_KEY_6 }}
+          GEMINI_API_KEY_7: ${{ secrets.GEMINI_API_KEY_7 }}
+          GEMINI_API_KEY_8: ${{ secrets.GEMINI_API_KEY_8 }}
+          GEMINI_API_KEY_9: ${{ secrets.GEMINI_API_KEY_9 }}
+          GEMINI_API_KEY_10: ${{ secrets.GEMINI_API_KEY_10 }}
+          GEMINI_API_KEY_11: ${{ secrets.GEMINI_API_KEY_11 }}
+          GEMINI_API_KEY_12: ${{ secrets.GEMINI_API_KEY_12 }}
+          GEMINI_API_KEY_13: ${{ secrets.GEMINI_API_KEY_13 }}
+          GEMINI_API_KEY_14: ${{ secrets.GEMINI_API_KEY_14 }}
+          GEMINI_API_KEY_15: ${{ secrets.GEMINI_API_KEY_15 }}
+          GEMINI_API_KEY_16: ${{ secrets.GEMINI_API_KEY_16 }}
+          GEMINI_API_KEY_17: ${{ secrets.GEMINI_API_KEY_17 }}
+          GEMINI_API_KEY_18: ${{ secrets.GEMINI_API_KEY_18 }}
+          GEMINI_API_KEY_19: ${{ secrets.GEMINI_API_KEY_19 }}
+          GEMINI_API_KEY_20: ${{ secrets.GEMINI_API_KEY_20 }}
+          SCHEDULE: ${{ github.event.schedule }}
+          TASK: ${{ inputs.task }}
+          PID: ${{ inputs.id }}
+          CID: ${{ inputs.cid }}
+          FTEXT: ${{ inputs.text }}
+          FWHO: ${{ inputs.who }}
+        run: |
+          [ ! -f minjung/insta.json ] && [ -z "$SCHEDULE" ] && [ "$TASK" != "ask" ] && { echo '아직 인스타 기록이 없어요'; exit 0; }
+          [ ! -f minjung/insta.json ] && [ -n "$SCHEDULE" ] && { echo '아직 인스타를 안 열었어요'; exit 0; }
+          if [ -n "$SCHEDULE" ]; then args=(tick); else args=("$TASK" --id "$PID" --cid "$CID" --text "$FTEXT" --who "$FWHO"); fi
+          python .github/scripts/insta.py "${args[@]}" --out "$RUNNER_TEMP/patch.json"
+      - name: 저장
+        run: |
+          if [ ! -f "$RUNNER_TEMP/patch.json" ]; then echo '변경 없음'; exit 0; fi
+          git config user.name 'sion-bot'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          # 그 사이 사이트에서 좋아요 · 댓글을 달았어도 겹치지 않게: 최신본을 받고 결과만 덧붙여서 올림
+          for i in 1 2 3 4 5; do
+            git fetch -q origin "${GITHUB_REF_NAME}"
+            git reset -q --hard FETCH_HEAD
+            python .github/scripts/insta.py apply "$RUNNER_TEMP/patch.json"
+            python .github/scripts/usage.py add "$RUNNER_TEMP/usage.json" >/dev/null && { python .github/scripts/vault.py assert-sealed data/ai/usage.json; git add -A data/ai; git add -u .github; }   # AI 사용량도 같은 커밋으로
+            git add minjung/insta.json minjung/images/insta 2>/dev/null || git add minjung/insta.json
+            python .github/scripts/vault.py assert-sealed minjung/insta.json $(git diff --cached --name-only --diff-filter=A -- minjung/images/insta)
+            dp=0; python .github/scripts/vault.py data-push '인스타' || dp=$?   # 데이터 저장소 먼저 (밀리면 다시 받아서 다시 적용)
+            [ $dp = 1 ] && { sleep $((i * 3)); continue; }
+            git diff --cached --quiet && { [ $dp = 10 ] && { rm -f "$RUNNER_TEMP/usage.json"; echo saved=1 >> "$GITHUB_OUTPUT"; }; echo '변경 없음'; exit 0; }
+            git commit -q -m '인스타: 시온'
+            if git push -q origin "HEAD:${GITHUB_REF_NAME}"; then rm -f "$RUNNER_TEMP/usage.json"; python .github/scripts/insta.py sbpush "$RUNNER_TEMP/patch.json" || true; exit 0; fi
+            sleep $((i * 3))
+          done
+          exit 1
+      - name: AI 사용량
+        if: always()
+        env:
+          VAULT_KEY: ${{ secrets.VAULT_KEY }}
+          DATA_TOKEN: ${{ secrets.DATA_TOKEN }}   # 데이터 저장소 (white-hasion-1 …) 읽고 쓰기
+        run: bash .github/scripts/usage-save.sh

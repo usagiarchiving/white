@@ -1,0 +1,45 @@
+# 데이터 저장소 처음 준비 (한 번만 · .github/scripts/store_setup.py)
+#   저장소 만들기 (white-archive · white-minjung-1 · white-hasion-1 · white-caveduck-1) + white 전체 기록 백업 + 토큰 확인
+#   실행: Actions → store-setup → Run workflow, 또는 .github/store-setup/request.txt 를 고쳐서 올리면 돌아감
+#   결과: .github/store-setup/result.txt (토큰 · 내용은 안 남김)
+name: store-setup
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/store-setup/request.txt']
+permissions:
+  contents: write
+  actions: read   # 봇 최근 실행 결과 보기
+concurrency:
+  group: store-setup
+  cancel-in-progress: false
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet cryptography
+      - name: 준비
+        env:
+          STORE_ADMIN: ${{ secrets.STORE_ADMIN }}
+          DATA_TOKEN: ${{ secrets.DATA_TOKEN }}
+          VAULT_KEY: ${{ secrets.VAULT_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: python .github/scripts/store_setup.py
+      - name: 결과 저장
+        if: always()
+        env:
+          VAULT_KEY: ${{ secrets.VAULT_KEY }}
+        run: |
+          git config user.name store-bot
+          git config user.email store-bot@users.noreply.github.com
+          git add .github/store-setup/result.txt
+          [ -f data/stores.json ] && { python .github/scripts/vault.py assert-sealed data/stores.json; git add data/stores.json; }
+          git diff --cached --quiet && exit 0
+          git commit -q -m '저장소 준비 결과'
+          for i in 1 2 3 4; do git push -q origin HEAD:main && exit 0; git pull -q --rebase origin main; done
+          exit 1

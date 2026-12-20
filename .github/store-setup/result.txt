@@ -1,0 +1,23 @@
+== 토큰
+STORE_ADMIN: 있음 · 계정 usagiarchiving
+DATA_TOKEN: 있음 · 계정 usagiarchiving
+== 저장소
+white-archive: 이미 있음 (private)
+white-minjung-1: 이미 있음 (public)
+white-hasion-1: 이미 있음 (public)
+white-caveduck-1: 이미 있음 (public)
+white-img-1: 이미 있음 (public)
+== 백업 (white → white-archive)
+이미 있음: 릴리스 white-full-2026-12-20 · white.bundle 1572MB
+== 새 백업 white-full-2026-12-20-2115
+올림: 릴리스 white-full-2026-12-20-2115 · white.bundle 1574MB (받은 크기 같음) · 브랜치 47개 · 태그 0개 · main fd0876c
+== 백업 되살려 보기 white-full-2026-12-20-2115
+white-full-2026-12-20-2115: 1574MB · 되살림 됨 · 연결 검사 통과 · 브랜치 47개 · 커밋 6039개 (main 4786개)
+  지금 white 와 같은 브랜치 47/47 · main fd0876c
+== 브랜치 지우기 (main 빼고 · 백업 white-full-2026-12-20-2115 에 있는 것만)
+브랜치 지움 46개
+== DATA_TOKEN 쓰기 권한
+white-minjung-1: 쓰기 됨
+white-hasion-1: 쓰기 됨
+white-caveduck-1: 쓰기 됨
+white-img-1: 쓰기 됨

@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="utf-8" />
+    <!-- 최대 10배까지 수동 줌인을 허용하도록 수정 -->
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+
+    <meta http-equiv="X-UA-Compatible" content="IE=edge, chrome=1" />
+    <title>토끼굴</title>
+    
+    <link rel="apple-touch-icon" href="https://i.ibb.co/tTdNpX19/IMG-2904.jpg">
+    <link rel="icon" href="https://i.ibb.co/tTdNpX19/IMG-2904.jpg">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="mobile-web-app-capable" content="yes">
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- 예전 화면들이 쓰는 명조 + 새 기본 글꼴(Inter · Pretendard) -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@300;400;600;700&family=Inter:wght@400;500;600;700&display=swap" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+    <link rel="stylesheet" href="//cdn.jsdelivr.net/npm/xeicon@2.3.3/xeicon.min.css">
+
+    <!-- 디자인 값(글꼴 · 크기 · 색) → theme.css  /  모양 → style.css -->
+    <link rel="stylesheet" href="theme.css?v=1" />
+    <link rel="stylesheet" href="style.css?v=48" />
+    <!-- 깜빡임 방지: 화면을 그리기 전에 테마 · 내가 고른 디자인부터 (script.js보다 먼저) -->
+    <script>try { document.documentElement.className = localStorage.getItem('theme') === 'theme-dark' ? 'theme-dark' : 'theme-light'; } catch (e) {}</script>
+    <script src="site-design.js?v=4"></script>
+    
+    <!-- 사이트 잠금: 비밀번호를 넣기 전에는 아무것도 안 그림 (데이터·사진은 저장소에 암호화돼 있음) -->
+    <script src="vault-core.js?v=3"></script>
+    <script src="vault.js?v=11"></script>
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <!-- '빛이 꺾이는 각도'(archive)만 아직 Supabase를 씁니다 -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+    <script src="ghdb.js?v=32"></script>
+</head>
+
+<body>
+    <!-- 처음 열 때: 홈이 깜빡이지 않게 토끼 핑크 로딩막부터 (잠금 화면이 뜨면 걷힘 · 첫 화면 그리면 걷힘 — script.js pageVeil) -->
+    <div id="page-veil" class="on now pink" aria-hidden="true"><script>if (/^#message/.test(location.hash)) document.currentScript.parentNode.classList.add('talk');</script><div class="kt-logo"><img src="category/message/talk-logo.png?v=1" alt="" decoding="sync"></div><div class="bun-row"><b style="--i:0"></b><svg style="--i:1" viewBox="0 0 38 36" aria-hidden="true"><path d="M17 20C15 14 16 10 18 10S21 15 20.5 20"/><path d="M21.5 20C22 14 24 11 26 12S25.5 17 24 21"/><path d="M6 33.5C3 33.5 3 27 8 25C11 21 16 20 22 20C29 20 33 24 33 28.5C33 32 31 33.5 28 33.5Z"/><circle class="e" cx="26" cy="26.5" r=".9"/></svg><svg style="--i:2" viewBox="0 0 38 36" aria-hidden="true"><path d="M21 15C19 8 20 3 22.5 3S26 9 25 15"/><path d="M25.5 15.5C26 8 28.5 4.5 30.5 5.5S30.5 12 28.5 16.5"/><path d="M9 33C3.5 33 3.5 24 10 21.5C13 17 18 15 24.5 15C31 15 34 19.5 33.5 24.5C33.5 28.5 31 30.5 28 31C29.5 32 29 33.5 27 33.5Z"/><circle class="e" cx="28.5" cy="22" r=".9"/></svg><b style="--i:3"></b><b style="--i:4"></b><svg style="--i:5" viewBox="0 0 38 36" class="f" aria-hidden="true"><path d="M21 15C19 8 20 3 22.5 3S26 9 25 15"/><path d="M25.5 15.5C26 8 28.5 4.5 30.5 5.5S30.5 12 28.5 16.5"/><path d="M9 33C3.5 33 3.5 24 10 21.5C13 17 18 15 24.5 15C31 15 34 19.5 33.5 24.5C33.5 28.5 31 30.5 28 31C29.5 32 29 33.5 27 33.5Z"/><circle class="e" cx="28.5" cy="22" r=".9"/></svg><b style="--i:6"></b><b style="--i:7"></b><svg style="--i:8" viewBox="0 0 38 36" aria-hidden="true"><path d="M19 12C17 5 18 1.5 20 1.5S23 6 22.5 12"/><path d="M23 12C23.5 5 26 2 28 3S27.5 9 25.5 13"/><path d="M14 34C12 34 12 31 14 30C13 25 14 18 17 14.5C19 12 24 11.5 26.5 14C29 16.5 28.5 20 27 22C30 25 30.5 30 28.5 32C30 32.5 30 34 28 34Z"/><circle class="e" cx="24.5" cy="17" r=".9"/></svg><b style="--i:9"></b><svg style="--i:10" viewBox="0 0 38 36" aria-hidden="true"><path d="M21 15C19 8 20 3 22.5 3S26 9 25 15"/><path d="M25.5 15.5C26 8 28.5 4.5 30.5 5.5S30.5 12 28.5 16.5"/><path d="M9 33C3.5 33 3.5 24 10 21.5C13 17 18 15 24.5 15C31 15 34 19.5 33.5 24.5C33.5 28.5 31 30.5 28 31C29.5 32 29 33.5 27 33.5Z"/><circle class="e" cx="28.5" cy="22" r=".9"/></svg><b style="--i:11"></b></div></div>
+    <!-- 깜빡임 방지: 김민정·마이홈·다이어리로 바로 들어오면 처음부터 얇은 헤더로 -->
+    <script>
+        (function () {
+            var h = location.hash.replace('#', '') || ((/[?&]c=([^&#]+)/.exec(location.search) || [])[1] || '');
+            if (!h) { try { h = (JSON.parse(localStorage.getItem('site_settings') || 'null') || {}).start || ''; } catch (e) {} }
+            if (/^(minjung|status|message|talk|myhome|diary|javier|simple|insta)$/.test(h) || /^ffreq=/.test(h)) document.body.classList.add('game-page');
+            if (!h || h === 'home') document.body.classList.add('is-home');
+        })();
+    </script>
+    <div id="wrap">
+        <div id="container">
+            
+            <!-- 위 헤더 바는 없음: 이 자리는 휴대폰 위쪽 안전 영역만큼의 여백 (게임 화면들이 --hdr-h 로 씀) -->
+            <header id="header">
+                <!-- 홈: 왼쪽 위 메뉴 아이콘 / 다른 카테고리: 왼쪽 가장자리 작은 손잡이 (누르거나 왼쪽 끝에서 밀면 사이드바가 나옴) -->
+                <button id="btn-menu" class="hd-menu" type="button" aria-label="메뉴 열기" aria-expanded="false" aria-controls="side">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg>
+                    <i class="hd-grip" aria-hidden="true"></i>
+                </button>
+            </header>
+
+            <main id="main">
+                <!-- 사이드바: PC에서는 왼쪽에 펼쳐 두고, 휴대폰 · 게임 화면에서는 ☰ 로 여는 서랍 -->
+                <div class="side-bg" id="side-bg"></div>
+                <aside class="side" id="side" aria-label="사이드바">
+                    <div class="side-in">
+                        <div class="sb-top">
+                            <div class="theme-wrap" title="라이트 / 다크">
+                                <svg class="tw-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.6"/><path d="M12 3.5v1.6M12 18.9v1.6M3.5 12h1.6M18.9 12h1.6M6 6l1.1 1.1M16.9 16.9 18 18M6 18l1.1-1.1M16.9 7.1 18 6"/></svg>
+                                <button id="btn-theme" class="theme-btn" type="button" onclick="toggleTheme()" role="switch" aria-checked="false" aria-label="다크 모드"></button>
+                                <svg class="tw-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 14.6A7.6 7.6 0 0 1 9.4 4.5a7.6 7.6 0 1 0 10.1 10.1z"/></svg>
+                            </div>
+                            <div class="hd-acts">
+                                <button id="btn-key" class="nav-icon-btn" type="button" title="글쓰기 켜기"></button>
+                            </div>
+                        </div>
+                        <div class="sb-el sb-profile">
+                            <a class="profile-avatar" href="#home" aria-label="토끼굴로"><img data-edit-img="site.avatar" src="https://i.ibb.co/tTdNpX19/IMG-2904.jpg" alt=""></a>
+                            <h1 class="profile-title" data-edit="site.name">토끼굴</h1>
+                            <p class="profile-desc" data-edit="site.desc">당신에게 닿는 모든 문장이 따뜻하기를.</p>
+                        </div>
+                        <!-- 꾸미기: 알림 · 브금 · 글 · 사진 편집 / 디자인 · 포인트 색 / 카테고리 관리 -->
+                        <div class="sb-el sb-tools">
+                            <ul class="menu-list" id="side-tools"></ul>
+                        </div>
+                        <nav class="sb-el" aria-label="카테고리">
+                            <h4 class="sb-title" data-edit="site.label.cate">CATEGORY</h4>
+                            <ul class="cate-list" id="dropdown-menu"></ul>
+                        </nav>
+                    </div>
+                </aside>
+
+                <div class="inner_index">
+                    <div id="content-area"></div>
+                </div>
+            </main>
+
+        </div>
+    </div>
+
+    <script>
+        // 🚨 기존 구조는 완벽히 유지하고, 각 메뉴가 어떤 꼬리표(#)를 가질지 'hash' 속성만 핀셋 추가했습니다.
+        const CATEGORIES = [
+            { hash: 'home',     name: '토끼굴',     path: 'category/home.html',     active: true },
+            { hash: 'message',  name: 'message',  path: 'category/message/',  active: true },   // 시온 메시지만 (독립 · 웹앱으로도)
+            { hash: 'talk',     name: 'talk',     path: 'category/talk/',     active: true },   // 시온이랑 대화만 (독립 · 웹앱으로도)
+            { hash: 'insta',    name: 'insta',    path: 'category/insta/',    active: true },   // 민정 ↔ 하시온 인스타 (독립 · 웹앱으로도)
+            { hash: 'x',        name: 'X',        path: 'category/x/',        active: true },   // X에 올릴 글 써 두고 복사해서 붙여 넣기 (타임라인 안 봄 · API 안 씀)
+            { hash: 'simple',   name: 'simple',          path: 'category/simple/',       active: true },   // 김민정·Status·마이홈·다이어리·하시온 한 화면 (같은 저장소)
+            { hash: 'sionlog',  name: 'Log',             path: 'category/sionlog/',      active: true },   // 시온이랑 주고받은 것 날짜별로 다시 보기 · 찾기
+            { hash: 'ai',       name: 'AI',              path: 'category/ai/',           active: true },   // AI 사용량 · 비용 + BANG (캐릭터 · 모델 설정)
+            { hash: 'caveduck', name: '케덕 백업',       path: 'category/caveduck/',     active: true },   // 케이브덕 대화 백업 (북마클릿으로 받음)
+            { hash: 'notice',   name: '읽지 않은 문장',   path: 'category/notice.html',   active: false },
+            { hash: 'hasion',   name: '이름을 부르는 법',    path: 'category/hasion.html',    active: false },   // 다이어리 메모(탭 2)로 합침
+            { hash: 'archive',  name: '빛이 꺾이는 각도',  path: 'category/archive.html',  active: true },
+            { hash: 'minjung',  name: '김민정',          path: 'category/minjung/',      active: true },
+            { hash: 'status',   name: 'Status',          path: 'category/status/',       active: true },   // 김민정 → Status 를 따로 (웹앱으로도)
+            { hash: 'myhome',   name: '마이홈',          path: 'category/myhome/',       active: true },
+            { hash: 'diary',    name: '다이어리',        path: 'category/diary/',        active: true },
+            { hash: 'javier',   name: 'Javier',          path: 'category/javier/',       active: true },
+            { hash: 'memo',     name: '감각의 잔여물',     path: 'category/memo.html',     active: false },   // 다이어리 메모(탭 1)로 합침
+            { hash: 'log',      name: 'Log',      path: 'category/log.html',      active: false },
+            { hash: 'list',     name: 'List',     path: 'category/list.html',     active: false },
+            { hash: 'playlist', name: 'Playlist', path: 'category/playlist.html', active: false },
+            { hash: 'check',    name: 'Check',    path: 'category/check.html',    active: false }
+        ];
+        window.CATEGORIES = CATEGORIES;   // 글 · 갤러리 화면(category/board/frame.html · bang 엔진)이 메뉴를 읽고 고침
+    </script>
+
+    <!-- 같이 하기 · 혼자 하기 타이머: 사이트 전체에 하나 (카테고리를 옮겨도 그대로) -->
+    <script src="category/minjung/status/sess-bar.js?v=8"></script>
+    <script src="site-settings.js?v=11"></script>
+    <script src="site-edit.js?v=2"></script>
+    <script src="lightbox.js?v=4"></script>
+    <script src="site-noti.js?v=2"></script>
+    <script src="site-bgm.js?v=16"></script>
+    <script src="script.js?v=41"></script>
+    <!-- 되돌리기 · 다시 (bang 공통 엔진 undo.js): 이 사이트에서 한 저장만 · 사이드바 꾸미기 도구 ↔ CATEGORY 사이 작은 버튼 · 위 유리 알림 -->
+    <script>setTimeout(function () { if (window.ghdb && ghdb.storeNotice) ghdb.storeNotice(); }, 3000);   // 데이터 저장소 새 번호 공지 (있을 때만)</script>
+    <script type="module">import('https://xn--oi3b.love/undo.js?v=2').then(U => U.mount({ after: '#side .sb-tools', cls: 'sb-el', refresh: () => { const c = window.catOf && catOf(decodeURIComponent(location.hash.slice(1)) || 'home'); if (c && window.loadPage) loadPage(c.path); else location.reload(); } })).catch(e => console.warn('[undo]', e));</script>
+</body>
+</html>

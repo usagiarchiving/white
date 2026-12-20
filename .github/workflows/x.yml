@@ -1,0 +1,91 @@
+# X(트위터)에 내 글 올리기 (category/x) — AI 안 씀 · 사이트에서 버튼을 눌렀을 때만
+#   hello = Client ID 를 기록에 적음 (처음 'X 연결' 준비) · auth = X 로그인하고 돌아온 코드를 토큰으로 바꿔 저장
+#   post  = '올리는 중' 글을 전부 차례로 올림 (길면 단어 단위로 나눠 타래)
+# 열쇠: 저장소 Secrets X_CLIENT_ID · X_CLIENT_SECRET · VAULT_KEY
+name: x
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: 'hello · auth · post'
+        required: true
+        default: post
+        type: choice
+        options: [post, hello, auth]
+      code:
+        description: 'auth 일 때: X 가 돌려준 코드'
+        required: false
+        default: ''
+      verifier:
+        description: 'auth 일 때: PKCE verifier'
+        required: false
+        default: ''
+      redirect:
+        description: 'auth 일 때: 돌아온 주소'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  # 연결(auth)은 따로: 기다리는 동안 다른 실행에 밀려 취소되면 코드(30초짜리)를 잃음
+  group: x-${{ inputs.task == 'auth' && 'auth' || 'run' }}
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VAULT_KEY: ${{ secrets.VAULT_KEY }}
+      DATA_TOKEN: ${{ secrets.DATA_TOKEN }}   # 데이터 저장소 (white-hasion-1 …) 읽고 쓰기
+      X_CLIENT_ID: ${{ secrets.X_CLIENT_ID }}
+      X_CLIENT_SECRET: ${{ secrets.X_CLIENT_SECRET }}
+      X_REFRESH_TOKEN: ${{ secrets.X_REFRESH_TOKEN }}   # 콘솔 '액세스 토큰 생성'의 갱신 토큰 (처음 한 번 · 바꾸면 다시 그걸로)
+    steps:
+      # X 코드는 30초 안에 바꿔야 해서 맨 먼저 (저장소 받기 전에)
+      - name: 코드 → 토큰
+        if: inputs.task == 'auth'
+        env:
+          CODE: ${{ inputs.code }}
+          VERIFIER: ${{ inputs.verifier }}
+          REDIRECT: ${{ inputs.redirect }}
+        run: |
+          curl -s -u "$X_CLIENT_ID:$X_CLIENT_SECRET" https://api.x.com/2/oauth2/token \
+            --data-urlencode grant_type=authorization_code --data-urlencode "code=$CODE" \
+            --data-urlencode "redirect_uri=$REDIRECT" --data-urlencode "code_verifier=$VERIFIER" \
+            --data-urlencode "client_id=$X_CLIENT_ID" -o "$RUNNER_TEMP/tok.json" || echo '{"error":"network"}' > "$RUNNER_TEMP/tok.json"
+          python3 -c "import json,sys; j=json.load(open(sys.argv[1])); print({k: ('***' if 'token' in k else v) for k, v in j.items()})" "$RUNNER_TEMP/tok.json" || true
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet cryptography
+      - name: 만들기
+        env:
+          TASK: ${{ inputs.task }}
+        run: |
+          if [ "$TASK" = auth ]; then python .github/scripts/x.py auth --tok "$RUNNER_TEMP/tok.json" --out "$RUNNER_TEMP/patch.json"
+          else python .github/scripts/x.py "$TASK" --out "$RUNNER_TEMP/patch.json"; fi
+      - name: 저장
+        if: always()
+        run: |
+          if [ ! -f "$RUNNER_TEMP/patch.json" ]; then echo '변경 없음'; exit 0; fi
+          git config user.name 'x-bot'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for i in 1 2 3 4 5 6; do
+            git fetch -q origin "${GITHUB_REF_NAME}"
+            git reset -q --hard FETCH_HEAD
+            python .github/scripts/x.py apply "$RUNNER_TEMP/patch.json"
+            git add data/x.json data/x-token.json 2>/dev/null || git add data/x.json
+            dp=0; python .github/scripts/vault.py data-push 'X' || dp=$?   # 데이터 저장소 먼저 (밀리면 다시 받아서 다시 적용)
+            [ $dp = 1 ] && { sleep $((i * 3)); continue; }
+            git diff --cached --quiet && { echo '변경 없음'; exit 0; }
+            python .github/scripts/vault.py assert-sealed $(git diff --cached --name-only)
+            git commit -q -m 'X: 올리기'
+            git push -q origin "HEAD:${GITHUB_REF_NAME}" && exit 0
+            sleep $((i * 3))
+          done
+          exit 1

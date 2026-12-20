@@ -1,0 +1,47 @@
+<!-- simple — 김민정 · Status · 마이홈 · 다이어리 · 하시온을 한 화면에 (같은 저장소 그대로: minjung/ · diary/ · myhome/ · data/)
+     모양은 사이트 디자인(theme.css · 메뉴 → 디자인)을 그대로 따름. 저장은 ghdb.js 하나만 씀 → 다른 화면과 실시간으로 같이 바뀜
+     · simple 안의 화면 이동: PC = 왼쪽 목록 / 휴대폰 = 제목 아래 탭
+     · 사이트의 다른 카테고리로: 제목 옆 ☰ (사이트 사이드바) -->
+<link rel="stylesheet" href="category/simple/simple.css?v=7">
+
+<div class="sp" id="sp">
+    <header class="sp-top" id="sp-top">
+        <div class="sp-lead">
+            <button class="cat-mb" type="button" data-open-side aria-label="카테고리 메뉴"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>
+            <h1 class="sp-title" id="sp-title">today.</h1>
+        </div>
+        <div class="sp-acts">
+            <button class="g-btn sp-day" id="sp-today" type="button" aria-label="오늘로"></button>
+            <button class="g-btn" id="sp-search-btn" type="button" aria-label="찾기" aria-expanded="false"></button>
+        </div>
+    </header>
+    <!-- 휴대폰: simple 안의 화면 탭 (옆으로 밀어서 더 보기) -->
+    <nav class="sp-tabs" id="sp-tabs" aria-label="simple 화면"></nav>
+
+    <div class="sp-search g" id="sp-search" hidden>
+        <div class="sp-search-field">
+            <span class="sp-search-ic" id="sp-search-ic"></span>
+            <input id="sp-q" type="search" placeholder="일정, 메시지, 일기, 메모, 할 일" autocomplete="off" enterkeyhint="search" aria-label="찾기">
+        </div>
+        <div class="sp-chips" id="sp-search-layers" role="group" aria-label="찾을 곳"></div>
+        <div class="sp-search-res" id="sp-search-res" role="listbox"></div>
+    </div>
+
+    <div class="sp-body">
+        <aside class="sp-side" id="sp-side" aria-label="카테고리"></aside>
+        <main class="sp-main" id="sp-main" tabindex="-1"></main>
+    </div>
+
+    <div class="sp-dock" id="sp-dock" hidden></div>
+    <button class="g-btn sp-fab" id="sp-fab" type="button" aria-label="추가" hidden></button>
+
+    <div class="sp-sheet-bg" id="sp-sheet-bg" hidden>
+        <section class="sp-sheet" id="sp-sheet" role="dialog" aria-modal="true"></section>
+    </div>
+    <div class="sp-toast" id="sp-toast" role="status" aria-live="polite"></div>
+</div>
+
+<script type="module">
+    import { init } from './category/simple/simple.js?v=39';
+    init();
+</script>

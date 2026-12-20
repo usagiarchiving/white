@@ -1,0 +1,27 @@
+# 데이터 저장소 로테이션 · 정리 (엔진은 bang 공통 워크플로 · 설계: '토끼굴·뱅 데이터 저장소 분리 설계안')
+#   매일 새벽 4시(한국): 크기 재기 → 650MB 알림 → 750MB 다음 저장소 만들기 → 780~880MB 사이 속도 보고 넘어가기
+#   매달 2일 새벽 4시 반: 삭제 표시 정리 — 지금은 미리보기만 (apply: false · 실제로 지우고 기록 접기는 토끼가 켜기로 하면)
+#   data/stores.json 이 없으면 둘 다 아무것도 안 함
+name: store
+on:
+  schedule:
+    - cron: '0 19 * * *'
+    - cron: '30 19 1 * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  rotate:
+    if: github.event.schedule != '30 19 1 * *'
+    uses: lovebullets/bang/.github/workflows/store-rotate.yml@main
+    secrets:
+      STORE_ADMIN: ${{ secrets.STORE_ADMIN }}
+      VAULT_KEY: ${{ secrets.VAULT_KEY }}
+  clean:
+    if: github.event.schedule == '30 19 1 * *'
+    uses: lovebullets/bang/.github/workflows/store-clean.yml@main
+    with:
+      apply: false
+    secrets:
+      STORE_ADMIN: ${{ secrets.STORE_ADMIN }}
+      VAULT_KEY: ${{ secrets.VAULT_KEY }}
