@@ -1,5 +1,5 @@
 # Muse 봇 다리 준비 (한 번만) — .muse/setup/request.txt 첫 줄 맨 끝 낱말로 고름 (Run workflow 는 mode 칸)
-#   매시 자동: 봇 키가 아직 없으면 keygen 을 다시 해 봄 (STORE_ADMIN 에 Secrets 권한이 생기면 그때 만들어짐) → 되면 selftest 를 부름 · 키가 있으면 바로 끝
+#   (매시 자동 keygen 은 2026-12-20 키가 생겨서 뺌 · 키 바꿀 땐 keygen-force · STORE_ADMIN 에 Secrets 권한이 그때만 필요)
 #   keygen       봇 키쌍을 새로 만들어 비밀키는 바로 Secret MUSE_BRIDGE_KEY 로 (STORE_ADMIN 토큰 · 화면 · 로그 · 저장소 어디에도 안 남음),
 #                공개키는 .muse/bot.pub.pem 으로. 이미 Secret 이 있으면 안 함
 #   keygen-force 키 바꾸기 (있어도 새로)
@@ -7,8 +7,6 @@
 #   결과: .muse/setup/result.txt
 name: muse-setup
 on:
-  schedule:
-    - cron: '23 * * * *'
   workflow_dispatch:
     inputs:
       mode:

@@ -100,7 +100,7 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 
 `.muse/setup/request.txt` 첫 줄 끝 낱말 `keygen` (처음) · `keygen-force` (바꾸기) · `selftest` → `muse-setup` 워크플로 · 결과 `.muse/setup/result.txt`.
 keygen 은 비밀키를 Actions 안에서 만들어 바로 Secret 으로 넣음 (STORE_ADMIN 토큰에 white Secrets 쓰기 권한 필요). 비밀키는 화면 · 로그 · 저장소 어디에도 안 남음.
-키가 아직 없으면 muse-setup 이 매시 23분에 keygen 을 다시 해 보고, 되면 selftest(이번만 쓰는 시험 키로 할 일 · 달력 읽기 한 바퀴, 저장 없음)까지 부름. 키가 생긴 뒤엔 매시 실행이 바로 끝남.
+keygen 이 되면 selftest(이번만 쓰는 시험 키로 할 일 · 달력 읽기 한 바퀴, 저장 없음)까지 저절로 부름. 봇 키는 2026-12-20 에 만듦 (봇 지문 `27c11b729eaa6a82`). 평소 다리는 STORE_ADMIN 을 안 씀 (키 바꿀 때만 Secrets 권한 필요).
 `check` = STORE_ADMIN 이 Secrets 를 다룰 수 있는지 상태 코드만.
 시험 키: `.muse/test-<이름>.pub.pem` 은 읽기 명령만 됨 (시험 끝나면 지움).
 
