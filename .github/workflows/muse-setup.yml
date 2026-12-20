@@ -1,4 +1,5 @@
-# Muse 봇 다리 준비 (한 번만) — .muse/setup/request.txt 첫 줄 맨 끝 낱말로 고름
+# Muse 봇 다리 준비 (한 번만) — .muse/setup/request.txt 첫 줄 맨 끝 낱말로 고름 (Run workflow 는 mode 칸)
+#   매시 자동: 봇 키가 아직 없으면 keygen 을 다시 해 봄 (STORE_ADMIN 에 Secrets 권한이 생기면 그때 만들어짐) → 되면 selftest 를 부름 · 키가 있으면 바로 끝
 #   keygen       봇 키쌍을 새로 만들어 비밀키는 바로 Secret MUSE_BRIDGE_KEY 로 (STORE_ADMIN 토큰 · 화면 · 로그 · 저장소 어디에도 안 남음),
 #                공개키는 .muse/bot.pub.pem 으로. 이미 Secret 이 있으면 안 함
 #   keygen-force 키 바꾸기 (있어도 새로)
@@ -6,12 +7,20 @@
 #   결과: .muse/setup/result.txt
 name: muse-setup
 on:
+  schedule:
+    - cron: '23 * * * *'
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'keygen · keygen-force · selftest · check (비우면 request.txt)'
+        required: false
+        default: ''
   push:
     branches: [main]
     paths: ['.muse/setup/request.txt']
 permissions:
   contents: write
+  actions: write   # keygen 뒤 selftest 부르기
 concurrency:
   group: muse-bridge
   cancel-in-progress: false
@@ -21,18 +30,44 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - name: 매시 자동은 키가 이미 있으면 끝
+        id: gate
+        run: |
+          if [ "${{ github.event_name }}" = schedule ] && [ -f .muse/bot.pub.pem ]; then echo skip=1 >> "$GITHUB_OUTPUT"; else echo skip=0 >> "$GITHUB_OUTPUT"; fi
+      - if: steps.gate.outputs.skip == '0'
+        uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install --quiet cryptography
+      - if: steps.gate.outputs.skip == '0'
+        run: pip install --quiet cryptography
       - name: 준비
+        if: steps.gate.outputs.skip == '0'
         env:
           MUSE_BRIDGE_KEY: ${{ secrets.MUSE_BRIDGE_KEY }}
           GH_TOKEN: ${{ secrets.STORE_ADMIN }}
+          VAULT_KEY: ${{ secrets.VAULT_KEY }}
+          DATA_TOKEN: ${{ secrets.DATA_TOKEN }}
+          IN_MODE: ${{ inputs.mode }}
         run: |
           set -o pipefail
+          printf '\n_data/\n.github/_engine/\n' >> .git/info/exclude
           mode=$(head -n 1 .muse/setup/request.txt 2>/dev/null | awk '{print $NF}')
+          [ -n "$IN_MODE" ] && mode="$IN_MODE"
+          if [ "${{ github.event_name }}" = schedule ]; then mode=auto; fi
           R=.muse/setup/result.txt
+          if [ "$mode" = auto ]; then
+            # 키가 아직 없을 때만 · 안 되면 결과 파일을 바꾸지 않고 조용히 끝
+            [ -n "$MUSE_BRIDGE_KEY" ] && exit 0
+            if python .github/scripts/muse_bridge.py keygen | gh secret set MUSE_BRIDGE_KEY --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+              mv .muse/bot.pub.pem.new .muse/bot.pub.pem
+              echo "$(date -u +%FT%TZ) auto keygen" > "$R"
+              echo "봇 키 만듦 (매시 자동) · 비밀키는 Secret MUSE_BRIDGE_KEY 로 · 공개키 .muse/bot.pub.pem → selftest 부름" >> "$R"
+              echo selftest=1 >> "$GITHUB_ENV"
+            else
+              rm -f .muse/bot.pub.pem.new
+            fi
+            exit 0
+          fi
           echo "$(date -u +%FT%TZ) $mode" > "$R"
           case "$mode" in
             keygen|keygen-force)
@@ -40,7 +75,8 @@ jobs:
               if [ -z "$GH_TOKEN" ]; then echo 'STORE_ADMIN Secret 이 없음' >> "$R"; exit 0; fi
               if python .github/scripts/muse_bridge.py keygen | gh secret set MUSE_BRIDGE_KEY --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
                 mv .muse/bot.pub.pem.new .muse/bot.pub.pem
-                echo "봇 키 만듦 · 비밀키는 Secret MUSE_BRIDGE_KEY 로 · 공개키 .muse/bot.pub.pem" >> "$R"
+                echo "봇 키 만듦 · 비밀키는 Secret MUSE_BRIDGE_KEY 로 · 공개키 .muse/bot.pub.pem → selftest 부름" >> "$R"
+                echo selftest=1 >> "$GITHUB_ENV"
                 python -c "import sys; sys.path.insert(0,'.github/scripts'); import muse_crypto as M; print('봇 지문', M.fingerprint(M.load_public(open('.muse/bot.pub.pem').read())))" >> "$R"
               else
                 rm -f .muse/bot.pub.pem.new
@@ -56,7 +92,7 @@ jobs:
             *) echo '모르는 모드' >> "$R" ;;
           esac
       - name: 결과 저장
-        if: always()
+        if: always() && steps.gate.outputs.skip == '0'
         run: |
           rm -f .muse/bot.pub.pem.new
           git config user.name muse-bridge
@@ -66,3 +102,8 @@ jobs:
           git commit -q -m 'Muse 다리 준비 결과'
           for i in 1 2 3 4; do git push -q origin HEAD:main && exit 0; sleep 3; git pull -q --rebase origin main; done
           exit 1
+      - name: selftest 부르기 (새 Secret 은 다음 실행부터 보임)
+        if: env.selftest == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run muse-setup.yml --ref main -f mode=selftest

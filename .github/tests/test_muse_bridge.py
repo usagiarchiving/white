@@ -345,6 +345,10 @@ def main():
     sh(sys.executable, '-I', os.path.join(W.root, '.github', 'scripts', 'muse_bridge.py'), 'replay', W.journal, env=W.env)
     ok(len(W.read('data/trash.json')['items']) == 2, 'replay 두 번 해도 한 번')
 
+    # --- selftest (실제 워크플로가 키 만든 뒤 부르는 것)
+    r = sh(sys.executable, '-I', os.path.join(W.root, '.github', 'scripts', 'muse_bridge.py'), 'selftest', env=W.env)
+    ok('끝까지 시험' in r.stdout and '성공' in r.stdout and '할 일' not in r.stdout.split('끝까지')[0][-5:], 'selftest 끝까지 ' + r.stdout.strip().splitlines()[-1])
+
     # --- 봇 키가 bot.pub.pem 과 다르면 멈춤
     env = dict(W.env, MUSE_BRIDGE_KEY=MC.private_pem(X25519PrivateKey.generate()))
     c, e = W.cmd([{'op': 'bridge.ping'}])

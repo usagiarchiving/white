@@ -801,9 +801,20 @@ def cmd_keygen():
 
 
 def cmd_selftest():
+    """봇 키 확인 + 실제 기록으로 끝까지 한 바퀴 (이번만 쓰는 시험 키 · 읽기만 · 아무것도 저장 안 함)"""
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
     k = bot_key()
     m = senders()
-    print(f'봇 키 맞음 · 지문 {MC.fingerprint(k)} · 보낼 수 있는 키 {len(m)}개 ({", ".join(fp + (" 시험" if t else "") for fp, (_, t) in m.items())})')
+    print(f'봇 키 맞음 · 봇 지문 {MC.fingerprint(k)} · 보낼 수 있는 키 {len(m)}개 ({", ".join(fp + (" 시험" if t else "") for fp, (_, t) in m.items())})')
+    me = X25519PrivateKey.generate()
+    cid = 'selftest-' + secrets.token_hex(8)
+    env = MC.seal_json({'id': cid, 'exp': int(time.time()) + 300, 'ops': [{'op': 'bridge.ping'}, {'op': 'todos.list'}, {'op': 'calendar.list'}]}, 'cmd', me, MC.load_public(MC.public_pem(k)))
+    res, spub = handle(env, Docs(), new_journal(), {MC.fingerprint(me): (me.public_key(), True)}, k, {}, time.time())
+    back = MC.open_json(MC.seal_json(res, 'res', k, spub), 'res', me, MC.load_public(MC.public_pem(k)))
+    if not back.get('ok'):
+        print('끝까지 시험: 실패 · ' + str(back.get('error', ''))[:80])
+        return 1
+    print('끝까지 시험 (잠그기 → 풀기 → 할 일 · 달력 읽기 → 결과 잠그기 → 풀기): 성공')
     return 0
 
 
