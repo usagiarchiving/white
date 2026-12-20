@@ -345,6 +345,65 @@ def main():
     W.run([e])
     ok('모르는 명령' in W.result(c)['error'], '달력 쓰기 없음')
 
+    # --- 바뀐 것만 (changedSince)
+    c, e = W.cmd([{'op': 'todos.list'}, {'op': 'cart.list'}, {'op': 'entrance.list'}])
+    W.run([e])
+    r = W.result(c)
+    cur = [x['data']['cursor'] for x in r['results']]
+    ok(r['ok'] and all(cur) and 'items' in r['results'][0]['data'], '목록마다 cursor')
+    ok(W.raw('data/muse/sync.json').startswith(b'WENC1.'), '지문 파일 잠김')
+    L = W.read('data/todos.json')
+    open_ = [x for x in L if not x.get('done')]
+    edited, removed = open_[0], open_[1] if len(open_) > 1 else None
+    edited['content'] = '사이트에서 고침'          # 사이트처럼 시각 없이 고침
+    L = [x for x in L if removed is None or x['id'] != removed['id']]   # 사이트처럼 휴지통 없이 지움
+    W.vault._S[0] = None
+    W.vault.write_json(os.path.join(W.root, 'data/todos.json'), L)
+    c, e = W.cmd([{'op': 'todos.add', 'content': '새로 넣음'}, {'op': 'todos.list', 'changedSince': cur[0]},
+                  {'op': 'cart.list', 'changedSince': cur[1]}, {'op': 'entrance.list', 'changedSince': cur[2]}])
+    W.run([e])
+    r = W.result(c)
+    d = r['results'][1]['data']
+    ch = {x['content'] for x in d['changed']}
+    ok(r['ok'] and ch == {'사이트에서 고침', '새로 넣음'} and 'items' not in d, '할 일 바뀐 것만 (시각 없는 고침 · 새 것)')
+    ok(removed is None or d['deleted'] == [str(removed['id'])], '할 일 사라진 id (휴지통 없이 지운 것도)')
+    ok(r['results'][2]['data'] == {'cursor': r['results'][2]['data']['cursor'], 'changed': [], 'deleted': []}, '바뀐 것 없으면 빈 목록')
+    ok(len(json.dumps(r['results'][2]['data'])) < 120, '응답 작음')
+    c2 = r['results'][1]['data']['cursor']
+    c, e = W.cmd([{'op': 'todos.list', 'changedSince': cur[0]}])
+    W.run([e])
+    ok(W.result(c)['results'][0]['data'].get('full') is not True, '바로 전 커서도 기억 (결과 못 받아 다시 물어도 됨)')
+    c, e = W.cmd([{'op': 'todos.list', 'changedSince': '2020-01-01T00:00:00+09:00'}])
+    W.run([e])
+    d = W.result(c)['results'][0]['data']
+    ok(d.get('full') is True and 'items' in d and d['cursor'], '모르는 커서면 full + 전체')
+    # 끝난 일이 범위(14일) 밖으로 나가면 deleted 가 아니라 old
+    L = W.read('data/todos.json')
+    for x in L:
+        if x.get('content') == '새로 넣음':
+            x.update(done=True, doneDate='2020-01-01')
+            gone_id = str(x['id'])
+    W.vault._S[0] = None
+    W.vault.write_json(os.path.join(W.root, 'data/todos.json'), L)
+    c, e = W.cmd([{'op': 'todos.list', 'changedSince': d['cursor']}])
+    W.run([e])
+    d2 = W.result(c)['results'][0]['data']
+    ok(d2.get('old') == [gone_id] and gone_id not in d2['deleted'], '범위 밖으로 나간 건 old')
+    # 시험 키 커서는 Muse 커서와 따로
+    c, e = W.cmd([{'op': 'cart.list'}], sender=W.tester)
+    W.run([e])
+    tc = W.result(c, key=W.tester)['results'][0]['data']['cursor']
+    c, e = W.cmd([{'op': 'cart.list', 'changedSince': tc}])
+    W.run([e])
+    ok(W.result(c)['results'][0]['data'].get('full') is True, '보낸 키마다 커서 따로')
+    # 실패한 명령은 커서를 남기지 않음
+    c, e = W.cmd([{'op': 'cart.list'}, {'op': 'cart.delete', 'id': 'none'}])
+    W.run([e])
+    bad = W.result(c)
+    ok(not bad['ok'], '실패 명령')
+    S = W.read('data/muse/sync.json')['s']
+    ok(all(len(v) <= 2 for lists in S.values() for v in lists.values()), '커서는 목록마다 2개까지')
+
     # --- 결과 정리 · workflow_dispatch 입력 · replay
     import muse_bridge as B
     c, e = W.cmd([{'op': 'bridge.clear', 'rids': [B.rid_of(cid)]}], cid='clear-' + 'a' * 10)

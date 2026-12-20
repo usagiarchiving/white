@@ -68,7 +68,7 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 | --- | --- | --- |
 | `bridge.ping` | | `at` · `today` |
 | `bridge.clear` | `rids` [결과 rid] | 그 결과 파일 지움 |
-| `todos.list` | `all` (true 면 전부) · `since` 날짜 (기본 14일 전) | `items` (안 끝난 것 전부 + since 뒤에 끝난 것) · `total` · `today` |
+| `todos.list` | `all` (true 면 전부) · `since` 날짜 (기본 14일 전) · `changedSince` | `items` (안 끝난 것 전부 + since 뒤에 끝난 것) · `total` · `today` · `cursor` |
 | `todos.add` | `content` 필수 · `category` · `quad` 0~4 · `date` (기본 오늘) · `subtasks` [{content, done}] · `repeat` · `repeatDays` · `parent` | `item` (id = 숫자) |
 | `todos.edit` | `id` · `set` {content, category, quad, date, subtasks, repeat, repeatDays} | `item` |
 | `todos.complete` | `id` · `done` (기본 true, false 면 되돌림) · `date` (완료 날짜, 기본 오늘) | `item` |
@@ -77,10 +77,10 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 | `memos.add` | `text` 필수 · `title` · `tab` (기본 첫 탭) · `tags` · `date` | `item` |
 | `memos.edit` | `id` · `set` {text, title, tab, tags, date} | `item` · 사진 · 링크 · 서식 있는 메모는 글 못 바꿈 |
 | `memos.delete` | `id` | 휴지통으로 |
-| `cart.list` | | `items` (장바구니 `shopping`) · `tags` |
+| `cart.list` | `changedSince` | `items` (장바구니 `shopping`) · `tags` · `cursor` |
 | `cart.add` | `name` 필수 · `tag` (기본 장보기) | `item` |
 | `cart.delete` | `id` | 휴지통으로 |
-| `entrance.list` | | `items` (현관 메모 `notes`) |
+| `entrance.list` | `changedSince` | `items` (현관 메모 `notes`) · `cursor` |
 | `entrance.add` | `body` 필수 · `title` · `date` | `item` |
 | `entrance.edit` | `id` · `set` {body, title, date} (title 을 빈 글자로 주면 지움) | `item` |
 | `entrance.delete` | `id` | 휴지통으로 |
@@ -88,6 +88,19 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 | `day.get` | `date` (기본 오늘) | 그날 `condition` · `diary` |
 | `condition.add` | `type` meal(`slot`) · medicine(`meds` [] · `other`) · symptom(`tags` [] · `level` 1~5) · mood(`mood` 키) · `memo` · `date` · `time` | `item` |
 | `diary.add` | `text` 필수 · `title` · `tags` · `date` · `time` | `item` (김민정 Diary 한 칸) |
+
+### 바뀐 것만 받기 (`changedSince`)
+
+`todos.list` · `cart.list` · `entrance.list` 는 늘 `cursor` (ISO 시각)를 같이 돌려줌. 다음에 같은 명령에 `"changedSince": "<그 cursor>"` 를 넣으면 전체 목록 대신
+
+```json
+{ "cursor": "새 cursor", "changed": [ 바뀌었거나 새로 생긴 항목 ], "deleted": [ "사라진 id" ] }
+```
+
+- 사이트는 고칠 때 시각을 안 남기거나 휴지통 없이 지우는 곳이 있어서, 시각이 아니라 **지난번에 돌려준 목록과 비교**함 (사이트에서 고친 것 · 지운 것도 다 잡힘). 그래서 `changedSince` 에는 아무 시각이 아니라 받은 `cursor` 를 그대로 넣어야 해.
+- 목록마다 최근 cursor 2개를 기억함 (결과를 못 받아서 전 cursor 로 다시 물어도 됨). 모르는 cursor 면 `"full": true` + 전체 목록 + 새 cursor.
+- `todos.list` 는 원래 범위(안 끝난 것 + `since` 날짜 뒤에 끝난 것) 안에서 비교. 범위 밖으로 나간 것(오래전에 끝난 일)은 `deleted` 가 아니라 `old` 에. `since` 를 바꿔 물으면 cursor 도 따로.
+- cursor 는 보낸 키마다 따로. Muse 가 같은 명령에서 한 추가 · 수정도 다음 changed 에 나옴.
 
 - 할 일 `category` = gray 기본 · red 공부 · yellow 일상 · green 기록 · mint 자기돌봄 · blue 운동 · navy 작업 · purple 학업 · pink 취미
 - Muse 가 넣은 기록에는 `"from": "muse"` 가 붙음 (할 일 빼고).

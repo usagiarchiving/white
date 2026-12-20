@@ -35,6 +35,8 @@ BOT_PUB = '.muse/bot.pub.pem'
 IN_DIR = '.muse/in'
 OUT_DIR = '.muse/out'
 USED = 'data/muse/used.json'          # 쓴 명령 id (해시) · 잠김
+SYNC = 'data/muse/sync.json'          # 바뀐 것만 돌려주기(changedSince)용 마지막 목록 지문 · 보낸 키별 · 잠김
+SYNC_KEEP = 2                         # 목록마다 커서 몇 개까지 기억 (결과를 못 받아 같은 커서로 다시 물어도 되게)
 TRASH = 'data/trash.json'             # 공통 휴지통 (bang trash.js 형식)
 TODO_BACK = 'data/todo-restore.json'  # 휴지통에서 되살린 할 일이 잠깐 머무는 곳 (todos.json 은 맨 위가 배열이라 trash.js 가 직접 못 넣음)
 
@@ -223,6 +225,49 @@ def trash_put(J, kind, title, text, path, key, item):
                        'kind': kind, 'title': cut(title, 80), 'text': cut(text, 4000), 'path': path, 'key': key, 'item': copy.deepcopy(item), 'from': 'muse'})
 
 
+# ---------------------------------------------------------------- 바뀐 것만 (changedSince)
+# 사이트는 고칠 때 시각을 안 남기는 곳이 있고(할 일 내용 · 장바구니 지우기 …) 지울 때 휴지통을 안 거치는 곳도 있어서,
+# 시각 대신 '지난번에 돌려준 목록의 지문'과 비교함. 목록을 읽을 때마다 cursor(ISO 시각)를 돌려주고 그때 목록을 기억해 둠.
+# 다음에 changedSince=그 cursor 로 물으면 그 뒤로 바뀐 것(새로 생긴 것 포함) · 사라진 id 만. 모르는 cursor 면 full:true + 전체.
+_SYNC = {}   # cmd_run 이 읽어 둠: {보낸 키 지문: {목록: [{c, h}]}}
+
+
+def _ihash(x):
+    return hashlib.sha256(json.dumps(x, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()).hexdigest()[:10]
+
+
+def listing(J, name, rows, a, full_out, window=None):
+    """rows: [(id, 돌려줄 모양)] · full_out: 전체 결과 dict (changedSince 없을 때 · 모르는 cursor 일 때)
+    window: (지금 범위 안 id 집합, 전체 id 집합) — 범위 밖으로 나간 건 deleted 가 아니라 old 로"""
+    fp = J.get('_fp') or '-'
+    snaps = (J['sync'].get(fp) or {}).get(name)
+    if snaps is None:
+        snaps = list(((_SYNC.get(fp) or {}).get(name)) or [])
+    cur = now().isoformat(timespec='milliseconds')
+    h = {str(i): _ihash(o) for i, o in rows}
+    J['sync'].setdefault(fp, {})[name] = ([x for x in snaps if x.get('c') != cur] + [{'c': cur, 'h': h}])[-SYNC_KEEP:]
+    cs = a.get('changedSince')
+    if cs is None:
+        return dict(full_out, cursor=cur)
+    if not isinstance(cs, str):
+        raise OpError('changedSince 는 지난 결과의 cursor (ISO 시각)')
+    old = next((x for x in snaps if x.get('c') == cs), None)
+    if old is None:
+        return dict(full_out, cursor=cur, full=True)
+    oh = old['h']
+    out = {'cursor': cur, 'changed': [o for i, o in rows if oh.get(str(i)) != h[str(i)]]}
+    gone = [i for i in oh if i not in h]
+    if window:
+        allids = window
+        out['deleted'] = [i for i in gone if i not in allids]
+        left = [i for i in gone if i in allids]
+        if left:
+            out['old'] = left
+    else:
+        out['deleted'] = gone
+    return out
+
+
 # ---------------------------------------------------------------- 명령들
 def op_ping(D, a, J):
     return {'at': stamp(), 'today': today()}
@@ -236,8 +281,11 @@ def op_todos_list(D, a, J):
     L = todos(D)
     since = date_arg(a.get('since')) or (now() - timedelta(days=14)).strftime('%Y-%m-%d')
     every = a.get('all') is True
-    out = [todo_out(t) for t in L if isinstance(t, dict) and (every or not t.get('done') or (t.get('doneDate') or t.get('date') or '') >= since)]
-    return {'items': out, 'total': len(L), 'today': today()}
+    keep = [t for t in L if isinstance(t, dict) and (every or not t.get('done') or (t.get('doneDate') or t.get('date') or '') >= since)]
+    rows = [(t.get('id'), todo_out(t)) for t in keep]
+    return listing(J, 'todos' + ('/all' if every else '/' + since if a.get('since') else ''), rows, a,
+                   {'items': [o for _, o in rows], 'total': len(L), 'today': today()},
+                   window={str(t.get('id')) for t in L if isinstance(t, dict)})
 
 
 def _todo_fields(a, t):
@@ -427,7 +475,8 @@ def myhome(D):
 
 def op_cart_list(D, a, J):
     H = myhome(D)
-    return {'items': H.get('shopping') or [], 'tags': H.get('shop_tags') or []}
+    items = [x for x in H.get('shopping') or [] if isinstance(x, dict)]
+    return listing(J, 'cart', [(x.get('id'), x) for x in items], a, {'items': items, 'tags': H.get('shop_tags') or []})
 
 
 def op_cart_add(D, a, J):
@@ -448,7 +497,8 @@ def op_cart_delete(D, a, J):
 
 
 def op_entrance_list(D, a, J):
-    return {'items': myhome(D).get('notes') or []}
+    items = [x for x in myhome(D).get('notes') or [] if isinstance(x, dict)]
+    return listing(J, 'entrance', [(x.get('id'), x) for x in items], a, {'items': items})
 
 
 def op_entrance_add(D, a, J):
@@ -641,7 +691,7 @@ def parse_exp(v):
 
 # ---------------------------------------------------------------- 실행
 def new_journal():
-    return {'trash': [], 'used': {}, 'out': {}, 'drop_in': [], 'clear': [], 'restore_clear': False}
+    return {'trash': [], 'used': {}, 'out': {}, 'drop_in': [], 'clear': [], 'restore_clear': False, 'sync': {}}
 
 
 def handle(env, D, J, keys, bot, used_now, t0):
@@ -673,7 +723,8 @@ def handle(env, D, J, keys, bot, used_now, t0):
         if not isinstance(ops, list) or not 1 <= len(ops) <= 50:
             raise OpError('ops 는 1~50개 목록')
         D.begin()
-        tr0, cl0 = len(J['trash']), len(J['clear'])
+        tr0, cl0, sy0 = len(J['trash']), len(J['clear']), copy.deepcopy(J['sync'])
+        J['_fp'] = frm
         out = []
         try:
             for i, o in enumerate(ops):
@@ -690,6 +741,7 @@ def handle(env, D, J, keys, bot, used_now, t0):
             D.rollback()
             del J['trash'][tr0:]
             del J['clear'][cl0:]
+            J['sync'] = sy0
             raise
         D.commit()
         res['ok'] = True
@@ -747,6 +799,8 @@ def cmd_run(in_dir, jpath):
     if envs:
         bot, keys = bot_key(), senders()
         used_now = load_used(t0)
+        _SYNC.clear()
+        _SYNC.update(load_sync())
         for env in envs:
             res, spub = handle(env, D, J, keys, bot, used_now, t0)
             if res is None:
@@ -778,6 +832,14 @@ def wj(path, obj):
     vault.write_json(p(path), obj)
 
 
+def load_sync():
+    try:
+        S = vault.read_json(p(SYNC))
+    except FileNotFoundError:
+        return {}
+    return (S or {}).get('s') or {}
+
+
 def apply_white(J):
     """white 쪽: 휴지통 · 쓴 id · 결과 파일 · 받은 명령 파일 지우기 · 오래된 결과 지우기 (replay 에서도 같은 것)"""
     t0 = time.time()
@@ -794,6 +856,11 @@ def apply_white(J):
         U = {'v': 1, 'ids': load_used(t0)}
         U['ids'].update(J['used'])
         wj(USED, U)
+    if J.get('sync'):
+        S = {'v': 1, 's': load_sync()}
+        for fp, lists in J['sync'].items():
+            S['s'].setdefault(fp, {}).update(lists)
+        wj(SYNC, S)
     if J.get('restore_clear'):
         wj(TODO_BACK, {'items': []})
     os.makedirs(p(OUT_DIR), exist_ok=True)
