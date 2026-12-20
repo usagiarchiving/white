@@ -100,6 +100,7 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 - 사이트는 고칠 때 시각을 안 남기거나 휴지통 없이 지우는 곳이 있어서, 시각이 아니라 **지난번에 돌려준 목록과 비교**함 (사이트에서 고친 것 · 지운 것도 다 잡힘). 그래서 `changedSince` 에는 아무 시각이 아니라 받은 `cursor` 를 그대로 넣어야 해.
 - 목록마다 최근 cursor 2개를 기억함 (결과를 못 받아서 전 cursor 로 다시 물어도 됨). 모르는 cursor 면 `"full": true` + 전체 목록 + 새 cursor.
 - `todos.list` 는 원래 범위(안 끝난 것 + `since` 날짜 뒤에 끝난 것) 안에서 비교. 범위 밖으로 나간 것(오래전에 끝난 일)은 `deleted` 가 아니라 `old` 에. `since` 를 바꿔 물으면 cursor 도 따로.
+- 미리알림 집안일은 할 일 `category: "yellow"` 로 넣고 읽음 (마이홈 전용 명령은 없음).
 - cursor 는 보낸 키마다 따로. Muse 가 같은 명령에서 한 추가 · 수정도 다음 changed 에 나옴.
 
 - 할 일 `category` = gray 기본 · red 공부 · yellow 일상 · green 기록 · mint 자기돌봄 · blue 운동 · navy 작업 · purple 학업 · pink 취미
