@@ -13,6 +13,7 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 
 | ver | 날짜 | 바뀐 것 |
 | --- | --- | --- |
+| 7 | 2026-12-21 | `cart.complete` (`id` · `done` 기본 true, false 면 완료 취소) · `cart.edit` `set` 에 `done` 허용. 완료하면 `done_at` 찍힘, 취소하면 지워짐 |
 | 6 | 2026-12-21 | 추가 · 고치기 · 지우기: 목표 · 버킷 · 디데이 · 이달의 한 줄 · 날짜 칸 글 · Library · Beauty · 옷 글 · 퀘스트 체크 · 마이홈 카드 · 휴지통 되살리기 · 완전 삭제(두 단계) |
 | 5 | 2026-12-21 | 읽기만: `diary.board` · `me.get` · `library.list` · `myhome.log` · `trash.list` · `trash.get` · `receipt.get` (시온이랑 있는 건 빼고) |
 | 4 | 2026-12-21 | `diary.edit/delete` · `condition.edit/delete` · `cart.edit` · `day.get` 항목마다 `id` · 결과에 `ver` · Muse 기록은 시온을 깨우지 않음 (시온은 다음에 하루 기록으로 읽음) |
@@ -92,7 +93,8 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 | `memos.delete` | `id` | 휴지통으로 |
 | `cart.list` | `changedSince` | `items` (장바구니 `shopping`) · `tags` · `cursor` |
 | `cart.add` | `name` 필수 · `tag` (기본 장보기) | `item` |
-| `cart.edit` | `id` · `set` {name, tag} | `item` |
+| `cart.edit` | `id` · `set` {name, tag, done} | `item` |
+| `cart.complete` | `id` · `done` (기본 true · false 면 완료 취소) | `item` (`done` · `done_at`) |
 | `cart.delete` | `id` | 휴지통으로 |
 | `entrance.list` | `changedSince` | `items` (현관 메모 `notes`) · `cursor` |
 | `entrance.add` | `body` 필수 · `title` · `date` | `item` |

@@ -396,9 +396,34 @@ def main():
        and td['컨디션']['item']['id'] == mood_id, '일기 · 컨디션 휴지통 (원래 자리로 되살림)')
     M = W.read('minjung/minjung.json')
     ok(all(x['id'] not in (diary_id, 'dyphoto') for x in M['diary']) and all(x['id'] != mood_id for x in M['condition']), '지워짐')
-    c, e = W.cmd([{'op': 'cart.edit', 'id': sh_id, 'set': {'done': True}}])
+    c, e = W.cmd([{'op': 'cart.edit', 'id': sh_id, 'set': {'price': 3}}])
     W.run([e])
     ok('바꿀 수 없는' in W.result(c)['error'], '장바구니 없는 칸 거부')
+    # 장바구니 완료 (ver 7): cart.complete · cart.edit set.done
+    c, e = W.cmd([{'op': 'cart.complete', 'id': sh_id}])
+    W.run([e])
+    it = W.result(c)['results'][0]['data']['item']
+    x = [y for y in W.read('myhome/myhome.json')['shopping'] if y['id'] == sh_id][0]
+    ok(it['done'] is True and it.get('done_at') and x['done'] is True and x['done_at'] == it['done_at'], 'cart.complete → done · done_at')
+    c, e = W.cmd([{'op': 'cart.complete', 'id': sh_id, 'done': False}])
+    W.run([e])
+    x = [y for y in W.read('myhome/myhome.json')['shopping'] if y['id'] == sh_id][0]
+    ok(x['done'] is False and 'done_at' not in x and 'done_at' not in W.result(c)['results'][0]['data']['item'], 'cart.complete done:false → 완료 취소 · done_at 지움')
+    c, e = W.cmd([{'op': 'cart.edit', 'id': sh_id, 'set': {'done': True, 'name': '계란 한 판'}}])
+    W.run([e])
+    x = [y for y in W.read('myhome/myhome.json')['shopping'] if y['id'] == sh_id][0]
+    ok(x['done'] is True and x.get('done_at') and x['name'] == '계란 한 판', 'cart.edit set.done true → done_at')
+    c, e = W.cmd([{'op': 'cart.edit', 'id': sh_id, 'set': {'done': False}}])
+    W.run([e])
+    x = [y for y in W.read('myhome/myhome.json')['shopping'] if y['id'] == sh_id][0]
+    ok(x['done'] is False and 'done_at' not in x, 'cart.edit set.done false → done_at 지움')
+    before = W.read('myhome/myhome.json')
+    c, e = W.cmd([{'op': 'cart.complete', 'id': sh_id, 'done': 'yes'}])
+    W.run([e])
+    ok('true · false' in W.result(c)['error'] and W.read('myhome/myhome.json') == before, 'done 이 참거짓 아니면 거부')
+    c, e = W.cmd([{'op': 'cart.complete', 'id': sh_id}, {'op': 'cart.complete', 'id': 'nope'}])
+    W.run([e])
+    ok('찾지 못했' in W.result(c)['error'] and W.read('myhome/myhome.json') == before, '없는 id 면 통째로 취소')
     c, e = W.cmd([{'op': 'day.get', 'date': '2026-12-01'}], sender=W.tester)
     W.run([e])
     ok(W.result(c, key=W.tester)['ok'], '시험 키 day.get 됨')

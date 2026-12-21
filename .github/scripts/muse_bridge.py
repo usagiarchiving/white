@@ -1565,19 +1565,43 @@ def op_diary_delete(D, a, J):
     return {'deleted': [d.get('id')]}
 
 
+def _cart_done(x, on):
+    # 사이트 마이홈 장바구니와 같게: 산 것 = done true + done_at, 되돌리면 done_at 지움
+    x['done'] = on
+    if on:
+        x['done_at'] = stamp()
+    else:
+        x.pop('done_at', None)
+
+
+def op_cart_complete(D, a, J):
+    H = myhome(D)
+    x = find(H.get('shopping') or [], a.get('id'), '장보기')
+    on = a.get('done', True)
+    if not isinstance(on, bool):
+        raise OpError('done 은 true · false')
+    _cart_done(x, on)
+    D.touch(MYHOME)
+    return {'item': x}
+
+
 def op_cart_edit(D, a, J):
     H = myhome(D)
     x = find(H.get('shopping') or [], a.get('id'), '장보기')
     sets = a.get('set')
     if not isinstance(sets, dict) or not sets:
         raise OpError('set 에 바꿀 칸을 넣어 주세요')
-    bad = set(sets) - {'name', 'tag'}
+    bad = set(sets) - {'name', 'tag', 'done'}
     if bad:
         raise OpError('바꿀 수 없는 칸: ' + ', '.join(sorted(bad)))
+    if 'done' in sets and not isinstance(sets['done'], bool):
+        raise OpError('done 은 true · false')
     if 'name' in sets:
         x['name'] = s(sets['name'], 'name', 200, True)
     if 'tag' in sets:
         x['tag'] = s(sets['tag'], 'tag', 40) or '장보기'
+    if 'done' in sets:
+        _cart_done(x, sets['done'])
     x['at'] = stamp()
     D.touch(MYHOME)
     return {'item': x}
@@ -1595,7 +1619,7 @@ OPS = {
     'bridge.ping': op_ping, 'bridge.clear': op_clear,
     'todos.list': op_todos_list, 'todos.add': op_todos_add, 'todos.edit': op_todos_edit, 'todos.complete': op_todos_complete, 'todos.delete': op_todos_delete,
     'memos.list': op_memos_list, 'memos.add': op_memos_add, 'memos.edit': op_memos_edit, 'memos.delete': op_memos_delete,
-    'cart.list': op_cart_list, 'cart.add': op_cart_add, 'cart.edit': op_cart_edit, 'cart.delete': op_cart_delete,
+    'cart.list': op_cart_list, 'cart.add': op_cart_add, 'cart.edit': op_cart_edit, 'cart.complete': op_cart_complete, 'cart.delete': op_cart_delete,
     'entrance.list': op_entrance_list, 'entrance.add': op_entrance_add, 'entrance.edit': op_entrance_edit, 'entrance.delete': op_entrance_delete,
     'calendar.list': op_calendar_list,
     'diary.board': op_diary_board, 'me.get': op_me_get, 'library.list': op_library_list, 'myhome.log': op_myhome_log,
