@@ -158,11 +158,11 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
         }
     }
     // 외국어 글 · 댓글 번역: 저장해 둔 AI 번역(원문 말투) → 없으면 바로 Actions 에 부탁 (insta.yml tr) · 토큰 없거나 실패하면 무료 번역기
-    //   AI 설정 → etc. '인스타 번역' (sion.json ai.tr_on) 이 켜기일 때만 · 기본 끄기 = 번역 줄 없음, AI 안 부름 (저장된 번역 insta.json tr 은 그대로 둠)
+    //   AI 설정 → etc. '인스타 번역' (sion.json ai.tr_on) 이 켜기일 때만 · 기본 끄기 = 새 번역 · '번역 중…' 없음, AI 안 부름 (이미 저장된 번역 insta.json tr 은 그대로 보임)
     var trOn = false;
     var trAsked = {}, trFail = {}, trQ = {}, trT = 0, trBusy = false;
     function translate(s, k, tr) {
-        if (!trOn) return { none: 1 };
+        if (!trOn) return tr[k] ? { t: tr[k] } : { none: 1 };   // 꺼짐: 저장된 번역만 보여 주고, '번역 중…' · 새 번역 없음
         if (tr[k] != null) return tr[k] ? { t: tr[k] } : { none: 1 };
         if (trFail[k] || !window.ghdb.hasToken()) return null;
         if (!trAsked[k]) { trAsked[k] = 1; trQ[k] = s; clearTimeout(trT); trT = setTimeout(runTr, 1200); }
