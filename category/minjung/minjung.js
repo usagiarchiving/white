@@ -385,12 +385,12 @@ export function init() {
         if (el) { el.textContent = pending ? 'saving…' : ''; el.classList.toggle('on', !!pending); }
     }
     // 화면 먼저 바꾸고 GitHub 커밋은 뒤에서 (files: { 경로: blobSha | null(삭제) })
-    function save(message, fn, files) {
+    function save(message, fn, files, extra) {
         fn(db);
         redraw();
         if (!window.ghdb.hasToken()) { mjAlert('저장하려면 오른쪽 위 자물쇠에 GitHub 토큰을 넣어 주세요.'); load(); return Promise.resolve(); }
         setPending(pending + 1);
-        const j = {}; j[DATA] = { mutate: cur => { cur = normalize(cur); fn(cur); cur.updated_at = stamp(); return cur; }, fallback: {} };
+        const j = Object.assign({}, extra || {}); j[DATA] = { mutate: cur => { cur = normalize(cur); fn(cur); cur.updated_at = stamp(); return cur; }, fallback: {} };   // extra: 같은 커밋으로 다른 파일도 (마이홈 요리 등)
         return repo.commit('김민정: ' + message, files || {}, j).then(res => {
             setPending(pending - 1);
             if (!pending && res && res[DATA]) { db = normalize(clone(res[DATA])); rememberRoom(); redraw(true); }
@@ -409,17 +409,38 @@ export function init() {
         outfit: x => ['outfit', '👗 오늘의 옷 사진' + (x.memo ? ' — ' + x.memo : '')],
         condition: x => x.type === 'meal' ? null : ['cond', '🩺 ' + label(COND_TYPES, x.type) + ' ' + [x.mood, (x.tags || []).join(', '), x.name, x.memo].filter(Boolean).join(' / ')]
     };
-    function upsert(list, item, message, files) {
+    function upsert(list, item, message, files, extra) {
         if (REC_OF[list] && !db[list].some(x => x.id === item.id) && window.sionRecord) {
             const r = REC_OF[list](item); if (r) setTimeout(() => window.sionRecord(r[0], r[1], { date: item.date, cid: item.id }), 1500);   // 저장 커밋 먼저
         }
         return save(message, d => {
             const a = d[list], i = a.findIndex(x => x.id === item.id);
             if (i >= 0) a[i] = clone(item); else a.push(clone(item));
-        }, files);
+        }, files, extra);
     }
-    function remove(list, id, message, files) {
-        return save(message, d => { d[list] = d[list].filter(x => x.id !== id); }, files);
+    function remove(list, id, message, files, extra) {
+        return save(message, d => { d[list] = d[list].filter(x => x.id !== id); }, files, extra);
+    }
+    /* 식사 ↔ 마이홈 요리 (Meal 편집의 Cooked 버튼)
+       켜짐 = 마이홈 요리 칸에서 온 식사(from: myhome-cook) 이거나 여기서 켜서 이어 둔 식사(cook: 1)
+       켜면 myhome.json log.cook[날짜].meals[끼니] 에 같은 메모·시간 · 끄면 그 칸을 비움 (식사 기록은 그대로) · 간식은 마이홈 칸이 없어서 안 됨 */
+    const COOK_SLOTS = ['breakfast', 'lunch', 'dinner', 'night'];
+    const isCooked = x => !!x && x.type === 'meal' && (x.from === 'myhome-cook' || !!x.cook);
+    function cookEdit(ops) {   // ops: [{ k, slot, m: { memo, time } | null(비움) }]
+        if (!ops.length) return null;
+        return { [MYHOME_DATA]: { fallback: { log: {} }, mutate: cur => {
+            cur = cur && typeof cur === 'object' ? cur : {}; cur.log = cur.log || {};
+            const L = cur.log.cook = cur.log.cook || {};
+            ops.forEach(({ k, slot, m }) => {
+                const r = Object.assign({}, L[k] || {}), meals = Object.assign({}, r.meals || {});
+                if (m && m.memo) meals[slot] = Object.assign({}, meals[slot] || { from: 'minjung' }, { memo: m.memo, time: m.time || (meals[slot] || {}).time || '' });
+                else delete meals[slot];
+                if (Object.keys(meals).length) r.meals = meals; else delete r.meals;
+                r.at = stamp();
+                if (!r.count && !r.memo && !r.meals && !r.done) delete L[k]; else L[k] = r;
+            });
+            cur.updated_at = stamp();
+            return cur; } } };
     }
     // 그림 지문 (줄인 뒤 바이트 → SHA-256 앞 16자) — 같은 그림 두 번 올리기 막기
     const bytesHash = async b => [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].slice(0, 8).map(x => x.toString(16).padStart(2, '0')).join('');
@@ -1761,6 +1782,8 @@ export function init() {
                     const box = b.parentElement;
                     if (box.hasAttribute('data-single')) { [...box.children].forEach(c => c !== b && c.classList.remove('on')); b.classList.add('on'); }
                     else b.classList.toggle('on');
+                    const ck = box.dataset.single === 'slot' && el.querySelector('.mj-cook');   // 간식은 마이홈 요리 칸이 없어서 Cooked 못 켬
+                    if (ck) { ck.disabled = !COOK_SLOTS.includes(v); if (ck.disabled) ck.classList.remove('on'); }
                     break;
                 }
                 case 'heart': {
@@ -2101,7 +2124,7 @@ export function init() {
         const f = collect(box);
         const list = listOf(id, st);
         const base = { id: st.form.id || uid(PREFIX[list]), date: f.date || todayKey(), time: f.time || hmOf(new Date()), at: stamp() };
-        let item, msg;
+        let item, msg, cookWant = null;
         const when = base.date + ' ' + base.time;
         if (id === 'hp') {
             item = tidy(Object.assign(base, { v: f.v, memo: f.memo }));
@@ -2151,6 +2174,7 @@ export function init() {
             const oldC = st.form.id ? db.condition.find(x => x.id === st.form.id) : null;
             if (oldC && oldC.imgs) extra.imgs = oldC.imgs;
             if (oldC && oldC.from) extra.from = oldC.from;
+            if (type === 'meal') cookWant = (f.cooked || []).includes('1') && COOK_SLOTS.includes(f.slot);
             item = tidy(Object.assign(base, { type }, extra));
             msg = label(COND_TYPES, type) + ' ' + when + ' ' + (extra.name || (f.tags || []).join(',') || f.slot || f.mood || '');
             st.date = item.date;
@@ -2198,8 +2222,22 @@ export function init() {
         let isNew = !db[list].some(x => x.id === item.id);
         // 마이홈 요리에서 이미 들어온 같은 끼니가 있으면 새로 만들지 않고 그 기록을 고침 (식사가 두 번 들어가지 않게 · 시온한테도 한 번만)
         const twin = isNew && item.type === 'meal' ? db.condition.find(x => x.type === 'meal' && x.from === 'myhome-cook' && x.date === item.date && x.slot === item.slot) : null;
-        if (twin) { item.id = twin.id; item.from = twin.from; if (!item.memo) item.memo = twin.memo; isNew = false; }
-        upsert(list, item, msg);
+        if (twin) { item.id = twin.id; item.from = twin.from; if (!item.memo) item.memo = twin.memo; isNew = false; if (cookWant === false) cookWant = true; }   // 이미 마이홈 요리로 들어온 끼니 = 요리
+        let cookX = null;
+        if (cookWant !== null) {   // Cooked 버튼 → 마이홈 요리 칸 맞추기
+            const was = db.condition.find(x => x.id === item.id), ops = [];
+            const wasOn = isCooked(was), wasK = was && was.date, wasS = was && was.slot;
+            if (wasOn && (!cookWant || wasK !== item.date || wasS !== item.slot)) ops.push({ k: wasK, slot: wasS, m: null });
+            if (cookWant) {
+                ops.push({ k: item.date, slot: item.slot, m: { memo: String(item.memo || '').replace(/<[^>]+>/g, ' ').trim() || label(MEAL_SLOTS, item.slot), time: item.time } });
+                // 날짜·끼니를 옮긴 요리 식사는 id 가 마이홈 칸과 안 맞으니 cook 표시로 이어 둠 (마이홈에서 고쳐도 하나만 남게)
+                if (item.from === 'myhome-cook' && item.id !== 'cd_cook_' + item.date + '_' + item.slot) { delete item.from; item.cook = 1; }
+                else if (item.from !== 'myhome-cook') item.cook = 1;
+            } else { delete item.cook; if (item.from === 'myhome-cook') delete item.from; }
+            cookX = cookEdit(ops);
+            if (ops.length) msg += cookWant ? ' · 요리' : ' · 요리 아님';
+        }
+        upsert(list, item, msg, undefined, cookX);
         if (item.type === 'meal' && isNew && item.date === todayKey() && window.ghdb.hasToken() && !(window.sionMealLate && window.sionMealLate(item.slot, item.date, item.time)))   // 늦게 몰아서 적은 끼니는 반응 없이 기억만
             sionTellRecord('🍽️ ' + (label(MEAL_SLOTS, item.slot || '') || '식사') + (item.memo ? ' ' + String(item.memo).replace(/<[^>]+>/g, ' ').trim().slice(0, 80) : ''), item.id);
     }
@@ -2210,7 +2248,8 @@ export function init() {
         if (list === 'outfit' && it.img) files[it.img] = null;
         if (list === 'library' && it.cover && it.cover.startsWith(IMG_DIR)) files[it.cover] = null;
         st.form = (id === 'hp' || id === 'lines') ? {} : null;
-        remove(list, it.id, list + ' 삭제 ' + (it.date || '') + ' ' + (it.time || ''), files);
+        const was = list === 'condition' ? db.condition.find(x => x.id === it.id) : null;   // 요리로 이어진 식사면 마이홈 요리 칸도 같이 비움
+        remove(list, it.id, list + ' 삭제 ' + (it.date || '') + ' ' + (it.time || ''), files, isCooked(was) ? cookEdit([{ k: was.date, slot: was.slot, m: null }]) : null);
         if (list === 'condition') sionUntellRecord(it.id);
     }
 
@@ -2393,9 +2432,10 @@ export function init() {
     function condForm(st) {
         const it = st.form, type = it.type;
         let fields = '';
-        if (type === 'meal') fields = `
-            ${chips('slot', MEAL_SLOTS, it.slot || guessSlot(), true)}
-            <textarea data-f="memo" rows="2" placeholder="memo">${esc(it.memo || '')}</textarea>`;
+        if (type === 'meal') { const sl = it.slot || guessSlot(), noCook = !COOK_SLOTS.includes(sl); fields = `
+            ${chips('slot', MEAL_SLOTS, sl, true)}
+            <textarea data-f="memo" rows="2" placeholder="memo">${esc(it.memo || '')}</textarea>
+            <div class="mj-chips mj-cookrow" data-multi="cooked"><button class="mj-chip mj-cook${(it.cooked ? it.cooked.includes('1') : isCooked(it)) && !noCook ? ' on' : ''}" data-act="chip" data-v="1"${noCook ? ' disabled' : ''} aria-label="Cooked (마이홈 요리와 연결)"><span class="ck-box"></span>Cooked<span class="ck-sw"></span></button></div>`; }
         if (type === 'medicine') {
             const list = S().med_list.map(x => x.label);
             const picked = it.meds || (it.id && !it.meds && it.name ? it.name.split(/,\s*/).filter(n => list.includes(n)) : []);
@@ -2875,12 +2915,12 @@ export function init() {
     function suggestKick() {
         const list = (sion.data && sion.data.suggest) || [];
         if (!list.length || !window.ghdb.hasToken() || (((sion.cfg || {}).ai || {}).suggest_on === 'off')) return;
-        (sgMod || (sgMod = import('./suggest.js?v=1'))).then(S => S.check({
+        (sgMod || (sgMod = import('./suggest.js?v=2'))).then(S => S.check({
             list, repo, root, mj: () => db,
             // 김민정 기록 저장 (save 와 같게 · 실패하면 그대로 알려 줌)
-            mjSave: (msg, fn) => {
+            mjSave: (msg, fn, extra) => {   // extra: 같은 커밋으로 다른 파일 (요리 → 마이홈)
                 fn(db); redraw();
-                const j = {}; j[DATA] = { mutate: cur => { cur = normalize(cur); fn(cur); cur.updated_at = stamp(); return cur; }, fallback: {} };
+                const j = Object.assign({}, extra || {}); j[DATA] = { mutate: cur => { cur = normalize(cur); fn(cur); cur.updated_at = stamp(); return cur; }, fallback: {} };
                 return repo.commit('김민정: ' + msg, {}, j).then(res => { if (!pending && res && res[DATA]) { db = normalize(clone(res[DATA])); redraw(true); } }, e => { load(); throw e; });
             }
         })).catch(e => { sgMod = null; console.warn('[suggest]', e); });

@@ -4,6 +4,7 @@
    - 알림 톡 = 상세 옵션 (여러 개면 쌓인 걸 눌러 펼친 뒤 항목 톡 · 펼친 동안은 안 사라짐)
    - '추가' 를 눌러야만 저장 · 바로 '되돌리기' (누르면 그 기록을 빼고 제안이 맨 위로 다시)
    - 띄우기 직전에 지금 기록과 한 번 더 비교 (이미 있으면 안 띄움) · 한 기기에 한 번만 (localStorage)
+   - 식사 중 집에서 해 먹은 것(cook) = 요리 → 마이홈 요리 칸 + 김민정 Meal(Cooked 켜짐) 같은 커밋 · 밖 · 배달 · 간식은 그냥 식사
    - 저장 자리: 식사 · 약 = minjung.json condition · 집안일 · 장바구니 = myhome.json · 할 일 = data/todos.json · 일정 = diary/calendar.json local
    ========================================================================== */
 import { pad, keyOf, hmOf, addDays, parseKey, uid, stamp, todoRows } from '../common.js?v=2';
@@ -13,6 +14,7 @@ const SEEN = 'sg_seen', FRESH = 3 * 3600000, MS = 8000;
 const MH = 'myhome/myhome.json', TODOS = 'data/todos.json', CAL = 'diary/calendar.json';
 const SLOTS = [['breakfast', '아침'], ['lunch', '점심'], ['dinner', '저녁'], ['snack', '간식'], ['night', '야식']];
 const REPEAT = [['', '안 함'], ['daily', '매일'], ['weekly', '매주'], ['monthly', '매달'], ['yearly', '매년']];
+const COOK_SLOTS = ['breakfast', 'lunch', 'dinner', 'night'];
 const KIND = { meal: '식사', chore: '집안일', med: '약', shop: '장보기', todo: '할 일', cal: '일정' };
 const SKIP_OBJ = ['cook', 'notes', 'shop', 'curtain'];
 const CSS = `
@@ -84,7 +86,7 @@ function draft(s, have) {
     return d;
 }
 function words(d, have) {
-    if (d.type === 'meal') return [slotKo(d.slot) + ' · ' + d.memo, '식사 · ' + (d.time || '')];
+    if (d.type === 'meal') return [slotKo(d.slot) + ' · ' + d.memo, (d.cook ? '요리 · 집에서 해 먹음 · ' : '식사 · ') + (d.time || '')];
     if (d.type === 'chore') { const o = (have.mh.objects || {})[d.obj] || {}; return [(o.act || o.name || d.obj) + ' ' + d.count + '번', '집안일 · ' + (o.name || d.obj)]; }
     if (d.type === 'med') return [d.name + (d.time ? ' · ' + d.time : ''), '약'];
     if (d.type === 'shop') return [d.name, '장보기 · ' + (d.tag || '장보기')];
@@ -112,7 +114,7 @@ function detail(d, have, changed) {
     const chips = (opts, get, set) => {
         const w = document.createElement('div'); w.className = 'sg-chs'; w.dataset.sgtFree = '1';
         const draw = () => { w.innerHTML = ''; opts.forEach(([v, l]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'sg-ch' + (String(get()) === String(v) ? ' on' : ''); b.textContent = l; b.onclick = e => { e.stopPropagation(); set(v); draw(); changed(); }; w.appendChild(b); }); };
-        draw(); return w;
+        draw(); w.redraw = draw; return w;
     };
     const input = (type, get, set, width, label) => {
         const i = document.createElement('input'); i.type = type; i.className = 'sg-in'; i.value = get() || ''; i.setAttribute('aria-label', label);
@@ -127,7 +129,14 @@ function detail(d, have, changed) {
         w.append(btn('−', '한 번 빼기', () => { d.count = Math.max(1, d.count - 1); }), n, btn('+', '한 번 더하기', () => { d.count = Math.min(9, d.count + 1); })); draw(); return w;
     };
     if (d.type === 'meal') {
-        row('끼니', chips(SLOTS, () => d.slot, v => { d.slot = v; }));
+        // 요리 = 마이홈 요리 칸에도 (간식은 칸이 없어서 식사만)
+        const kind = chips([['meal', '식사'], ['cook', '요리']], () => d.cook ? 'cook' : 'meal', v => {
+            d.cook = v === 'cook';
+            if (d.cook && !COOK_SLOTS.includes(d.slot)) { d.slot = slotAt(d.time); slot.redraw(); }
+        });
+        const slot = chips(SLOTS, () => d.slot, v => { d.slot = v; if (d.cook && !COOK_SLOTS.includes(v)) { d.cook = false; kind.redraw(); } });
+        row('종류', kind);
+        row('끼니', slot);
         row('메뉴', input('text', () => d.memo, v => { d.memo = v; }, '', '메뉴'), input('time', () => d.time, v => { d.time = v; }, '86px', '먹은 시각'));
     } else if (d.type === 'chore') {
         row('종류', chips(objs(have).map(([k, o]) => [k, o.act && o.act !== '정리' ? o.act : o.name]), () => d.obj, v => { d.obj = v; }));
@@ -153,12 +162,14 @@ function detail(d, have, changed) {
     return box;
 }
 
+const slotAt = t => { const [h, m] = String(t || hmOf(new Date())).split(':').map(Number), x = h * 60 + (m || 0); return x < 630 ? 'breakfast' : x < 900 ? 'lunch' : x < 1260 ? 'dinner' : 'night'; };
+
 // 저장 → 바로 '되돌리기' 알림 · 되돌리면 그 기록을 빼고 제안을 다시
 async function add(d0, have) {
     const d = Object.assign({}, d0), w = words(d, have);
     try {
         const undo = await save(d, have);
-        toast(KIND[d.type] + ' 추가했어요', { description: w[0], action: { label: '되돌리기', onClick: () => revert(undo, d, have) } });
+        toast((d.type === 'meal' && d.cook ? '요리' : KIND[d.type]) + ' 추가했어요', { description: w[0], action: { label: '되돌리기', onClick: () => revert(undo, d, have) } });
     } catch (e) {
         console.warn('[suggest] save', e);
         toast('저장하지 못했어요', { description: (e && e.message) || String(e) });
@@ -177,6 +188,7 @@ const hmAdd = (t, m) => { const [h, mi] = String(t).split(':').map(Number); cons
 // 기록 하나 저장 → 되돌리는 함수
 async function save(d, have) {
     const w = words(d, have)[0], from = 'sion-' + (d.src || 'chat');
+    if (d.type === 'meal' && d.cook && COOK_SLOTS.includes(d.slot)) return saveCook(d, w);
     if (d.type === 'meal' || d.type === 'med') {
         const id = uid('cd'), base = { id, date: d.date, time: d.time || hmOf(new Date()), at: stamp(), from };
         let item;
@@ -238,6 +250,24 @@ async function save(d, have) {
         cur.events = (cur.events || []).filter(e => e.lid !== id);
         cur.updated_at = stamp();
     });
+}
+// 요리: 마이홈 요리 칸(log.cook[날짜].meals[끼니]) + 김민정 Meal (cd_cook_<날짜>_<끼니> · from myhome-cook = Cooked 켜짐) 한 커밋으로
+async function saveCook(d, w) {
+    const k = d.date, slot = d.slot, memo = String(d.memo || '').trim(), time = d.time || hmOf(new Date());
+    const id = 'cd_cook_' + k + '_' + slot, at = stamp();
+    let before;   // 마이홈 칸에 원래 있던 것 (되돌릴 때 그대로)
+    const mh = put => ({ [MH]: { fallback: { log: {} }, mutate: cur => {
+        cur = cur && typeof cur === 'object' ? cur : {}; cur.log = cur.log || {};
+        const L = cur.log.cook = cur.log.cook || {}, r = Object.assign({}, L[k] || {}), meals = Object.assign({}, r.meals || {});
+        if (put) { if (before === undefined) before = meals[slot] ? JSON.parse(JSON.stringify(meals[slot])) : null; meals[slot] = { memo, time, from: 'sion-' + (d.src || 'chat') }; }
+        else if (before) meals[slot] = before; else delete meals[slot];
+        if (Object.keys(meals).length) r.meals = meals; else delete r.meals;
+        r.at = stamp();
+        if (!r.count && !r.memo && !r.meals && !r.done) delete L[k]; else L[k] = r;
+        cur.updated_at = stamp(); return cur; } } });
+    const item = { id, date: k, time, at, type: 'meal', slot, memo, from: 'myhome-cook' };
+    await ctx.mjSave('Meal ' + w + ' · 요리 (대화에서)', db => { db.condition = (db.condition || []).filter(x => x.id !== id).concat([item]); }, mh(true));
+    return () => ctx.mjSave('되돌리기 · 요리 ' + w, db => { db.condition = (db.condition || []).filter(x => x.id !== id); }, mh(false));
 }
 function expandOne(x) {
     const t = keyOf(new Date()), from = addDays(t, -60), to = addDays(t, 120), out = [];

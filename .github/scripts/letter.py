@@ -4972,11 +4972,12 @@ def make_suggest(store, cfg, src, call_id=''):
               "# 고르는 규칙\n"
               "- 민정이 지금 · 오늘 방금 한 일 (밥 먹음 · 설거지 함 · 약 먹음 · 할 일 끝냄), 앞으로 할 일정 (반복 일정 포함), 사야 할 것 · 떨어진 것만.\n"
               "- 어제 · 지난주 · 예전에 한 일, 옛날 이야기, 남 얘기, 시온이 한 일, 하고 싶다 · 할까 같은 바람 · 질문 · 농담 · 안 했다는 말은 빼.\n"
+              "- 식사(meal)의 cook: 민정이 집에서 직접 만들어 · 굽고 · 끓이고 · 볶아서 먹은 밥이면 true (요리). 밖에서 사 먹음 · 배달 · 포장 · 편의점 · 남이 해 준 것 · 간식 · 과자 · 음료면 false (그냥 식사). 간식(snack)은 늘 false.\n"
               "- 할 일 완료(todo)는 위 '안 끝난 할 일' 에 분명히 맞는 게 있을 때만, 그 id 로.\n"
               "- 일정(cal)은 날짜가 분명할 때만 (내일 · 금요일 → 날짜로 바꿔서). 이미 있는 일정과 같으면 빼.\n"
               "- 같은 걸 두 번 내지 마. 확실하지 않으면 빼. 최대 6개.\n\n"
               "# 답 (JSON 하나만)\n"
-              '{"items":[{"type":"meal","slot":"breakfast|lunch|dinner|snack|night","memo":"먹은 것","time":"HH:MM"},'
+              '{"items":[{"type":"meal","slot":"breakfast|lunch|dinner|snack|night","memo":"먹은 것","time":"HH:MM","cook":true|false},'
               '{"type":"chore","obj":"집안일 id","count":1},{"type":"med","name":"약 이름","time":"HH:MM"},'
               '{"type":"shop","name":"살 것","tag":"태그"},{"type":"todo","id":"할 일 id"},'
               '{"type":"cal","title":"일정 이름","date":"YYYY-MM-DD","time":"HH:MM 또는 빈칸(종일)","repeat":"없으면 빈칸 · daily|weekly|monthly|yearly"}]}\n'
@@ -4999,6 +5000,8 @@ def make_suggest(store, cfg, src, call_id=''):
             if any(x.get('type') == 'meal' and x.get('slot') == it['slot'] and (not x.get('memo') or sg_same(x.get('memo'), memo)) for x in hv['cond']):
                 continue
             row = {'type': 'meal', 'slot': it['slot'], 'memo': memo, 'time': hm(it.get('time'))}
+            if it.get('cook') in (True, 'true', 1) and it['slot'] != 'snack':   # 집에서 해 먹음 → 요리 (suggest.js 가 마이홈 요리 + 식사로 저장)
+                row['cook'] = True
         elif ty == 'chore' and it.get('obj') in hv['objs']:
             row = {'type': 'chore', 'obj': it['obj'], 'count': max(1, min(9, int(num(it.get('count'), 1))))}
         elif ty == 'med' and str(it.get('name') or '').strip():

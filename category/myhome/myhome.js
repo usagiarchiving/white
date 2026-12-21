@@ -1286,7 +1286,7 @@ export function init() {
             }).join('') + '</div>';
     }
     function hhmm(d) { return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
-    // 요리 칸에 적은 식사는 김민정 > Condition > Meal 에도 들어감 (한쪽으로만: 요리 → 식사)
+    // 요리 칸에 적은 식사는 김민정 > Condition > Meal 에도 들어감 · 거꾸로 Meal 의 Cooked 를 켜면 여기 칸에 들어옴 (minjung.js cookEdit)
     const MINJUNG = 'minjung/minjung.json';
     function mealToMinjung(k, slot, m) {
         const mid = 'cd_cook_' + k + '_' + slot, j = {};
@@ -1296,7 +1296,12 @@ export function init() {
             const i = cur.condition.findIndex(x => x.id === mid);
             // 김민정에서 같은 끼니 식사를 이미 적었으면 따로 만들지 않음 (식사가 두 번 들어가지 않게 · 메모가 비어 있으면 채워 줌)
             const twin = i < 0 && cur.condition.find(x => x.type === 'meal' && x.date === k && x.slot === slot && x.from !== 'myhome-cook');
-            if (twin) { if (m && m.memo && !twin.memo) { twin.memo = m.memo; twin.at = stamp(); cur.updated_at = stamp(); } return cur; }
+            // 그 식사는 요리로 이어 둠 (cook: 1 → 김민정 Meal 의 Cooked 켜짐) · 요리 칸을 비우면 이음만 풂 (식사 기록은 그대로)
+            if (twin) {
+                if (m && m.memo) { if (!twin.memo || twin.cook) twin.memo = m.memo; twin.cook = 1; }
+                else delete twin.cook;
+                twin.at = stamp(); cur.updated_at = stamp(); return cur;
+            }
             if (!m || !m.memo) { if (i >= 0) cur.condition.splice(i, 1); }
             else {
                 const now = new Date();

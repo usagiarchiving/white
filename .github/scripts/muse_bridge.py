@@ -1232,9 +1232,14 @@ def _meal_copy(D, k, slot, m):
     i = next((n for n, x in enumerate(L) if isinstance(x, dict) and x.get('id') == mid), -1)
     twin = None if i >= 0 else next((x for x in L if isinstance(x, dict) and x.get('type') == 'meal' and x.get('date') == k
                                      and x.get('slot') == slot and x.get('from') != 'myhome-cook'), None)
-    if twin:
-        if m and m.get('memo') and not twin.get('memo'):
-            twin['memo'], twin['at'] = m['memo'], stamp()
+    if twin:   # 그 식사는 요리로 이어 둠 (cook: 1 · minjung.js Cooked) · 요리 칸을 비우면 이음만 풂
+        if m and m.get('memo'):
+            if not twin.get('memo') or twin.get('cook'):
+                twin['memo'] = m['memo']
+            twin['cook'] = 1
+        else:
+            twin.pop('cook', None)
+        twin['at'] = stamp()
     elif not m or not m.get('memo'):
         if i >= 0:
             L.pop(i)
@@ -1490,7 +1495,7 @@ def op_condition_add(D, a, J):
 
 
 def _not_cook(c):
-    if str(c.get('id') or '').startswith('cd_cook_') or c.get('from') == 'myhome-cook':
+    if c.get('from') == 'myhome-cook':   # Cooked 를 끈 식사는 id 가 cd_cook_ 여도 여기서 고칠 수 있음
         raise OpError('마이홈 요리 칸에서 온 식사 기록이라 마이홈 요리에서 고쳐 주세요')
 
 
