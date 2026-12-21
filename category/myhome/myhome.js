@@ -1031,20 +1031,38 @@ export function init() {
     // 다른 기기에서 바꾼 기록도 보이게: 이 화면으로 돌아오면 다시 불러옴
     const onVisible = () => {
         if (!canvas.isConnected) { document.removeEventListener('visibilitychange', onVisible); return; }
-        if (document.visibilityState === 'visible' && !pending && !(document.activeElement && document.activeElement.classList.contains('mh-memo-text'))) load();
+        if (document.visibilityState === 'visible' && !busy() && !(document.activeElement && document.activeElement.classList.contains('mh-memo-text'))) load();
     };
     // 실시간: 저장소의 myhome.json 이 바뀌면 바로 (ghdb.live) · 없으면 예전처럼 돌아올 때만
     if (window.ghdb.live) window.ghdb.live.on(DATA, () => {
-        if (!pending && !(document.activeElement && document.activeElement.classList.contains('mh-memo-text'))) load();
+        if (!busy() && !(document.activeElement && document.activeElement.classList.contains('mh-memo-text'))) load();
     }, canvas);
     else document.addEventListener('visibilitychange', onVisible);
 
-    // 저장: 화면 먼저, GitHub은 뒤에서
-    let pending = 0;
+    // 저장: 화면 먼저, GitHub은 뒤에서 — 마이홈은 바로 올리지 않고 마지막 수정 1분 뒤에 한 번에 (잘못 누른 건 1분 안에 다시 누르면 저장소엔 안 남음)
+    //  · 모아 둔 동안 화면을 떠나거나(다른 메뉴 · 앱 전환 · 창 닫기) 숨기면 바로 올림
+    //  · 그래도 못 올리고 꺼지면 기기에 남겨 둔 최종 상태(localStorage mh_hold)를 다음에 열 때 올림
+    const HOLD_MS = 60000;
+    let pending = 0;                 // 올리는 중인 커밋 수
+    let hold = [], holdT = 0, holdBase = null, holdSig0 = '';   // 모아 둔 수정 · 타이머 · 모으기 시작할 때의 상태
+    const busy = () => pending > 0 || hold.length > 0;
+    // 바뀌었는지 비교용: 기록 시각(at) · 빈 칸 · 키 순서는 빼고 봄 (켰다 껐다 하면 같은 걸로)
+    const stable = v => JSON.stringify(v, (k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.keys(x).sort().reduce((o, y) => (o[y] = x[y], o), {}) : x);
+    function holdSig(d) {
+        const log = {};
+        Object.keys(d.log || {}).forEach(id => { const o = {};
+            Object.keys(d.log[id] || {}).forEach(k => { const r = Object.assign({}, d.log[id][k]); delete r.at; o[k] = r; });
+            if (Object.keys(o).length) log[id] = o; });
+        const top = {}; HOLD_TOP.forEach(k => { top[k] = d[k]; });
+        return stable({ log, top });
+    }
     function setPending(n) {
         pending = n;
         const el = document.getElementById('mh-saving');
-        if (el) { el.textContent = pending ? '저장 중…' : ''; el.classList.toggle('on', !!pending); }
+        if (el) {
+            el.textContent = pending ? '저장 중…' : hold.length ? '1분 뒤 저장' : '';
+            el.classList.toggle('on', busy()); el.classList.toggle('wait', !pending && hold.length > 0);
+        }
     }
     // extra: 같은 커밋으로 함께 고칠 다른 파일 { 경로: { mutate, fallback } } (예: 요리 → 김민정 식사)
     // 마이홈에 집안일·요리·식사를 기록하면 → 김민정 Status 대화창에 🐰 줄 + 시온이 옆에서 한마디 (알림도)
@@ -1058,9 +1076,10 @@ export function init() {
             if (gone.size) st.talk = t.filter(r => !gone.has(r.id) && !gone.has(r.re));
             return cur; } } });
     }
-    function statusExtra(text, extra, ref) {
+    function statusExtra(text, extra, ref, told) {
         if (!text) return extra;
-        const at = __kstAt(), row = Object.assign({ id: 'h' + Date.now().toString(36), from: 'me', kind: 'act', src: 'myhome', text, at }, ref ? { ref } : {});
+        const at = __kstAt(), row = Object.assign({ id: 'h' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), from: 'me', kind: 'act', src: 'myhome', text, at }, ref ? { ref } : {});
+        if (told) told.id = row.id;
         const memo = text.replace(/^\S+\s/, '');   // 이모지 뗀 글
         const cook = /^🍳/.test(text);
         const me = cook ? { acts: ['요리'], etc: '', memo, at, src: 'myhome' } : { acts: ['집안일'], etc: '', memo, at, src: 'myhome' };   // Status 민정 하는 중 바로 바뀜 (요리 → Status '요리' · 부엌)
@@ -1075,21 +1094,84 @@ export function init() {
         window.ghdb.trash(list.map(x => ({ kind, title: title(x), text: text(x), path: DATA, key, item: JSON.parse(JSON.stringify(x)) })));
     }
     function save(message, fn, extra, tell, ref, untell) {
+        if (!window.ghdb.hasToken()) { fn(db); alert('저장하려면 오른쪽 위 자물쇠에 GitHub 토큰을 넣어 주세요.'); load().then(() => card && drawCard()); return; }
+        if (!hold.length) { holdBase = JSON.stringify(db); holdSig0 = holdSig(db); }
         fn(db);
-        if (!window.ghdb.hasToken()) { alert('저장하려면 오른쪽 위 자물쇠에 GitHub 토큰을 넣어 주세요.'); load().then(() => card && drawCard()); return; }
+        const told = {};
+        hold.push({ message, fn, tell, told, extra: untell ? statusRemove(untell.ref, untell.all, extra) : statusExtra(tell, extra, ref, told) });
+        clearTimeout(holdT); holdT = setTimeout(flushHold, HOLD_MS);
+        keepHold(); setPending(pending);
+    }
+    // 모아 둔 수정을 커밋 하나로: 누른 순서대로 다시 적용해서 마지막 모양만 남김
+    function flushHold() {
+        clearTimeout(holdT); holdT = 0;
+        if (!hold.length) return;
+        const batch = hold, base = holdBase; hold = []; holdBase = null;
+        if (holdSig(db) === holdSig0) { dropHold(); setPending(pending); return; }   // 켰다 껐다 = 바뀐 게 없음 → 저장 안 함
+        const j = {};
+        batch.forEach(b => Object.keys(b.extra || {}).forEach(p => { (j[p] = j[p] || { fallback: b.extra[p].fallback, list: [] }).list.push(b.extra[p].mutate); }));
+        const tellIds = batch.filter(b => b.told.id).map(b => b.told.id);
+        let sionOn = false;
+        Object.keys(j).forEach(p => { const list = j[p].list; j[p] = { fallback: j[p].fallback, mutate: cur => {
+            list.forEach(f => { cur = f(cur); });
+            if (p === SION_TALK && tellIds.length) sionOn = ((((cur || {}).status || {}).talk) || []).some(r => tellIds.includes(r.id));   // 남은 🐰 줄이 있을 때만 시온 반응
+            return cur;
+        } }; });
+        j[DATA] = { mutate: cur => { cur = normalize(cur); batch.forEach(b => b.fn(cur)); cur.updated_at = stamp(); return cur; }, fallback: { log: {} } };
+        const lastMsg = batch[batch.length - 1].message, others = new Set(batch.map(b => b.message).filter(m => m !== lastMsg)).size;
+        const message = lastMsg + (others ? ' 외 ' + others + '개' : '');   // 되돌리기 알림에 보이는 이름 = 마지막으로 한 것
         setPending(pending + 1);
-        const j = Object.assign({}, untell ? statusRemove(untell.ref, untell.all, extra) : statusExtra(tell, extra, ref)); j[DATA] = { mutate: cur => { cur = normalize(cur); fn(cur); cur.updated_at = stamp(); return cur; }, fallback: { log: {} } };
         repo.commit(message, {}, j).then(res => {
-            if (tell) runSion();
+            if (sionOn) runSion();
+            if (!hold.length) dropHold();
             setPending(pending - 1);
-            // 저장소가 기억해 둔 최신본과 같은 객체를 쓰면 다음 수정이 두 번 반영되므로 복사해서 씀
-            if (!pending && res && res[DATA]) { db = normalize(JSON.parse(JSON.stringify(res[DATA]))); drawList(); redrawCardSafely(); }
+            // 저장소가 기억해 둔 최신본과 같은 객체를 쓰면 다음 수정이 두 번 반영되므로 복사해서 씀 (그 사이 새로 모은 수정이 있으면 화면 그대로)
+            if (!busy() && res && res[DATA] && canvas.isConnected) { db = normalize(JSON.parse(JSON.stringify(res[DATA]))); drawList(); redrawCardSafely(); }
         }, e => {
             setPending(pending - 1);
             alert('저장하지 못했어요.\n' + (e.message || e));
-            load().then(() => card && drawCard());
+            if (!busy() && canvas.isConnected) load().then(() => card && drawCard());
         });
     }
+    // 기기에 남겨 두기: 모으기 시작한 뒤 바뀐 칸만 (기록은 날짜 하나씩 · 나머지는 통째로) — 창이 그냥 꺼져도 다음에 올릴 수 있게
+    const HOLD_KEY = 'mh_hold';
+    const HOLD_TOP = ['custom', 'notes', 'shopping', 'shop_tags', 'curtain'];
+    function keepHold() {
+        try {
+            const b = JSON.parse(holdBase || '{}'), sets = [], same = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+            const ids = new Set(Object.keys(b.log || {}).concat(Object.keys(db.log || {})));
+            ids.forEach(id => { const x = (b.log || {})[id] || {}, y = db.log[id] || {};
+                new Set(Object.keys(x).concat(Object.keys(y))).forEach(k => { if (!same(x[k], y[k])) sets.push({ path: ['log', id, k], v: y[k] === undefined ? null : y[k] }); }); });
+            HOLD_TOP.forEach(k => { if (!same(b[k], db[k])) sets.push({ path: [k], v: db[k] === undefined ? null : db[k] }); });
+            localStorage.setItem(HOLD_KEY, JSON.stringify({ at: Date.now(), base: b.updated_at || '', sets }));
+        } catch (e) { console.warn('mh hold', e); }
+    }
+    function dropHold() { try { localStorage.removeItem(HOLD_KEY); } catch (e) {} }
+    // 지난번에 못 올린 게 있으면: 그 뒤로 저장소가 안 바뀌었을 때만 (다른 기기에서 고친 걸 덮지 않게 · 이미 올라갔으면 건너뜀)
+    async function sendLeftover() {
+        let h = null; try { h = JSON.parse(localStorage.getItem(HOLD_KEY) || 'null'); } catch (e) {}
+        if (!h || !h.sets || !h.sets.length || !window.ghdb.hasToken()) { if (h) dropHold(); return; }
+        if (Date.now() - h.at > 3 * 864e5) { dropHold(); return; }
+        try {
+            const cur = await repo.readJSON(DATA, { log: {} });
+            if ((cur.updated_at || '') !== h.base) { dropHold(); return; }
+            const put = d => h.sets.forEach(s => {
+                if (s.path[0] === 'log') { const [, id, k] = s.path; d.log[id] = d.log[id] || {}; if (s.v == null) delete d.log[id][k]; else d.log[id][k] = s.v; }
+                else d[s.path[0]] = s.v;
+            });
+            put(db);
+            const res = await repo.commit('myhome: 못 올린 기록 저장', {}, { [DATA]: { fallback: { log: {} }, mutate: c => { c = normalize(c); if ((c.updated_at || '') === h.base) put(c); c.updated_at = stamp(); return c; } } });
+            dropHold();
+            if (!busy() && res && res[DATA] && canvas.isConnected) { db = normalize(JSON.parse(JSON.stringify(res[DATA]))); drawList(); redrawCardSafely(); }
+        } catch (e) { console.warn('mh leftover', e); }
+    }
+    // 화면을 떠나거나 숨기면 기다리지 않고 바로 올림
+    const flushNow = () => { if (hold.length) flushHold(); };
+    const onHide = () => { if (document.visibilityState === 'hidden') flushNow(); };
+    const onLeave = () => { flushNow(); document.removeEventListener('visibilitychange', onHide); window.removeEventListener('pagehide', flushNow); window.removeEventListener('hashchange', onLeave); };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', flushNow);
+    window.addEventListener('hashchange', onLeave);
     // 카드 안에서 입력 중(메모·시간 등)이면 다시 그리지 않고, 입력이 끝난 뒤에 그림
     let redrawLater = false;
     function redrawCardSafely() {
@@ -1350,6 +1432,20 @@ export function init() {
         drawCard();
     }
 
+    // 날짜 도장 켜고 끄기: 없으면 1번, 있으면 그 날 횟수를 다 지움 (메모는 그대로)
+    function toggleDay(k) {
+        const id = card.id, n = countOf(id, k), on = !n;
+        const tellC = on && k === todayKey() ? `${OBJECTS[id].emoji} ${OBJECTS[id].act}${OBJECTS[id].name !== OBJECTS[id].act ? ' · ' + OBJECTS[id].name : ''}` : '';
+        save('myhome: ' + OBJECTS[id].name + ' ' + k + (on ? ' 도장' : ' 도장 지우기'), d => {
+            d.log[id] = d.log[id] || {};
+            const r = Object.assign({}, d.log[id][k] || {});
+            if (on) { r.count = 1; r.done = true; } else { delete r.count; delete r.done; }
+            r.at = atFor(k);
+            if (!r.count && !r.memo) delete d.log[id][k]; else d.log[id][k] = r;
+        }, null, tellC, { o: id, d: k }, on ? null : { ref: { o: id, d: k }, all: true });
+        drawCard();
+    }
+
     cardEl.addEventListener('click', e => {
         if (card && card.id === 'notes') { notesClick(e); return; }
         if (card && card.id === 'shop') { shopClick(e); return; }
@@ -1365,8 +1461,10 @@ export function init() {
         if (day) {
             const k = day.dataset.k;
             if (k > todayKey()) return;
-            // 고른 날을 한 번 더 누르면 한 번 더하기
-            if (card.sel === k && !OBJECTS[card.id].kinds) addCount(k, 1); else { card.sel = k; drawCard(); }
+            // 날짜를 한 번 누르면 도장 찍기 · 다시 누르면 지우기 (빨래처럼 종류를 고르는 카드 · 요리는 고르기만)
+            card.sel = k;
+            if (OBJECTS[card.id].kinds || card.id === 'cook') { drawCard(); return; }
+            toggleDay(k);
             return;
         }
         if (e.target.closest('.mh-edit')) { card.editing = true; drawCard(); return; }
@@ -1594,5 +1692,5 @@ export function init() {
     }
 
     tick();
-    load();
+    load().then(sendLeftover);
 }
