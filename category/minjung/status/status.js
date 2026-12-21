@@ -1895,6 +1895,7 @@
       fav: [talkFav, () => { talkFav = !talkFav; talkQ = null; talkSel = null; drawTalk(true); }],
       del: [!!talkSel, () => { talkSel = talkSel ? null : new Set(); talkQ = null; talkFav = false; drawTalk(); }],
       push: P && P.push ? [P.push.on(), () => P.push.toggle()] : null,
+      letter: P && P.letter ? () => P.letter.open() : null,   // 편지 팝업 (메시지와 같은 것)
       act: [talkOpt().act, () => { setCfg({ talk: Object.assign({}, cfg.talk || {}, { act: !talkOpt().act }) }, 'Status: 행동 줄 ' + (talkOpt().act ? '숨기기' : '보이기')); talkLook(); drawTalk(); }],
       ai: () => openExtra('tset'),
       ooc: talkOocOpen,
@@ -1960,7 +1961,11 @@
       CC.seek(talkSeekS, all, { q, who, txt: r => r.xl && P && P.xlock && P.xlock.text ? P.xlock.text(r) : r.text });
       const ci = all.findIndex(x => x.id === CC.seekCur(talkSeekS)); if (ci >= 0) talkShow = Math.max(talkShow, all.length - ci + 10);
     }
-    const rows = filtering ? CC.find(all, { fav: true }) : all.slice(-talkShow);   // 하트 모아 보기 (메시지와 같은 것)
+    let rows = filtering ? CC.find(all, { fav: true }) : all.slice(-talkShow);   // 하트 모아 보기 (메시지와 같은 것)
+    if (!filtering && rows.length && P && P.letter) {   // 편지가 도착했어요 줄 (누르면 편지 팝업 · 메시지와 같은 것) — 화면에만
+      const nt = P.letter.notes(rows[0].at);
+      if (nt.length) rows = rows.concat(nt).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+    }
     const mark = t => CC.mark(t, q);
     const list = box.querySelector('.st-talk-list'), keep = list && list.scrollHeight - list.scrollTop - list.clientHeight < 40;
     let lastDay = '', prev = '';   // prev: 바로 앞 말풍선 보낸 사람 (같은 사람이 이어 말하면 02 말풍선)
@@ -1986,6 +1991,7 @@
       if (sep) prev = '';
       lastDay = day;
       const me = r.from === 'me', who = me ? 'mj' : 'si';
+      if (r.ltn) { prev = ''; return `${sep}<button type="button" class="sn-sys sn-ltn" data-ltn="${esc(r.ltn)}">${esc(P.letter.text())} <b>열어 보기</b></button>`; }
       if (r.sys) { prev = ''; return `${sep}<p class="sn-sys" data-tid="${esc(r.id)}">${esc(String(r.text || '').replace(/^\(|\)$/g, ''))}</p>`; }   // 송금 받음 · 투표 같은 내 쪽 한 줄
       if (r.del && !talkFlash.has(r.id)) { const w0 = me ? 'mj' : 'si', f0 = prev !== w0; prev = w0; return `${sep}<div class="st-talk-row ${w0}${f0 ? ' first' : ''}" data-tid="${esc(r.id)}"><p class="st-talk-b sn-del"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.3v.2"/></svg>메시지가 삭제되었습니다.</p>${tmOf(r, i, d)}</div>`; }
       if (r.kind === 'act') { prev = ''; return `${sep}<p class="st-talk-act ${who}" data-tid="${esc(r.id)}"><b>${me ? '🐰' : '🐱'}</b>${mark(r.text || '')}<span>${CC.hm(r.at)}</span></p>`; }
@@ -2100,6 +2106,8 @@
       e.preventDefault(); e.stopPropagation(); talkGoAsk(row);
     }, true);
     nl.addEventListener('click', e => {   // 이전 대화 보기: 위로 더 그리고 보던 자리 그대로
+      const ln = e.target.closest('[data-ltn]');
+      if (ln && P && P.letter) { P.letter.open(ln.dataset.ltn); return; }   // 편지가 도착했어요 줄 → 편지 팝업
       const mb = !talkSel && e.target.closest('.st-talk-pic.ch-vidb, .st-talk-pic.ch-fileb');   // 동영상 → 재생 · 파일 → 열기
       if (mb) {
         if (Date.now() - dblAt < 450 || !P || !P.media) return;

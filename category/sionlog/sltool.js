@@ -1,5 +1,5 @@
 var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); return isNaN(d) ? '' : new Date(d.getTime() + 324e5).toISOString().slice(0, 23) + '+09:00'; };   // 저장 시각은 한국 시간 (세계 표준시 'Z' 쓰지 않음)
-/* Log 툴바 — 떠 있는 버튼(펜 모드 · 형광펜 모음 · 되돌리기 · 다시 · 위로)은 Log 모양 그대로
+/* Log 툴바 (편지 팝업도 같은 것 · 김민정 letter-pop.js 가 따로 mount) — 떠 있는 버튼(펜 모드 · 형광펜 모음 · 되돌리기 · 다시 · 위로)은 Log 모양 그대로
    안쪽 기능 · 모양은 bang 케덕 엔진 공통 조각 그대로 (뱅.love/caveduck/kit.js · caveduck.css — 케덕 백업이랑 같이 바뀜)
    - 글 드래그 → 아래 드래그 바 [되돌리기 · 다시] [민트 형광] [핑크 형광] · 칠한 곳 누르면 '지울까요?'
    - 되돌리기/다시 = 바로 저장한 걸 반대로 한 번 더 저장 (아래 검은 줄 · 툴바 버튼)
@@ -175,6 +175,8 @@ export const penOn = () => pen && !!O && !!O.day();
 
 export function mount(o) {
     O = o; root = o.root; main = o.main;
+    root.classList.add('slt-root');   // 공통 모양 sltool.css (Log · 편지 팝업 같이)
+    if (!document.querySelector('link[data-slt-css]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('./sltool.css?v=1', import.meta.url).href; l.dataset.sltCss = '1'; document.head.appendChild(l); }
     tools = document.createElement('div'); tools.className = 'slt'; tools.hidden = true;
     tools.innerHTML = `<button type="button" data-t="pen" aria-label="펜 모드 (말풍선 글자도 고르기)">${svg('pen')}</button>
         <button type="button" data-t="list" aria-label="형광펜 모음">${svg('list')}<small></small></button>

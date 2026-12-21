@@ -219,42 +219,6 @@ body:has(.sl) { touch-action: pan-y; }
 .sl-b.sl-cardb .sl-bw { max-width: min(74vw, 300px); }
 .sl-b.sl-cardb + .sl-b { margin-top: 4px; }
 
-/* ---------- Log 툴바 (sltool.js): 떠 있는 버튼 · 모음 창 틀만 여기 — 드래그 바 · 형광 색 · 형광펜 상자 · 확인 창 · 되돌리기 줄은 bang caveduck.css 그대로 ---------- */
-.sl .slt-kit { max-width: none; margin: 0; padding: 0; height: 0; overflow: visible; }
-.sl mark.cv-hlx { color: inherit; padding: 0; box-decoration-break: clone; -webkit-box-decoration-break: clone; cursor: pointer; }
-.theme-dark .sl mark.cv-hlx.hm { background: rgba(14, 134, 94, .4); box-shadow: none; }
-.theme-dark .sl mark.cv-hlx.hp { background: rgba(208, 73, 120, .4); box-shadow: none; }
-.sl mark.cv-hlx.slt-flash { animation: slt-flash 1.4s cubic-bezier(.22, 1, .36, 1); }
-@keyframes slt-flash { 0%, 40% { outline: 3px solid color-mix(in srgb, var(--pri) 45%, transparent); outline-offset: 1px; } }
+/* ---------- Log 툴바 (sltool.js): 떠 있는 버튼 · 모음 창 · 형광 모양은 sltool.css (편지 팝업도 같은 것) · Log 에만 있는 것만 여기 ---------- */
 .sl.slt-pen .sl-bw { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 .sl.slt-popon #sl-main { padding-bottom: 60px; }
-
-.slt { position: fixed; z-index: 1100; right: max(14px, env(safe-area-inset-right)); bottom: max(18px, calc(env(safe-area-inset-bottom) + 12px)); display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: 99px;
-    background: color-mix(in srgb, var(--color-bg) 82%, transparent); border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
-    -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); box-shadow: 0 8px 24px color-mix(in srgb, var(--ink) 10%, transparent);
-    transition: bottom 220ms cubic-bezier(.22, 1, .36, 1); }
-.sl.slt-popon .slt { bottom: calc(62px + env(safe-area-inset-bottom)); }   /* 드래그 바 위로 */
-.slt[hidden] { display: none; }
-.slt button { position: relative; width: 36px; height: 36px; border-radius: 99px; display: inline-flex; align-items: center; justify-content: center; color: var(--ink-2); background: transparent; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: color 160ms, background-color 160ms, transform 120ms; }
-.slt button svg { width: 18px; height: 18px; }
-.slt button:active:not(:disabled) { transform: scale(.9); }
-.slt button:disabled { opacity: .3; }
-.slt button[aria-pressed="true"] { color: #0E865E; background: #E1F9F1; }
-.theme-dark .slt button[aria-pressed="true"] { color: #C4F0E9; background: rgba(196, 240, 233, .2); }
-.slt small { position: absolute; top: 3px; right: 3px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 99px; font-size: 9px; line-height: 14px; font-weight: 600; background: var(--pri); color: var(--color-bg); }
-.slt small:empty { display: none; }
-
-.slt-sheet { position: fixed; inset: 0; z-index: 1300; display: flex; align-items: flex-end; justify-content: center; background: color-mix(in srgb, #000 22%, transparent); animation: slt-fade 200ms; }
-@keyframes slt-fade { from { opacity: 0; } }
-.slt-sh { width: min(560px, 100%); max-height: 78vh; display: flex; flex-direction: column; background: var(--color-bg); border-radius: 18px 18px 0 0; padding: 12px 16px max(14px, env(safe-area-inset-bottom)); box-shadow: 0 -8px 30px rgba(0, 0, 0, .12); animation: slt-up 320ms cubic-bezier(.22, 1, .36, 1); }
-@keyframes slt-up { from { transform: translateY(40px); opacity: 0; } }
-@media (min-width: 720px) { .slt-sheet { align-items: center; } .slt-sh { border-radius: 18px; } }
-.slt-sh header { display: flex; align-items: center; gap: 4px; padding: 0 0 4px; }
-.slt-sh header b { font-size: var(--fs-l); margin-right: auto; }
-.slt-sh header .ic { width: 32px; height: 32px; border-radius: 99px; display: inline-flex; align-items: center; justify-content: center; color: var(--ink-2); background: transparent; border: 0; cursor: pointer; }
-.slt-sh header svg { width: 17px; height: 17px; }
-.slt-sh .slt-cv { max-width: none; margin: 0; padding: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
-.slt-sh .slt-cv .cv-hls { border-top: 0; padding-top: 0; }
-.slt-sh .slt-cv .cv-hls > summary { display: none; }
-.slt-toast { position: fixed; z-index: 1400; left: 50%; bottom: 90px; transform: translate(-50%, 10px); opacity: 0; pointer-events: none; padding: 8px 14px; border-radius: 99px; font-size: var(--fs-s); background: color-mix(in srgb, var(--ink) 88%, transparent); color: var(--color-bg); transition: opacity 200ms, transform 300ms cubic-bezier(.22, 1, .36, 1); white-space: nowrap; }
-.slt-toast.on { opacity: 1; transform: translate(-50%, 0); }

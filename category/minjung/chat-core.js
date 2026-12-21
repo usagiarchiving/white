@@ -210,14 +210,16 @@
         set: () => SVG('<path d="M5 7h9M18 7h1M5 12h3M12 12h7M5 17h11M20 17h-1"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="17" r="2"/>'),
         cat: () => SVG('<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'),
         ooc: () => SVG('<path d="M7 5.5h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-5l-4 3v-3H7a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z"/><path d="M9 10.5h.01M12 10.5h.01M15 10.5h.01"/>'),
+        letter: () => SVG('<rect x="4" y="6" width="16" height="12" rx="2"/><path d="M4.5 7l7.5 6 7.5-6"/>'),
         go: () => SVG('<path d="M12 4.5c-4.7 0-8.5 2.9-8.5 6.5 0 2.1 1.3 4 3.4 5.2L6.3 19.5l3.8-2.1c.6.1 1.2.2 1.9.2 4.7 0 8.5-2.9 8.5-6.6s-3.8-6.5-8.5-6.5z"/>')
     };
-    // ☰ 메뉴 항목 (메시지 · 대화 같은 순서) — o: 있는 것만 { fav:[on, fn], del:[on, fn], push:[on, fn], act:[on, fn], ai, ooc, set, go:[이름, fn], cat }
+    // ☰ 메뉴 항목 (메시지 · 대화 같은 순서) — o: 있는 것만 { fav:[on, fn], del:[on, fn], push:[on, fn], letter, act:[on, fn], ai, ooc, set, go:[이름, fn], cat }
     function headItems(o) {
         const it = [];
         if (o.fav) it.push({ icon: ICON.fav(o.fav[0]), label: o.fav[0] ? '하트 모아 보기 닫기' : '하트 모아 보기', run: o.fav[1] });
         if (o.del) it.push({ icon: ICON.del(), label: o.del[0] ? '삭제 그만' : '메시지 삭제', run: o.del[1] });
         if (o.push) it.push({ icon: ICON.push(o.push[0]), label: o.push[0] ? '알림 끄기' : '알림 켜기', run: o.push[1] });
+        if (o.letter) it.push({ icon: ICON.letter(), label: '편지', run: o.letter });   // 편지 팝업 (minjung letter-pop.js)
         if (o.act) it.push({ icon: ICON.act(o.act[0]), label: o.act[0] ? '행동 줄 숨기기' : '행동 줄 보이기', run: o.act[1] });
         if (o.ai) it.push({ icon: ICON.ai(), label: 'AI 설정', run: o.ai });
         if (o.ooc) it.push({ icon: ICON.ooc(), label: 'OOC', run: o.ooc });

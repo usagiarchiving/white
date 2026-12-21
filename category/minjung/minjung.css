@@ -1744,3 +1744,11 @@ button.kk-smile.on { background: rgba(127, 127, 127, .32); color: inherit; }
 .mj-plan .mj-row { flex: 1; min-width: 0; }
 .mj-plan-ok { flex: none; border: 1px dashed var(--mj-pink); background: var(--mj-card); color: var(--mj-deep); padding: 0 10px; border-radius: 2px; font-family: 'Galmuri9', sans-serif; font-size: 10px; }
 .mj-plan-ok:hover { background: var(--mj-soft); }
+
+/* 편지(Letter) 화면 글씨 = 프리텐다드 (픽셀 글씨 말고 · 다이어리 Letter 탭 · 메시지 창 같이) — 편지 팝업은 letter-pop.js */
+.mj-root .sn-paper, .mj-root .sn-paper *, .mj-root .sn-thread, .mj-root .sn-thread *, .mj-root .sn-lnav, .mj-root .sn-lnav *, .mj-root .sn-lwbar, .mj-root .sn-lwbar *,
+.mj-root .sn-env, .mj-root .sn-env *, .mj-root .sn-lform, .mj-root .sn-lform *, .mj-root .sn-llist-box, .mj-root .sn-llist-box *, .mj-root .sn-results .sn-hit, .mj-root .sn-results .sn-hit * {
+    font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif; }
+.mj-root .sn-body p { font-size: 14.5px; line-height: 1.85; letter-spacing: -.005em; }
+.mj-root .sn-rep { font-size: 13px; line-height: 1.65; }
+.mj-root .sn-lnav { font-size: 12px; letter-spacing: 0; font-weight: 600; }

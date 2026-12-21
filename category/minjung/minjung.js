@@ -225,6 +225,7 @@ function plusLoad() {
     document.head.appendChild(sc);
 }
 export function init() {
+    let lpM = null;   // 편지 팝업 모듈 (letter-pop.js · 처음 열 때 불러옴)
     plusLoad();
     window.addEventListener('plussheet', () => { try { if (wins.sion) renderWin('sion'); } catch (e) {} });   // 카드 말풍선 다시 그리기
     const root = document.getElementById('mj-root');
@@ -728,6 +729,8 @@ export function init() {
         upPhoto: f => uploadImage(f, 'chat', 1280, 'image/jpeg'),
         // 움짤 · 동영상 · 파일 · 사진 묶음 (메시지와 같은 것): pack(파일들) → { rows, files, errs } · open({ vid | file, name }, 대화 문서, 누른 칸)
         media: { pack: fs => CC.mediaPack(fs, MEDIA_UP), open: mediaOpen, url: openMedia },
+        // 편지 (메시지와 같은 것): 대화에 끼우는 '편지가 도착했어요' 줄 · ☰ 편지 → 편지 팝업
+        letter: { notes: from => letterNotes(from, 'talk'), text: () => ltnText(), open: k => openLetterPop(k, { reply: false }) },
         // 시온 프사·이름 (메시지·전화와 같은 것) · 대화에서도 바꿀 수 있게
         reacts: () => reactsOf().slice(),   // 대화(Status)도 같은 공감 목록
         push: { on: () => sion.push === true, toggle: () => sionPushToggle() },   // ☰ 알림 켜기 · 끄기 (메시지와 같은 것)
@@ -1657,10 +1660,12 @@ export function init() {
                     if (st.view === 'cedit' && st.ced) { mjConfirm('저장하지 않은 프사·전화 화면 설정이 있어요.\n저장하지 않고 나갈까요?', '나가기').then(ok => { if (ok) { st.ced = null; st.view = st.from === 'kset' ? 'kset' : 'contact'; fresh(); } }); break; }
                     if (st.view === 'cedit') { st.view = st.from === 'kset' ? 'kset' : 'contact'; fresh(); } else if (st.view === 'calllog') { st.view = st.logFrom === 'chat' ? 'chat' : 'contact'; fresh(); } else if (st.view && st.view !== 'chat') { st.view = 'chat'; fresh(); } else closeWin(id); break;
                 case 'sn-contact': st.view = 'contact'; fresh(); break;
+                case 'sn-ltpop': openLetterPop(v); break;
                 case 'sn-menu': CC.menu({ anchor: b, font: kkFont(), items: CC.headItems({   // 메시지 · 대화 같은 순서 · 같은 모양 (chat-core.js)
                         fav: [st.favs, () => { st.favs = !st.favs; st.searching = false; st.q = ''; st.msel = null; st.stick = true; fresh(); }],
                         del: [!!st.msel, () => { st.msel = st.msel ? null : new Set(); st.searching = false; st.favs = false; fresh(); }],
                         push: [sion.push === true, sionPushToggle],
+                        letter: () => openLetterPop(),
                         ai: () => { st.view = 'kset'; fresh(); },
                         ooc: sionOocOpen,
                         set: () => { st.view = 'kset'; fresh(); },
@@ -2827,6 +2832,7 @@ export function init() {
         suggestKick();
         if (wins.bang && !wins.bang.el.contains(document.activeElement) && wins.bang.st.mdraft == null && !(wins.bang.st.pd && Object.keys(wins.bang.st.pd).length)) renderWin('bang');
         sionOpenFromNotice();
+        if (lpM) lpM.refresh();   // 편지 팝업이 열려 있으면 새 편지로
         if (statusOnData) { try { statusOnData(); } catch (e) { statusOnData = null; } }   // 닫힌 Status 화면이면 그만 부름
         if (sionFirstR) { const r = sionFirstR; sionFirstR = null; r(); }
     }
@@ -2931,7 +2937,7 @@ export function init() {
         } else if (a && a.id !== sion.lastAi && !quiet && (first ? sionUnread() : true) && !viewing('Message') && !root.querySelector('.sn-banner.open') && !(a.slot === 'morning' && briefs()[todayKey()])) {
             const run = sion.data.chat.filter(r => r.from === 'ai' && r.at === a.at);
             sionBanner(run.map(r => PHOTO_RE.test(r.text) ? '사진' : r.text).join(' '), 'Message');
-        } else if (today && sion.lastLetters !== null && !sion.lastLetters && !(wins.diary && wins.diary.st.tab === 'Letter')) sionBanner('편지가 도착했어요 ♡', null, { run: () => openArchive('Letter') });
+        } else if (today && sion.lastLetters !== null && !sion.lastLetters && !(wins.diary && wins.diary.st.tab === 'Letter')) sionBanner('편지가 도착했어요 ♡', null, { run: () => openLetterPop(sionLetterDay()) });
         // 대화(Status) 새 말도 화면 위 알림 띠 — Status 를 보고 있으면 생략 (거기서 바로 보이니까)
         const tk = ((sion.data.status || {}).talk || []).filter(r => r.from === 'ai' && r.kind !== 'act' && noOoc(r.text || '')), lt = tk[tk.length - 1];
         if (lt && sion.lastTalk != null && lt.id !== sion.lastTalk && !quiet && !briefShown && !document.getElementById('mj-status') && !root.querySelector('.sn-banner.open')) {
@@ -3019,6 +3025,7 @@ export function init() {
     }
     // 시온 창 + Diary 창(Daily·Letter 보고 있을 때) 다시 그리기
     function sionRefresh() {
+        if (lpM) lpM.refresh();   // 편지 팝업 (letter-pop.js)
         if (wins.sion) renderWin('sion');
         if (wins.diary && (wins.diary.st.tab === 'Daily' || wins.diary.st.tab === 'Letter')) renderWin('diary');
     }
@@ -3030,6 +3037,25 @@ export function init() {
         renderWin('diary');
         if (!sion.data) loadSion();
     }
+    // 편지 팝업 (letter-pop.js): 글처럼 읽기 · 툴바는 Log 툴바(sltool.js) 그대로 · 오늘 편지 없으면 '오늘 편지 받기'
+    //   여는 곳: 메시지 · 대화 ☰ '편지' · 채팅 '편지가 도착했어요' 줄 · 위 알림 띠
+    function openLetterPop(k, o) {
+        if (!sion.data) loadSion();
+        import('./letter-pop.js?v=1').then(M => {
+            lpM = M;
+            M.setCtx({ data: () => sion.data, today: sionLetterDay, name: sionName, me: () => 'Me', title: dayTitle, waiting: () => !!sion.wait.letter,
+                ask: () => sionRun('letter'), fav: k2 => sionLetterFav(k2), archive: k2 => openArchive('Letter', { ldate: k2, llist: false, lfavs: false, searching: false }) });
+            M.open(k, o);
+        }).catch(e => { console.error(e); toast('편지를 열지 못했어요'); });
+    }
+    // 채팅(메시지 · 대화)에 끼우는 '편지가 도착했어요' 줄: 시온이 쓴 편지만 (직접 넣은 건 빼고) · 도착한 시각 자리에
+    //   편지 받은 때 같이 있었으면(봇이 letters[날짜].with 에 적음 · letter.py together) 대화에 · 떨어져 있었으면 메시지에
+    function letterNotes(from, where) {
+        const L = (sion.data && sion.data.letters) || {};
+        return Object.keys(L).filter(k => L[k] && L[k].body && L[k].at && !L[k].manual && (!from || L[k].at >= from) && (where === 'talk' ? !!L[k].with : !L[k].with))
+            .map(k => ({ id: 'ltn-' + k, ltn: k, sys: 1, from: 'sys', at: L[k].at })).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+    }
+    const ltnText = () => `${sionName()}의 편지가 도착했어요 ♡`;
     // 공감 알약을 말풍선 '진짜 테두리' 바로 밑에: 테마 말풍선은 그림(토끼·케이크 등)까지 칸에 들어 있어서,
     // 글자 칸 기준으로 위로 끌어올리고 옆도 글자 시작 쪽에 맞춤 (그림 여백은 안 셈)
     function placeRe(box) {
@@ -4230,7 +4256,11 @@ export function init() {
         const who = st.searching && st.who;   // 찾기 물방울: fav · si · me
         const filtered = !!st.favs;   // 하트 모아 보기만 걸러 보임 · 찾기는 카톡처럼 전체 대화 그대로 (↑↓ 로 찾은 말 오가기 · CC.seek)
         const base = all.filter(r => !sion.rqHide.has(r.id) && (r.img || r.kind || r.del || noOoc(r.text)));
-        const c = st.favs ? CC.find(base, { fav: true }) : base;
+        let c = st.favs ? CC.find(base, { fav: true }) : base;
+        if (!st.favs && c.length) {   // 편지가 도착했어요 줄 (누르면 편지 팝업) — 화면에만, 대화 기록엔 안 넣음
+            const nt = letterNotes(c[0].at, 'chat');
+            if (nt.length) c = c.concat(nt).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+        }
         if (st.searching) CC.seek(st.seekS || (st.seekS = {}), base, { q, who, txt: xlFindText });
         const t = r => new Date(r.at).getTime();
         // 테마를 쓰면 카톡처럼: 날이 바뀔 때만 '2026년 12월 6일 일요일 >' · 시간은 말풍선 옆 (같은 사람·같은 분이면 마지막에만)
@@ -4249,6 +4279,7 @@ export function init() {
             const showT = kk && (!next || next.from !== r.from || next.at.slice(0, 16) !== r.at.slice(0, 16) || next.kind === 'call' || r.kind === 'call');
             const edl = r.ed && !sion.rqFlash.has(r.id) && !r.del ? '<i class="sn-ed">수정됨</i>' : '';
             const tm = sionFailed(r) ? FAIL_HTML(r.id) : sionSending(r) ? SENDING_HTML : showT || unread(r) || edl ? `<span class="sn-t">${edl}${unread(r) ? '<b class="sn-1">1</b>' : ''}${showT ? kkTime(r.at) : ''}</span>` : '';
+            if (r.ltn) { if (kk && newDay) html += `<div class="sn-day">${kkDay(r.at)}<svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true"><path d="m9 5 7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`; html += `<button type="button" class="sn-sys sn-ltn" data-act="sn-ltpop" data-v="${esc(r.ltn)}">${esc(ltnText())} <b>열어 보기</b></button>`; return; }
             if (r.sys) { html += `<div class="sn-sys" data-mid="${esc(r.id)}">${esc(String(r.text || '').replace(/^\(|\)$/g, ''))}</div>`; return; }   // 송금 받음 · 투표 같은 내 쪽 한 줄
             if (r.del && !sion.rqFlash.has(r.id)) {   // 메시지가 삭제되었습니다
                 html += `<div data-mid="${esc(r.id)}"${st.msel && st.msel.has(r.id) ? ' data-sel="1"' : ''} class="sn-row ${r.from === 'me' ? 'me' : 'you'} tail"><div class="sn-b sn-del" data-id="${esc(r.id)}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.3v.2"/></svg>메시지가 삭제되었습니다.</div>${tm}</div>`;

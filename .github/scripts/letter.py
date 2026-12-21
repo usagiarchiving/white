@@ -2788,6 +2788,12 @@ def make_letter(store, cfg, day, force, asleep=False):
     body, model = gemini(cfg['models']['letter'], system_prompt(cfg), prompt, max_tokens=8192, think=TH(cfg, 'letter'), cat='letter', cfg=cfg)
     body = clean(body)
     patch = {'letter': {'date': day, 'body': body, 'at': stamp(), 'model': model, 'replies': []}, 'force': force}
+    try:
+        w = together()   # 받은 때 같이 있었으면 'home' · 'out' → 사이트가 '편지가 도착했어요' 줄을 대화(Status)에 · 없으면 메시지에
+    except Exception:
+        w = ''
+    if w:
+        patch['letter']['with'] = w
     mem = make_memory(store, cfg, day, body)
     if mem:
         patch['memory'] = mem
