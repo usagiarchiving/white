@@ -1049,7 +1049,7 @@ textarea.dy-in { font-size: 11px; }
     -webkit-mask: none; mask: none; filter: none; box-shadow: 0 1px 2px rgba(59,53,56,.05), 0 12px 30px -14px rgba(59,53,56,.22); border-radius: 2px; }
 .dy-rcpt.rc-paper, .dy-rcpt.rc-paper * { font-family: 'Special Elite', 'Gowun Batang', serif; font-variant-numeric: normal; }
 
-.rc-paper .rimg { display: block; margin: 2px auto 4px; padding: 0; border: 0; background: none; cursor: pointer; width: 64px; height: 64px; }
+.rc-paper .rimg { display: block; margin: 2px auto 9px; padding: 0; border: 0; background: none; cursor: pointer; width: 64px; height: 64px; }
 .rc-paper .rimg img { width: 100%; height: 100%; object-fit: contain; }
 .rc-paper .rimg.photo img { object-fit: contain; }
 .rc-paper .rp-title { display: block; text-align: center; font-weight: 400; font-size: 34px; line-height: 1.1; letter-spacing: .06em; color: #5f5a56; }
@@ -1110,7 +1110,7 @@ textarea.dy-in { font-size: 11px; }
 .rc-switch .set { padding: 4px 9px; display: inline-grid; place-items: center; }
 .rc-switch .set svg.ic { width: 13px; height: 13px; }
 .dy-rcpt.rc-paper { padding: 20px 18px 22px; }
-.rc-paper .rimg { width: 56px; height: 56px; margin-bottom: 4px; }
+.rc-paper .rimg { width: 56px; height: 56px; margin-bottom: 9px; }
 .rc-paper .rp-title { font-size: 17px; letter-spacing: .14em; padding-left: .14em; }
 .rc-paper .rp-sub { font-size: 9px; letter-spacing: .12em; margin-top: 3px; }
 .rc-paper .rp-kv { font-size: 10.5px; line-height: 1.9; }
