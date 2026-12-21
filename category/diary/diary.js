@@ -305,7 +305,7 @@ export function init() {
         keys.forEach((k, i) => { if (got[i + 1]) ext[k] = prepShared(k, got[i + 1]); });
         applyTheme(); renderAll(true);
         cacheData();
-        loadOha(); loadRcNote(); rcTrashHeal();
+        loadOha(); loadRcNote(); rcDropOldDefault(); rcTrashHeal();
     }
     // 이 기기에 마지막으로 본 기록을 기억 → 다음에 열 때 바로 그림 (그 뒤 GitHub에서 새로 받아 바꿈)
     const CACHE_KEY = 'dy-data-cache';
@@ -1388,7 +1388,15 @@ export function init() {
     // 영수증 위 그림: 날짜마다 따로 (db.receipt.days[날짜]) · 안 고른 날은 기본 그림 (db.receipt.img · 예전 값) → 한 날 바꿔도 다른 날은 그대로
     //   바꾸기 전 사진(이제 아무 데도 안 쓰면)은 바로 안 지우고 공통 휴지통으로 (30일 뒤 bang trash.js 가 파일까지 지움 · 되살리면 receipt.back → 그림 고르기에 다시 나옴)
     //   되돌리기로 그 사진을 다시 쓰게 되면 휴지통에서 빼 줌 (rcTrashHeal) → 30일 뒤 쓰는 사진이 지워지지 않게
-    function rcImg(k) { const r = db.receipt || {}; return (r.days && r.days[k]) || r.img || 'c-white'; }
+    //   기본 그림 = 늘 c-white (영수증 메뉴 아이콘) · 예전 모든 날 공통 값 receipt.img 는 안 씀 → 열 때 한 번 지우고 사진이면 휴지통으로 (rcDropOldDefault)
+    function rcImg(k) { const r = db.receipt || {}; return (r.days && r.days[k]) || 'c-white'; }
+    function rcDropOldDefault() {
+        const old = (db.receipt || {}).img;
+        if (!old || rcDropOldDefault.done || !window.ghdb.hasToken()) return;
+        rcDropOldDefault.done = true;
+        save('영수증 기본 그림 되돌림 (자동)', d => { if (d.receipt) delete d.receipt.img; });
+        rcToTrash(old, '기본');
+    }
     const rcBack = () => ((db.receipt || {}).back || []).filter(x => x && x.img);
     const setRcDay = (d, k, v) => {
         d.receipt = Object.assign({}, d.receipt); const days = Object.assign({}, d.receipt.days); if (v) days[k] = v; else delete days[k];
