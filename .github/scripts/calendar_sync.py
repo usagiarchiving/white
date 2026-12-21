@@ -234,6 +234,12 @@ def main():
     if local:
         out['local'] = local
     vault.write_json(OUT, out)
+    # 저장 단계가 쓸 새 사본 (OUT 이 데이터 저장소로 옮겨져 있으면 코드 저장소의 diary/calendar.json 은 안 바뀌어서,
+    # git diff 로는 바뀐 걸 알 수 없음 → 이 파일이 있으면 바뀐 것)
+    if os.environ.get('FRESH_OUT'):
+        raw = json.dumps(out, ensure_ascii=False).encode('utf-8')
+        with open(os.environ['FRESH_OUT'], 'wb') as f:
+            f.write(vault.seal_text(raw) if vault._key() else raw)
     print('일정', len(events), '개 ·', ', '.join(cals))
     if os.environ.get('REC_OUT') and old:
         with open(os.environ['REC_OUT'], 'w', encoding='utf-8') as f:

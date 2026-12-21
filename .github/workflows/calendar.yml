@@ -32,13 +32,13 @@ jobs:
         env:
           CALENDAR_ICS: ${{ secrets.CALENDAR_ICS }}
           REC_OUT: ${{ runner.temp }}/rec.json
+          FRESH_OUT: ${{ runner.temp }}/calendar.json   # 바뀌었을 때만 생김 (diary/calendar.json 은 데이터 저장소로 옮겨져서 git diff 로는 못 봄)
         run: python .github/scripts/calendar_sync.py diary/calendar.json
       - name: 바뀌었으면 저장
         run: |
-          if [ ! -f diary/calendar.json ] || git diff --quiet -- diary/calendar.json && git ls-files --error-unmatch diary/calendar.json > /dev/null 2>&1; then
+          if [ ! -s "$RUNNER_TEMP/calendar.json" ]; then
             echo '변경 없음'; exit 0
           fi
-          cp diary/calendar.json "$RUNNER_TEMP/calendar.json"
           git config user.name 'calendar-bot'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           # 최신본 위에 이 파일만 바꿔서 올림 (pull --rebase 는 쓰지 않음: 저장소 기록이 바뀌어도 옛 기록을 다시 올리지 않게)
@@ -51,7 +51,7 @@ jobs:
             git add diary/calendar.json
             dp=0; python .github/scripts/vault.py data-push '캘린더' || dp=$?   # 데이터 저장소 먼저 (밀리면 다시 받아서 다시 적용)
             [ $dp = 1 ] && { sleep $((i * 3)); continue; }
-            git diff --cached --quiet && { echo '변경 없음'; exit 0; }
+            git diff --cached --quiet && { [ $dp = 10 ] && echo '데이터 저장소에 올림' || echo '변경 없음'; exit 0; }
             git commit -q -m 'diary: 캘린더 동기화'
             git push -q origin "HEAD:${GITHUB_REF_NAME}" && exit 0
             sleep $((i * 3))
@@ -62,6 +62,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           [ -s "$RUNNER_TEMP/rec.json" ] || exit 0
+          tell() { gh workflow run letter.yml --ref "${GITHUB_REF_NAME}" -f mode=status -f date=; }
           for i in 1 2 3 4 5; do
             git fetch -q origin "${GITHUB_REF_NAME}"
             git reset -q --hard FETCH_HEAD
@@ -70,10 +71,11 @@ jobs:
             git add minjung/letters.json
             dp=0; python .github/scripts/vault.py data-push '캘린더' || dp=$?   # 데이터 저장소 먼저 (밀리면 다시 받아서 다시 적용)
             [ $dp = 1 ] && { sleep $((i * 3)); continue; }
-            git diff --cached --quiet && exit 0
+            # letters.json 이 데이터 저장소로 옮겨졌으면 거기 올라간 것(10)만으로 끝 → 시온한테 알림
+            git diff --cached --quiet && { [ $dp = 10 ] && tell; exit 0; }
             git commit -q -m 'Status: 캘린더 기록'
             if git push -q origin "HEAD:${GITHUB_REF_NAME}"; then
-              gh workflow run letter.yml --ref "${GITHUB_REF_NAME}" -f mode=status -f date=
+              tell
               exit 0
             fi
             sleep $((i * 3))
