@@ -1738,3 +1738,9 @@ button.kk-smile.on { background: rgba(127, 127, 127, .32); color: inherit; }
 .kk-cl-none { border: 0; background: none; }
 .kk-cl-t, .kk-cl-none { color: var(--mj-ink, inherit); }   /* 칸이 없으니 글자색은 채팅방 색 따라 (어두운 테마에서도 또렷하게) */
 .kk-cl-t li { border-bottom-color: var(--mj-line, var(--cl-line)); }
+
+/* 섭취 예정 (Meal · Medicine 의 Planned 탭): 줄 + 오른쪽 Done */
+.mj-plan { display: flex; gap: 4px; align-items: stretch; }
+.mj-plan .mj-row { flex: 1; min-width: 0; }
+.mj-plan-ok { flex: none; border: 1px dashed var(--mj-pink); background: var(--mj-card); color: var(--mj-deep); padding: 0 10px; border-radius: 2px; font-family: 'Galmuri9', sans-serif; font-size: 10px; }
+.mj-plan-ok:hover { background: var(--mj-soft); }

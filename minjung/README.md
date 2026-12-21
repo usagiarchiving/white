@@ -107,6 +107,20 @@
 | `level` (symptom) | 아픈 정도 1~5 |
 | `mood` | `settings.mood_list`의 `key` (처음엔 `love` · `good` · `okay` · `meh` · `tired` · `sad` · `anxious` · `angry`) |
 
+## 섭취 예정 (Planned)
+
+`planned` — 먹고 싶은 것 · 먹을 약 목록. Meal · Medicine 창의 **Planned** 탭과 심플 Status 화면의 **섭취 예정** 칸에서 같이 써요. 날짜 · 시간 없이 이것만 저장해요.
+
+```json
+{ "id": "pl...", "kind": "cook", "name": "김치찌개", "memo": "돼지고기", "at": "..." }
+```
+
+| 필드 | 값 |
+| --- | --- |
+| `kind` | `cook` 요리 · `out` 외식 · `snack` 간식 · `delivery` 배달 · `med` 약 |
+
+**Done(먹었어요)** 를 누르면 진짜 기록 칸을 채워서 열고, 저장하면 그 기록(`condition`)이 생기고 같은 커밋에서 이 목록에서 빠져요: 요리 = Meal + Cooked(마이홈 요리 칸까지) · 외식 · 배달 = Meal · 간식 = Meal Snack · 약 = Medicine (`med_list` 에 있는 이름은 고르기, 나머지는 other).
+
 ## Daily — Beauty
 
 `beauty` — 루틴 기록. `beauty_steps`는 루틴 단계 목록(화면의 `edit steps`로 고침).

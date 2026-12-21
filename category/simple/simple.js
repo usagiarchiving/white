@@ -100,7 +100,7 @@ function prep(k, cur) {
     const obj = cur && typeof cur === 'object' && !Array.isArray(cur) ? cur : {};
     if (k === 'todos') return todoRows(cur);   // 예전 이름은 읽을 때 새 이름으로
     if (k === 'mj') {
-        ['profile', 'hp', 'lines', 'library', 'condition', 'beauty', 'outfit', 'diary', 'quests'].forEach(f => { if (!Array.isArray(obj[f])) obj[f] = []; });
+        ['profile', 'hp', 'lines', 'library', 'condition', 'beauty', 'outfit', 'diary', 'quests', 'planned'].forEach(f => { if (!Array.isArray(obj[f])) obj[f] = []; });
         if (!obj.quest_log || typeof obj.quest_log !== 'object') obj.quest_log = {};
         if (!obj.settings || typeof obj.settings !== 'object') obj.settings = {};
         if (!obj.version) obj.version = 1;
@@ -149,7 +149,7 @@ const Hub = {
         if (changed.length) this.emit(changed);
     },
     // 쓰기: fn(현재값) 으로 바꿈 → 화면 먼저 → 커밋 (겹치면 ghdb 가 최신본 위에서 다시)
-    write(k, msg, fn, files) {
+    write(k, msg, fn, files, extra) {   // extra: 같은 커밋으로 다른 파일도 (마이홈 요리 등)
         if (!this.canWrite()) { needToken(); return Promise.reject(new Error('no token')); }
         const local = prep(k, clone(this.get(k)));
         fn(local); this.stampFile(k, local);
@@ -157,7 +157,7 @@ const Hub = {
         this.emit([k]);
         this.pending[k] = (this.pending[k] || 0) + 1; this.busy++; this.syncDot();
         const path = FILES[k];
-        return this.repo.commit('simple: ' + msg, files || {}, { [path]: { fallback: clone(FALLBACK[k]), mutate: cur => { cur = prep(k, cur); fn(cur); this.stampFile(k, cur); return cur; } } })
+        return this.repo.commit('simple: ' + msg, files || {}, { ...(extra || {}), [path]: { fallback: clone(FALLBACK[k]), mutate: cur => { cur = prep(k, cur); fn(cur); this.stampFile(k, cur); return cur; } } })
             .then(res => {
                 this.pending[k]--;
                 if (!this.pending[k] && res && res[path]) this.set(k, res[path]);
@@ -307,6 +307,21 @@ function expandLocal(list) {
 }
 // Record '바로' (AI → Log → Record · ghdb.js sionRecord): 바로로 둔 기록이면 시온한테 알림 (저장 커밋 먼저)
 const tellRec = (rk, text, o) => { if (window.sionRecord) setTimeout(() => window.sionRecord(rk, text, o), 1500); };
+/* 섭취 예정 = 김민정 Meal · Medicine 의 Planned 탭과 같은 목록 (minjung.json planned) */
+const PLAN_NAME = '섭취 예정';
+const PLAN_KINDS = [['cook', '요리'], ['out', '외식'], ['snack', '간식'], ['delivery', '배달'], ['med', '약']];
+const planKind = k => (PLAN_KINDS.find(x => x[0] === k) || [k, k])[1];
+const COOK_SLOTS = ['breakfast', 'lunch', 'dinner', 'night'];
+// 요리로 먹은 끼니 → 마이홈 요리 칸 (김민정 minjung.js cookEdit 과 같은 모양)
+const cookMh = (k, slot, memo, time) => ({ [FILES.mh]: { fallback: { log: {} }, mutate: cur => {
+    cur = cur && typeof cur === 'object' ? cur : {}; cur.log = cur.log || {};
+    const L = cur.log.cook = cur.log.cook || {};
+    const r = Object.assign({}, L[k] || {}), meals = Object.assign({}, r.meals || {});
+    meals[slot] = Object.assign({}, meals[slot] || { from: 'minjung' }, { memo, time: time || (meals[slot] || {}).time || '' });
+    r.meals = meals; r.at = stamp(); L[k] = r;
+    cur.updated_at = stamp();
+    return cur;
+} } });
 const MEAL_KO = { breakfast: '아침', lunch: '점심', dinner: '저녁', snack: '간식', night: '야식' };
 function saveLocal(msg, fn) {
     return Hub.write('cal', msg, cur => {
@@ -581,6 +596,11 @@ function viewStatus() {
                 : x.type === 'mood' ? ((MOODS_DEF.find(m2 => m2[0] === x.mood) || [0, ''])[1] + ' ' + (x.mood || '')) : x.type;
             return `<div class="row" data-lp="cond:${esc(x.id)}"><span class="m"><b>${esc(what)}</b>${x.memo && x.type !== 'meal' ? `<small>${esc(x.memo)}</small>` : ''}</span><span class="r">${esc(x.time || '')}</span></div>`;
         }).join('') : '<div class="empty">아직 기록이 없어요</div>') + '</div></div>';
+    // 섭취 예정: 먹었어요 = 기록 판을 채워서 열고, 저장하면 목록에서 빠짐
+    const plan = (mj.planned || []).slice().sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+    h += `<div class="sec"><div class="sec-h"><b>${PLAN_NAME}</b><button data-a="plan-new">+ 추가</button></div><div class="grp">` +
+        (plan.length ? plan.map(x => `<div class="row" data-lp="plan:${esc(x.id)}"><span class="m"><b>${esc(x.name || '')}</b><small>${esc(planKind(x.kind))}${x.memo ? ' · ' + esc(x.memo) : ''}</small></span><button class="btn" data-a="plan-done" data-v="${esc(x.id)}" aria-label="${esc(x.name || '')} 먹었어요">먹었어요</button></div>`).join('')
+            : '<div class="empty">먹고 싶은 것이나 먹을 약을 적어 두세요</div>') + '</div></div>';
     return h;
 }
 
@@ -684,7 +704,8 @@ let sheetClose = null, sheetSubs = [];
 const sheetOn = fn => { sheetSubs.push(fn); Hub.on(fn); };   // 판이 열려 있는 동안만 받는 실시간 변화
 function openSheet(html, bind, opts) {
     sheetSubs.forEach(fn => Hub.fns.delete(fn)); sheetSubs = [];
-    const bg = $('sp-sheet-bg'), sh = $('sp-sheet');
+    const bg = $('sp-sheet-bg'), old = $('sp-sheet'), sh = old.cloneNode(false);   // 판마다 새 칸 (전에 연 판의 누르기 처리가 남아서 두 번 저장되지 않게)
+    old.replaceWith(sh);
     sh.innerHTML = html; sh.setAttribute('aria-label', (opts && opts.label) || '');
     bg.hidden = false; bg.classList.add('out');
     requestAnimationFrame(() => requestAnimationFrame(() => bg.classList.remove('out')));
@@ -987,15 +1008,16 @@ function openLetter(k) {
 }
 
 /* ---------------- 상태 기록 판 ---------------- */
-function openCond() {
+function openCond(pre) {   // pre: 섭취 예정에서 '먹었어요' 로 열 때 채울 값 { type, slot, memo, tags, name, cook, planId }
     const mj = Hub.get('mj'), now = new Date();
-    const d = { type: 'meal', slot: (h => h < 10 ? 'breakfast' : h < 15 ? 'lunch' : h < 21 ? 'dinner' : 'night')(now.getHours()), memo: '', tags: [], level: 3, name: '', date: todayKey(), time: hmOf(now) };
+    const d = Object.assign({ type: 'meal', slot: (h => h < 10 ? 'breakfast' : h < 15 ? 'lunch' : h < 21 ? 'dinner' : 'night')(now.getHours()), memo: '', tags: [], level: 3, name: '', date: todayKey(), time: hmOf(now) }, pre || {});
     const tags = (mj.symptom_tags && mj.symptom_tags.length ? mj.symptom_tags : ['배아픔', '두통']);
     const meds = (mj.settings.med_list || []).map(m => m.label || m.key);
     const draw = sh => {
         sh.innerHTML = sheetTop('기록') +
             `<div class="seg" style="margin-bottom:12px">${[['meal', '식사'], ['medicine', '약'], ['symptom', '증상']].map(([k2, n]) => `<button type="button" class="${d.type === k2 ? 'on' : ''}" data-s="type" data-v="${k2}">${n}</button>`).join('')}</div>` +
             (d.type === 'meal' ? `<div class="sp-chips">${MEAL_SLOTS.map(([k2, n]) => `<button type="button" class="chip${d.slot === k2 ? ' on' : ''}" data-s="slot" data-v="${k2}">${n}</button>`).join('')}</div>` : '') +
+            (d.type === 'meal' && pre && pre.planId ? `<div class="sp-chips"><button type="button" class="chip${d.cook && COOK_SLOTS.includes(d.slot) ? ' on' : ''}" data-s="cook" aria-pressed="${!!(d.cook && COOK_SLOTS.includes(d.slot))}" ${COOK_SLOTS.includes(d.slot) ? '' : 'disabled style="opacity:.4"'}>요리 (마이홈 요리 칸에도)</button></div>` : '') +
             (d.type === 'medicine' ? `<div class="sp-chips">${meds.map(n => `<button type="button" class="chip${d.tags.includes(n) ? ' on' : ''}" data-s="med" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div><input class="field" data-k="name" placeholder="그 밖의 약" value="${esc(d.name)}" style="margin-top:6px">` : '') +
             (d.type === 'symptom' ? `<div class="sp-chips">${tags.map(n => `<button type="button" class="chip${d.tags.includes(n) ? ' on' : ''}" data-s="tag" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div>
                 <div class="kv"><span>아픈 정도</span><span class="hearts">${[1, 2, 3, 4, 5].map(i => `<button type="button" class="${i <= d.level ? 'on' : ''}" data-s="lv" data-v="${i}" aria-label="${i}">${I.heart}</button>`).join('')}</span></div>` : '') +
@@ -1013,18 +1035,73 @@ function openCond() {
             if (s === 'slot') { d.slot = v; return draw(sh); }
             if (s === 'med' || s === 'tag') { d.tags = d.tags.includes(v) ? d.tags.filter(x => x !== v) : d.tags.concat(v); return draw(sh); }
             if (s === 'lv') { d.level = +v; return draw(sh); }
+            if (s === 'cook') { d.cook = !d.cook; return draw(sh); }
             if (s === 'ok') {
                 const row = { id: 'cd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), type: d.type, date: d.date, time: d.time || hmOf(new Date()), at: stamp() };
                 if (d.type === 'meal') { row.slot = d.slot; if (!d.memo.trim()) return toast('무엇을 먹었는지 적어 주세요'); }
                 if (d.type === 'medicine') { if (d.tags.length) row.meds = d.tags; if (d.name.trim()) row.other = d.name.trim(); row.name = d.tags.concat(d.name.trim() ? [d.name.trim()] : []).join(', '); if (!row.name) return toast('약을 골라 주세요'); }
                 if (d.type === 'symptom') { if (!d.tags.length) return toast('증상을 골라 주세요'); row.tags = d.tags; row.level = d.level; }
                 if (d.memo.trim()) row.memo = d.memo.trim();
+                const planId = pre && pre.planId, cook = d.type === 'meal' && planId && d.cook && COOK_SLOTS.includes(row.slot);
+                if (cook) row.cook = 1;
                 close();
-                Hub.write('mj', '기록 (' + d.type + ')', dd => { dd.condition.push(row); }).catch(() => {});
+                Hub.write('mj', '기록 (' + d.type + ')' + (planId ? ' · ' + PLAN_NAME + '에서' : ''), dd => {
+                    // 마이홈 요리로 이미 들어온 같은 끼니가 있으면 그 기록을 고침 (두 번 안 들어가게)
+                    const twin = cook ? dd.condition.find(x => x.type === 'meal' && x.from === 'myhome-cook' && x.date === row.date && x.slot === row.slot) : null;
+                    if (twin) Object.assign(twin, { memo: row.memo || twin.memo, time: row.time, at: row.at }); else dd.condition.push(row);
+                    if (planId) dd.planned = (dd.planned || []).filter(x => x.id !== planId);
+                }, undefined, cook ? cookMh(row.date, row.slot, row.memo || (MEAL_KO[row.slot] || '식사'), row.time) : undefined).catch(() => {});
                 tellRec('cond', d.type === 'meal' ? '🍽️ ' + (MEAL_KO[row.slot] || '식사') + ' ' + (row.memo || '') : '🩺 ' + ({ mood: '기분', symptom: '증상', medicine: '약' }[row.type] || '') + ' ' + [row.mood, (row.tags || []).join(', '), row.name, row.memo].filter(Boolean).join(' / '), Object.assign({ date: row.date, cid: row.id }, d.type === 'meal' ? { meal: { slot: row.slot, time: row.time } } : {}));
             }
         });
     }, { label: '기록' });
+}
+
+/* ---------------- 섭취 예정 ---------------- */
+function planDone(id) {
+    const x = (Hub.get('mj').planned || []).find(y => y.id === id); if (!x) return;
+    if (x.kind === 'med') {
+        const meds = (Hub.get('mj').settings.med_list || []).map(m => m.label || m.key), names = String(x.name || '').split(/\s*,\s*/).filter(Boolean);
+        return openCond({ type: 'medicine', tags: names.filter(n => meds.includes(n)), name: names.filter(n => !meds.includes(n)).join(', '), memo: x.memo || '', planId: x.id });
+    }
+    const pre = { type: 'meal', memo: [x.name, x.memo].filter(Boolean).join(' · '), cook: x.kind === 'cook', planId: x.id };
+    if (x.kind === 'snack') pre.slot = 'snack';
+    return openCond(pre);
+}
+function openPlan(x) {
+    const d = { kind: x ? x.kind : 'cook', name: x ? x.name || '' : '', memo: x ? x.memo || '' : '' };
+    const meds = (Hub.get('mj').settings.med_list || []).map(m => m.label || m.key);
+    const draw = sh => {
+        const picked = d.name.split(/\s*,\s*/).filter(Boolean);
+        sh.innerHTML = sheetTop(PLAN_NAME) +
+            `<div class="seg" style="margin-bottom:12px">${PLAN_KINDS.map(([k2, n]) => `<button type="button" class="${d.kind === k2 ? 'on' : ''}" data-s="kind" data-v="${k2}">${n}</button>`).join('')}</div>` +
+            (d.kind === 'med' && meds.length ? `<div class="sp-chips">${meds.map(n => `<button type="button" class="chip${picked.includes(n) ? ' on' : ''}" data-s="med" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : '') +
+            `<input class="field" data-k="name" placeholder="${d.kind === 'med' ? '약 이름' : '먹고 싶은 것'}" value="${esc(d.name)}" style="margin-top:6px" autocomplete="off">
+            <textarea class="field" data-k="memo" rows="2" placeholder="메모" style="margin-top:6px">${esc(d.memo)}</textarea>`;
+    };
+    openSheet('', (sh, close) => {
+        draw(sh);
+        sh.addEventListener('input', e => { const f = e.target.dataset.k; if (f) d[f] = e.target.value; });
+        sh.addEventListener('click', e => {
+            const b = e.target.closest('[data-s]'); if (!b) return;
+            const s = b.dataset.s, v = b.dataset.v;
+            if (s === 'x') return close();
+            if (s === 'kind') { d.kind = v; return draw(sh); }
+            if (s === 'med') { const L = d.name.split(/\s*,\s*/).filter(Boolean); d.name = (L.includes(v) ? L.filter(n => n !== v) : L.concat(v)).join(', '); return draw(sh); }
+            if (s === 'ok') {
+                const name = d.name.trim(), memo = d.memo.trim();
+                if (!name) return toast(d.kind === 'med' ? '약 이름을 적어 주세요' : '무엇인지 적어 주세요');
+                close();
+                Hub.write('mj', PLAN_NAME + ' ' + planKind(d.kind) + ' ' + name, dd => {
+                    dd.planned = dd.planned || [];
+                    const y = x && dd.planned.find(z => z.id === x.id);
+                    const row = y || { id: 'pl' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) };
+                    row.kind = d.kind; row.name = name; if (memo) row.memo = memo; else delete row.memo; row.at = stamp();
+                    if (!y) dd.planned.push(row);
+                }).catch(() => {});
+            }
+        });
+    }, { label: PLAN_NAME });
 }
 
 /* ==========================================================================
@@ -1098,6 +1175,11 @@ function lpItems(kind, id) {
         out.push(['시각 고치기', () => { const t = prompt('시각 (HH:MM)', x.time || ''); if (t && /^\d\d:\d\d$/.test(t)) Hub.write('mj', '기록 시각', d => { const y = d.condition.find(z => z.id === id); if (y) { y.time = t; y.at = stamp(); } }).catch(() => {}); }],
             ['메모 고치기', () => { const t = prompt('메모', x.memo || ''); if (t != null) Hub.write('mj', '기록 메모', d => { const y = d.condition.find(z => z.id === id); if (y) { if (t.trim()) y.memo = t.trim(); else delete y.memo; y.at = stamp(); } }).catch(() => {}); }],
             ['-'], ['지우기', async () => { if (await confirmSheet('이 기록을 지울까요?', '지우기', true)) Hub.write('mj', '기록 지우기', d => { d.condition = d.condition.filter(y => y.id !== id); }).catch(() => {}); }, 'danger']);
+    } else if (kind === 'plan') {
+        const x = (Hub.get('mj').planned || []).find(y => y.id === id); if (!x) return null;
+        out.title = x.name;
+        out.push(['먹었어요', () => planDone(id)], ['고치기', () => openPlan(x)], ['-'],
+            ['지우기', async () => { if (await confirmSheet('"' + x.name + '" 을(를) 섭취 예정에서 지울까요?', '지우기', true)) Hub.write('mj', PLAN_NAME + ' 지우기', d => { d.planned = d.planned.filter(y => y.id !== id); }).catch(() => {}); }, 'danger']);
     } else if (kind === 'ev') {
         const e = Hub.get('cal').events.find(y => y.id === id); if (!e) return null;
         out.title = e.title;
@@ -1246,6 +1328,8 @@ async function onClick(e) {
             }).then(() => { toast('저장했어요'); runSion('status'); }, () => {});
         }
         case 'cond-new': return openCond();
+        case 'plan-new': return openPlan(null);
+        case 'plan-done': return planDone(v);
         case 'zone': V.zone = v; return render();
         case 'mh': {
             const n = +b.dataset.n, k = todayKey(), o = Hub.get('mh').objects[v] || {};

@@ -18,8 +18,8 @@ const SION_CFG = 'minjung/sion.json';
 const SION_WF = '/actions/workflows/letter.yml';
 const SION_SEEN = 'mj_sion_seen';
 const SION_MAX = 1000;
-const LISTS = ['hp', 'lines', 'library', 'condition', 'beauty', 'outfit', 'diary'];
-const PREFIX = { hp: 'hp', lines: 'ln', library: 'lb', condition: 'cd', beauty: 'bt', outfit: 'of', diary: 'dy' };   // 기록 id 앞글자
+const LISTS = ['hp', 'lines', 'library', 'condition', 'beauty', 'outfit', 'diary', 'planned'];
+const PREFIX = { hp: 'hp', lines: 'ln', library: 'lb', condition: 'cd', beauty: 'bt', outfit: 'of', diary: 'dy', planned: 'pl' };   // 기록 id 앞글자
 
 const DEFAULT_PROFILE = [
     ['이름', '김민정'], ['생년월일', '2002년생'], ['성별', '여성'], ['외형', ''], ['성격', ''],
@@ -59,6 +59,9 @@ const LIB_SEARCH = { movie: 'movie', drama: 'tv', anime: 'tv', book: 'book' };
 const LIB_STATUS = [['want', 'Want'], ['now', 'Now'], ['done', 'Done']];
 const BEAUTY_SLOTS = [['morning', 'Morning'], ['night', 'Night'], ['etc', 'etc.'], ['shower', 'Shower']];
 const COND_TYPES = [['meal', 'Meal'], ['medicine', 'Medicine'], ['symptom', 'Symptom'], ['mood', 'Mood']];
+/* 섭취 예정 (먹고 싶은 것 · 먹을 약) = Meal · Medicine 창의 탭 하나 · 저장은 minjung.json planned · 탭 이름은 여기 한 곳만 */
+const PLAN_TAB = 'Planned';
+const PLAN_KINDS = [['cook', '요리'], ['out', '외식'], ['snack', '간식'], ['delivery', '배달'], ['med', '약']];
 
 /* ---------------- 아이콘 (기본 그림, 창 위 아이콘을 누르면 내 이미지로 바꿀 수 있음) ---------------- */
 const SV = b => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${b}</svg>`;
@@ -93,7 +96,7 @@ const X_SVG = '<svg viewBox="0 0 24 24" width="14" height="14"><g fill="none" st
 const WIN = {
     profile:   { title: 'Profile',   main: true, w: 360 },
     library:   { title: 'Library',   tabs: ['All'], dyn: true, w: 560 },   // 탭은 settings.lib_types로
-    food:      { title: 'Meal · Medicine', tabs: ['All', 'Meal', 'Medicine'], types: ['meal', 'medicine'], w: 380 },
+    food:      { title: 'Meal · Medicine', tabs: ['All', 'Meal', 'Medicine', PLAN_TAB], types: ['meal', 'medicine'], w: 380 },
     state:     { title: 'Symptom · Mood',  tabs: ['All', 'Symptom', 'Mood'], types: ['symptom', 'mood'], w: 380 },
     daily:     { title: 'Daily',     tabs: ['Beauty', 'Outfit'], main: true, w: 480 },
     diary:     { title: 'Diary',     tabs: ['Diary', 'Daily', 'Letter'], main: true, w: 400 },
@@ -409,13 +412,14 @@ export function init() {
         outfit: x => ['outfit', '👗 오늘의 옷 사진' + (x.memo ? ' — ' + x.memo : '')],
         condition: x => x.type === 'meal' ? null : ['cond', '🩺 ' + label(COND_TYPES, x.type) + ' ' + [x.mood, (x.tags || []).join(', '), x.name, x.memo].filter(Boolean).join(' / ')]
     };
-    function upsert(list, item, message, files, extra) {
+    function upsert(list, item, message, files, extra, more) {   // more(d): 같은 커밋에서 더 바꿀 것 (섭취 예정에서 빼기 등)
         if (REC_OF[list] && !db[list].some(x => x.id === item.id) && window.sionRecord) {
             const r = REC_OF[list](item); if (r) setTimeout(() => window.sionRecord(r[0], r[1], { date: item.date, cid: item.id }), 1500);   // 저장 커밋 먼저
         }
         return save(message, d => {
             const a = d[list], i = a.findIndex(x => x.id === item.id);
             if (i >= 0) a[i] = clone(item); else a.push(clone(item));
+            if (more) more(d);
         }, files, extra);
     }
     function remove(list, id, message, files, extra) {
@@ -1775,7 +1779,9 @@ export function init() {
                     if (item) { st.form = clone(item); fresh(); }
                     break;
                 }
-                case 'cancel': st.form = (id === 'hp' || id === 'lines') ? {} : null; fresh(); break;
+                case 'cancel': if (st.form && st.form.planId) st.tab = PLAN_TAB; st.form = (id === 'hp' || id === 'lines') ? {} : null; fresh(); break;
+                case 'plan-new': st.form = {}; fresh(); break;
+                case 'plan-done': planDone(st, b.dataset.id); fresh(); break;
                 case 'save': submit(id, st, el); break;
                 case 'del': delItem(id, st); break;
                 case 'chip': {
@@ -2112,6 +2118,7 @@ export function init() {
         if (id === 'hp') return 'hp';
         if (id === 'lines') return 'lines';
         if (id === 'library') return 'library';
+        if (id === 'food' && st.tab === PLAN_TAB) return 'planned';
         if (WIN[id].types) return 'condition';
         if (id === 'daily') return st.tab === 'Outfit' ? 'outfit' : 'beauty';
         if (id === 'diary') return 'diary';
@@ -2124,8 +2131,16 @@ export function init() {
         const f = collect(box);
         const list = listOf(id, st);
         const base = { id: st.form.id || uid(PREFIX[list]), date: f.date || todayKey(), time: f.time || hmOf(new Date()), at: stamp() };
-        let item, msg, cookWant = null;
+        let item, msg, cookWant = null, planId = null;
         const when = base.date + ' ' + base.time;
+        if (list === 'planned') {
+            if (!f.kind) { mjAlert('종류를 골라 주세요.'); return; }
+            if (!f.name) { mjAlert('무엇인지 적어 주세요.'); return; }
+            item = tidy({ id: base.id, kind: f.kind, name: f.name, memo: f.memo, at: base.at });
+            st.form = null;
+            upsert('planned', item, PLAN_TAB + ' ' + label(PLAN_KINDS, item.kind) + ' ' + item.name);
+            return;
+        }
         if (id === 'hp') {
             item = tidy(Object.assign(base, { v: f.v, memo: f.memo }));
             if (item.v == null) item.v = 0;
@@ -2165,6 +2180,7 @@ export function init() {
             return;
         } else if (WIN[id].types) {
             const type = st.form.type;
+            planId = st.form.planId || null;   // 섭취 예정에서 '먹었어요' 로 연 기록 → 저장하면 예정 목록에서 빠짐
             const extra = type === 'meal' ? { slot: f.slot, memo: f.memo }
                 : type === 'medicine' ? { meds: f.meds, other: f.other, name: (f.meds || []).concat(f.other ? [f.other] : []).join(', '), memo: f.memo }
                 : type === 'symptom' ? { tags: f.tags, level: Number(f.level) || undefined, memo: f.memo }
@@ -2237,7 +2253,7 @@ export function init() {
             cookX = cookEdit(ops);
             if (ops.length) msg += cookWant ? ' · 요리' : ' · 요리 아님';
         }
-        upsert(list, item, msg, undefined, cookX);
+        upsert(list, item, planId ? msg + ' · ' + PLAN_TAB + '에서' : msg, undefined, cookX, planId ? d => { d.planned = (d.planned || []).filter(x => x.id !== planId); } : null);
         if (item.type === 'meal' && isNew && item.date === todayKey() && window.ghdb.hasToken() && !(window.sionMealLate && window.sionMealLate(item.slot, item.date, item.time)))   // 늦게 몰아서 적은 끼니는 반응 없이 기억만
             sionTellRecord('🍽️ ' + (label(MEAL_SLOTS, item.slot || '') || '식사') + (item.memo ? ' ' + String(item.memo).replace(/<[^>]+>/g, ' ').trim().slice(0, 80) : ''), item.id);
     }
@@ -2249,7 +2265,7 @@ export function init() {
         if (list === 'library' && it.cover && it.cover.startsWith(IMG_DIR)) files[it.cover] = null;
         st.form = (id === 'hp' || id === 'lines') ? {} : null;
         const was = list === 'condition' ? db.condition.find(x => x.id === it.id) : null;   // 요리로 이어진 식사면 마이홈 요리 칸도 같이 비움
-        remove(list, it.id, list + ' 삭제 ' + (it.date || '') + ' ' + (it.time || ''), files, isCooked(was) ? cookEdit([{ k: was.date, slot: was.slot, m: null }]) : null);
+        remove(list, it.id, list === 'planned' ? PLAN_TAB + ' 삭제 ' + (it.name || '') : list + ' 삭제 ' + (it.date || '') + ' ' + (it.time || ''), files, isCooked(was) ? cookEdit([{ k: was.date, slot: was.slot, m: null }]) : null);
         if (list === 'condition') sionUntellRecord(it.id);
     }
 
@@ -2405,6 +2421,7 @@ export function init() {
     };
 
     function condView(id, st) {
+        if (id === 'food' && st.tab === PLAN_TAB) return planView(st);
         if (st.form) return condForm(st);
         const types = WIN[id].types, type = st.tab === 'All' ? null : st.tab.toLowerCase();
         const rows = db.condition.filter(x => (st.all || x.date === st.date) && types.includes(x.type) && (!type || x.type === type)).sort(byNewest);   // 최신순
@@ -2460,6 +2477,47 @@ export function init() {
                 ${whenRow(it.id ? it : { date: st.date })}
                 ${formBtns(it)}
             </div>`;
+    }
+    /* 섭취 예정: 먹고 싶은 것 · 먹을 약 목록 · Done = 진짜 기록(Meal · Medicine) 쓰는 칸을 채워서 열고, 저장하면 목록에서 빠짐 */
+    function planView(st) {
+        if (st.form) return planForm(st);
+        const rows = db.planned.slice().sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+        return `
+            <div class="mj-newbar"><button class="mj-add" data-act="plan-new">+ add</button></div>
+            <div class="mj-log">
+                ${rows.length ? rows.map(r => `
+                    <div class="mj-plan">
+                        <button class="mj-row" data-act="edit" data-id="${esc(r.id)}">
+                            <span class="ty ty-pl-${esc(r.kind)}">${esc(label(PLAN_KINDS, r.kind))}</span>
+                            <span class="tx"><b>${esc(r.name || '')}</b>${r.memo ? ` <span class="memo">${esc(r.memo)}</span>` : ''}</span>
+                        </button>
+                        <button class="mj-plan-ok" data-act="plan-done" data-id="${esc(r.id)}" aria-label="${esc(r.name || '')} 먹었어요">Done</button>
+                    </div>`).join('') : empty('먹고 싶은 것이나 먹을 약을 적어 두세요.')}
+            </div>`;
+    }
+    function planForm(st) {
+        const it = st.form, meds = S().med_list.map(x => x.label);
+        return `
+            <div class="mj-form mj-card">
+                <div class="mj-sec">${PLAN_TAB}</div>
+                ${chips('kind', PLAN_KINDS, it.kind || '', true)}
+                <input data-f="name" placeholder="what" value="${esc(it.name || '')}" list="mj-plan-meds" autocomplete="off">
+                <datalist id="mj-plan-meds">${meds.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+                <textarea data-f="memo" rows="2" placeholder="memo">${esc(it.memo || '')}</textarea>
+                ${formBtns(it)}
+            </div>`;
+    }
+    function planDone(st, pid) {
+        const p = db.planned.find(x => x.id === pid); if (!p) return;
+        st.date = todayKey();
+        if (p.kind === 'med') {
+            const list = S().med_list.map(x => x.label), names = String(p.name || '').split(/\s*,\s*/).filter(Boolean);
+            st.tab = 'Medicine';
+            st.form = { type: 'medicine', meds: names.filter(n => list.includes(n)), other: names.filter(n => !list.includes(n)).join(', '), memo: p.memo || '', planId: p.id };
+        } else {   // 요리 = Cooked 켜서 (마이홈 요리 칸까지) · 외식 · 배달 = 식사만 · 간식 = Snack
+            st.tab = 'Meal';
+            st.form = { type: 'meal', slot: p.kind === 'snack' ? 'snack' : guessSlot(), memo: [p.name, p.memo].filter(Boolean).join(' · '), cooked: p.kind === 'cook' ? ['1'] : [], planId: p.id };
+        }
     }
     function guessSlot() { const h = new Date().getHours(); return h < 11 ? 'breakfast' : h < 16 ? 'lunch' : h < 21 ? 'dinner' : 'night'; }
 
