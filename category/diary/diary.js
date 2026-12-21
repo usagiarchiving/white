@@ -1389,7 +1389,15 @@ export function init() {
     //   바꾸기 전 사진(이제 아무 데도 안 쓰면)은 바로 안 지우고 공통 휴지통으로 (30일 뒤 bang trash.js 가 파일까지 지움 · 되살리면 receipt.back → 그림 고르기에 다시 나옴)
     //   되돌리기로 그 사진을 다시 쓰게 되면 휴지통에서 빼 줌 (rcTrashHeal) → 30일 뒤 쓰는 사진이 지워지지 않게
     //   기본 그림 = 늘 c-white (영수증 메뉴 아이콘) · 예전 모든 날 공통 값 receipt.img 는 안 씀 → 열 때 한 번 지우고 사진이면 휴지통으로 (rcDropOldDefault)
-    function rcImg(k) { const r = db.receipt || {}; return (r.days && r.days[k]) || 'c-white'; }
+    //   '이 날부터' 기본 그림 = receipt.from { 시작날짜: 그림 } → 그 날 이후 따로 안 고른 날은 가장 가까운 앞 시작날짜 그림 (그 전은 c-white)
+    function rcBaseAt(k) { const f = (db.receipt || {}).from || {}; const s0 = Object.keys(f).filter(x => x <= k && f[x]).sort().pop(); return s0 ? { from: s0, img: f[s0] } : { from: '', img: 'c-white' }; }
+    function rcImg(k) { const r = db.receipt || {}; return (r.days && r.days[k]) || rcBaseAt(k).img; }
+    const setRcFrom = (d, k, v) => {
+        d.receipt = Object.assign({}, d.receipt); const f = Object.assign({}, d.receipt.from); if (v) f[k] = v; else delete f[k];
+        if (Object.keys(f).length) d.receipt.from = f; else delete d.receipt.from;
+        if (v) { setRcDay(d, k, ''); if (Array.isArray(d.receipt.back)) { d.receipt.back = d.receipt.back.filter(x => x && x.img !== v); if (!d.receipt.back.length) delete d.receipt.back; } }
+    };
+    const md = k => k.slice(5).replace('-', '/').replace(/^0/, '').replace('/0', '/');
     function rcDropOldDefault() {
         const old = (db.receipt || {}).img;
         if (!old || rcDropOldDefault.done || !window.ghdb.hasToken()) return;
@@ -1412,7 +1420,7 @@ export function init() {
             .catch(e => console.warn('[receipt trash]', e));
     }
     async function rcTrashHeal() {
-        const r = db.receipt || {}, used = [r.img].concat(Object.values(r.days || {}), rcBack().map(x => x.img)).filter(isPhotoPath);
+        const r = db.receipt || {}, used = [r.img].concat(Object.values(r.days || {}), Object.values(r.from || {}), rcBack().map(x => x.img)).filter(isPhotoPath);
         const sig = used.slice().sort().join('|');
         if (!used.length || sig === rcTrashHeal.sig || !window.ghdb.hasToken()) return;
         rcTrashHeal.sig = sig;
@@ -1424,25 +1432,37 @@ export function init() {
         } catch (e) { rcTrashHeal.sig = ''; console.warn('[receipt trash]', e); }
     }
     function openReceiptImgCard() {
-        const k = V.rDate, cur = rcImg(k), own = !!((db.receipt || {}).days || {})[k];
-        const back = rcBack().filter(x => x.img !== cur);
+        const k = V.rDate;
+        let mode = 'day';      // 'day' = 이 날만 · 'from' = 이 날부터 기본
         openCard(function draw() {
-            cardBox.innerHTML = '<h3><img src="' + CHAR['c-white'] + '" alt="">영수증 그림 · ' + esc(k.slice(5).replace('-', '/')) + '</h3>' +
+            const R = db.receipt || {}, own = (R.days || {})[k] || '', base = rcBaseAt(k), cur = rcImg(k), F = R.from || {};
+            const sel = mode === 'day' ? cur : (F[k] || base.img);
+            const now = own ? '이 날만 고른 그림이에요' : base.from ? md(base.from) + '부터 기본 그림이에요' : '처음 기본 그림(흰 토끼)이에요';
+            const back = rcBack().filter(x => x.img !== sel);
+            const starts = Object.keys(F).filter(x => F[x]).sort();
+            cardBox.innerHTML = '<h3><img src="' + CHAR['c-white'] + '" alt="">영수증 그림 · ' + esc(md(k)) + '</h3>' +
+                '<div class="dy-seg rc-mode"><button class="dy-rb' + (mode === 'day' ? ' on' : '') + '" data-c="m-day">이 날만</button><button class="dy-rb' + (mode === 'from' ? ' on' : '') + '" data-c="m-from">' + esc(md(k)) + '부터 기본</button></div>' +
+                '<div class="rc-now">' + esc(mode === 'day' ? '지금 ' + now : '고르면 ' + md(k) + '부터 따로 안 고른 날이 다 이 그림이 돼요') + '</div>' +
                 (back.length ? '<div class="dy-pick">' + back.map(x => '<button data-rimg="' + esc(x.img) + '" title="휴지통에서 되살린 그림"><img src="' + esc(src(x.img)) + '" alt=""></button>').join('') + '</div>' : '') +
-                '<div class="dy-pick">' + stickerOptions(cur, 'rimg', false) + '</div>' +
-                '<div class="foot">' + (own ? '<button class="dy-rb" data-c="base">기본 그림으로</button>' : '') + '<button class="dy-rb" data-c="photo">' + ic('photo') + '<span class="lbl">사진으로</span></button></div>';
+                '<div class="dy-pick">' + stickerOptions(sel, 'rimg', false) + '</div>' +
+                (starts.length ? '<div class="rc-starts"><span>기본 그림 바뀌는 날</span>' + starts.map(x => '<button class="dy-rb' + (x === base.from ? ' on' : '') + '" data-rmfrom="' + esc(x) + '" title="이 날부터 기본 빼기"><img src="' + esc(src(F[x])) + '" alt="">' + esc(md(x)) + '부터 ' + ic('x') + '</button>').join('') + '</div>' : '') +
+                '<div class="foot">' + (own && mode === 'day' ? '<button class="dy-rb" data-c="base">기본 그림으로</button>' : '') + '<button class="dy-rb" data-c="photo">' + ic('photo') + '<span class="lbl">사진으로</span></button></div>';
+            const put = (v, files) => {
+                const R0 = db.receipt || {}, olds = mode === 'day' ? [(R0.days || {})[k]] : [(R0.from || {})[k], (R0.days || {})[k]];
+                closeCard();
+                if (mode === 'day') save(k + ' 영수증 그림', d => setRcDay(d, k, v), files);
+                else save(k + '부터 영수증 기본 그림', d => setRcFrom(d, k, v), files);
+                olds.forEach(o => o && o !== v && rcToTrash(o, k));
+            };
             cardBox.onclick = async e => {
-                const b = e.target.closest('[data-rimg]'), c = e.target.closest('[data-c]');
-                if (b) { const v = b.dataset.rimg; closeCard(); if (v === cur) return; save(k + ' 영수증 그림', d => setRcDay(d, k, v)); return rcToTrash(cur, k); }
+                const b = e.target.closest('[data-rimg]'), c = e.target.closest('[data-c]'), rm = e.target.closest('[data-rmfrom]');
+                if (rm) { const x = rm.dataset.rmfrom, old = (((db.receipt || {}).from) || {})[x]; save(x + '부터 영수증 기본 그림 뺌', d => setRcFrom(d, x, '')); if (old) rcToTrash(old, x); return draw(); }
+                if (b) { const v = b.dataset.rimg; if (v === sel && !(mode === 'from' && !F[k])) return closeCard(); return put(v); }
                 if (!c) return;
                 if (c.dataset.c === 'close') return closeCard();
-                if (c.dataset.c === 'base') { closeCard(); save(k + ' 영수증 그림', d => setRcDay(d, k, '')); return rcToTrash(cur, k); }
-                if (c.dataset.c === 'photo') {
-                    const up = await uploadImage('photos', 500, false); if (!up) return;
-                    closeCard();
-                    save(k + ' 영수증 사진', d => setRcDay(d, k, up.path), up.files);
-                    rcToTrash(cur, k);
-                }
+                if (c.dataset.c === 'm-day' || c.dataset.c === 'm-from') { mode = c.dataset.c.slice(2); return draw(); }
+                if (c.dataset.c === 'base') return put('');
+                if (c.dataset.c === 'photo') { const up = await uploadImage('photos', 500, false); if (!up) return; put(up.path, up.files); }
             };
         });
     }

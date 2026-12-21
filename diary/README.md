@@ -15,7 +15,7 @@
 - 예전 자리 `diary.json` 의 `tt` · `days.날짜.events` 는 2026-12-20 에 여기로 옮김 (`migrate.py` · `from: diary-tt | diary-cell`). 화면은 남은 게 있으면 읽고, 고치면 여기로 옮김
 
 ## `diary/diary.json` — 다이어리 화면 전용
-`days.날짜` { photo, thumb, sticker, link, color } · `mood.YYYY-MM` 이달의 한 줄 · `goals.YYYY-MM` [{ id, text, done }] · `bucket` [{ id, text, done }] · `ddays` [{ id, title, date, o }] · `profile` { photo, note } · `receipt` { title, sub, … 글귀 설정 · (img = 예전 공통 그림 · 이제 안 씀, 기본은 c-white) · days.날짜 그날만 고른 그림 (없으면 img) · back [{ id, img, date, at }] 휴지통에서 되살린 바꾸기 전 그림 } · `theme` · `view` · `stickers`
+`days.날짜` { photo, thumb, sticker, link, color } · `mood.YYYY-MM` 이달의 한 줄 · `goals.YYYY-MM` [{ id, text, done }] · `bucket` [{ id, text, done }] · `ddays` [{ id, title, date, o }] · `profile` { photo, note } · `receipt` { title, sub, … 글귀 설정 · (img = 예전 공통 그림 · 이제 안 씀, 기본은 c-white) · from { 시작날짜: 그림 } 그 날부터 기본 (가장 가까운 앞 날짜 · 없으면 c-white) · days.날짜 그날만 고른 그림 (from 보다 먼저) · back [{ id, img, date, at }] 휴지통에서 되살린 바꾸기 전 그림 } · `theme` · `view` · `stickers`
 
 ## `diary/memos.json` — 메모 (다이어리 · simple)
 `tabs` [{ id, name }] · `items` [{ id: "m…", tab, title, html, tags, date, time, at, from }] (새 것이 앞)

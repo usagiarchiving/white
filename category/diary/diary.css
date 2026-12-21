@@ -814,6 +814,14 @@ textarea.dy-in { font-size: 11px; }
 .dy-wrap button, .dy-tb, .dy-icon, .dy-app, .dy-bar, .dy-stk, .dy-cell .n, .dy-tabs, .dy-week, .tt-row .h { user-select: none; -webkit-user-select: none; }
 .dy-wrap .dy-cell { -webkit-user-select: none; user-select: none; }
 /* diary♡ 메뉴 맨 밑 꾸미기: 아이콘 없이 포인트 색 글자 */
+/* 영수증 그림 고르기: 이 날만 / 이 날부터 기본 · 기본 바뀌는 날 목록 */
+.rc-mode { margin-bottom: 6px; }
+.rc-now { font-size: 11.5px; color: var(--dy-sub); margin: 0 2px 8px; }
+.rc-starts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; font-size: 11.5px; color: var(--dy-sub); }
+.rc-starts > span { width: 100%; }
+.rc-starts .dy-rb { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px 3px 4px; }
+.rc-starts .dy-rb img { width: 22px; height: 22px; object-fit: contain; }
+.rc-starts .dy-rb svg { width: 11px; height: 11px; opacity: .6; }
 .dy-menu .cat-txt { justify-content: center; color: var(--dy-sub); font-family: var(--dy-title); font-size: 13px; border-top: 1px dashed var(--dy-thin) !important; margin-top: 4px; }
 .dy-menu .cat-txt + .deco-txt { border-top: 0 !important; margin-top: 0; }
 .dy-menu .deco-txt { justify-content: center; color: #d77c96; font-family: var(--dy-title); font-size: 13px; border-top: 1px dashed var(--dy-thin) !important; border-radius: 0 0 12px 12px; margin-top: 4px; }
