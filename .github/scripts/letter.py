@@ -4885,12 +4885,40 @@ def archive_chat(store):
             write(idx, {'months': months})
 
 
-# ---------------------------------------------------------------- 기록 제안 (대화에서 식사·집안일·약·장보기·할 일 완료·일정 알아채기)
+# ---------------------------------------------------------------- 기록 제안 (대화에서 식사·집안일·약·장보기·할 일·일정·Planned·현관 메모·버킷·목표·메모·Library · 완료 처리)
+#   어디로 넣을지 = AI 설정 유저노트 (prompt.suggest_note · 비우면 SUGGEST_NOTE)
 #   메시지(chat) · 대화(status) · 통화 끝(aftercall · callend) 때 답장과 같이 (따로 실행 안 함 · 답장이 늦어지지 않게 옆에서 동시에)
 #   무료 키만 (AI 설정 key_suggest 기본 free · 버텍스 안 씀) · 저장은 사이트에서 민정이 '추가'를 눌러야만 → 여기선 letters.json suggest 에 제안만
-SUGGEST_TYPES = ('meal', 'chore', 'med', 'shop', 'todo', 'cal')
+SUGGEST_TYPES = ('meal', 'chore', 'med', 'shop', 'todo', 'cal', 'task', 'did', 'plan', 'entr', 'bucket', 'goal', 'memo', 'lib', 'shop_done', 'plan_done')
 SUGGEST_SLOTS = ('breakfast', 'lunch', 'dinner', 'snack', 'night')
 SUGGEST_SKIP_OBJ = ('cook', 'notes', 'shop', 'curtain')   # 요리는 식사로 · 메모 · 장바구니 · 커튼은 집안일 아님
+SUGGEST_CATS = ('gray', 'red', 'yellow', 'green', 'mint', 'blue', 'navy', 'purple', 'pink')   # 할 일 색 (common.js TODO_CAT)
+SUGGEST_PLAN = ('cook', 'out', 'delivery', 'snack', 'med')   # 섭취 예정 종류 (minjung.js PLAN_KINDS)
+SUGGEST_LIB = ('book', 'youtube', 'movie', 'drama', 'anime', 'webtoon', 'game', 'song', 'show', 'etc')
+# 유저노트 기본값 (AI 설정 › etc. › 기록 제안 밑 칸 · minjung.js PROMPT_DEF.suggest_note 와 같은 글 · 비우면 이 글)
+SUGGEST_NOTE = """대화 맥락에서 찾기: 민정이 지나가듯 한 말도 앞뒤 대화로 뜻을 판단해 (시온 말은 근거로만).
+
+어디로 넣을지
+- 할 일: 해야 할 행동. 색 = 기본 회색 · 공부 빨강 · 일상 노랑 · 기록 초록 · 자기돌봄 민트 · 운동 파랑 · 작업 남색 · 학교 보라 · 취미 분홍. 애매하면 회색.
+- 집안일: 해야 할 거면 노랑 할 일, 방금 했으면 마이홈 집안일 기록.
+- 장바구니: 살 것. 태그는 있는 태그로 (삼겹살 → 장보기, 꼬리빗 → 다이소).
+- 현관 메모: 나갈 때 챙길 것.
+- Planned 섭취 예정: 먹고 싶은 것 · 먹을 예정인 약. 해 먹을 건 요리, 가서 먹을 건 외식, 시켜 먹을 건 배달, 가벼운 건 간식, 약은 약.
+- 먹은 밥: 집에서 해 먹었으면 요리, 외식 · 배달 · 간식은 식사.
+- 버킷: 언젠가 해 보고 싶은 경험 · 소원.
+- 목표: 이루고 싶은 상태나 수치 (이달 목표).
+- 메모: 하고 싶은 것 · 계획 조각처럼 아직 행동이 아닌 것. 버킷 · 목표 · 메모가 애매하면 메모.
+- Library: 웹툰 · 작품을 봤고 제목이 있으면 본 작품으로. 제목 없이 그냥 봤다면 오늘 한 일로.
+
+끝냈다고 말하면
+- 새로 만들지 말고 있는 항목을 완료로. 어제 같은 날짜 말이 있으면 그 날짜로 ("모몽가 반택 어제 보냄" → 그 할 일을 어제 완료).
+- "삼겹살 샀어" → 장바구니 완료. "마라탕 먹었어" → Planned 에 있으면 Planned 완료 (식사 · 약 기록이 생기고 Planned 에서 빠짐), 없으면 그냥 식사.
+- 맞는 항목을 못 찾으면 지어내지 말고 빼.
+
+헷갈릴 때
+- 삼겹살 사야 함 → 장바구니 / 먹고 싶어 → Planned 요리 / 샀어 → 장바구니 완료 / 먹었어 → Planned 완료
+- 타이레놀 사야 함 → 장바구니 / 식후에 먹어야 함 → Planned 약
+- 운동 가기 → 파랑 할 일 / 오로라 보러 가기 → 버킷 / 책 3권 읽기 → 목표"""
 
 
 def sg_norm(s):
@@ -4927,20 +4955,42 @@ def suggest_lines(store, src, call_id=''):
 
 
 def suggest_have(day):
-    """이미 있는 기록 (겹치면 제안 안 함) — 할 일 · 일정 · 장바구니 · 오늘 식사 · 약 · 집안일"""
+    """이미 있는 기록 (겹치면 제안 안 함 · 완료 처리는 여기 id 로만) — 할 일 · 일정 · 장바구니 · 오늘 식사 · 약 · 집안일 · Planned · 현관 메모 · 버킷 · 목표 · 메모 · Library"""
     mj = load('minjung/minjung.json', {}) or {}
     mh = load('myhome/myhome.json', {}) or {}
     cal = load('diary/calendar.json', {}) or {}
-    todos = [t for t in load_todos() if not t.get('parent') and not t.get('done') and t.get('content')]
+    dy = load('diary/diary.json', {}) or {}
+    mm = load('diary/memos.json', {}) or {}
+    all_todos = [t for t in load_todos() if not t.get('parent') and t.get('content')]
+    todos = [t for t in all_todos if not t.get('done')]
     objs = {k: v for k, v in (mh.get('objects') or {}).items() if k not in SUGGEST_SKIP_OBJ and isinstance(v, dict)}
     cond = [x for x in mj.get('condition') or [] if isinstance(x, dict) and x.get('date') == day]
     chores = {k: ((v or {}).get(day) or {}) for k, v in (mh.get('log') or {}).items()}
     end = (datetime.strptime(day, '%Y-%m-%d') + timedelta(days=60)).strftime('%Y-%m-%d')
     evs = [e for e in (cal.get('events') or []) if isinstance(e, dict) and day <= str(e.get('date') or '') <= end and not str(e.get('cal', '')).startswith('AT')]
-    shop = [x for x in mh.get('shopping') or [] if isinstance(x, dict) and not x.get('done')]
+    shop = [x for x in mh.get('shopping') or [] if isinstance(x, dict) and not x.get('done') and x.get('id')]
     meds = [x.get('label') for x in ((mj.get('settings') or {}).get('med_list') or []) if isinstance(x, dict) and x.get('label')]
-    return {'todos': todos, 'objs': objs, 'cond': cond, 'chores': chores, 'events': evs, 'shop': shop,
-            'meds': meds, 'tags': mh.get('shop_tags') or ['장보기', '마트', '다이소', '쿠팡', 'etc.']}
+    lib_types = [x.get('key') for x in ((mj.get('settings') or {}).get('lib_types') or []) if isinstance(x, dict) and x.get('key')] or list(SUGGEST_LIB)
+    goals = (dy.get('goals') or {}).get(day[:7]) or [] if isinstance(dy.get('goals'), dict) else []
+    memos = [re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', ' ', str(m.get('html') or m.get('body') or ''))).strip() for m in (mm.get('items') or [])[:40] if isinstance(m, dict)]
+    return {'todos': todos, 'done_today': [t for t in all_todos if t.get('done') and t.get('doneDate') == day],
+            'objs': objs, 'cond': cond, 'chores': chores, 'events': evs, 'shop': shop,
+            'meds': meds, 'tags': mh.get('shop_tags') or ['장보기', '마트', '다이소', '쿠팡', 'etc.'],
+            'planned': [x for x in mj.get('planned') or [] if isinstance(x, dict) and x.get('id') and x.get('name')],
+            'notes': [x for x in mh.get('notes') or [] if isinstance(x, dict)],
+            'bucket': [x for x in dy.get('bucket') or [] if isinstance(x, dict) and not x.get('done')],
+            'goals': [x for x in goals if isinstance(x, dict)],
+            'memos': [m for m in memos if m],
+            'library': [x for x in mj.get('library') or [] if isinstance(x, dict) and x.get('title')], 'lib_types': lib_types}
+
+
+def sg_day(v, day, past=False):
+    """YYYY-MM-DD 만 · past=True 면 오늘이나 그 전 (완료한 날) · 아니면 오늘이나 그 뒤"""
+    v = str(v or '')
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', v):
+        return day
+    lo = (datetime.strptime(day, '%Y-%m-%d') - timedelta(days=31)).strftime('%Y-%m-%d')
+    return v if ((lo <= v <= day) if past else v >= day) else day
 
 
 def make_suggest(store, cfg, src, call_id=''):
@@ -4955,35 +5005,58 @@ def make_suggest(store, cfg, src, call_id=''):
     day = t.strftime('%Y-%m-%d')
     hv = suggest_have(day)
     slot_ko = {'breakfast': '아침', 'lunch': '점심', 'dinner': '저녁', 'snack': '간식', 'night': '야식'}
-    have = []
-    have.append('## 안 끝난 할 일 (id: 내용)\n' + ('\n'.join(f"- {x['id']}: {clip(x['content'], 80)}" for x in hv['todos'][:60]) or '(없음)'))
-    have.append('## 앞으로 60일 일정\n' + ('\n'.join(f"- {e.get('date')} {e.get('start') or '종일'} {clip(e.get('title'), 60)}" for e in hv['events'][:60]) or '(없음)'))
-    have.append('## 장바구니 (아직 안 산 것)\n' + ('\n'.join(f"- {clip(x.get('name'), 40)}" for x in hv['shop'][:60]) or '(없음)'))
-    have.append('## 오늘 이미 적은 식사 · 약\n' + ('\n'.join(f"- {x.get('time', '')} {slot_ko.get(x.get('slot'), '') if x.get('type') == 'meal' else '약'} {clip(x.get('memo') or x.get('name'), 60)}" for x in hv['cond'] if x.get('type') in ('meal', 'medicine')) or '(없음)'))
-    have.append('## 오늘 이미 한 집안일\n' + ('\n'.join(f"- {k} {(hv['objs'].get(k) or {}).get('act', k)} {v.get('count') or 1}번" for k, v in hv['chores'].items() if v and (v.get('count') or v.get('done')) and k in hv['objs']) or '(없음)'))
+    plan_ko = {'cook': '요리', 'out': '외식', 'delivery': '배달', 'snack': '간식', 'med': '약'}
+    lst = lambda rows: '\n'.join(rows) or '(없음)'
+    have = [
+        '## 안 끝난 할 일 (id: 내용)\n' + lst(f"- {x['id']}: {clip(x['content'], 80)}" for x in hv['todos'][:60]),
+        '## 앞으로 60일 일정\n' + lst(f"- {e.get('date')} {e.get('start') or '종일'} {clip(e.get('title'), 60)}" for e in hv['events'][:60]),
+        '## 장바구니 · 아직 안 산 것 (id: 이름 · 태그)\n' + lst(f"- {x['id']}: {clip(x.get('name'), 40)} · {x.get('tag') or '장보기'}" for x in hv['shop'][:60]),
+        '## Planned 섭취 예정 (id: 종류 · 이름)\n' + lst(f"- {x['id']}: {plan_ko.get(x.get('kind'), x.get('kind'))} · {clip(x.get('name'), 40)}" for x in hv['planned'][:40]),
+        '## 오늘 이미 적은 식사 · 약\n' + lst(f"- {x.get('time', '')} {slot_ko.get(x.get('slot'), '') if x.get('type') == 'meal' else '약'} {clip(x.get('memo') or x.get('name'), 60)}" for x in hv['cond'] if x.get('type') in ('meal', 'medicine')),
+        '## 오늘 이미 한 집안일\n' + lst(f"- {k} {(hv['objs'].get(k) or {}).get('act', k)} {v.get('count') or 1}번" for k, v in hv['chores'].items() if v and (v.get('count') or v.get('done')) and k in hv['objs']),
+        '## 현관 메모\n' + lst(f"- {clip(' '.join(x for x in (x.get('title'), x.get('body')) if x), 60)}" for x in hv['notes'][-20:]),
+        '## 버킷 (안 끝난 것)\n' + lst(f"- {clip(x.get('text'), 60)}" for x in hv['bucket'][:40]),
+        '## 이달 목표\n' + lst(f"- {clip(x.get('text'), 60)}" for x in hv['goals'][:30]),
+        '## 최근 메모 (앞부분)\n' + lst(f"- {clip(m, 50)}" for m in hv['memos'][:20]),
+        '## Library 작품\n' + lst(f"- {clip(x.get('title'), 40)}" for x in hv['library'][-60:]),
+    ]
     objs = '\n'.join(f"- {k}: {v.get('name', k)} · {v.get('act', '')}" for k, v in hv['objs'].items())
-    prompt = (f"지금은 {date_label(day)} {t.strftime('%H:%M')} (한국 시간). 아래는 민정이 하시온과 나눈 {'통화' if src == 'call' else '대화'}야.\n"
-              "민정이 한 말에서 민정의 기록장에 남길 만한 것을 찾아. 저장은 민정이 직접 눌러야 하니 제안만 하는 거야.\n\n"
-              f"# 대화 ({'[새] 표시가 이번에 새로 한 말 · 여기서만 찾아' if src != 'call' else '민정이 한 말에서만 찾아'})\n{ctx}\n\n"
-              "# 이미 있는 기록 (여기 있는 것과 같은 건 절대 제안하지 마)\n" + '\n\n'.join(have) + "\n\n"
-              f"# 집안일 목록 (obj 는 이 id 중 하나만)\n{objs or '(없음)'}\n\n"
+    note = P(cfg, 'suggest_note', SUGGEST_NOTE)
+    prompt = (f"지금은 {date_label(day)} {t.strftime('%H:%M')} (한국 시간 · 오늘 {day}). 아래는 민정이 하시온과 나눈 {'통화' if src == 'call' else '대화'}야.\n"
+              "민정이 한 말에서 민정의 기록장에 남길 만한 것을 대화 맥락으로 찾아. 저장은 민정이 직접 눌러야 하니 제안만 하는 거야.\n\n"
+              f"# 대화 ({'[새] 표시가 이번에 새로 한 말 · 여기서만 찾아 (앞 말은 맥락)' if src != 'call' else '민정이 한 말에서만 찾아'})\n{ctx}\n\n"
+              "# 이미 있는 기록 (같은 건 절대 새로 제안하지 마 · 완료 처리는 여기 id 로만)\n" + '\n\n'.join(have) + "\n\n"
+              f"# 집안일 목록 (chore 의 obj 는 이 id 중 하나만)\n{objs or '(없음)'}\n\n"
               f"# 약 목록 (가능하면 이 이름으로)\n{', '.join(hv['meds']) or '(없음)'}\n\n"
               f"# 장바구니 태그\n{', '.join(hv['tags'])}\n\n"
-              "# 고르는 규칙\n"
-              "- 민정이 지금 · 오늘 방금 한 일 (밥 먹음 · 설거지 함 · 약 먹음 · 할 일 끝냄), 앞으로 할 일정 (반복 일정 포함), 사야 할 것 · 떨어진 것만.\n"
-              "- 어제 · 지난주 · 예전에 한 일, 옛날 이야기, 남 얘기, 시온이 한 일, 하고 싶다 · 할까 같은 바람 · 질문 · 농담 · 안 했다는 말은 빼.\n"
-              "- 식사(meal)의 cook: 민정이 집에서 직접 만들어 · 굽고 · 끓이고 · 볶아서 먹은 밥이면 true (요리). 밖에서 사 먹음 · 배달 · 포장 · 편의점 · 남이 해 준 것 · 간식 · 과자 · 음료면 false (그냥 식사). 간식(snack)은 늘 false.\n"
-              "- 할 일 완료(todo)는 위 '안 끝난 할 일' 에 분명히 맞는 게 있을 때만, 그 id 로.\n"
-              "- 일정(cal)은 날짜가 분명할 때만 (내일 · 금요일 → 날짜로 바꿔서). 이미 있는 일정과 같으면 빼.\n"
+              f"# Library 종류\n{', '.join(hv['lib_types'])}\n\n"
+              "# 기록 종류 (type)\n"
+              "- meal 식사 · 요리 (방금 먹은 밥) / med 약 먹음 / chore 마이홈 집안일 (방금 함) / cal 일정 (날짜 있는 약속)\n"
+              "- task 할 일 (해야 할 행동 · cat 은 색 gray red yellow green mint blue navy purple pink) / did 오늘 한 일 (이미 끝낸 일을 끝난 할 일로)\n"
+              "- shop 장바구니 / plan Planned 섭취 예정 (kind cook 요리 · out 외식 · delivery 배달 · snack 간식 · med 약)\n"
+              "- entr 현관 메모 / bucket 버킷 / goal 이달 목표 / memo 메모 / lib Library 본 작품\n"
+              "- 완료: todo 할 일 완료 · shop_done 장바구니 완료 · plan_done Planned 완료 (위 목록의 id 로만)\n\n"
+              f"# 민정 지시사항 (유저노트 · 어디로 넣을지는 이걸 따라)\n{note}\n\n"
+              "# 늘 지킬 규칙\n"
+              "- 새 기록은 지금 · 오늘 한 일이나 앞으로 할 것만. 어제 · 지난주 · 예전에 한 일을 새 기록으로 만들지 마. 예전 일은 위 목록에 있는 항목을 완료할 때만 그 날짜로.\n"
+              "- 남 얘기, 시온이 한 일, 질문, 농담, 안 했다 · 안 할 거라는 말은 빼.\n"
+              "- 식사(meal)의 cook: 집에서 직접 만들어 먹은 밥이면 true (요리), 밖 · 배달 · 포장 · 편의점 · 남이 해 준 것 · 간식이면 false. snack 은 늘 false.\n"
+              "- 먹었다는 게 Planned 에 있으면 meal · med 대신 plan_done. 샀다는 게 장바구니에 있으면 shop_done.\n"
+              "- 일정(cal)은 날짜가 분명할 때만 (내일 · 금요일 → 날짜로 바꿔서).\n"
               "- 같은 걸 두 번 내지 마. 확실하지 않으면 빼. 최대 6개.\n\n"
               "# 답 (JSON 하나만)\n"
               '{"items":[{"type":"meal","slot":"breakfast|lunch|dinner|snack|night","memo":"먹은 것","time":"HH:MM","cook":true|false},'
               '{"type":"chore","obj":"집안일 id","count":1},{"type":"med","name":"약 이름","time":"HH:MM"},'
-              '{"type":"shop","name":"살 것","tag":"태그"},{"type":"todo","id":"할 일 id"},'
-              '{"type":"cal","title":"일정 이름","date":"YYYY-MM-DD","time":"HH:MM 또는 빈칸(종일)","repeat":"없으면 빈칸 · daily|weekly|monthly|yearly"}]}\n'
-              '없으면 {"items":[]}. time 을 모르면 말한 시각 그대로 비워 둬.')
+              '{"type":"cal","title":"일정 이름","date":"YYYY-MM-DD","time":"HH:MM 또는 빈칸(종일)","repeat":"없으면 빈칸 · daily|weekly|monthly|yearly"},'
+              '{"type":"task","content":"할 일","cat":"gray","date":"할 날 YYYY-MM-DD (모르면 오늘)"},{"type":"did","content":"한 일","cat":"gray"},'
+              '{"type":"shop","name":"살 것","tag":"태그"},{"type":"plan","kind":"cook|out|delivery|snack|med","name":"이름","memo":"덧붙일 말 (없으면 빈칸)"},'
+              '{"type":"entr","body":"챙길 것"},{"type":"bucket","text":"버킷"},{"type":"goal","text":"목표"},{"type":"memo","text":"메모"},'
+              '{"type":"lib","title":"작품 제목","kind":"Library 종류"},'
+              '{"type":"todo","id":"할 일 id","date":"끝낸 날 YYYY-MM-DD"},{"type":"shop_done","id":"장바구니 id"},'
+              '{"type":"plan_done","id":"Planned id","date":"먹은 날 YYYY-MM-DD","time":"HH:MM"}]}\n'
+              '없으면 {"items":[]}. time 을 모르면 비워 둬.')
     text, _ = gemini(EMO_MODELS, '너는 대화에서 생활 기록을 골라내는 도우미야. 규칙대로 JSON 만 답해.', prompt,
-                     max_tokens=2048, temperature=0.2, json_mode=True, think='low', key_first='FREE', cat='suggest', cfg=cfg)
+                     max_tokens=3072, temperature=0.2, json_mode=True, think='low', key_first='FREE', cat='suggest', cfg=cfg)
     try:
         items = (json.loads(text) or {}).get('items') or []
     except Exception:
@@ -4991,12 +5064,21 @@ def make_suggest(store, cfg, src, call_id=''):
     out = []
     ref = new[-1][0] if new else ''
     hm = lambda v: v if re.fullmatch(r'\d{2}:\d{2}', str(v or '')) else ''
-    for it in items[:12]:
+    txt = lambda v, n: clip(str(v or '').strip(), n) if str(v or '').strip() else ''
+    plan_of = lambda name, med: next((p for p in hv['planned'] if (p.get('kind') == 'med') == med and sg_same(p.get('name'), name)), None)
+    used = set()   # 같은 항목을 두 번 완료하지 않게
+    for it in items[:14]:
         if not isinstance(it, dict) or it.get('type') not in SUGGEST_TYPES:
             continue
         ty, row = it['type'], None
-        if ty == 'meal' and it.get('slot') in SUGGEST_SLOTS and str(it.get('memo') or '').strip():
-            memo = clip(str(it['memo']).strip(), 40)
+        if ty in ('meal', 'med'):   # Planned 에 있는 걸 먹었으면 Planned 완료로
+            p = plan_of(it.get('memo') if ty == 'meal' else it.get('name'), ty == 'med')
+            if p:
+                ty, it = 'plan_done', {'type': 'plan_done', 'id': p['id'], 'time': it.get('time'), 'date': day}
+        if ty == 'shop' and any(sg_same(x.get('name'), it.get('name')) for x in hv['shop']):   # 장바구니에 이미 있음
+            continue
+        if ty == 'meal' and it.get('slot') in SUGGEST_SLOTS and txt(it.get('memo'), 40):
+            memo = txt(it['memo'], 40)
             if any(x.get('type') == 'meal' and x.get('slot') == it['slot'] and (not x.get('memo') or sg_same(x.get('memo'), memo)) for x in hv['cond']):
                 continue
             row = {'type': 'meal', 'slot': it['slot'], 'memo': memo, 'time': hm(it.get('time'))}
@@ -5004,27 +5086,64 @@ def make_suggest(store, cfg, src, call_id=''):
                 row['cook'] = True
         elif ty == 'chore' and it.get('obj') in hv['objs']:
             row = {'type': 'chore', 'obj': it['obj'], 'count': max(1, min(9, int(num(it.get('count'), 1))))}
-        elif ty == 'med' and str(it.get('name') or '').strip():
-            name = clip(str(it['name']).strip(), 30)
+        elif ty == 'med' and txt(it.get('name'), 30):
+            name = txt(it['name'], 30)
             name = next((m for m in hv['meds'] if sg_same(m, name)), name)
             if any(x.get('type') == 'medicine' and sg_same(x.get('name') or ' '.join(x.get('meds') or []), name) for x in hv['cond']):
                 continue
             row = {'type': 'med', 'name': name, 'time': hm(it.get('time'))}
-        elif ty == 'shop' and str(it.get('name') or '').strip():
-            name = clip(str(it['name']).strip(), 30)
-            if any(sg_same(x.get('name'), name) for x in hv['shop']):
-                continue
-            row = {'type': 'shop', 'name': name, 'tag': it.get('tag') if it.get('tag') in hv['tags'] else hv['tags'][0]}
+        elif ty == 'shop' and txt(it.get('name'), 30):
+            row = {'type': 'shop', 'name': txt(it['name'], 30), 'tag': it.get('tag') if it.get('tag') in hv['tags'] else hv['tags'][0]}
         elif ty == 'todo':
             td = next((x for x in hv['todos'] if str(x['id']) == str(it.get('id'))), None)
-            if td:
-                row = {'type': 'todo', 'tid': td['id'], 'title': clip(td['content'], 60)}
-        elif ty == 'cal' and str(it.get('title') or '').strip() and re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(it.get('date') or '')) and it['date'] >= day:
-            title = clip(str(it['title']).strip(), 40)
+            if td and ('t', td['id']) not in used:
+                used.add(('t', td['id']))
+                row = {'type': 'todo', 'tid': td['id'], 'title': clip(td['content'], 60), 'date': sg_day(it.get('date'), day, past=True)}
+        elif ty == 'cal' and txt(it.get('title'), 40) and re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(it.get('date') or '')) and it['date'] >= day:
+            title = txt(it['title'], 40)
             if any(e.get('date') == it['date'] and sg_same(e.get('title'), title) for e in hv['events']):
                 continue
             row = {'type': 'cal', 'title': title, 'date': it['date'], 'time': hm(it.get('time')),
                    'repeat': it.get('repeat') if it.get('repeat') in ('daily', 'weekly', 'monthly', 'yearly') else ''}
+        elif ty in ('task', 'did') and txt(it.get('content'), 60):
+            c = txt(it['content'], 60)
+            if any(sg_same(x.get('content'), c) for x in (hv['todos'] if ty == 'task' else hv['done_today'])):
+                continue
+            row = {'type': ty, 'content': c, 'cat': it.get('cat') if it.get('cat') in SUGGEST_CATS else 'gray'}
+            if ty == 'task':
+                row['date'] = sg_day(it.get('date'), day)
+        elif ty == 'plan' and it.get('kind') in SUGGEST_PLAN and txt(it.get('name'), 40):
+            name = txt(it['name'], 40)
+            if any(sg_same(p.get('name'), name) for p in hv['planned']):
+                continue
+            row = {'type': 'plan', 'kind': it['kind'], 'name': name, 'memo': txt(it.get('memo'), 60)}
+        elif ty == 'entr' and txt(it.get('body'), 80):
+            body = txt(it['body'], 80)
+            if any(sg_same(' '.join(x for x in (n.get('title'), n.get('body')) if x), body) for n in hv['notes']):
+                continue
+            row = {'type': 'entr', 'body': body}
+        elif ty in ('bucket', 'goal', 'memo') and txt(it.get('text'), 80):
+            tx = txt(it['text'], 80)
+            pool = [x.get('text') for x in hv['bucket']] if ty == 'bucket' else [x.get('text') for x in hv['goals']] if ty == 'goal' else hv['memos']
+            if any(sg_same(x, tx) for x in pool):
+                continue
+            row = {'type': ty, 'text': tx}
+        elif ty == 'lib' and txt(it.get('title'), 60):
+            title = txt(it['title'], 60)
+            if any(sg_same(x.get('title'), title) and len(sg_norm(x.get('title'))) >= len(sg_norm(title)) // 2 for x in hv['library']):
+                continue
+            row = {'type': 'lib', 'title': title, 'kind': it.get('kind') if it.get('kind') in hv['lib_types'] else ('webtoon' if 'webtoon' in hv['lib_types'] else hv['lib_types'][0])}
+        elif ty == 'shop_done':
+            x = next((x for x in hv['shop'] if str(x['id']) == str(it.get('id'))), None)
+            if x and ('s', x['id']) not in used:
+                used.add(('s', x['id']))
+                row = {'type': 'shop_done', 'sid': x['id'], 'name': clip(x.get('name'), 40)}
+        elif ty == 'plan_done':
+            p = next((p for p in hv['planned'] if str(p['id']) == str(it.get('id'))), None)
+            if p and ('p', p['id']) not in used:
+                used.add(('p', p['id']))
+                row = {'type': 'plan_done', 'pid': p['id'], 'name': clip(p.get('name'), 40), 'kind': p.get('kind'),
+                       'date': sg_day(it.get('date'), day, past=True), 'time': hm(it.get('time'))}
         if row and not any(json.dumps(row, sort_keys=True) == json.dumps({k: v for k, v in o.items() if k not in ('id', 'src', 'at', 'ref')}, sort_keys=True) for o in out):
             out.append(dict(row, id=new_id('sg'), src=src, at=stamp(t), ref=ref))
     print(f'[기록 제안] {src} · {len(out)}개')
