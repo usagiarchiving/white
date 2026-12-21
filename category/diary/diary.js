@@ -1270,10 +1270,22 @@ export function init() {
         // Status 같이 하기 (시온이랑 공부·집안일·운동… 한 시간) — 시작한 날 기준
         const dayOf = t => { const d = new Date(t); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
         const dur = m => m >= 60 ? Math.floor(m / 60) + '시간' + (m % 60 ? ' ' + (m % 60) + '분' : '') : m + '분';
-        SESS.filter(r => dayOf(r.start || r.at) === k).forEach(r => L.push({ x: (r.act === '숙면' ? '😴 잠 ' : '⏱️ ' + (r.name ? r.name + ' (' + r.act + ')' : r.act) + ' ') + dur(r.mins) + ' · 시온이랑', p: hhmm(r.start || r.at), c: TODO_COLORS.navy }));
+        SESS.filter(r => dayOf(r.start || r.at) === k).forEach(r => L.push({ x: (r.act === '숙면' ? '😴 잠 ' : '⏱️ ' + (r.name ? r.name + ' (' + r.act + ')' : r.act) + ' ') + dur(r.mins) + ' · 시온이랑', p: hhmm(r.start || r.at), c: TODO_COLORS.navy, keys: [r.name, r.act, r.act === '숙면' ? '잠' : ''] }));
         // Library: 그날 남긴 책·영화·영상…
         const LIB_EMO = { book: '📖', youtube: '▶️', movie: '🎬', drama: '📺', anime: '🌸', webtoon: '📱', game: '🎮', song: '🎵', show: '🎤' };
         (mj.library || []).filter(b => b.date === k && b.title).forEach(b => L.push({ x: (LIB_EMO[b.type] || '📚') + ' ' + b.title + (b.ep ? ' ' + b.ep + '회' : ''), p: b.time || '', c: TODO_COLORS.purple }));
+        // 캘린더 일정 (아이폰 · 직접 기록 · 봇 다리, ATracker 는 빼고): 그날 일정 중 시작 시각이 지난 것 · 위에 같은 이름이 이미 있으면 빼기
+        const nk = t => String(t || '').replace(/[\p{Extended_Pictographic}\uFE0F\s·.,!?~()\[\]'"-]/gu, '').toLowerCase();
+        const have = new Set();
+        L.forEach(l => { const x = noEmoji(l.x); [x, x.split(':')[0], x.split(' ×')[0]].concat(l.keys || []).forEach(t => { const n = nk(t); if (n) have.add(n); }); });
+        const nowMin = Date.now() / 60000, cols = ext.cal.colors || {};
+        calAll().filter(e => !isAT(e) && e.title && (e.allDay ? e.date <= k && (e.endDate || e.date) >= k && k <= todayKey() : e.date === k && toMin(k, e.start) <= nowMin))
+            .forEach(e => {
+                const n = nk(e.title);
+                if (!n || have.has(n)) return;
+                have.add(n);
+                L.push({ x: '📅 ' + e.title + (e.allDay ? '' : e.end && e.end !== e.start ? ' ~' + e.end : ''), p: e.allDay ? '' : e.start || '', c: cols[e.cal] || TODO_COLORS.gray });
+            });
         return L.sort((a, b) => (a.p || '99') < (b.p || '99') ? -1 : 1).map(l => Object.assign(l, { p: l.p || '✓' }));
     }
     // 영수증 모양: 'paper'(타자기 영수증) / 'card'(하루 타임라인 카드) — 이 기기에만 기억
