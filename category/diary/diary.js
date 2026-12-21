@@ -1314,7 +1314,7 @@ export function init() {
         const lines = receiptLines(k);
         const leftList = todosFor(k).filter(t => !t.done);
         const left = leftList.length;
-        const rc = (db.receipt && db.receipt.img) || 'c-white';
+        const rc = rcImg(k);
         const isPhoto = !CHAR[rc];
         const S = rcSet();
         const note = S.note === '1' ? ((RCN[k] || {}).text || '') : '';
@@ -1385,27 +1385,41 @@ export function init() {
             toast(copy ? '복사가 안 돼서 사진으로 저장했어요' : '영수증을 사진으로 저장했어요');
         } catch (e) { toast('사진으로 만들지 못했어요'); }
     }
-    // 영수증 위 그림: 스티커 또는 내 사진으로
+    // 영수증 위 그림: 날짜마다 따로 (db.receipt.days[날짜]) · 안 고른 날은 기본 그림 (db.receipt.img · 예전 값) → 한 날 바꿔도 다른 날은 그대로
+    //   바꾼 전 그림 파일은 지우지 않음 (되돌리기로 돌아갔을 때 그림이 살아 있게 · 지웠다 되돌리면 없는 파일을 가리켜서 다음 저장이 막혔음)
+    function rcImg(k) { const r = db.receipt || {}; return (r.days && r.days[k]) || r.img || 'c-white'; }
+    const setRcDay = (d, k, v) => { d.receipt = Object.assign({}, d.receipt); const days = Object.assign({}, d.receipt.days); if (v) days[k] = v; else delete days[k]; if (Object.keys(days).length) d.receipt.days = days; else delete d.receipt.days; };
     function openReceiptImgCard() {
-        const cur = (db.receipt && db.receipt.img) || 'c-white';
+        const k = V.rDate, cur = rcImg(k), own = !!((db.receipt || {}).days || {})[k];
         openCard(function draw() {
-            cardBox.innerHTML = '<h3><img src="' + CHAR['c-white'] + '" alt="">영수증 그림</h3>' +
+            cardBox.innerHTML = '<h3><img src="' + CHAR['c-white'] + '" alt="">영수증 그림 · ' + esc(k.slice(5).replace('-', '/')) + '</h3>' +
                 '<div class="dy-pick">' + stickerOptions(cur, 'rimg', false) + '</div>' +
-                '<div class="foot"><button class="dy-rb" data-c="photo">' + ic('photo') + '<span class="lbl">사진으로</span></button></div>';
+                '<div class="foot">' + (own ? '<button class="dy-rb" data-c="base">기본 그림으로</button>' : '') + '<button class="dy-rb" data-c="photo">' + ic('photo') + '<span class="lbl">사진으로</span></button></div>';
             cardBox.onclick = async e => {
                 const b = e.target.closest('[data-rimg]'), c = e.target.closest('[data-c]');
-                const old = cur;
-                if (b) { const v = b.dataset.rimg; closeCard(); return save('영수증 그림', d => { d.receipt = Object.assign({}, d.receipt, { img: v }); }, dropFile(old)); }
+                if (b) { const v = b.dataset.rimg; closeCard(); if (v === cur) return; return save(k + ' 영수증 그림', d => setRcDay(d, k, v)); }
                 if (!c) return;
                 if (c.dataset.c === 'close') return closeCard();
+                if (c.dataset.c === 'base') { closeCard(); return save(k + ' 영수증 그림', d => setRcDay(d, k, '')); }
                 if (c.dataset.c === 'photo') {
                     const up = await uploadImage('photos', 500, false); if (!up) return;
                     closeCard();
-                    save('영수증 사진', d => { d.receipt = Object.assign({}, d.receipt, { img: up.path }); }, dropFile(old, up.files));
+                    save(k + ' 영수증 사진', d => setRcDay(d, k, up.path), up.files);
                 }
             };
         });
     }
+    // 영수증 그림 꾹 누르기 = 그림 바꾸기 (휴대폰 기본 '복사' 메뉴 대신)
+    let rcT = null, rcPressed = false, rcx = 0, rcy = 0;
+    on(wrap, 'pointerdown', e => {
+        const b = e.target.closest('.dy-rcpt .rimg'); if (!b) return;
+        rcPressed = false; clearTimeout(rcT); rcx = e.clientX; rcy = e.clientY;
+        rcT = setTimeout(() => { rcPressed = true; openReceiptImgCard(); }, 450);
+    });
+    on(wrap, 'pointermove', e => { if (rcT && Math.abs(e.clientX - rcx) + Math.abs(e.clientY - rcy) > 8) clearTimeout(rcT); });
+    ['pointerup', 'pointercancel'].forEach(ev => on(wrap, ev, () => clearTimeout(rcT)));
+    on(wrap, 'contextmenu', e => { if (e.target.closest('.dy-rcpt .rimg')) e.preventDefault(); });
+    on(wrap, 'click', e => { if (rcPressed && e.target.closest('.dy-rcpt .rimg')) { rcPressed = false; e.stopPropagation(); e.preventDefault(); } }, true);
 
     /* ==========================================================================
        타임테이블 — 하루를 새벽 4시 ~ 다음날 새벽 4시, 한 시간 한 줄 · 10분 칸 (종이 다이어리처럼)
@@ -2679,6 +2693,7 @@ export function init() {
             order.filter(id => id !== 'deco').map(id => '<button data-open="' + id + '"><img' + ph(id) + ' src="' + esc(appIconSrc(id)) + '" alt="">' + esc(appName(id)) + '</button>').join('') +
             (isMobile() ? '' : '<button data-m="sticker"><span class="ic">' + ic('heart') + '</span>스티커 붙이기</button>' +      // 휴대폰은 스티커가 안 보이니 뺌
             '<button data-m="reload"><span class="ic">' + ic('reload') + '</span>새로 불러오기</button>') +
+            '<button class="cat-txt" data-open-side>카테고리</button>' +     // 토끼굴 카테고리 메뉴 (사이드바) · script.js 가 data-open-side 를 받음
             '<button class="deco-txt" data-open="deco">' + esc(appName('deco')) + '</button>';     // 꾸미기는 맨 밑에 글자로
         menu.querySelector('.head').onclick = closeMenu;   // 카테고리 메뉴 열면서 시작 메뉴는 닫기
         syncBar();
@@ -2722,6 +2737,7 @@ export function init() {
         if (b.dataset.m === 'sticker') openThemeCard();
         if (b.dataset.m === 'reload') load();
     });
+    on(menu, 'click', e => { if (e.target.closest('.cat-txt')) closeMenu(); });
     // 메뉴 이름·그림 바꾸기: 그림은 스티커 또는 사진
     function openAppCard(id) {
         const st = { name: appName(id), icon: appIconKey(id) };

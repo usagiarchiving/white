@@ -478,7 +478,7 @@ textarea.dy-in { font-size: 11px; }
 /* 영수증 위 그림 (누르면 스티커/사진으로 바꾸기) */
 .dy-rcpt .top .rimg { display: block; margin: 0 auto 2px; padding: 0; border: 0; background: none; cursor: pointer; width: 64px; height: 64px; }
 .dy-rcpt .top .rimg img { width: 100%; height: 100%; object-fit: contain; }
-.dy-rcpt .top .rimg.photo img { object-fit: cover; border-radius: 50%; border: 1.5px solid #3b3538; }
+.dy-rcpt .top .rimg.photo img { object-fit: contain; }
 .dy-rcpt .top .rimg:hover { transform: translateY(-1px); }
 
 /* ---------------- 사분면 (보기 전용) ---------------- */
@@ -814,6 +814,8 @@ textarea.dy-in { font-size: 11px; }
 .dy-wrap button, .dy-tb, .dy-icon, .dy-app, .dy-bar, .dy-stk, .dy-cell .n, .dy-tabs, .dy-week, .tt-row .h { user-select: none; -webkit-user-select: none; }
 .dy-wrap .dy-cell { -webkit-user-select: none; user-select: none; }
 /* diary♡ 메뉴 맨 밑 꾸미기: 아이콘 없이 포인트 색 글자 */
+.dy-menu .cat-txt { justify-content: center; color: var(--dy-sub); font-family: var(--dy-title); font-size: 13px; border-top: 1px dashed var(--dy-thin) !important; margin-top: 4px; }
+.dy-menu .cat-txt + .deco-txt { border-top: 0 !important; margin-top: 0; }
 .dy-menu .deco-txt { justify-content: center; color: #d77c96; font-family: var(--dy-title); font-size: 13px; border-top: 1px dashed var(--dy-thin) !important; border-radius: 0 0 12px 12px; margin-top: 4px; }
 /* 타임테이블 일정: 파스텔 형광펜처럼 반투명 */
 .tt-ev { box-shadow: none; border-radius: 2px; }
@@ -1041,7 +1043,7 @@ textarea.dy-in { font-size: 11px; }
 
 .rc-paper .rimg { display: block; margin: 2px auto 4px; padding: 0; border: 0; background: none; cursor: pointer; width: 64px; height: 64px; }
 .rc-paper .rimg img { width: 100%; height: 100%; object-fit: contain; }
-.rc-paper .rimg.photo img { object-fit: cover; border-radius: 50%; }
+.rc-paper .rimg.photo img { object-fit: contain; }
 .rc-paper .rp-title { display: block; text-align: center; font-weight: 400; font-size: 34px; line-height: 1.1; letter-spacing: .06em; color: #5f5a56; }
 .rc-paper .rp-sub { text-align: center; font-size: 10.5px; letter-spacing: .14em; margin-top: 6px; }
 .rc-paper .rp-rule { border-top: 1px dashed #c9c3bf; margin: 9px 0; }
@@ -1091,7 +1093,9 @@ textarea.dy-in { font-size: 11px; }
 .rc-card .cd-note { margin-top: 12px; display: flex; gap: 8px; align-items: flex-end; }
 .rc-card .rimg { flex: none; width: 42px; height: 42px; padding: 0; border: 0; background: none; cursor: pointer; }
 .rc-card .rimg img { width: 100%; height: 100%; object-fit: contain; }
-.rc-card .rimg.photo img { object-fit: cover; border-radius: 50%; }
+.rc-card .rimg.photo img { object-fit: contain; }
+/* 영수증 그림: 꾹 누르면 휴대폰 복사 메뉴 대신 그림 바꾸기 (diary.js rcT) · 사진도 동그라미로 자르지 않고 같은 작은 칸 안에 모양 그대로 */
+.dy-rcpt .rimg, .dy-rcpt .rimg img { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
 .rc-card .cd-note span { background: var(--dy-accent2); border-radius: 14px 14px 14px 4px; padding: 7px 11px; font-size: 11px; line-height: 1.5; }
 
 /* 영수증 글자 크기: 원래 영수증 기준으로 (제목 16 · 본문 11 · 합계 12.5) */
