@@ -13,6 +13,7 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 
 | ver | 날짜 | 바뀐 것 |
 | --- | --- | --- |
+| 9 | 2026-12-21 | 섭취 예정 Planned: `planned.list` · `planned.add` {type, name, memo} · `planned.edit` {id, set} · `planned.delete` {id} · `planned.done` {id, at}. 예: `{"op":"planned.add","type":"cook","name":"김치찌개"}` → `{"op":"planned.done","id":"<id>","at":"2026-12-21T19:30"}`. 자세한 건 아래 '섭취 예정 Planned' |
 | 8 | 2026-12-21 | `receipt.get` 에 `note` (그날 하시온 한마디 글만, 없으면 빈 글) · `left` (그날 남은 할 일 개수, 다이어리 영수증 Left 와 같은 규칙) 추가. 다른 시온 내용은 그대로 안 보임 |
 | 7 | 2026-12-21 | `cart.complete` (`id` · `done` 기본 true, false 면 완료 취소) · `cart.edit` `set` 에 `done` 허용. 완료하면 `done_at` 찍힘, 취소하면 지워짐 |
 | 6 | 2026-12-21 | 추가 · 고치기 · 지우기: 목표 · 버킷 · 디데이 · 이달의 한 줄 · 날짜 칸 글 · Library · Beauty · 옷 글 · 퀘스트 체크 · 마이홈 카드 · 휴지통 되살리기 · 완전 삭제(두 단계) |
@@ -151,6 +152,32 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 - 하루 결산(`receipt.get`)은 기록에서 만들어지는 거라 따로 고칠 칸이 없어. 위 명령이나 할 일 · 컨디션 명령으로 기록을 고치면 결산도 바뀜. 결산 밑 시온 한마디는 `note` 로 읽기만 됨 (시온이 밤 11시에 남김).
 - 마이홈 카드 기록은 날짜 칸 하나라 휴지통엔 안 가 (사이트도 그래). 그 대신 `myhome.clear` 결과에 지운 기록이 남음.
 - 하트는 아직 명령 없음.
+
+### 섭취 예정 Planned (ver 9)
+
+김민정 › Meal · Medicine 의 Planned 탭 (먹고 싶은 것 · 먹을 약). 저장은 사이트와 같은 `minjung.json` `planned`, Done 은 사이트 '먹었어요' 와 같은 변환.
+
+| op | 넣을 것 | 결과 |
+| --- | --- | --- |
+| `planned.list` | 없음 | `items` [{id, type, label, name, memo, at}] (최근 것 먼저) · `types` [{type, label}] = 지금 쓸 수 있는 종류 (사이트 코드에서 그때그때 읽음) |
+| `planned.add` | `type` 필수 (`types` 의 값) · `name` 필수 · `memo` | `item` |
+| `planned.edit` | `id` · `set` {type, name, memo} (memo `""` 면 지움) | `item` |
+| `planned.delete` | `id` | `deleted` · 휴지통으로 (30일, `trash.restore` 로 Planned 에 되살림) |
+| `planned.done` | `id` · `at` (선택, `"2026-12-21T19:30"` 한국 시각 · 없으면 지금) | `done` (Planned id) · `record` {id, type, slot, cooked} · `item` (만든 기록) |
+
+- Done 변환: 요리 `cook` = 식사(Meal) + Cooked + 마이홈 요리 칸 · 외식 `out` · 배달 `delivery` = 식사 · 간식 `snack` = 식사 Snack · 약 `med` = Medicine (약 목록에 있는 이름은 `meds`, 나머지는 `other`). 그 밖의 종류는 식사로.
+- 식사 끼니는 `at` 시각으로 정함 (11시 전 아침 · 16시 전 점심 · 21시 전 저녁 · 그 뒤 야식), 메모 = `이름 · 메모`.
+- 같은 날 같은 끼니에 마이홈 요리 기록이 이미 있으면 새로 안 만들고 그 기록을 고침 (사이트와 같음).
+- 기록 만들기와 Planned 에서 빼기는 한 번에. 하나라도 실패하면 둘 다 취소. 없는 `id` · 없는 `type` 도 명령 전체 취소.
+
+```json
+{ "op": "planned.list" }
+{ "op": "planned.add", "type": "cook", "name": "김치찌개", "memo": "돼지고기 넣어서" }
+{ "op": "planned.add", "type": "med", "name": "타이레놀", "memo": "식후" }
+{ "op": "planned.edit", "id": "<id>", "set": { "type": "delivery", "memo": "" } }
+{ "op": "planned.delete", "id": "<id>" }
+{ "op": "planned.done", "id": "<id>", "at": "2026-12-21T19:30" }
+```
 
 ### 바뀐 것만 받기 (`changedSince`)
 

@@ -1620,6 +1620,168 @@ def op_cart_edit(D, a, J):
     return {'item': x}
 
 
+# ---------------------------------------------------------------- 섭취 예정 Planned (2026-12-21 · ver 9)
+# 저장: minjung.json planned [{id, kind, name, memo, at}] (minjung.js · simple.js 와 같음)
+# 종류: minjung.js 의 PLAN_KINDS (사이트 코드 한 곳) 를 그때그때 읽음 → 종류를 사이트에 더하면 Muse 도 바로 봄
+PLAN_FALLBACK = [('cook', '요리'), ('out', '외식'), ('snack', '간식'), ('delivery', '배달'), ('med', '약')]
+
+
+def plan_kinds():
+    try:
+        src = open(os.path.join(ROOT, 'category', 'minjung', 'minjung.js'), encoding='utf-8').read()
+        m = re.search(r'const\s+PLAN_KINDS\s*=\s*\[(.*?)\];', src, re.S)
+        ks = re.findall(r"\[\s*'([^']+)'\s*,\s*'([^']*)'\s*\]", m.group(1)) if m else []
+        return ks or PLAN_FALLBACK
+    except OSError:
+        return PLAN_FALLBACK
+
+
+def _plan_kind(v):
+    ks = plan_kinds()
+    if v not in [k for k, _ in ks]:
+        raise OpError('type 은 ' + ' · '.join(k for k, _ in ks) + ' 중 하나 (planned.list 의 types)')
+    return v
+
+
+def _plan_out(x, ks=None):
+    ks = dict(ks or plan_kinds())
+    return dict(_pick(x, ('id', 'name', 'memo', 'at')), type=x.get('kind'), label=ks.get(x.get('kind'), x.get('kind')))
+
+
+def op_planned_list(D, a, J):
+    ks = plan_kinds()
+    rows = sorted([x for x in mj(D).get('planned') or [] if isinstance(x, dict)], key=lambda x: str(x.get('at') or ''), reverse=True)
+    return {'items': [_plan_out(x, ks) for x in rows], 'types': [{'type': k, 'label': l} for k, l in ks]}
+
+
+def op_planned_add(D, a, J):
+    X = mj(D)
+    x = {'id': nid('pl'), 'kind': _plan_kind(a.get('type')), 'name': s(a.get('name'), 'name', 200, True), 'at': stamp(), 'from': 'muse'}
+    memo = s(a.get('memo'), 'memo', 1000)
+    if memo:
+        x['memo'] = memo
+    X.setdefault('planned', []).append(x)
+    D.touch(MJ)
+    return {'item': _plan_out(x)}
+
+
+def op_planned_edit(D, a, J):
+    X = mj(D)
+    x = find(X.get('planned') or [], a.get('id'), '섭취 예정')
+    sets = _sets(a, ('type', 'name', 'memo'))
+    if 'type' in sets:
+        x['kind'] = _plan_kind(sets['type'])
+    if 'name' in sets:
+        x['name'] = s(sets['name'], 'name', 200, True)
+    if 'memo' in sets:
+        memo = s(sets['memo'], 'memo', 1000)
+        if memo:
+            x['memo'] = memo
+        else:
+            x.pop('memo', None)
+    x['at'] = stamp()
+    D.touch(MJ)
+    return {'item': _plan_out(x)}
+
+
+def op_planned_delete(D, a, J):
+    X = mj(D)
+    x = find(X.get('planned') or [], a.get('id'), '섭취 예정')
+    X['planned'] = [y for y in X['planned'] if y is not x]
+    trash_put(J, '섭취 예정', x.get('name') or '섭취 예정', x.get('memo') or '', MJ, 'planned', x)
+    D.touch(MJ)
+    return {'deleted': [x.get('id')]}
+
+
+COOK_SLOTS = ('breakfast', 'lunch', 'dinner', 'night')
+MEAL_EN = {'breakfast': 'Breakfast', 'lunch': 'Lunch', 'dinner': 'Dinner', 'snack': 'Snack', 'night': 'Late night'}
+
+
+def _at_arg(v):
+    """planned.done 의 at: 'YYYY-MM-DDTHH:MM' (초 · +09:00 있어도 됨) 또는 'YYYY-MM-DD HH:MM' · 한국 시각"""
+    if v is None:
+        t = now()
+        return today(t), hm(t)
+    m = re.match(r'^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$', v) if isinstance(v, str) else None
+    if not m:
+        raise OpError("at 은 'YYYY-MM-DDTHH:MM' (한국 시각)")
+    k, h = m.group(1), m.group(2)
+    if m.group(5) and m.group(5) not in ('+09:00', '+0900'):
+        dt = datetime.fromisoformat(v.replace('Z', '+00:00')).astimezone(KST)
+        k, h = dt.strftime('%Y-%m-%d'), dt.strftime('%H:%M')
+    return date_arg(k), time_arg(h)
+
+
+def _guess_slot(h):   # minjung.js guessSlot 과 같음 (그 시각 기준)
+    n = int(h[:2])
+    return 'breakfast' if n < 11 else 'lunch' if n < 16 else 'dinner' if n < 21 else 'night'
+
+
+def _cook_slot(D, k, slot, memo, tm):
+    """minjung.js cookEdit: 마이홈 요리 칸 log.cook[날짜].meals[끼니] 에 같은 메모 · 시각"""
+    H = myhome(D)
+    L = H.setdefault('log', {}).setdefault('cook', {})
+    r = dict(L.get(k) or {})
+    meals = dict(r.get('meals') or {})
+    meals[slot] = dict(meals.get(slot) or {'from': 'minjung'}, memo=memo, time=tm or (meals.get(slot) or {}).get('time') or '')
+    r['meals'] = meals
+    r['at'] = stamp()
+    L[k] = r
+    H['updated_at'] = stamp()
+    D.touch(MYHOME)
+
+
+def op_planned_done(D, a, J):
+    """사이트 '먹었어요'(Done) 와 같은 변환 → 진짜 기록을 만들고 Planned 에서 뺌 (한 명령 안이라 하나라도 실패하면 둘 다 취소)
+    요리 = Meal + Cooked (마이홈 요리 칸) · 외식 · 배달 = Meal · 간식 = Meal(Snack) · 약 = Medicine"""
+    X = mj(D)
+    p = find(X.get('planned') or [], a.get('id'), '섭취 예정')
+    k, tm = _at_arg(a.get('at'))
+    kind = p.get('kind')
+    c = {'id': nid('cd'), 'date': k, 'time': tm, 'at': stamp(), 'from': 'muse'}
+    L = X.setdefault('condition', [])
+    cook = False
+    twin = None
+    if kind == 'med':
+        med = [(m.get('label') or m.get('key')) for m in ((X.get('settings') or {}).get('med_list') or []) if isinstance(m, dict)]
+        names = [n for n in re.split(r'\s*,\s*', str(p.get('name') or '')) if n]
+        c['type'] = 'medicine'
+        meds, other = [n for n in names if n in med], ', '.join(n for n in names if n not in med)
+        if meds:
+            c['meds'] = meds
+        if other:
+            c['other'] = other
+        c['name'] = ', '.join(meds + ([other] if other else []))
+        if p.get('memo'):
+            c['memo'] = p['memo']
+    else:
+        c['type'] = 'meal'
+        c['slot'] = 'snack' if kind == 'snack' else _guess_slot(tm)
+        c['memo'] = ' · '.join(x for x in (p.get('name'), p.get('memo')) if x)
+        cook = kind == 'cook' and c['slot'] in COOK_SLOTS
+        # 마이홈 요리에서 이미 들어온 같은 끼니 → 새로 안 만들고 그 기록을 고침 · 그 끼니는 요리
+        twin = next((x for x in L if isinstance(x, dict) and x.get('type') == 'meal' and x.get('from') == 'myhome-cook'
+                     and x.get('date') == k and x.get('slot') == c['slot']), None)
+        if twin:
+            c['id'], c['from'] = twin['id'], twin['from']
+            cook = True
+        if cook:
+            if not (c.get('from') == 'myhome-cook' and c['id'] == 'cd_cook_%s_%s' % (k, c['slot'])):
+                if c.get('from') == 'myhome-cook':
+                    del c['from']
+                c['cook'] = 1
+            _cook_slot(D, k, c['slot'], re.sub(r'<[^>]+>', ' ', c['memo']).strip() or MEAL_EN.get(c['slot'], ''), tm)
+    if twin:
+        L[L.index(twin)] = c
+    else:
+        L.append(c)
+    X['planned'] = [y for y in X['planned'] if y is not p]
+    D.touch(MJ)
+    if not twin:
+        tell(D, J, 'cond', ('🍽️ ' + MEAL_EN.get(c.get('slot'), '') + ' ' + c.get('memo', '')) if c['type'] == 'meal' else ('🩺 약 ' + c['name']), k, c['id'])
+    return {'done': p.get('id'), 'record': {'id': c['id'], 'type': c['type'], 'slot': c.get('slot'), 'cooked': bool(cook)}, 'item': c}
+
+
 def op_clear(D, a, J):
     rids = a.get('rids')
     if not isinstance(rids, list) or not all(isinstance(r, str) and re.match(r'^[0-9a-f]{16,64}$', r) for r in rids):
@@ -1635,6 +1797,7 @@ OPS = {
     'cart.list': op_cart_list, 'cart.add': op_cart_add, 'cart.edit': op_cart_edit, 'cart.complete': op_cart_complete, 'cart.delete': op_cart_delete,
     'entrance.list': op_entrance_list, 'entrance.add': op_entrance_add, 'entrance.edit': op_entrance_edit, 'entrance.delete': op_entrance_delete,
     'calendar.list': op_calendar_list,
+    'planned.list': op_planned_list, 'planned.add': op_planned_add, 'planned.edit': op_planned_edit, 'planned.delete': op_planned_delete, 'planned.done': op_planned_done,
     'diary.board': op_diary_board, 'me.get': op_me_get, 'library.list': op_library_list, 'myhome.log': op_myhome_log,
     'trash.list': op_trash_list, 'trash.get': op_trash_get, 'receipt.get': op_receipt_get,
     'goal.add': op_goal_add, 'goal.edit': op_goal_edit, 'goal.delete': op_goal_delete,
@@ -1650,7 +1813,7 @@ OPS = {
     'diary.add': op_diary_add, 'diary.edit': op_diary_edit, 'diary.delete': op_diary_delete,
 }
 READ_ONLY = {'bridge.ping', 'todos.list', 'memos.list', 'cart.list', 'entrance.list', 'calendar.list', 'day.get',
-             'diary.board', 'me.get', 'library.list', 'myhome.log', 'trash.list', 'trash.get', 'receipt.get'}
+             'diary.board', 'me.get', 'library.list', 'myhome.log', 'trash.list', 'trash.get', 'receipt.get', 'planned.list'}
 
 
 # ---------------------------------------------------------------- 키

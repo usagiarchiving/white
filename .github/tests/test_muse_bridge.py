@@ -679,6 +679,85 @@ def main():
     r = sh(sys.executable, '-I', os.path.join(W.root, '.github', 'scripts', 'muse_bridge.py'), 'run', os.path.join(W.root, '.muse', 'in'), W.journal, env=env, check=False)
     ok(r.returncode != 0 and '맞지 않아요' in r.stderr, '다른 봇 키면 멈춤')
 
+    # --- 섭취 예정 Planned (ver 9)
+    os.makedirs(os.path.join(W.root, 'category', 'minjung'), exist_ok=True)
+    open(os.path.join(W.root, 'category', 'minjung', 'minjung.js'), 'w').write(
+        "const PLAN_TAB = 'Planned';\nconst PLAN_KINDS = [['cook', '요리'], ['out', '외식'], ['snack', '간식'], ['delivery', '배달'], ['med', '약'], ['tea', '차']];\n")
+    M = W.read('minjung/minjung.json')
+    M.setdefault('settings', {})['med_list'] = [{'key': 'tyl', 'label': '타이레놀'}]
+    vw('minjung/minjung.json', M)
+    c, e = W.cmd([{'op': 'planned.list'}])
+    W.run([e])
+    pl = W.result(c)['results'][0]['data']
+    ok(pl['items'] == [] and [x['type'] for x in pl['types']] == ['cook', 'out', 'snack', 'delivery', 'med', 'tea'] and pl['types'][5]['label'] == '차',
+       'planned.list: 종류는 사이트 코드에서 (새 종류도 보임)')
+    c, e = W.cmd([{'op': 'planned.add', 'type': 'cook', 'name': '김치찌개', 'memo': '돼지고기'}, {'op': 'planned.add', 'type': 'out', 'name': '초밥'},
+                  {'op': 'planned.add', 'type': 'snack', 'name': '붕어빵'}, {'op': 'planned.add', 'type': 'med', 'name': '타이레놀, 비타민', 'memo': '식후'},
+                  {'op': 'planned.add', 'type': 'tea', 'name': '보리차'}, {'op': 'planned.add', 'type': 'delivery', 'name': '치킨'}])
+    W.run([e])
+    r = W.result(c)
+    ok(r['ok'], 'planned.add 여섯 개 ' + str(r.get('error', '')))
+    pc, po, ps, pm, pt, pd = [x['data']['item'] for x in r['results']]
+    P = W.read('minjung/minjung.json')['planned']
+    ok(len(P) == 6 and P[0]['kind'] == 'cook' and P[0]['id'].startswith('pl') and P[0]['memo'] == '돼지고기' and pc['type'] == 'cook' and pc['label'] == '요리',
+       'Planned 저장 모양 (kind · name · memo · at)')
+    before = W.read('minjung/minjung.json')
+    for bad, word in (([{'op': 'planned.add', 'type': 'cook', 'name': 'x'}, {'op': 'planned.add', 'type': 'pizza', 'name': 'y'}], 'type 은'),
+                      ([{'op': 'planned.edit', 'id': po['id'], 'set': {'name': 'z'}}, {'op': 'planned.edit', 'id': 'nope', 'set': {'name': 'z'}}], '찾지 못했'),
+                      ([{'op': 'planned.edit', 'id': po['id'], 'set': {'type': 'pizza'}}], 'type 은'),
+                      ([{'op': 'planned.done', 'id': pc['id']}, {'op': 'planned.done', 'id': 'nope'}], '찾지 못했'),
+                      ([{'op': 'planned.done', 'id': pc['id'], 'at': '저녁'}], 'at 은')):
+        c, e = W.cmd(bad)
+        W.run([e])
+        ok(word in (W.result(c).get('error') or '') and W.read('minjung/minjung.json') == before, '통째로 취소: ' + ' + '.join(x['op'] for x in bad))
+    c, e = W.cmd([{'op': 'planned.edit', 'id': po['id'], 'set': {'type': 'delivery', 'name': '연어초밥', 'memo': '두 판'}},
+                  {'op': 'planned.edit', 'id': pm['id'], 'set': {'memo': ''}}])
+    W.run([e])
+    r = W.result(c)
+    ok(r['ok'] and r['results'][0]['data']['item']['type'] == 'delivery' and r['results'][0]['data']['item']['name'] == '연어초밥'
+       and 'memo' not in [x for x in W.read('minjung/minjung.json')['planned'] if x['id'] == pm['id']][0], 'planned.edit (종류 · 이름 · 메모 지우기)')
+    c, e = W.cmd([{'op': 'planned.delete', 'id': pt['id']}])
+    W.run([e])
+    T = W.read('data/trash.json')['items'][-1]
+    ok(W.result(c)['results'][0]['data'] == {'deleted': [pt['id']]} and T['path'] == 'minjung/minjung.json' and T['key'] == 'planned' and T['kind'] == '섭취 예정'
+       and all(x['id'] != pt['id'] for x in W.read('minjung/minjung.json')['planned']), 'planned.delete → 휴지통')
+    c, e = W.cmd([{'op': 'trash.restore', 'id': T['id']}])
+    W.run([e])
+    ok(any(x['id'] == pt['id'] for x in W.read('minjung/minjung.json')['planned']), '휴지통에서 Planned 로 되살림')
+    # Done: 요리 = Meal + Cooked + 마이홈 요리 칸 · 외식(→배달) = Meal · 간식 = Snack · 약 = Medicine
+    c, e = W.cmd([{'op': 'planned.done', 'id': pc['id'], 'at': '2026-12-10T19:30'}, {'op': 'planned.done', 'id': po['id'], 'at': '2026-12-11 12:30'},
+                  {'op': 'planned.done', 'id': ps['id'], 'at': '2026-12-11T15:00:00+09:00'}, {'op': 'planned.done', 'id': pm['id'], 'at': '2026-12-11T00:30:00Z'}])
+    W.run([e])
+    r = W.result(c)
+    ok(r['ok'], 'planned.done 넷 ' + str(r.get('error', '')))
+    dc, do, ds, dm = [x['data'] for x in r['results']]
+    M = W.read('minjung/minjung.json')
+    C = {x['id']: x for x in M['condition']}
+    H = W.read('myhome/myhome.json')
+    ok(dc['record']['type'] == 'meal' and dc['record']['cooked'] and C[dc['record']['id']]['slot'] == 'dinner' and C[dc['record']['id']]['cook'] == 1
+       and C[dc['record']['id']]['memo'] == '김치찌개 · 돼지고기' and C[dc['record']['id']]['date'] == '2026-12-10' and C[dc['record']['id']]['time'] == '19:30'
+       and H['log']['cook']['2026-12-10']['meals']['dinner'] == {'from': 'minjung', 'memo': '김치찌개 · 돼지고기', 'time': '19:30'}, '요리 → Cooked 식사 + 마이홈 요리 칸')
+    ok(do['record'] == {'id': do['record']['id'], 'type': 'meal', 'slot': 'lunch', 'cooked': False} and 'cook' not in C[do['record']['id']]
+       and C[do['record']['id']]['memo'] == '연어초밥 · 두 판' and '2026-12-11' not in H['log']['cook'], '배달 → 식사 기록만')
+    ok(C[ds['record']['id']]['slot'] == 'snack' and ds['record']['type'] == 'meal', '간식 → Snack')
+    cm = C[dm['record']['id']]
+    ok(dm['record']['type'] == 'medicine' and cm['meds'] == ['타이레놀'] and cm['other'] == '비타민' and cm['name'] == '타이레놀, 비타민'
+       and cm['date'] == '2026-12-11' and cm['time'] == '09:30' and 'memo' not in cm, '약 → Medicine (약 목록에 있는 건 meds · 나머지 other · UTC 시각은 한국 시각으로)')
+    ok({x['id'] for x in M['planned']} == {pt['id'], pd['id']}, 'Done 한 건 Planned 에서 빠짐')
+    # 마이홈 요리로 이미 들어온 같은 끼니 → 그 기록을 고침 (두 번 안 들어감) · Done 시각 없으면 지금
+    c, e = W.cmd([{'op': 'planned.add', 'type': 'cook', 'name': '된장찌개'}])
+    W.run([e])
+    pid = W.result(c)['results'][0]['data']['item']['id']
+    n0 = len(W.read('minjung/minjung.json')['condition'])
+    c, e = W.cmd([{'op': 'planned.done', 'id': pid, 'at': '2026-12-01T18:00'}, {'op': 'planned.done', 'id': pd['id']}])
+    W.run([e])
+    r = W.result(c)
+    M = W.read('minjung/minjung.json')
+    tw = [x for x in M['condition'] if x['id'] == 'cd_cook_2026-12-01_dinner'][0]
+    ok(r['results'][0]['data']['record']['id'] == 'cd_cook_2026-12-01_dinner' and tw['from'] == 'myhome-cook' and 'cook' not in tw and tw['memo'] == '된장찌개'
+       and len(M['condition']) == n0 + 1, '같은 끼니 마이홈 요리 기록을 고침 (새로 안 만듦)')
+    nd = [x for x in M['condition'] if x['id'] == r['results'][1]['data']['record']['id']][0]
+    ok(nd['date'] == r['results'][1]['data']['item']['date'] and nd['time'] and M['planned'] == [x for x in M['planned'] if x['id'] == pt['id']], 'at 없으면 지금 시각')
     # --- 모든 기록 파일 잠김 · 평문 문구가 데이터 · white 어디에도 없음
     found = []
     for base in (W.root,):
