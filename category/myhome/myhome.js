@@ -1261,7 +1261,7 @@ export function init() {
             '<span class="mh-count' + (sn ? ' on' : '') + '">' +
                 '<button class="mh-minus" aria-label="빼기"' + (canStamp && sn ? '' : ' disabled') + '><svg viewBox="0 0 24 24" width="13" height="13"><path d="M6 12h12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>' +
                 '<span class="mh-num">' + sn + '</span>' +
-                '<button class="mh-plus" aria-label="더하기"' + (canStamp ? '' : ' disabled') + '><svg viewBox="0 0 24 24" width="13" height="13"><path d="M6 12h12M12 6v12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></button>' +
+                '<button class="mh-plus' + (sn ? ' on' : '') + '" aria-label="' + (sn ? '도장 지우기' : '도장 찍기') + '"' + (canStamp ? '' : ' disabled') + '><svg viewBox="0 0 24 24" width="13" height="13">' + (sn ? '<path d="M6 12.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>' : '<path d="M6 12h12M12 6v12" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>') + '</svg></button>' +
             '</span>') +
             '</div>';
         if (card.id === 'cook') { bindMeals(); return; }
@@ -1461,17 +1461,15 @@ export function init() {
         if (day) {
             const k = day.dataset.k;
             if (k > todayKey()) return;
-            // 날짜를 한 번 누르면 도장 찍기 · 다시 누르면 지우기 (빨래처럼 종류를 고르는 카드 · 요리는 고르기만)
-            card.sel = k;
-            if (OBJECTS[card.id].kinds || card.id === 'cook') { drawCard(); return; }
-            toggleDay(k);
+            // 날짜를 누르면 고르기만 · 고른 날을 한 번 더 누르면 도장 켜고 끄기 (+ 버튼과 같음 · 빨래처럼 종류를 고르는 카드는 고르기만)
+            if (card.sel === k && !OBJECTS[card.id].kinds) toggleDay(k); else { card.sel = k; drawCard(); }
             return;
         }
         if (e.target.closest('.mh-edit')) { card.editing = true; drawCard(); return; }
         if (card.editing) { editClick(e); return; }
         const kind = e.target.closest('[data-kind]');
         if (kind && card.sel <= todayKey()) { toggleKind(card.sel, kind.dataset.kind); return; }
-        if (e.target.closest('.mh-plus')) { addCount(card.sel, 1); return; }
+        if (e.target.closest('.mh-plus')) { toggleDay(card.sel); return; }   // + = 한 번 누르면 도장 · 다시 누르면 지우기
         if (e.target.closest('.mh-minus')) { addCount(card.sel, -1); return; }
         if (e.target.closest('.mh-close')) closeCard();
     });
