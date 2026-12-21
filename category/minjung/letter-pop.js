@@ -4,7 +4,7 @@
    - 글은 Log 처럼 줄바꿈 그대로 (white-space: pre-line) — 같은 글자로 찾아 칠하니까 Log 와 모양을 맞춤
    - 오늘 편지가 없으면 '오늘 편지 받기' (= 편지함 '내 토끼에게' 와 같은 것 · 자동 편지는 AI 설정 '밤 편지 자동')
    김민정(minjung.js)이 setCtx 로 데이터 · 함수를 넘김 (Status 대화는 __mjStatus.letter 로 부름) */
-let ctx = null, host = null, main = null, head = null, foot = null, cur = '', tool = null, mounted = false, asked = false, canReply = true;
+let ctx = null, host = null, main = null, head = null, foot = null, cur = '', tool = null, mounted = false, asked = false, canReply = true, card = null;   // card: 채팅에서 보낸 편지 카드 { body, at, me }
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const FONT = "'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif";
@@ -62,6 +62,9 @@ const has = k => { const x = L()[k]; return !!(x && x.body); };
 function days() { const t = ctx.today(), ks = Object.keys(L()).filter(has); if (!ks.includes(t)) ks.push(t); return ks.sort(); }
 function latest() { const t = ctx.today(); if (has(t)) return t; const ks = Object.keys(L()).filter(has).sort(); return ks.length ? ks[ks.length - 1] : t; }
 const isOpen = () => !!host && !host.hidden;
+// 하루 = 새벽 4시부터 (사이트 공통) — 편지 카드 형광펜 날짜 (Log 그날)
+const dayOf = at => { const t = Date.parse(at || ''); return isNaN(t) ? '' : new Date(t + (9 - 4) * 3600000).toISOString().slice(0, 10); };
+const toolDay = () => !isOpen() ? '' : card ? dayOf(card.at) : has(cur) ? cur : '';
 
 function build() {
     if (!document.getElementById('lp-css')) { const st = document.createElement('style'); st.id = 'lp-css'; st.textContent = CSS; document.head.appendChild(st); }
@@ -87,8 +90,16 @@ function onClick(e) {
     else if (a === 'box') { const k = cur; close(); ctx.archive(k); }
 }
 
+function drawCard() {
+    const name = ctx.name(), d = dayOf(card.at);
+    head.innerHTML = `<span class="d">${esc(card.me ? '내 편지' : name + '의 편지')}${d ? ' · ' + esc(ctx.title(d)) : ''}</span><button data-lp="x" aria-label="닫기">${svg('x')}</button>`;
+    main.innerHTML = `<p class="lp-body">${esc(card.body)}</p>`;
+    foot.innerHTML = '';
+    if (tool) tool.paint();
+}
 function draw() {
     if (!host) return;
+    if (card) return drawCard();
     const ks = days(), i = ks.indexOf(cur), lt = L()[cur], ok = has(cur), today = ctx.today(), wait = ctx.waiting();
     head.innerHTML = `<button data-lp="prev" aria-label="이전 편지" ${i > 0 ? '' : 'disabled'}>${svg('prev')}</button>
         <span class="d">${esc(ctx.title(cur))}</span>
@@ -108,14 +119,14 @@ function draw() {
     foot.innerHTML = (ok && canReply ? '<button class="lp-btn" data-lp="box">답장 쓰기</button>' : '') + (askBtn ? '<span class="lp-sp"></span>' + askBtn : '');
     if (tool) tool.paint();   // 형광펜 다시 칠하기 · 툴바 보이기 (Log 와 같은 것)
 }
-function go(k) { cur = k; draw(); if (main) main.scrollTop = 0; }
+function go(k) { card = null; cur = k; draw(); if (main) main.scrollTop = 0; }
 
 // 툴바: Log 와 같은 sltool.js (이 팝업 전용으로 따로 불러 한 번만 붙임 — Log 화면 것과 안 섞이게)
 async function mountTool() {
     if (mounted) return; mounted = true;
     try {
         tool = await import('../sionlog/sltool.js?v=3&at=letter');
-        tool.mount({ root: host, main, day: () => isOpen() && has(cur) ? cur : '', rerender: draw, open: k => go(k),
+        tool.mount({ root: host, main, day: toolDay, rerender: draw, open: k => go(k),
             top: () => main.scrollTo({ top: 0, behavior: 'smooth' }) });
     } catch (e) { console.warn('letter toolbar', e); tool = null; mounted = false; }
 }
@@ -125,6 +136,7 @@ export function open(k, o) {
     if (!ctx) return;
     build();
     canReply = !(o && o.reply === false);
+    card = o && o.card ? o.card : null;
     cur = k && (has(k) || k === ctx.today()) ? k : latest();
     host.hidden = false; void host.offsetWidth; host.classList.add('on');
     draw(); main.scrollTop = 0;
@@ -139,7 +151,7 @@ export function close() {
 // 시온 데이터가 새로 오면 (minjung.js loadSion · sionRefresh): 열려 있으면 다시 그림 · '오늘 편지 받기' 누른 뒤 오면 그 편지로
 export function refresh() {
     if (!isOpen()) return;
-    if (asked && has(ctx.today()) && !ctx.waiting()) { asked = false; cur = ctx.today(); }
+    if (asked && has(ctx.today()) && !ctx.waiting()) { asked = false; card = null; cur = ctx.today(); }
     const sl = getSelection(); if (sl && !sl.isCollapsed && sl.rangeCount && main.contains(sl.getRangeAt(0).commonAncestorContainer)) return;   // 글자 고르는 중엔 그대로
     draw();
 }

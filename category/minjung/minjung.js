@@ -220,7 +220,7 @@ function shrink(file, max, type, q) {
 function plusLoad() {
     if (window.PlusSheet) { window.PlusSheet.slashWatch && window.PlusSheet.slashWatch(document, 'textarea[data-sn=msg]'); return; }
     if (document.getElementById('ps-js')) return;
-    const sc = document.createElement('script'); sc.id = 'ps-js'; sc.src = 'category/minjung/plus-sheet.js?v=18';
+    const sc = document.createElement('script'); sc.id = 'ps-js'; sc.src = 'category/minjung/plus-sheet.js?v=19';
     sc.onload = () => { window.PlusSheet.css(document); window.PlusSheet.config({ tmdb: TMDB_KEY }); window.PlusSheet.slashWatch(document, 'textarea[data-sn=msg]'); window.dispatchEvent(new Event('plussheet')); };
     document.head.appendChild(sc);
 }
@@ -3041,7 +3041,7 @@ export function init() {
     //   여는 곳: 메시지 · 대화 ☰ '편지' · 채팅 '편지가 도착했어요' 줄 · 위 알림 띠
     function openLetterPop(k, o) {
         if (!sion.data) loadSion();
-        import('./letter-pop.js?v=1').then(M => {
+        import('./letter-pop.js?v=2').then(M => {
             lpM = M;
             M.setCtx({ data: () => sion.data, today: sionLetterDay, name: sionName, me: () => 'Me', title: dayTitle, waiting: () => !!sion.wait.letter,
                 ask: () => sionRun('letter'), fav: k2 => sionLetterFav(k2), archive: k2 => openArchive('Letter', { ldate: k2, llist: false, lfavs: false, searching: false }) });
@@ -3056,6 +3056,15 @@ export function init() {
             .map(k => ({ id: 'ltn-' + k, ltn: k, sys: 1, from: 'sys', at: L[k].at })).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
     }
     const ltnText = () => `${sionName()}의 편지가 도착했어요 ♡`;
+    // /편지 · + 편지 카드 (plus-sheet.js card letter) 누르면: 그 말을 찾아 편지 팝업으로 (메시지 data-mid · 대화 iframe data-tid)
+    window.__lpCard = el => {
+        const rm = el.closest('[data-mid]'), rt = !rm && el.closest('[data-tid]');
+        const list = rm ? (sion.data && sion.data.chat) || [] : ((sion.data && sion.data.status) || {}).talk || [];
+        const id = rm ? rm.dataset.mid : rt ? rt.dataset.tid : '';
+        const r = list.find(x => x.id === id);
+        const c = r && r.card && r.card.k === 'letter' ? r.card : { t: (el.querySelector('.ps-txt') || {}).textContent || '' };
+        openLetterPop(null, { reply: false, card: { body: c.t || '', at: (r && r.at) || '', me: !r || r.from === 'me' } });
+    };
     // 공감 알약을 말풍선 '진짜 테두리' 바로 밑에: 테마 말풍선은 그림(토끼·케이크 등)까지 칸에 들어 있어서,
     // 글자 칸 기준으로 위로 끌어올리고 옆도 글자 시작 쪽에 맞춤 (그림 여백은 안 셈)
     function placeRe(box) {

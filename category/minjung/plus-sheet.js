@@ -18,6 +18,7 @@
         cal: I('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4m-6.5 8 2.5 2 4.5-4.5"/>'),
         back: I('<path d="m15 5-7 7 7 7"/>'),
         text: I('<path d="M6 4h9l3 3v13H6z"/><path d="M9 10h6M9 13.5h6M9 17h4"/>'),
+        letter: I('<rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="m4 6.5 8 6.5 8-6.5"/>'),
         link: I('<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>'),
         movie: I('<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 9h17M8 5l-1.5 4M13 5l-1.5 4M18 5l-1.5 4"/>'),
         book: I('<path d="M5 4.5h10.5A3.5 3.5 0 0 1 19 8v11.5H8.5A3.5 3.5 0 0 1 5 16z"/><path d="M5 16a3 3 0 0 1 3-3h11"/>'),
@@ -31,7 +32,7 @@
     // [k, 이름, 글자 꼴 이름 (시온이 읽는 괄호 말), 입력칸 안내, 묶음]
     const ITEMS = [
         ['call', '통화', '', '', 1], ['gift', '선물하기', '선물', '무엇을 보낼까요? (예: 딸기 케이크)', 1], ['money', '송금', '송금', '얼마 보낼까요?', 1],
-        ['text', '글', '글', '다른 사람이 쓴 글을 붙여 넣어요', 2], ['link', '링크', '링크', '주소 (https://…)', 2], ['file', '파일', '', '', 2],
+        ['text', '글', '글', '다른 사람이 쓴 글을 붙여 넣어요', 2], ['letter', '편지', '편지', '편지를 써요', 2], ['link', '링크', '링크', '주소 (https://…)', 2], ['file', '파일', '', '', 2],
         ['music', '노래', '노래', '노래 제목이나 가수', 3], ['movie', '영화 · 드라마', '영화', '영화나 드라마 제목', 3], ['book', '책', '책', '책 제목이나 작가', 3],
         ['map', '위치', '위치', '장소 · 주소 (예: 성수동 카페)', 4], ['cal', '일정', '일정', '어떤 일정? (예: 토요일 7시 영화)', 4], ['vote', '투표', '투표', '무엇을 물어볼까요?', 4]
     ];
@@ -141,6 +142,13 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
 .ps-card.text.note.long:not(.open) .ps-txt { -webkit-line-clamp: 10; }
 .ps-src { display: block; margin-top: 6px; font-size: 11px; opacity: .6; }
 .ps-more { display: block; margin: 6px 0 0 auto; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 11.5px; font-weight: 600; opacity: .7; cursor: pointer; }
+/* 편지: 봉투 카드 · 4줄 미리보기 · 누르면 편지 팝업 */
+.ps-card.letter { width: 236px; padding: 12px 14px 10px; font-size: 12.5px; line-height: 1.6; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.ps-card.letter .ps-lt-top { display: flex; align-items: center; gap: 7px; margin-bottom: 8px; font-size: 13px; }
+.ps-card.letter .ps-lt-top .ps-ic { width: 26px; height: 26px; border-radius: 99px; display: inline-flex; align-items: center; justify-content: center; background: #ec9cb4; color: #fff; }
+.ps-card.letter .ps-lt-top .ps-ic svg { width: 15px; height: 15px; }
+.ps-card.letter:not(.open) .ps-txt { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.ps-card.letter .ps-lt-go { display: block; margin-top: 7px; text-align: right; font-size: 11.5px; font-weight: 600; opacity: .7; }
 /* 링크 미리보기 */
 .ps-card.link { width: 230px; text-decoration: none; }
 .ps-lk-img { display: block; width: 100%; aspect-ratio: 1.91; object-fit: cover; background: #f3f3f5; }
@@ -265,6 +273,10 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
             const body = c.long ? esc(c.t).replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>') : esc(c.t);
             return `<div class="ps-card text${c.long ? ' note' : ''}${m}${long ? ' long' : ''}">${c.ti ? `<b class="ps-ti">${esc(c.ti)}</b>` : ''}<div class="ps-txt">${body}</div>${c.src ? `<small class="ps-src">— ${esc(c.src)}</small>` : ''}`
                 + (long ? `<button type="button" class="ps-more" onclick="${stop};var x=this.closest('.ps-card');x.classList.toggle('open');this.textContent=x.classList.contains('open')?'접기':'더보기'">더보기</button>` : '') + '</div>';
+        }
+        if (c.k === 'letter') {   // 편지: 봉투 카드 · 몇 줄 미리보기 → 누르면 편지 팝업 (김민정 letter-pop.js · 글처럼 · Log 툴바) · 팝업이 없는 화면은 펼치기
+            const open = `${stop};var f=window.__lpCard||(parent!==window&&parent.__lpCard);if(f)f(this);else this.classList.toggle('open')`;
+            return `<div class="ps-card letter${m}" role="button" tabindex="0" onclick="${open}"><span class="ps-lt-top"><span class="ps-ic">${ICON.letter}</span><b>편지</b></span><div class="ps-txt">${esc(c.t)}</div><span class="ps-lt-go">열어 보기</span></div>`;
         }
         if (c.k === 'link') {   // 링크 미리보기 (임베드처럼)
             const u = safeUrl(c.t);
@@ -455,9 +467,10 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
             const v0 = sheet.querySelector('.ps-view'), h0 = sheet.offsetHeight;
             v0.classList.add('hide');
             setTimeout(() => {
-                const k = x[0], money = k === 'money', music = !!SEARCH[k], txt = k === 'text', vote = k === 'vote';
+                const k = x[0], money = k === 'money', music = !!SEARCH[k], letter = k === 'letter', txt = k === 'text' || letter, vote = k === 'vote';
                 const opt = i => `<label class="ps-field small"><input class="ps-o" autocomplete="off" maxlength="30" placeholder="항목 ${i + 1}"></label>`;
-                const field = txt ? `<label class="ps-field area"><textarea rows="6" maxlength="3000" placeholder="${esc(x[3])}"></textarea></label><label class="ps-field small"><input class="ps-src-in" autocomplete="off" maxlength="40" placeholder="누가 쓴 글? (선택)"></label>`
+                const field = letter ? `<label class="ps-field area"><textarea rows="12" maxlength="6000" placeholder="${esc(x[3])}"></textarea></label>`   // 편지: 큰 칸 하나 (글처럼 팝업으로 열림)
+                    : txt ? `<label class="ps-field area"><textarea rows="6" maxlength="3000" placeholder="${esc(x[3])}"></textarea></label><label class="ps-field small"><input class="ps-src-in" autocomplete="off" maxlength="40" placeholder="누가 쓴 글? (선택)"></label>`
                     : vote ? `<label class="ps-field"><input autocomplete="off" maxlength="60" placeholder="${esc(x[3])}"></label><div class="ps-olist">${opt(0)}${opt(1)}</div><button type="button" class="ps-addo" data-addo>+ 항목 추가</button>`
                     : `<label class="ps-field${music ? ' find' : ''}"><input ${money ? 'inputmode="numeric" ' : k === 'link' ? 'type="url" inputmode="url" ' : music ? 'type="search" ' : ''}enterkeyhint="${music ? 'search' : 'send'}" autocomplete="off" maxlength="${money ? 13 : k === 'link' ? 500 : 60}" placeholder="${esc(x[3])}">${money ? '<b>원</b>' : music ? `<span class="ps-sic">${ICON.search}</span>` : ''}</label>${k === 'map' ? `<button type="button" class="ps-here" data-here>${ICON.here}<span>내 위치 보내기</span></button>` : ''}`;
                 v0.outerHTML = `<div class="ps-view ps-ask from"><div class="ps-head"><button type="button" data-back aria-label="뒤로">${ICON.back}</button>${x[1]}</div>${field}
@@ -529,7 +542,7 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
                     const t = val(); if (!t || send.busy) return;
                     if (vote) return close(() => o.onPick && o.onPick(k, t));
                     const c = { k, t };
-                    if (txt) { const sv = v.querySelector('.ps-src-in').value.trim(); if (sv) c.src = sv; }
+                    if (txt && !letter) { const sv = v.querySelector('.ps-src-in').value.trim(); if (sv) c.src = sv; }
                     if (k === 'link') { send.busy = true; send.disabled = true; send.textContent = '미리보기 만드는 중…'; Object.assign(c, await linkMeta(t)); }
                     close(() => o.onPick && o.onPick(k, c));
                 };
@@ -564,7 +577,7 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
     }
     // 채팅에서 바로: '/노래 제목' · '/선물하기 케이크' · 링크만 · 아주 긴 글 → 그 양식 { k, q }
     const SLASH = { 노래: 'music', 음악: 'music', 뮤직: 'music', music: 'music', 선물: 'gift', 선물하기: 'gift', gift: 'gift', 송금: 'money', 돈: 'money', 이체: 'money',
-        글: 'text', 링크: 'link', link: 'link', 영화: 'movie', 드라마: 'movie', 책: 'book', 위치: 'map', 지도: 'map', 장소: 'map', 일정: 'cal', 약속: 'cal', 투표: 'vote', 통화: 'call', 전화: 'call',
+        글: 'text', 편지: 'letter', 링크: 'link', link: 'link', 영화: 'movie', 드라마: 'movie', 책: 'book', 위치: 'map', 지도: 'map', 장소: 'map', 일정: 'cal', 약속: 'cal', 투표: 'vote', 통화: 'call', 전화: 'call',
         사진: 'photo', 앨범: 'photo', 동영상: 'photo', 움짤: 'photo', 카메라: 'camera', 파일: 'file' };
     const LONG = 280;
     function slash(t) {
@@ -579,6 +592,7 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
     async function quick(k, q) {
         if (!q) return null;
         if (k === 'text' || k === 'gift' || k === 'cal') return { k, t: q.slice(0, 3000) };
+        if (k === 'letter') return { k, t: q.slice(0, 6000) };
         if (k === 'money') {   // 5만 · 3천 · 1만 5천원 · 50000
             let n = 0, r = q.replace(/,/g, '');
             r = r.replace(/(\d+(?:\.\d+)?)\s*만/, (m, a) => { n += Math.round(parseFloat(a) * 10000); return ' '; }).replace(/(\d+(?:\.\d+)?)\s*천/, (m, a) => { n += Math.round(parseFloat(a) * 1000); return ' '; });
@@ -590,7 +604,7 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
     }
     // '/' 만 쳐도 입력칸 위에 유리 메뉴 (명령어 목록 · 치는 대로 걸러짐) → 누르면 '/노래 ' 처럼 채워 줌
     const CMDS = [['music', '노래'], ['gift', '선물하기'], ['money', '송금'], ['cal', '일정'], ['map', '위치'], ['movie', '영화'], ['movie', '드라마'], ['book', '책'],
-        ['link', '링크'], ['text', '글'], ['vote', '투표'], ['photo', '사진'], ['file', '파일'], ['camera', '카메라'], ['call', '통화']];
+        ['link', '링크'], ['text', '글'], ['letter', '편지'], ['vote', '투표'], ['photo', '사진'], ['file', '파일'], ['camera', '카메라'], ['call', '통화']];
     function slashWatch(doc, sel, opt) {
         opt = opt || {}; css(doc);
         if (doc.__psSlash) { doc.__psSlash.sel = sel; doc.__psSlash.hide = new Set(opt.hide || []); return; }
