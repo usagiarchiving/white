@@ -48,6 +48,7 @@ MEMOS = 'diary/memos.json'
 MYHOME = 'myhome/myhome.json'
 CAL = 'diary/calendar.json'
 MJ = 'minjung/minjung.json'
+RECEIPT = 'diary/receipt.json'        # 시온 한마디 (밤 11시 letter.yml) — Muse 에는 그날 text 만
 DIARYD = 'diary/diary.json'           # 다이어리 화면 (목표 · 버킷 · 디데이 · 이달의 한 줄 · 날짜 칸)
 
 CATS = ('gray', 'red', 'yellow', 'green', 'mint', 'blue', 'navy', 'purple', 'pink')
@@ -740,7 +741,7 @@ def _day_of(at):
 
 
 def op_receipt_get(D, a, J):
-    """하루 결산 = 다이어리 '오늘의 영수증' 줄 (diary.js receiptLines 와 같은 재료) — 시온 한 줄 · 같이 하기는 빼고
+    """하루 결산 = 다이어리 '오늘의 영수증' 줄 (diary.js receiptLines 와 같은 재료) — 같이 하기는 빼고, 시온 한마디는 note (text 만)
     lines: ["HH:MM 글"] 시각 순 (시각 없으면 ✓)"""
     k = date_arg(a.get('date')) or today()
     X, H, Y = mj(D), myhome(D), D.get(DIARYD, {}) or {}
@@ -784,7 +785,14 @@ def op_receipt_get(D, a, J):
     ql = (X.get('quest_log') or {}).get(k) or {}
     quests = [dict({'id': q.get('id'), 'title': q.get('title'), 'done': q.get('id') in ql}, **({'time': ql[q['id']]} if q.get('id') in ql else {}))
               for q in X.get('quests') or [] if isinstance(q, dict)]
-    return {'date': k, 'lines': [(t or '✓') + ' ' + x for t, x in L], 'quests': quests}
+    # 남은 할 일: 다이어리 영수증 'Left' 와 같은 규칙 (오늘은 밀린 일까지, 다른 날은 그날 계획한 못 한 일)
+    tk = today()
+    left = sum(1 for t in todos(D) if isinstance(t, dict) and not t.get('parent') and not t.get('done')
+               and ((not t.get('date') or t.get('date') <= tk) if k == tk else t.get('date') == k))
+    # 시온 한마디 (토끼가 열어 줌 · ver 8): 그날 text 만. 편지 · 메시지 · Status · 같이 하기는 계속 안 줌
+    n = ((D.get(RECEIPT, {}) or {}).get('notes') or {}).get(k)
+    note = str(n.get('text') or '') if isinstance(n, dict) else ''
+    return {'date': k, 'lines': [(t or '✓') + ' ' + x for t, x in L], 'quests': quests, 'note': note, 'left': left}
 
 
 # ---------------------------------------------------------------- 추가 · 고치기 · 지우기 (2026-12-21 · ver 6)

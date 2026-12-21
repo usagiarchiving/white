@@ -13,6 +13,7 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 
 | ver | 날짜 | 바뀐 것 |
 | --- | --- | --- |
+| 8 | 2026-12-21 | `receipt.get` 에 `note` (그날 하시온 한마디 글만, 없으면 빈 글) · `left` (그날 남은 할 일 개수, 다이어리 영수증 Left 와 같은 규칙) 추가. 다른 시온 내용은 그대로 안 보임 |
 | 7 | 2026-12-21 | `cart.complete` (`id` · `done` 기본 true, false 면 완료 취소) · `cart.edit` `set` 에 `done` 허용. 완료하면 `done_at` 찍힘, 취소하면 지워짐 |
 | 6 | 2026-12-21 | 추가 · 고치기 · 지우기: 목표 · 버킷 · 디데이 · 이달의 한 줄 · 날짜 칸 글 · Library · Beauty · 옷 글 · 퀘스트 체크 · 마이홈 카드 · 휴지통 되살리기 · 완전 삭제(두 단계) |
 | 5 | 2026-12-21 | 읽기만: `diary.board` · `me.get` · `library.list` · `myhome.log` · `trash.list` · `trash.get` · `receipt.get` (시온이랑 있는 건 빼고) |
@@ -113,7 +114,7 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 
 | op | 넣는 것 | 돌려받는 것 |
 | --- | --- | --- |
-| `receipt.get` | `date` (기본 오늘) | 하루 결산 = 다이어리 '오늘의 영수증' 줄 `lines` ["HH:MM 글", …] 시각 순 (끝낸 할 일 · 퀘스트 · 마이홈 집안일 · 식사 · 약 · 뷰티 · 끝낸 목표 · 버킷 · Library) + `quests` [{id, title, done, time}]. 자기 전에 읽기 좋음 |
+| `receipt.get` | `date` (기본 오늘) | 하루 결산 = 다이어리 '오늘의 영수증' 줄 `lines` ["HH:MM 글", …] 시각 순 (끝낸 할 일 · 퀘스트 · 마이홈 집안일 · 식사 · 약 · 뷰티 · 끝낸 목표 · 버킷 · Library) + `quests` [{id, title, done, time}] + `note` (그날 시온 한마디 글만, 없으면 "") + `left` (그날 남은 할 일 개수). 자기 전에 읽기 좋음 |
 | `diary.board` | `month` (YYYY-MM, 기본 이번 달) | `mood` 이달의 한 줄 · `goals` 이달 목표 · `bucket` · `ddays` · `days` 날짜 칸 (memo · color · link · 사진은 `photo: true` 만) |
 | `me.get` | `from` · `to` (기본 최근 7일 · 최대 93일) | `hp` 하트 · `beauty` · `outfit` (글만 · `photo: true`) · 그 기간 `library` |
 | `library.list` | `type` · `changedSince` | Library 전체 (표지 주소 빼고) · `cursor` |
@@ -121,7 +122,7 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 | `trash.list` | `changedSince` | 휴지통 {id, kind, title, del, left(남은 날)} · `cursor` (되살리기 · 완전 삭제는 아래 ver 6) |
 | `trash.get` | `id` | 그 항목 글 · 지운 줄 그대로 |
 
-- 시온이랑 있는 것은 Muse 에게 안 보임: 편지 · 메시지 · Status · 시온 기억 · 영수증 밑 시온 한 줄 · 같이 하기 · 휴지통의 메시지. 김민정 대사(혼잣말)도 뺌.
+- 시온이랑 있는 것은 Muse 에게 안 보임: 편지 · 메시지 · Status · 시온 기억 · 같이 하기 · 휴지통의 메시지. 김민정 대사(혼잣말)도 뺌. 예외: 하루 결산의 시온 한마디 글(`receipt.get` 의 `note`)은 토끼가 열어 줌.
 - 일정은 아이폰 캘린더로 Muse 가 직접 (여기선 `calendar.list` 읽기만 그대로).
 
 ### 추가 · 고치기 · 지우기 (ver 6)
@@ -147,7 +148,7 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 | `trash.restore` | 휴지통 `id` → 원래 자리로 |
 | `trash.purge` → `trash.purge.confirm` | 완전 삭제는 두 번: `trash.purge` {ids} 는 아무것도 안 지우고 `confirm` 을 줌 → 10분 안에 **다른 명령**으로 `trash.purge.confirm` {confirm}. 파일 · 사진 딸린 건 사이트에서만 |
 
-- 하루 결산(`receipt.get`)은 기록에서 만들어지는 거라 따로 고칠 칸이 없어. 위 명령이나 할 일 · 컨디션 명령으로 기록을 고치면 결산도 바뀜. 결산 밑 시온 한 줄은 안 보임.
+- 하루 결산(`receipt.get`)은 기록에서 만들어지는 거라 따로 고칠 칸이 없어. 위 명령이나 할 일 · 컨디션 명령으로 기록을 고치면 결산도 바뀜. 결산 밑 시온 한마디는 `note` 로 읽기만 됨 (시온이 밤 11시에 남김).
 - 마이홈 카드 기록은 날짜 칸 하나라 휴지통엔 안 가 (사이트도 그래). 그 대신 `myhome.clear` 결과에 지운 기록이 남음.
 - 하트는 아직 명령 없음.
 

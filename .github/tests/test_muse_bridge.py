@@ -476,6 +476,17 @@ def main():
     ok(all(x['kind'] != '메시지' for x in tr['items']) and all('text' not in x for x in tr['items']) and tr['items'], '휴지통 목록 (시온 메시지 빼고 · 글은 안 줌)')
     ok(any('이부자리' in l for l in rc['lines']) and any('설거지 ×2' in l for l in rc['lines']) and any('운동 10번' in l for l in rc['lines'])
        and any('책' in l for l in rc['lines']) and rc['lines'] == sorted(rc['lines'], key=lambda l: l[:5] if l[0].isdigit() else '99'), '하루 결산 줄 (시각 순)')
+    TD = W.read('data/todos.json')
+    TD = TD if isinstance(TD, list) else TD.get('items', TD)
+    exp = sum(1 for x in TD if isinstance(x, dict) and not x.get('parent') and not x.get('done') and (not x.get('date') or x.get('date') <= tdy))
+    ok(rc['note'] == '' and rc['left'] == exp, '하루 결산: 한마디 없으면 빈 글 · 남은 할 일 수 ' + str((rc['left'], exp)))
+    vw('diary/receipt.json', {'notes': {tdy: {'text': '오늘도 수고했어', 'at': tdy + 'T23:00:00+09:00', 'model': 'm'}, '2026-01-01': {'text': '다른 날'}}})
+    c, e = W.cmd([{'op': 'todos.add', 'content': '남은 거 하나', 'date': tdy}, {'op': 'receipt.get'}, {'op': 'receipt.get', 'date': '2026-01-01'}, {'op': 'receipt.get', 'date': '2026-01-02'}])
+    W.run([e])
+    r = W.result(c)
+    rc, ro, rn = [x['data'] for x in r['results'][1:]]
+    ok(rc['note'] == '오늘도 수고했어' and rc['left'] == exp + 1 and ro['note'] == '다른 날' and rn['note'] == '' and rn['left'] == 0
+       and 'T23:00' not in json.dumps(rc) and '"model"' not in json.dumps(rc), '하루 결산: 그날 시온 한마디 글만 · 남은 할 일 +1')
     tid = [x for x in tr['items'] if x['kind'] == '메모'][0]['id']
     c, e = W.cmd([{'op': 'trash.get', 'id': tid}, {'op': 'trash.get', 'id': 'tmsg'}], sender=W.tester)
     W.run([e])
