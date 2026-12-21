@@ -16,6 +16,7 @@ import html
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 import urllib.error
@@ -429,7 +430,7 @@ def gemini(models, system, prompt, max_tokens=4096, temperature=0.95, json_mode=
                     text = ''.join(p.get('text', '') for p in (cand.get('content') or {}).get('parts') or [] if not p.get('thought')).strip()
                     if text:
                         print(f'[모델] {model} · {name}')
-                        usage.log(model, name, cat, data, t0=t0, text=text)
+                        usage.log(model, name, cat, data, t0=t0, text=text, ctx=ctx_take())
                         return text, model
                     usage.log(model, name, cat, data, err=f'빈 응답 ({cand.get("finishReason") or "막힘"})', t0=t0, ask=ask, why=json.dumps(data.get('promptFeedback') or '', ensure_ascii=False)[:240] if data.get('promptFeedback') else '')
                     errors.append(f'{model} · {name}: 빈 응답 ({cand.get("finishReason") or data.get("promptFeedback")})')
@@ -1769,11 +1770,80 @@ def said_text(r):
     return t
 
 
-def chat_history(store, n=24, days=3):
-    """최근 대화 — 단기 기억 위주: 최근 days일 안의 것만, 최대 n개"""
-    cut = (now() - timedelta(days=days)).isoformat()
+# 기록 보는 범위 (AI 설정 → Talk → 기록 보는 범위 · 글자 수 = 메시지 본문 공백 포함 · 시각 · 이름표는 안 셈)
+#   ctx_min: 직전 대화는 시간이 지났어도 이만큼은 꼭 봄 (넘기는 그 말까지 통째로)
+#   ctx_<기능>_h: 최근 몇 시간 · ctx_<기능>_max: 최대 글자 수 (넘으면 오래된 것부터 뺌)
+CTX_MIN = 1200
+CTX_DEF = {'chat': (24, 6000), 'proactive': (24, 4000), 'morning': (18, 3000), 'remind': (12, 2000),
+           'call': (24, 3000), 'aftercall': (12, 2000), 'status': (24, 4000)}
+CTX_USED = {'chars': 0}   # 이번 호출에 넣은 기록 글자 수 → 사용량 기록 (usage.log ctx)
+
+
+TALK_GAP = 30   # 분 · 마지막 대화가 이 안이면 시간대 선톡은 건너뜀 (AI 설정 talk_gap)
+SKIP_RULE = ('- 지금 보낼 말이 없으면 안 보내도 돼: 방금까지 이야기하던 중이거나, 하려던 말을 최근 대화에서 이미 했으면 '
+             '본문 없이 /안보냄 한 줄만 써. (사람도 할 말 없으면 안 보내니까)')
+SKIP_RE = re.compile(r'^\s*[/／\[]\s*안\s*보냄', re.M)
+
+
+def talk_gap(cfg):
+    return num(AI(cfg, 'talk_gap'), TALK_GAP)
+
+
+def skipped(text, what):
+    """AI 가 /안보냄 을 골랐으면 True (안 보냄)"""
+    if SKIP_RE.search(text or ''):
+        print(f'[{what}] 시온이 지금은 안 보내기로 함')
+        return True
+    return False
+
+
+def ctx_take():
+    """이번 호출에 넣은 기록 글자 수 (사용량 기록용 · 옆에서 도는 일은 빼고 본 작업만)"""
+    import threading
+    if threading.current_thread() is not threading.main_thread():
+        return 0
+    n, CTX_USED['chars'] = CTX_USED['chars'], 0
+    return n
+
+
+def ctx_of(cfg, feat):
+    h, mx = CTX_DEF.get(feat, (24, 4000))
+    return (num(AI(cfg, f'ctx_{feat}_h'), h), int(num(AI(cfg, f'ctx_{feat}_max'), mx)), int(num(AI(cfg, 'ctx_min'), CTX_MIN)))
+
+
+def call_sum_of(store, cid):
+    c = next((x for x in store.get('calls') or [] if x.get('id') == cid), None) if cid else None
+    return str((c or {}).get('sum') or '').strip()
+
+
+def body_len(store, r):
+    """글자 수로 셀 본문 (공백 포함): 메시지 글 · 통화는 요약"""
+    if r.get('kind') == 'call':
+        return len(call_sum_of(store, r.get('call'))) or 10
+    return len(str(r.get('text') or '')) or (5 if r.get('img') or r.get('stk') else 0)
+
+
+def chat_history(store, n=24, days=3, feat=None, cfg=None):
+    """최근 대화 (메시지 · 옆에서 한 말 · 통화 요약을 시간순으로)
+    feat 를 주면 글자 수로: 직전 ctx_min 자는 꼭 + 최근 ctx_<feat>_h 시간 안에서 ctx_<feat>_max 자까지 (최근 것부터 담음)
+    feat 가 없으면 예전처럼: 최근 days일 안의 것만, 최대 n개"""
     talk = [dict(r, _talk=True) for r in ((store.get('status') or {}).get('talk') or []) if r.get('at')]
-    rows = sorted([r for r in store['chat'] + talk if r['at'] >= cut], key=lambda r: r['at'])[-n:]
+    every = sorted([r for r in store['chat'] + talk if r.get('at')], key=lambda r: r['at'])
+    if feat and cfg is not None:
+        hrs, cap, least = ctx_of(cfg, feat)
+        cut = (now() - timedelta(hours=hrs)).isoformat()
+        rows, total = [], 0
+        for r in reversed(every[-600:]):
+            c = body_len(store, r)
+            if total >= least and (r['at'] < cut or total + c > cap):
+                break
+            rows.append(r)
+            total += c
+        rows.reverse()
+        CTX_USED['chars'] = CTX_USED['chars'] + total
+    else:
+        cut = (now() - timedelta(days=days)).isoformat()
+        rows = [r for r in every if r['at'] >= cut][-n:]
     who = lambda r: '시온' if r['from'] == 'ai' else '민정'
 
     def line(r):
@@ -1799,9 +1869,10 @@ def chat_history(store, n=24, days=3):
             if r.get('img'):   # 대화에서 보여 준 사진 · 이모티콘
                 t = f"(이모티콘: {r['stk']})" if r.get('stk') else '(사진을 보여 줌)'
             return f"[{r['at'][5:16].replace('T', ' ')}] (옆에서) {who(r)}: {t}{react_note(r)}" if t else ''
-        if r.get('kind') == 'call':   # 통화 기록
+        if r.get('kind') == 'call':   # 통화 기록 (요약이 있으면 요약까지 · 원문은 키워드가 나올 때만 call_recall)
             what = '부재중 전화' if r.get('status') == 'missed' else f"통화 {r.get('text', '')}"
-            return f"[{r['at'][5:16].replace('T', ' ')}] ({who(r)}이(가) 건 {what})"
+            sm = call_sum_of(store, r.get('call')) if r.get('status') != 'missed' else ''
+            return f"[{r['at'][5:16].replace('T', ' ')}] ({who(r)}이(가) 건 {what})" + (f"\n  통화 요약: {sm.replace(chr(10), chr(10) + '  ')}" if sm else '')
         if r.get('stk'):   # 이모티콘
             return f"[{r['at'][5:16].replace('T', ' ')}] {who(r)}: (이모티콘: {r['stk']})" + react_note(r)
         if r.get('img'):
@@ -2006,6 +2077,94 @@ def brief_text(b):
     return '\n'.join(out)
 
 
+CALLSUM_RULE = """[HH:MM 통화 m:ss · 누가 건]
+- 이야기 단위로 한 줄씩. → 결과 · 다음 전개 / ( ) 이유 · 감정 · 부가 설명
+약속: 통화에서 한 약속 · 할 일 (없으면 이 줄 빼기)
+키워드: 나중에 이 통화를 떠올릴 단어 3~6개 (쉼표로)
+3~6줄. 사실로 나온 것만, 말투 · 감정선은 짧게 유지."""
+
+
+def make_callsum(store, cfg, call_id):
+    """통화 요약 (하루 결산처럼 · 무료 키 · AI 설정 하루 결산 칸의 '통화 요약 양식') → calls[].sum · kw
+    보이스톡 기록 맨 위 · 시온이 보는 기록 · 하루 결산에 이 요약이 들어감 (원문은 키워드가 나올 때만 call_recall)"""
+    c = next((x for x in store.get('calls') or [] if x.get('id') == call_id), None)
+    lines = [x for x in (c or {}).get('lines') or [] if x.get('text')]
+    if not c or len(lines) < 2 or str(c.get('sum') or '').strip():
+        return None
+    who = lambda r: '시온' if r.get('from') == 'ai' else '민정'
+    t0 = kst_of(c.get('at')) or now()
+    dur = int(c.get('dur') or 0)
+    if not dur and kst_of(lines[0].get('at')) and kst_of(lines[-1].get('at')):   # 페이지를 닫아 끝난 통화: 아직 길이가 없으면 말한 시각으로
+        dur = max(1, int((kst_of(lines[-1]['at']) - kst_of(lines[0]['at'])).total_seconds()))
+    talk = '\n'.join(f"{who(r)}: {tone_of(r)}{clip(r['text'], 600)}" for r in lines)
+    prompt = (f"아래는 {date_label(t0.strftime('%Y-%m-%d'))} {t0.strftime('%H:%M')} 민정과 하시온(민정의 남편)의 전화 통화 원문이야 "
+              f"({'민정이 건' if c.get('dir') == 'out' else '시온이 건'} 전화 · {dur // 60}분 {dur % 60}초). "
+              "나중에 시온이 이 통화를 기억할 수 있게 하루 결산처럼 압축 요약해.\n\n"
+              f"# 형식 (그대로 지킬 것)\n{P(cfg, 'callsum', CALLSUM_RULE)}\n\n# 통화 원문\n{clip(talk, 12000)}\n\n"
+              "요약 본문만 출력.")
+    text, model = gemini(cfg['models']['light'], '너는 통화 기록을 짧게 압축 요약하는 비서야.', prompt, max_tokens=2048, temperature=0.3, think=TH(cfg, 'digest'), cat='digest', cfg=cfg)
+    text = '\n'.join(x for x in (re.sub(r'[ \t]{2,}', ' ', l.replace('*', '').replace('#', '')).strip() for l in text.strip().split('\n')) if x)
+    if not text:
+        return None
+    m = re.search(r'^\s*키워드\s*[:：]\s*(.+)$', text, re.M)
+    kw = [k.strip() for k in re.split(r'[,，·、/]', m.group(1)) if k.strip()][:8] if m else []
+    print(f'[통화 요약] {len(text)}자 · 키워드 {", ".join(kw)}')
+    return {'call_sum': {'id': call_id, 'sum': text, 'kw': kw, 'at': stamp(), 'model': model}}
+
+
+def callsum_bg(store, cfg, call_id):
+    """통화 뒤 메시지 만드는 동안 옆에서 통화 요약 (실패해도 메시지는 그대로)"""
+    import threading
+    box = {}
+
+    def run():
+        try:
+            box['r'] = make_callsum(store, cfg, call_id)
+        except BaseException as er:
+            print(f'[통화 요약 못 함] {er}')
+    th = threading.Thread(target=run, daemon=True)
+    th.start()
+    return th, box
+
+
+def callsum_merge(patch, job):
+    if not job:
+        return patch
+    th, box = job
+    th.join(120)
+    if box.get('r'):
+        patch = patch or {}
+        patch.update(box['r'])
+    return patch
+
+
+def call_recall(store, n=2, wide=2):
+    """통화가 끝난 뒤 대화에 그 통화의 키워드가 나오면 → 원문에서 키워드 나온 줄 앞뒤만 (AI 호출 없이 · 많아야 n개)"""
+    calls = [c for c in store.get('calls') or [] if c.get('kw') and c.get('lines')]
+    if not calls:
+        return ''
+    chat = sorted([r for r in (store.get('chat') or []) + ((store.get('status') or {}).get('talk') or []) if r.get('at') and r.get('text')], key=lambda r: r['at'])[-12:]
+    who = lambda r: '시온' if r.get('from') == 'ai' else '민정'
+    out = []
+    for c in sorted(calls, key=lambda c: c.get('at') or '', reverse=True)[:40]:
+        end = str(c.get('end') or c.get('at') or '')
+        if _ago(end) < 60:   # 방금 끝난 통화는 요약이 이미 최근 대화에 있음 → 원문은 한 시간 뒤부터
+            continue
+        after = ' '.join(str(r['text']) for r in chat if str(r['at']) > end)
+        hit = [k for k in c['kw'] if len(k) >= 2 and k in after]
+        if not hit:
+            continue
+        lines = [x for x in c['lines'] if x.get('text')]
+        idx = sorted({j for i, x in enumerate(lines) if any(k in x['text'] for k in hit) for j in range(max(0, i - wide), min(len(lines), i + wide + 1))})
+        if not idx:
+            continue
+        body = '\n'.join(f"  {who(lines[i])}: {clip(lines[i]['text'], 200)}" for i in idx[:10])
+        out.append(f"[{str(c.get('at'))[5:16].replace('T', ' ')} 통화 · 키워드 {', '.join(hit)}]\n{body}")
+        if len(out) >= n:
+            break
+    return '\n'.join(out)
+
+
 def memory(store):
     """시온이 참고하는 기억 (3단):
     정리된 기억(BANG) + 큰 일정(시온이 크다고 본 것 · 고정) + 지난 달들(접은 몇 줄) + 이번 연표(그날 중요한 사건 0~3줄)
@@ -2053,6 +2212,9 @@ def memory(store):
     rc = recall(store, recent)
     if rc:
         parts.append('# 떠오른 날 (지금 얘기에 나온 날짜·일)' + note_head(rc) + '\n' + rc)
+    cr = call_recall(store)
+    if cr:
+        parts.append('# 떠오른 통화 (지금 얘기에 나온 키워드 · 그 통화 원문 일부)\n' + cr)
     tail = '\n'.join(day_txt(days[k]) for k in recent)
     if tail:
         parts.append('# 최근 하루 결산' + note_head(tail) + '\n' + tail)
@@ -2240,6 +2402,11 @@ def day_talk(store, day, start=None, end=None):
         else:
             rows.append((t, f"(옆에서) {who(r)}: {txt}"))
     for c in store.get('calls') or []:
+        if str(c.get('sum') or '').strip():   # 요약이 있는 통화 = 한 덩어리 (원문 대신)
+            t = kst_of(c.get('at'))
+            if _in(t):
+                rows.append((t, f"(통화 요약 · {'민정이 건' if c.get('dir') == 'out' else '시온이 건'} · {(c.get('dur') or 0) // 60}분 {(c.get('dur') or 0) % 60}초) {re.sub(chr(10) + '+', ' / ', str(c['sum']).strip())}"))
+            continue
         for x in c.get('lines') or []:
             t = kst_of(x.get('at') or c.get('at'))
             if _in(t) and x.get('text'):
@@ -2289,7 +2456,7 @@ def digest_text(cfg, day, start, end, convo, rec):
     prompt = (f"아래는 {date_label(day)} 하루 동안 민정과 하시온(민정의 남편)이 주고받은 메시지 · 같은 집에서 옆에서 나눈 대화와 행동 · 전화 기록이야. "
               f"(민정이 일어난 뒤부터 잠들기 전까지: {start.strftime('%m/%d %H:%M')} ~ {end.strftime('%m/%d %H:%M')}) "
               "AI 채팅 장기기억에 넣을 하루 결산을 만들어. 사건을 시간순으로 정리·요약해. 자정을 넘긴 일도 잠들기 전이면 이 날 일이야.\n\n"
-              f"# 형식 (그대로 지킬 것)\n{DIGEST_RULE}\n\n# 대화·행동 기록\n{clip(convo, 14000)}\n\n"
+              f"# 형식 (그대로 지킬 것)\n{P(cfg, 'digest_rule', DIGEST_RULE)}\n- (통화 요약) 줄은 통화 한 번을 정리한 것: 결산에선 통화 한 줄로만 (시각 · 길이 · 무슨 얘기 → 결과).\n\n# 대화·행동 기록\n{clip(convo, 14000)}\n\n"
               f"# 민정이 남긴 하루 기록 (참고 · 중요한 것만)\n{clip(rec, 2500) or '(없음)'}\n\n"
               f"첫 줄은 [{day.replace('-', '.')}]. 결산 본문만 출력.")
     text, model = gemini(cfg['models']['light'], '너는 대화 기록을 시간순으로 압축 요약하는 비서야.', prompt, max_tokens=4096, temperature=0.3, think=TH(cfg, 'digest'), cat='digest', cfg=cfg)
@@ -2732,7 +2899,7 @@ def make_message(store, cfg, slot):
         print(f'{day} {SLOTS[slot]} 메시지는 이미 있어요.')
         return None
     w = together()
-    if w and mins_since(store) < 25:   # 같이 있을 때: 메시지든 대화든 방금 말 나눴으면 선톡 안 함 (두 군데서 동시에 오지 않게)
+    if w and mins_since(store) < talk_gap(cfg):   # 같이 있을 때: 메시지든 대화든 방금 말 나눴으면 선톡 안 함 (두 군데서 동시에 오지 않게)
         print('방금 메시지·대화를 나눠서 선톡은 미룸')
         return None
     if w and slot in ('lunch', 'evening', 'night', 'dawn'):
@@ -2742,13 +2909,15 @@ def make_message(store, cfg, slot):
             return None
         prompt = (f"지금은 {date_label(day)} {t.strftime('%H:%M')}. 민정이랑 {'같은 집에' if w == 'home' else '같이 외출해서'} 옆에 있어. "
                   f"{SLOTS[slot]} 무렵이라 문자 대신 옆에서 먼저 말을 걸어.\n"
-                  f"{P(cfg, slot, '')}\n\n# 기억\n{memory(store)}\n\n# 최근 대화\n{chat_history(store, 10, days=0.5) or '(없음)'}\n\n"
+                  f"{P(cfg, slot, '')}\n\n# 기억\n{memory(store)}\n\n# 최근 대화 (이 흐름에 이어서)\n{chat_history(store, feat='proactive', cfg=cfg) or '(없음)'}\n\n"
                   f"# 오늘 지금까지 민정의 기록\n{REC_RULE}{clip(gather(day, upto=t.strftime('%H:%M')), 1200) or '(아직 없음)'}\n\n"
                   f"{('# Status 대사 예시' + chr(10) + clip(P(cfg, 'status'), 800) + chr(10) + chr(10)) if P(cfg, 'status') else ''}"
                   f"# 말풍선 나누기\n{P(cfg, 'status_bubble', PROMPT_DEFAULTS['status_bubble'])}\n"
                   f"- 줄(말풍선)은 꼭 {status_max(cfg)}개 이하. 넘는 줄은 잘려서 민정에게 안 보여.\n\n"
-                  "# 쓰는 법\n- 옆에서 하는 말만. 괄호·행동 묘사 없이. 위 말풍선 나누기대로 줄을 바꿔.")
+                  "# 쓰는 법\n- 옆에서 하는 말만. 괄호·행동 묘사 없이. 위 말풍선 나누기대로 줄을 바꿔.\n" + SKIP_RULE)
         text, model = gemini(cfg['models']['light'], system_prompt(cfg), prompt, max_tokens=2048, think=TH(cfg, 'status'), cat='status', cfg=cfg)
+        if skipped(text, SLOTS[slot]):
+            return {'slot_skip': {slot: stamp(t)}}   # 오늘 이 시간대는 넘김 (다시 안 물어봄)
         text = slash_tags(text)   # / 명령 → 예전 꼴
         raw = re.sub(r'[(（][^)）]*[)）]', '', clean(text))
         nmax = status_max(cfg)
@@ -2767,16 +2936,18 @@ def make_message(store, cfg, slot):
               f"{trip_note(cfg, day)}"
               f"# 기억\n{memory(store)}\n\n"
               f"# 어젯밤 편지\n{clip((store['letters'].get(yesterday) or {}).get('body'), 400) or '(없음)'}\n\n"
-              f"# 오늘 주고받은 메시지 (참고만. 이어서 답하는 게 아니라 새로 먼저 보내는 메시지야)\n{chat_history(store, 8, days=0.5) or '(없음)'}\n\n"
+              f"# 최근 대화 (먼저 보내는 메시지지만 이 흐름에 이어서 · 방금 한 말 · 이미 챙긴 것 되풀이 금지 · 방금까지 이야기하던 중이면 새로 인사하지 마)\n{chat_history(store, feat='proactive', cfg=cfg) or '(없음)'}\n\n"
               f"# 오늘의 알림 (날씨·운세·일정)\n{brief_text((store.get('briefs') or {}).get(day) or {}) or '(없음)'}\n\n"
               f"# 다가오는 일정\n{upcoming(day) or '(없음)'}\n\n"
               f"# 오늘 지금까지 민정의 기록\n{REC_RULE}{gather(day, upto=t.strftime('%H:%M')) or '(아직 없음)'}\n\n"
               + (f"# 최근 인스타 (참고 · 얘기 꺼내도 됨)\n{insta_recent(cfg)}\n\n" if insta_recent(cfg) else '')
-              + f"# 쓰는 법\n- 말풍선마다 줄을 바꿔. 메시지 본문만.\n{photo_rule(cfg, True)}")
+              + f"# 쓰는 법\n- 말풍선마다 줄을 바꿔. 메시지 본문만.\n{photo_rule(cfg, True)}\n{SKIP_RULE}")
     can_call = slot != 'dawn' and not call_busy(store) and not any(c.get('dir') == 'in' and (c.get('at') or '')[:10] == day for c in store.get('calls') or [])
     if can_call:   # 선톡 대신 먼저 전화 (하루 한 번까지)
         prompt += '\n' + P(cfg, 'callfirst', CALL_FIRST)
     text, model = gemini(cfg['models']['light'], system_prompt(cfg), prompt, max_tokens=4096, think=TH(cfg, 'proactive'), cat='proactive', cfg=cfg)
+    if skipped(text, SLOTS[slot]):
+        return {'slot_skip': {slot: stamp(t)}}   # 오늘 이 시간대는 넘김 (다시 안 물어봄)
     text = slash_tags(text)   # / 명령 → 예전 꼴
     at = stamp(t)
     ring = can_call and bool(re.search(r'\[\s*전화\s*\]', text))
@@ -2888,13 +3059,37 @@ def end_known(store, group, day):
     return ''
 
 
+def fresh_store(store):
+    """오래 기다린 뒤: 그사이 쌓인 메시지 · 통화를 다시 받아서 읽음 (못 받으면 원래 것 그대로)"""
+    try:
+        subprocess.run(['git', 'fetch', '-q', 'origin', os.environ.get('GITHUB_REF_NAME') or 'main'], cwd=ROOT, check=True, timeout=60)
+        subprocess.run(['git', 'reset', '-q', '--hard', 'FETCH_HEAD'], cwd=ROOT, check=True, timeout=60)
+        if vault._stores():
+            vault._engine().cmd_pull()
+        s = load_store()
+        print('[기다린 뒤] 최신 기록 다시 받음')
+        return s
+    except Exception as e:
+        print(f'[기다린 뒤 다시 받기 실패 · 원래 기록으로] {e}')
+        return store
+
+
+REMIND_LEAD = 75   # 초 · 보낼 시각 이만큼 전에 최신 기록을 받아서 글을 씀 (그사이 대화 · 통화를 보고 · 같은 말 안 하게)
+
+
 def make_remind(store, cfg):
-    """정해진 시각까지 기다렸다가 딱 맞춰 메시지: 일정 n분 전 · 일정 끝나고 "끝났어요?" · 기념일 자정 (15분 안에 이어지는 건 한 번에)"""
+    """정해진 시각까지 기다렸다가 딱 맞춰 메시지: 일정 n분 전 · 일정 끝나고 "끝났어요?" · 기념일 자정 (15분 안에 이어지는 건 한 번에)
+    글은 보내기 직전에 씀: 기다리는 동안 나눈 메시지 · 통화를 읽어야 해서"""
     due = due_events(store, now(), cfg)
     if not due:
         print('곧 보낼 예약 메시지 없음')
         return None
     first, kind = due[0][0], due[0][2]
+    pre = (first - now()).total_seconds() - REMIND_LEAD
+    if pre > 0:
+        print(f'{int(pre)}초 기다렸다가 글 쓰기 ({kind})')
+        time.sleep(pre)
+        store = fresh_store(store)
     group = [x for x in due if x[2] == kind and (x[0] - first).total_seconds() <= 15 * 60]
     t0 = now()
     day = (first if kind == 'midnight' else t0).strftime('%Y-%m-%d')
@@ -2912,21 +3107,23 @@ def make_remind(store, cfg):
         lines = '\n'.join(f"- {e.get('start', '')[:5]}~{e.get('end', '')[:5]} {e.get('title')}{note(e)}" for _, _, _, e in group)
         head = (f"민정의 일정이 방금 끝났어. 끝나는 시각에 맞춰 먼저 연락하는 거야. (아래 최근 메시지에 민정이 이미 끝났다거나 그 일 얘기를 했으면 처음 듣는 것처럼 끝났냐고 묻지 말고 이어서 말해)\n# 방금 끝난 일정\n{lines}\n\n"
                 f"{P(cfg, 'after', '끝났어요? 하고 먼저 묻는 말. 시험·면접·발표처럼 힘든 일이면 수고했다는 마음과 어땠는지 궁금함, 평범한 일이면 가볍게. 결과를 단정하지 말고.')}\n")
-        rule, nb, slot = '- 말풍선 1~3개. 말풍선마다 줄을 바꿔. 메시지 본문만.\n' + CARD_RULE, 3, 'after'
+        rule, nb, slot = '- 말풍선 1~3개. 말풍선마다 줄을 바꿔. 메시지 본문만.\n' + CARD_RULE + '\n' + SKIP_RULE, 3, 'after'
     else:
         lines = '\n'.join(f"- {e.get('start', '')[:5]} {e.get('title')}{note(e)}" + (' — 시온도 같이 감' if with_sion(e) else ' — 시온은 같이 안 감') for _, _, _, e in group)
         head = (f"민정의 일정이 곧({rm}분쯤 뒤) 시작해. 그 일정에 맞춰 먼저 메시지를 보내.\n# 곧 시작하는 일정\n{lines}\n\n"
                 f"{P(cfg, 'remind', '일정 이름과 메모를 보고 그 일에 맞는 짧은 말. 같이 안 가는 일정이면 떨어져서 응원하거나 챙겨 주는 말, 같이 가는 일정이면 같이 가는 사람으로서. 시간 알려 주는 알람처럼 딱딱하게 말하지 마.')}\n")
-        rule, nb, slot = '- 말풍선 1~3개. 말풍선마다 줄을 바꿔. 메시지 본문만.', 3, 'remind'
+        rule, nb, slot = '- 말풍선 1~3개. 말풍선마다 줄을 바꿔. 메시지 본문만.\n' + SKIP_RULE, 3, 'remind'
     prompt = (f"{'' if kind == 'midnight' else f'지금은 {date_label(day)} {first.strftime(chr(37) + chr(72) + chr(58) + chr(37) + chr(77))}. '}{head}\n"
               f"{trip_note(cfg, day)}"
               f"# 기억\n{memory(store)}\n\n"
-              f"# 최근 메시지 (참고)\n{chat_history(store, 8, days=0.5) or '(없음)'}\n\n"
+              f"# 최근 대화 (이 흐름에 이어서 · 방금 한 말 되풀이 금지)\n{chat_history(store, feat='remind', cfg=cfg) or '(없음)'}\n\n"
               f"# 오늘의 알림\n{brief_text((store.get('briefs') or {}).get(day) or {}) or '(없음)'}\n\n"
               f"# 쓰는 법\n{rule}")
     text, model = gemini(cfg['models']['light'], system_prompt(cfg), prompt, max_tokens=4096, think=TH(cfg, 'proactive'), cat='proactive', cfg=cfg)
+    if kind != 'midnight' and skipped(text, SLOTS.get(slot, slot)):   # 방금 대화에서 이미 챙긴 일정이면 안 보냄
+        return {'reminded': [k for _, k, _, _ in group]}
     text = slash_tags(text)   # / 명령 → 예전 꼴
-    wait = (first - now()).total_seconds()   # 미리 만들어 두고 그 시각에 딱 보냄
+    wait = (first - now()).total_seconds()   # 직전에 써 두고 그 시각에 딱 보냄
     if wait > 0:
         print(f'{int(wait)}초 기다렸다가 보냄 ({kind})')
         time.sleep(wait)
@@ -2939,7 +3136,7 @@ def make_remind(store, cfg):
 def make_nudge(store, cfg, t, slot, focus):
     w = together()
     prompt = (f"지금은 {date_label(t.strftime('%Y-%m-%d'))} {t.strftime('%H:%M')}. {'민정이랑 옆에 같이 있어. 옆에서 먼저 말을 걸어.' if w else '민정에게 먼저 메시지를 보내 (선톡).'}\n"
-              f"{focus}\n\n# 기억\n{memory(store)}\n\n# 최근 대화\n{chat_history(store, 10, days=1) or '(없음)'}\n\n"
+              f"{focus}\n\n# 기억\n{memory(store)}\n\n# 최근 대화 (이 흐름에 이어서 · 방금 한 말 되풀이 금지)\n{chat_history(store, feat='proactive', cfg=cfg) or '(없음)'}\n\n"
               f"# 쓰는 법\n- 말풍선 1~2개, 짧게. 말풍선마다 줄을 바꿔. {'옆에서 하는 말만.' if w else '메시지 본문만.'} 괄호·행동 묘사 없이.")
     text, model = gemini(cfg['models']['light'], system_prompt(cfg), prompt, max_tokens=2048, think=TH(cfg, 'proactive'), cat='proactive', cfg=cfg)
     text = slash_tags(text)   # / 명령 → 예전 꼴
@@ -3157,15 +3354,20 @@ def make_tick(store, cfg):
         if any(r.get('slot') == slot and (r['at'][:10] == day) for r in store['chat']):
             print(f'{SLOTS[slot]} 선톡은 오늘 이미 보냄')
             break
-        if mins_since(store) < 25:   # 메시지든 Status 대화든 방금 말 나눴으면
-            print('방금 대화 중이라 선톡은 미룸')
+        if str((store.get('slot_skip') or {}).get(slot) or '')[:10] == day:
+            print(f'{SLOTS[slot]} 선톡은 오늘 시온이 넘김 (/안보냄)')
+            break
+        if mins_since(store) < talk_gap(cfg):   # 메시지든 Status 대화든 통화든 최근에 말 나눴으면 이 시간대는 건너뜀 (AI 설정 talk_gap)
+            print(f'최근 {int(talk_gap(cfg))}분 안에 대화해서 {SLOTS[slot]} 선톡은 건너뜀')
             break
         left = max(1, int((b - h) * 2))          # 이 창에 남은 확인 횟수 → 남은 동안 고르게 한 번
         if random.random() < 1 / left:
             m = make_message(store, cfg, slot)
-            if m:   # 보통은 chat, 같이 있을 때는 status_talk·status_line (Status에서 옆에서 말 걸기)
+            if m:   # 보통은 chat, 같이 있을 때는 status_talk·status_line (Status에서 옆에서 말 걸기) · /안보냄이면 slot_skip 만
                 for k, v in m.items():
-                    if isinstance(v, list):
+                    if k == 'slot_skip':
+                        patch.setdefault('slot_skip', {}).update(v)
+                    elif isinstance(v, list):
                         patch.setdefault(k, []).extend(v)
                     else:
                         patch[k] = v
@@ -3189,8 +3391,10 @@ def make_tick(store, cfg):
     if not patch.get('chat') and not patch.get('status_talk'):   # 이번에 다른 선톡이 없을 때만
         try:
             m = make_miss(store, cfg, t)
-            if m:
+            if m and m.get('chat'):
                 patch.setdefault('chat', []).extend(m['chat'])
+            elif m and m.get('slot_skip'):
+                patch.setdefault('slot_skip', {}).update(m['slot_skip'])
         except SystemExit as e:
             print(f'[보고 싶을 때 선톡 실패] {e}')
     return patch or None
@@ -3218,6 +3422,9 @@ def make_miss(store, cfg, t):
         return None
     if mins_since(store) < num(AI(cfg, 'miss_gap'), 2) * 60:   # 메시지·Status 대화 어느 쪽이든 최근에 말 나눴으면
         return None
+    sk = (store.get('slot_skip') or {}).get('miss')
+    if sk and _ago(sk) < num(AI(cfg, 'miss_gap'), 2) * 60:   # 얼마 전에 /안보냄 골랐으면 그만큼 쉼
+        return None
     if random.random() >= num(AI(cfg, 'miss_chance'), 20) / 100:
         print('보고 싶을 때 선톡은 조금 이따가')
         return None
@@ -3228,11 +3435,13 @@ def make_miss(store, cfg, t):
               f"{P(cfg, 'proactive', '')}\n\n"
               f"{trip_note(cfg, day)}"
               f"# 기억\n{memory(store)}\n\n"
-              f"# 오늘 주고받은 메시지 (참고만. 이어서 답하는 게 아니라 새로 먼저 보내는 메시지야)\n{chat_history(store, 8, days=0.5) or '(없음)'}\n\n"
+              f"# 최근 대화 (먼저 보내는 메시지지만 이 흐름에 이어서 · 방금 한 말 · 이미 챙긴 것 되풀이 금지 · 방금까지 이야기하던 중이면 새로 인사하지 마)\n{chat_history(store, feat='proactive', cfg=cfg) or '(없음)'}\n\n"
               f"# 오늘 지금까지 민정의 기록\n{REC_RULE}{gather(day, upto=t.strftime('%H:%M')) or '(아직 없음)'}\n\n"
               + (f"# 최근 인스타 (참고 · 얘기 꺼내도 됨)\n{insta_recent(cfg)}\n\n" if insta_recent(cfg) else '')
-              + f"# 쓰는 법\n- 말풍선마다 줄을 바꿔. 메시지 본문만.\n{photo_rule(cfg, True)}")
+              + f"# 쓰는 법\n- 말풍선마다 줄을 바꿔. 메시지 본문만.\n{photo_rule(cfg, True)}\n{SKIP_RULE}")
     text, model = gemini(cfg['models']['light'], system_prompt(cfg), prompt, max_tokens=4096, think=TH(cfg, 'proactive'), cat='proactive', cfg=cfg)
+    if skipped(text, '보고 싶을 때'):
+        return {'slot_skip': {'miss': stamp(t)}}   # miss_gap 시간 동안은 다시 안 물어봄
     text = slash_tags(text)   # / 명령 → 예전 꼴
     print('[보고 싶을 때] 선톡 보냄')
     at = stamp(t)
@@ -3267,6 +3476,9 @@ def make_morning(store, cfg, t, day):
               f"# 오늘의 알림\n{brief_text(b) or '(없음)'}\n\n"
               f"# 기억\n{memory(store)}\n\n"
               f"# 어젯밤 편지\n{clip((store['letters'].get((t - timedelta(days=1)).strftime('%Y-%m-%d')) or {}).get('body'), 300) or '(없음)'}\n\n"
+              f"# 최근 대화 (어젯밤 · 새벽 · 오늘 아침 · 통화 요약)\n{chat_history(store, feat='morning', cfg=cfg) or '(없음)'}\n"
+              "- 이 흐름에 이어서 써. 어젯밤 · 새벽에 시온이 한 말(약속 · 같이 하자고 한 것)이 있으면 아침에 챙겨. "
+              "오늘 아침에 이미 대화했으면 처음 인사하듯 하지 말고 이어서, 이미 한 말(챙겨 입어 · 우산 등)은 되풀이하지 마.\n\n"
               "# 출력 (JSON 하나만)\n"
               '{"messages": ["말풍선1", "말풍선2"], "fortune_ko": ["운세 문장을 한 줄씩 자연스러운 한국어로", "...", "행운의 아이템"]}\n'
               "- messages: 실제 메신저 말풍선들 (위 지시대로).\n"
@@ -3838,7 +4050,7 @@ def make_chat(store, cfg):
               f"# 오늘 민정의 기록 (참고)\n{REC_RULE}{clip(gather(day, upto=t.strftime('%H:%M')), 2500) or '(아직 없음)'}\n\n"
               f"# 오늘의 알림·다가오는 일정\n{brief_text((store.get('briefs') or {}).get(day) or {})}\n{upcoming(day)}\n\n"
               + (f"# 최근 인스타 (참고 · 얘기 나오면 자연스럽게)\n{insta_recent(cfg)}\n\n" if insta_recent(cfg) else '')
-              + f"# 대화 (마지막이 방금 온 메시지)\n{chat_history(store, 16)}\n\n"
+              + f"# 대화 (마지막이 방금 온 메시지)\n{chat_history(store, feat='chat', cfg=cfg)}\n\n"
               f"# 쓰는 법\n{P(cfg, 'chat', '짧은 말풍선 1~4개.')}\n- 말풍선마다 줄을 바꿔. 메시지 본문만.\n{photo_rule(cfg)}\n{QUOTE_RULE}\n"
               + ('' if ringing else f"{P(cfg, 'callmsg', CALL_RULE)}\n")
               + (f"{react_rule(cfg)}\n- 공감을 달 때만 맨 첫 줄에 /공감 ❤️ 처럼 그 줄 하나만 따로 써 (민정의 마지막 메시지에 달림). 안 달면 쓰지 마.\n" if can_react else '')
@@ -4197,7 +4409,7 @@ def make_call(store, cfg, call_id):
               f"# 기억\n{memory(store)}\n\n"
               f"# 오늘의 알림·다가오는 일정\n{brief_text((store.get('briefs') or {}).get(day) or {})}\n{upcoming(day)}\n\n"
               f"# 오늘 민정의 기록 (참고)\n{REC_RULE}{clip(gather(day, upto=t.strftime('%H:%M')), 1500) or '(아직 없음)'}\n\n"
-              f"# 최근 메시지\n{chat_history(store, 8, days=1) or '(없음)'}\n\n"
+              f"# 최근 메시지 · 통화 (통화 요약 포함)\n{chat_history(store, feat='call', cfg=cfg) or '(없음)'}\n\n"
               f"# 지금까지 통화\n{talk or '(방금 연결됨)'}\n"
               + ("(민정 말 앞 괄호는 민정 목소리 톤 · 전화로 그렇게 들렸다는 뜻. 톤에 맞게 반응해. 너는 괄호 쓰지 마)\n" if any(r.get('tone') for r in lines[-20:]) else '')
               + "\n"
@@ -4344,7 +4556,7 @@ def make_status(store, cfg):
               f"# 기억\n{memory(store)}\n\n"
               f"{xlock_note(store, True)}"
               f"# 오늘 민정의 기록 (참고)\n{REC_RULE}{clip(gather(day, upto=t.strftime('%H:%M')), 1200) or '(아직 없음)'}\n\n"
-              f"# 최근 메시지·대화 ('(옆에서)'가 붙은 건 실제로 옆에서 한 말, 나머지는 문자로 주고받은 것)\n{chat_history(store, 8, days=1) or '(없음)'}\n\n"
+              f"# 최근 메시지·대화 ('(옆에서)'가 붙은 건 실제로 옆에서 한 말, 나머지는 문자로 주고받은 것)\n{chat_history(store, feat='status', cfg=cfg) or '(없음)'}\n\n"
               + (f"# 최근 인스타 (참고 · 얘기 나오면 자연스럽게, 이미 말한 건 반복하지 말 것)\n{insta_recent(cfg)}\n\n" if insta_recent(cfg) else '') +
               f"# 시온이 최근에 한 일·말 (같은 행동·같은 말·같은 표현을 반복하지 말 것)\n{log}\n\n"
               f"{('# 옆에서 하는 말 예시 (말투만 참고, 그대로 쓰지 말 것)' + chr(10) + clip(ex, 1200) + chr(10) + chr(10)) if ex else ''}"
@@ -4506,7 +4718,7 @@ def make_aftercall(store, cfg, call_id):
               f"{trip_note(cfg, day)}"
               f"# 방금 통화\n{talk or '(거의 말없이 짧게 끊음)'}\n\n"
               f"# 기억\n{memory(store)}\n\n"
-              f"# 통화 전 메시지 (참고)\n{chat_history(store, 8, days=0.5) or '(없음)'}\n\n"
+              f"# 통화 전 메시지 (이 흐름에 이어서)\n{chat_history(store, feat='aftercall', cfg=cfg) or '(없음)'}\n\n"
               f"# 쓰는 법\n- 말풍선 1~3개. 말풍선마다 줄을 바꿔. 메시지 본문만.\n{photo_rule(cfg)}")
     text, model = gemini(cfg['models']['light'], system_prompt(cfg), prompt, max_tokens=4096, think=TH(cfg, 'chat'), cat='chat', cfg=cfg)
     text = slash_tags(text)   # / 명령 → 예전 꼴
@@ -4835,7 +5047,14 @@ def apply(store, patch):
         c = next((x for x in calls if x.get('id') == ce['id']), None)
         if c is not None and c.get('status') == 'live':
             c.update({'status': 'done', 'dur': ce['dur'], 'end': ce['end'], 'by': 'ai'})
+    cs = patch.get('call_sum')   # 통화 요약 (무료 키 · 하루 결산 양식처럼)
+    if cs:
+        c = next((x for x in calls if x.get('id') == cs['id']), None)
+        if c is not None:
+            c.update({'sum': cs['sum'], 'kw': cs.get('kw') or [], 'sum_at': cs.get('at'), 'sum_model': cs.get('model')})
     store['calls'] = calls[-200:]
+    if patch.get('slot_skip'):   # 시온이 /안보냄 고른 선톡 시간대 (그날은 다시 안 물어봄)
+        store['slot_skip'] = {**(store.get('slot_skip') or {}), **patch['slot_skip']}
     if patch.get('suggest') or patch.get('suggest_mark'):   # 기록 제안 (민정이 사이트에서 눌러야 저장 · 이틀 지난 건 정리)
         cut2 = (now() - timedelta(days=2)).isoformat()
         have = {r.get('id') for r in store.get('suggest') or []}
@@ -5227,6 +5446,9 @@ def main():
     sg_job = None   # 기록 제안: 메시지 · 대화 · 통화 끝 → 답장 만드는 동안 옆에서 (무료 키)
     if a.mode in ('chat', 'status', 'aftercall', 'callend') and str(AI(cfg, 'suggest_on', 'on')) != 'off' and not ai_paused(cfg):
         sg_job = suggest_bg(store, cfg, 'call' if a.mode in ('aftercall', 'callend') else a.mode, a.id)
+    cs_job = None   # 통화 요약: 통화 끝 → 통화 뒤 메시지 만드는 동안 옆에서 (무료 키 · 하루 결산 칸)
+    if a.mode in ('aftercall', 'callend') and a.id and not ai_paused(cfg):
+        cs_job = callsum_bg(store, cfg, a.id)
     if a.mode == 'digest':   # 하루 결산: 날짜를 안 주면 어제
         patch = make_digest(store, cfg, a.date or (now() - timedelta(days=1)).strftime('%Y-%m-%d'), a.force)
     elif a.mode == 'view':   # 시온의 민정: 날짜를 안 주면 오늘 (지금까지)
@@ -5308,6 +5530,7 @@ def main():
             patch['chat'] = keep
     patch = finish_chat(patch, cfg, store) if patch else patch
     patch = suggest_merge(patch, sg_job)
+    patch = callsum_merge(patch, cs_job)
     if patch and a.out:
         write(a.out, patch)
         print('만들었어요.')

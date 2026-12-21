@@ -1700,6 +1700,11 @@ button.kk-smile.on { background: rgba(127, 127, 127, .32); color: inherit; }
 .kk-cl-h b { font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
 .kk-cl-h small { font-size: 12px; color: var(--cl-sub); }
 .kk-cl-h em { margin-left: auto; flex: none; font-style: normal; font-size: 12px; color: var(--cl-sub); font-variant-numeric: tabular-nums; }
+/* 통화 요약 (통화 끝나면 무료 키로 · 하루 결산 양식처럼) */
+.kk-cl-sum { margin: 0; padding: 12px 16px; border: 1px solid var(--cl-line); border-radius: 16px; background: color-mix(in srgb, var(--cl-pink) 6%, var(--cl-bg)); }
+.kk-cl-sum b { display: block; margin-bottom: 4px; font-size: 11.5px; font-weight: 600; color: var(--cl-pink); }
+.kk-cl-sum p { margin: 0; font-size: 13px; line-height: 1.65; white-space: pre-line; overflow-wrap: anywhere; }
+.kk-cl-sum.wait { font-size: 12px; color: var(--cl-sub); background: var(--cl-bg); }
 .kk-cl-t { list-style: none; margin: 0; padding: 4px 16px; border: 1px solid var(--cl-line); border-radius: 16px; background: var(--cl-bg); }
 .kk-cl-t li { display: flex; flex-direction: column; gap: 3px; padding: 11px 0; border-bottom: 1px solid var(--cl-line); }
 .kk-cl-t li:last-child { border-bottom: 0; }

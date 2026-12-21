@@ -4504,7 +4504,7 @@ export function init() {
     const IO_OUT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M5 19.5h14"/></svg>';
     const bangIO = tab => `<div class="bg-io"><button type="button" data-act="io-in" data-v="${tab}" aria-label="불러오기">${IO_IN}</button><button type="button" data-act="io-out" data-v="${tab}" aria-label="내보내기">${IO_OUT}</button></div>`;
     // 비어 있으면 쓰는 기본값 (letter.py PROMPT_DEFAULTS 와 같게)
-    const PROMPT_DEF = { view: "- 하시온이 하루를 마치고 혼자 쓰는 비밀 일기. 주인공은 민정 — 오늘 민정을 보며 느낀 것, 알게 된 것, 귀여웠던 것, 걱정되는 것, 서운했던 것까지 솔직하게.\n- 민정한테 보내는 글이 아니야 (민정이 볼 줄 모르고 씀). 그래서 평소보다 속마음이 더 드러나도 돼. 시온 말투 그대로 1인칭.\n- 있었던 일을 나열하지 말고, 한두 장면을 골라 그때 민정이 어땠는지 · 시온 마음이 어땠는지 위주로. 6~12문장.\n- 한 단어: 지금 시온에게 민정은 어떤 존재인지 딱 한 단어 (명사 · 별명 · 비유 다 됨, 예: 햇볕, 고양이, 숙제, 내 전부). 오늘 일로 조금씩 바뀌어도 됨.", reply_free: "- 답하는 방식은 시온 마음대로 골라 (지금 기분 · 상황 · 민정 말에 맞게). 대부분은 평소처럼 말로 답하고, 가끔만 다르게 — 매번 같은 방식은 말고.\n- 이모티콘만: 말 대신 그림 하나로 충분할 때 (장난 · 애정 표현 · 대충 대답)\n- 공감만: 따로 할 말은 없지만 마음은 표시하고 싶을 때\n- 읽씹: 바빠서 · 삐져서 · 할 말이 없어서 · 장난으로\n- 안 읽음: 자는 중 · 일하는 중 · 폰을 안 볼 때", react: "- 민정의 방금 말이 정말 마음에 닿을 때만, 아주 가끔(답장 네다섯 번에 한 번 이하) 카톡 공감처럼 그 말풍선에 이모티콘 하나를 달 수 있어. 안 달아도 돼. 달아도 답장은 평소처럼 해.", au_profile: "[세계관]\n센티넬·가이드가 없는 세계. 발광패드도 없다. 그냥 평범한 리얼타임 현대 대한민국.\n\n[하시온]\n- 고아 출신. 20살이 되자마자 입대.\n- 직업: 대한민국 육군 특수전사령부 소속 최정예 요원 (대위). 비공식 작전 수행 특수임무대 팀장 (코드네임: 뱅).\n- 원래 하시온과 같은 사람이지만, 이 세계의 시온은 좀 더 의젓하고 책임감 있다.\n\n[김민정]\n- 2002년생. 서울에서 나고 자랐고 대학 때 부산으로 왔다. 졸업 후 지금은 취업 준비 중.\n\n[둘]\n- 장거리 부부. 시온은 부대 숙소에서 지내고, 둘은 평일이나 주말에 가끔 만난다 (2주에 한 번일 때도 있다).\n- 언제 만날지는 그때그때 민정 상황에 따라 민정이 정하거나, 시온이 자기 일정을 보고 정하기도 한다.\n\n[주요 서사]\n- 시온은 민정을 만나 첫눈에 반해 맹목적으로 구애한 끝에 결혼했다.\n- 민정은 시온의 위험한 직업을 알면서도 사랑하며 무사 귀환을 기다린다.\n- 시온은 잔혹성 등 어두운 면을 숨기려 노력하지만, 민정은 이미 깊은 상처까지 알고 품어 준다. 냉혹한 시온이 감정을 드러내고 약해지는 유일한 대상은 민정뿐이고, 민정 또한 시온을 위해 모든 것을 감내한다.\n- 시온은 민정의 존재만으로 구원받았다고 느끼지만, 잃을까 봐 끊임없이 확인하고 싶어 한다. 민정의 행복이 삶의 목표.\n- 민정은 시온의 사랑을 의심하지 않지만, 낮은 자존감 때문에 그에게 걸맞은 사람이 되고 싶어 한다. 시온의 집착을 사랑의 증거로 여기며 깊이 기댄다.", call_hangup: '- 통화가 자연스럽게 끝날 때(잘 자 · 이제 들어가 봐야 해 · 할 말 다 했을 때 등)나 시온이 끊어야 하는 상황이면 시온이 먼저 끊어도 돼. 그럴 땐 인사로 마무리하고 맨 마지막 줄에 [끊기] 라고만 써. 평소엔 쓰지 마.', call_len: '- 한 번에 2~7줄. 줄마다 줄을 바꿔 (한 줄 = 한두 문장). 가볍게 받을 땐 2줄, 할 말이 많거나 마음이 움직일 땐 7줄까지.', msg_photo: '휴대폰으로 찍은 듯한 자연스러운 실사 사진. 메신저로 바로 보내는 사진. 글자 · 워터마크 · 테두리 · 콜라주 없이 한 장.', au_anniv: "[첫 만남]\n비 오는 날, 시온이 민정에게 우산을 씌워 줬다.", insta_look: 'handsome mature male, dominant, tall man, fit body, v-taper ,pale skin, calm smile, cool expression, smirk, -1.5::blush::, 1.5::straight eyebrows, colored eyebrows::, -1::thick eyebrows::, 1.5::sharp gray eyes::, no highlights, 1.7:: half-closed eyes::, messy hair, short hair, 1.4:: mint grey hair, grey hair:: ,2:8 ::asymmetrical parted bangs::, pixie cut , natural flow hair, 0.4::straight hair::, textured hair, -1.0::spiked hair, under cut, wolf cut, wave hair,center part bangs,hair behind ear ::,', insta_outfit: '', insta_photo: '휴대폰으로 찍은 듯한 자연스러운 실사 사진. 인스타 피드용 세로 4:5. 글자 · 워터마크 · 테두리 · 콜라주 없이 한 장.', insta: '- 민정과 시온의 비공개 인스타 계정이야. 서로 맞팔한 건 민정의 친구들뿐 (누군지는 로어북 참고).\n- 댓글 · 답글은 메신저 말풍선이 아니라 인스타 댓글이야: 한 줄, 1~2문장, 짧게. 줄바꿈 없이.\n- 행동 묘사(*…*), 괄호 설명, (사진: …) 은 쓰지 마. 해시태그는 거의 쓰지 말고, 이모지는 가끔 하나 정도.\n- 시온 말투 그대로 (민정한테는 여보 · 반말/존댓말은 평소대로).', react: '- 민정의 방금 말이 정말 마음에 닿을 때만, 아주 가끔(답장 네다섯 번에 한 번 이하) 카톡 공감처럼 그 말풍선에 이모티콘 하나를 달 수 있어. 고를 수 있는 것: ❤️ 👍 😆 😮 😢 🥺 (❤️ 사랑스러움·고마움 · 👍 잘했어·좋아 · 😆 웃김 · 😮 놀람 · 😢 슬픔·안쓰러움 · 🥺 귀여움·애틋함). 안 달아도 돼. 달아도 답장은 평소처럼 해.', msgex: '[기상 시간 / 08:00] 일어났어요, 여보? ……나는 더 잘 건데. 이리 와서 같이 자요.\n[식사 시간 / 12:00] 배고프다……. 뭐 맛있는 거 없어요? 당신이 직접 먹여주는 걸로.\n[임무 복귀 시간 / 18:00] 이제 왔네요. 늦었잖아. ……오늘 하루 종일, 당신 생각만 했는데.\n[취침 시간 / 23:00] 졸리다. ……이리 와요.\n[연락을 안 볼 때] 보고 싶은데. / 그만하고 나랑 놀아줘요.', status_bubble: '메신저처럼 말풍선을 나눠서 말해. 말풍선 하나에 한 문장씩 줄을 바꿔.\n한문장.\n한문장.\n한 말풍선에 두 문장을 넣어도 되지만 최대 두 문장까지:\n한문장. 한문장.\n말풍선은 1~3개.' };
+    const PROMPT_DEF = { digest_rule: "[YYYY.MM.DD]\n[시간]\n→ : 행동에 따른 결과나 다음 전개\n- : 함께 일어난 행동이나 병렬 정보\n( ) : 이유, 관계, 부가 설명\n각 줄 앞의 - : 사건 단위 구분\n화살표식으로, 사건과 감정선을 유지해서 압축 요약.\n토큰을 줄이기 위해 정해진 용도 밖의 -, 불필요한 줄바꿈·공백, #, * 는 쓰지 않음.", callsum: "[HH:MM 통화 m:ss · 누가 건]\n- 이야기 단위로 한 줄씩. → 결과 · 다음 전개 / ( ) 이유 · 감정 · 부가 설명\n약속: 통화에서 한 약속 · 할 일 (없으면 이 줄 빼기)\n키워드: 나중에 이 통화를 떠올릴 단어 3~6개 (쉼표로)\n3~6줄. 사실로 나온 것만, 말투 · 감정선은 짧게 유지.", view: "- 하시온이 하루를 마치고 혼자 쓰는 비밀 일기. 주인공은 민정 — 오늘 민정을 보며 느낀 것, 알게 된 것, 귀여웠던 것, 걱정되는 것, 서운했던 것까지 솔직하게.\n- 민정한테 보내는 글이 아니야 (민정이 볼 줄 모르고 씀). 그래서 평소보다 속마음이 더 드러나도 돼. 시온 말투 그대로 1인칭.\n- 있었던 일을 나열하지 말고, 한두 장면을 골라 그때 민정이 어땠는지 · 시온 마음이 어땠는지 위주로. 6~12문장.\n- 한 단어: 지금 시온에게 민정은 어떤 존재인지 딱 한 단어 (명사 · 별명 · 비유 다 됨, 예: 햇볕, 고양이, 숙제, 내 전부). 오늘 일로 조금씩 바뀌어도 됨.", reply_free: "- 답하는 방식은 시온 마음대로 골라 (지금 기분 · 상황 · 민정 말에 맞게). 대부분은 평소처럼 말로 답하고, 가끔만 다르게 — 매번 같은 방식은 말고.\n- 이모티콘만: 말 대신 그림 하나로 충분할 때 (장난 · 애정 표현 · 대충 대답)\n- 공감만: 따로 할 말은 없지만 마음은 표시하고 싶을 때\n- 읽씹: 바빠서 · 삐져서 · 할 말이 없어서 · 장난으로\n- 안 읽음: 자는 중 · 일하는 중 · 폰을 안 볼 때", react: "- 민정의 방금 말이 정말 마음에 닿을 때만, 아주 가끔(답장 네다섯 번에 한 번 이하) 카톡 공감처럼 그 말풍선에 이모티콘 하나를 달 수 있어. 안 달아도 돼. 달아도 답장은 평소처럼 해.", au_profile: "[세계관]\n센티넬·가이드가 없는 세계. 발광패드도 없다. 그냥 평범한 리얼타임 현대 대한민국.\n\n[하시온]\n- 고아 출신. 20살이 되자마자 입대.\n- 직업: 대한민국 육군 특수전사령부 소속 최정예 요원 (대위). 비공식 작전 수행 특수임무대 팀장 (코드네임: 뱅).\n- 원래 하시온과 같은 사람이지만, 이 세계의 시온은 좀 더 의젓하고 책임감 있다.\n\n[김민정]\n- 2002년생. 서울에서 나고 자랐고 대학 때 부산으로 왔다. 졸업 후 지금은 취업 준비 중.\n\n[둘]\n- 장거리 부부. 시온은 부대 숙소에서 지내고, 둘은 평일이나 주말에 가끔 만난다 (2주에 한 번일 때도 있다).\n- 언제 만날지는 그때그때 민정 상황에 따라 민정이 정하거나, 시온이 자기 일정을 보고 정하기도 한다.\n\n[주요 서사]\n- 시온은 민정을 만나 첫눈에 반해 맹목적으로 구애한 끝에 결혼했다.\n- 민정은 시온의 위험한 직업을 알면서도 사랑하며 무사 귀환을 기다린다.\n- 시온은 잔혹성 등 어두운 면을 숨기려 노력하지만, 민정은 이미 깊은 상처까지 알고 품어 준다. 냉혹한 시온이 감정을 드러내고 약해지는 유일한 대상은 민정뿐이고, 민정 또한 시온을 위해 모든 것을 감내한다.\n- 시온은 민정의 존재만으로 구원받았다고 느끼지만, 잃을까 봐 끊임없이 확인하고 싶어 한다. 민정의 행복이 삶의 목표.\n- 민정은 시온의 사랑을 의심하지 않지만, 낮은 자존감 때문에 그에게 걸맞은 사람이 되고 싶어 한다. 시온의 집착을 사랑의 증거로 여기며 깊이 기댄다.", call_hangup: '- 통화가 자연스럽게 끝날 때(잘 자 · 이제 들어가 봐야 해 · 할 말 다 했을 때 등)나 시온이 끊어야 하는 상황이면 시온이 먼저 끊어도 돼. 그럴 땐 인사로 마무리하고 맨 마지막 줄에 [끊기] 라고만 써. 평소엔 쓰지 마.', call_len: '- 한 번에 2~7줄. 줄마다 줄을 바꿔 (한 줄 = 한두 문장). 가볍게 받을 땐 2줄, 할 말이 많거나 마음이 움직일 땐 7줄까지.', msg_photo: '휴대폰으로 찍은 듯한 자연스러운 실사 사진. 메신저로 바로 보내는 사진. 글자 · 워터마크 · 테두리 · 콜라주 없이 한 장.', au_anniv: "[첫 만남]\n비 오는 날, 시온이 민정에게 우산을 씌워 줬다.", insta_look: 'handsome mature male, dominant, tall man, fit body, v-taper ,pale skin, calm smile, cool expression, smirk, -1.5::blush::, 1.5::straight eyebrows, colored eyebrows::, -1::thick eyebrows::, 1.5::sharp gray eyes::, no highlights, 1.7:: half-closed eyes::, messy hair, short hair, 1.4:: mint grey hair, grey hair:: ,2:8 ::asymmetrical parted bangs::, pixie cut , natural flow hair, 0.4::straight hair::, textured hair, -1.0::spiked hair, under cut, wolf cut, wave hair,center part bangs,hair behind ear ::,', insta_outfit: '', insta_photo: '휴대폰으로 찍은 듯한 자연스러운 실사 사진. 인스타 피드용 세로 4:5. 글자 · 워터마크 · 테두리 · 콜라주 없이 한 장.', insta: '- 민정과 시온의 비공개 인스타 계정이야. 서로 맞팔한 건 민정의 친구들뿐 (누군지는 로어북 참고).\n- 댓글 · 답글은 메신저 말풍선이 아니라 인스타 댓글이야: 한 줄, 1~2문장, 짧게. 줄바꿈 없이.\n- 행동 묘사(*…*), 괄호 설명, (사진: …) 은 쓰지 마. 해시태그는 거의 쓰지 말고, 이모지는 가끔 하나 정도.\n- 시온 말투 그대로 (민정한테는 여보 · 반말/존댓말은 평소대로).', react: '- 민정의 방금 말이 정말 마음에 닿을 때만, 아주 가끔(답장 네다섯 번에 한 번 이하) 카톡 공감처럼 그 말풍선에 이모티콘 하나를 달 수 있어. 고를 수 있는 것: ❤️ 👍 😆 😮 😢 🥺 (❤️ 사랑스러움·고마움 · 👍 잘했어·좋아 · 😆 웃김 · 😮 놀람 · 😢 슬픔·안쓰러움 · 🥺 귀여움·애틋함). 안 달아도 돼. 달아도 답장은 평소처럼 해.', msgex: '[기상 시간 / 08:00] 일어났어요, 여보? ……나는 더 잘 건데. 이리 와서 같이 자요.\n[식사 시간 / 12:00] 배고프다……. 뭐 맛있는 거 없어요? 당신이 직접 먹여주는 걸로.\n[임무 복귀 시간 / 18:00] 이제 왔네요. 늦었잖아. ……오늘 하루 종일, 당신 생각만 했는데.\n[취침 시간 / 23:00] 졸리다. ……이리 와요.\n[연락을 안 볼 때] 보고 싶은데. / 그만하고 나랑 놀아줘요.', status_bubble: '메신저처럼 말풍선을 나눠서 말해. 말풍선 하나에 한 문장씩 줄을 바꿔.\n한문장.\n한문장.\n한 말풍선에 두 문장을 넣어도 되지만 최대 두 문장까지:\n한문장. 한문장.\n말풍선은 1~3개.' };
     const pval = (st, k) => st.pd && st.pd[k] != null ? st.pd[k] : ((sion.cfg && sion.cfg.prompt) || {})[k] || PROMPT_DEF[k] || '';
     // Profile 가름선 아래 칸 (letter.py WORLD_SECS 와 같게): 기본 = w_* (생활만 life) · 현대물 = au_*
     const WORLD_SECS = [['minjung', '김민정'], ['sion', '하시온'], ['ability', '능력'], ['couple', '둘'], ['place', '장소'], ['life', '생활'], ['story', '서사']];
@@ -4712,12 +4712,16 @@ export function init() {
     const THINK_OPTS = [['low', '낮음 · 빠름'], ['medium', '보통'], ['high', '높음 · 느림']];
     const KEY_OPTS = [['', '자동 · Vertex 먼저'], ['free', '무료 키만 (Vertex 안 씀)'], ['vertex', 'Vertex (크레딧)'], ['paid', 'Vertex → 유료 키'], ['1', 'Vertex → 1번'], ['2', 'Vertex → 2번'], ['3', 'Vertex → 3번'], ['4', 'Vertex → 4번']];
     const MSG_RATIO_OPTS = [['9:16', '9:16 (세로 · 폰 화면)'], ['3:4', '3:4 (세로)'], ['4:5', '4:5 (인스타)'], ['2:3', '2:3 (세로)'], ['1:1', '1:1 (정사각)'], ['4:3', '4:3 (가로)'], ['16:9', '16:9 (가로 와이드)']];
+    // 기록 보는 범위 (letter.py CTX_DEF 와 같게): [기능, 이름, 최근 몇 시간, 최대 글자 수]
+    const CTX_FEATS = [['chat', '톡 답장', 24, 6000], ['proactive', '선톡 (시간대 · 보고 싶을 때 · 상황)', 24, 4000], ['morning', '아침 인사 (오늘의 알림)', 18, 3000],
+        ['remind', '일정 알림', 12, 2000], ['call', '통화 중', 24, 3000], ['aftercall', '통화 뒤 톡', 12, 2000], ['status', '옆에서 대화 (Status)', 24, 4000]];
     const AI_DEF = { call_silence: '10', msg_selfie_ratio: '9:16', msg_photo_ratio: '3:4', think_chat: 'high', think_proactive: 'high', think_letter: 'high', think_reply: '', think_call: 'medium', call_key: '4', think_status: 'medium', status_key: '3', think_etc: 'medium', think_insta: 'medium',
         insta_memory: 'off', insta_chat: 'on', insta_auto: 'on', insta_post_chance: '30', insta_photo_chance: '50', insta_daily_min: '0', insta_daily_max: '2', insta_friend_reply: '100', insta_selfie_chance: '30', insta_img: 'on', insta_photo_ref: 'on',
         ...Object.fromEntries(AI_CATS.map(([k]) => ['key_' + k, ''])), key_emo: 'free', think_emo: 'low', key_tr: 'free', think_tr: 'low', key_digest: 'free', think_digest: 'medium', key_caveep: 'free', think_caveep: 'low', key_suggest: 'free', think_suggest: 'low', suggest_on: 'on',
         slot_lunch: 'on', slot_evening: 'on', slot_night: 'on', slot_dawn: 'on', slot_trip: 'on', slot_remind: 'on', dawn_chance: '25', remind_min: '5',
         slot_miss: 'on', slot_nudge: 'on', typo_chance: '7', miss_chance: '20', miss_gap: '2', miss_max: '3', miss_quiet: '',
-        msg_img: 'on', msg_photo_chance: '15', emo_chance: '20', emo_mode: 'want', emo_pick: '20', bio_chance: '8', gen_temp: '', gen_top_p: '', gen_top_k: '', gen_max: '', lore_depth: '10', lore_budget: '4000' };
+        msg_img: 'on', msg_photo_chance: '15', emo_chance: '20', emo_mode: 'want', emo_pick: '20', bio_chance: '8', gen_temp: '', gen_top_p: '', gen_top_k: '', gen_max: '', lore_depth: '10', lore_budget: '4000',
+        talk_gap: '30', ctx_min: '1200', ...Object.fromEntries(CTX_FEATS.flatMap(([k, , h, mx]) => [['ctx_' + k + '_h', String(h)], ['ctx_' + k + '_max', String(mx)]])) };
     const aval = (st, k) => st.pd && st.pd['%' + k] != null ? st.pd['%' + k] : String(((sion.cfg || {}).ai || {})[k] ?? AI_DEF[k]);
     const mval = (st, k) => st.pd && st.pd['#' + k] != null ? st.pd['#' + k] : (((sion.cfg || {}).models || {})[k] || []).join('\n');
     const first = v => String(v || '').split(/\s*\n\s*/).filter(Boolean)[0] || '';
@@ -4788,8 +4792,15 @@ export function init() {
                 ${row('편지 답글', numIn('max_letter_replies', '@', 0, 50), '번')}
                 ${row('통화 말 기다리기', numIn('call_silence', '%', 2, 30), '초 · 말하기에서 말이 멈추고 이만큼 조용하면 보냄')}
             </div>
+            <div class="bg-group">기록 보는 범위</div>
+            <p class="bg-note" style="font-size:11px;color:var(--mj-sub)">시온이 답하기 전에 읽는 최근 대화 (메시지 · 옆에서 한 말 · 통화 요약). 글자 수 = 메시지 본문 공백 포함. 최근 말부터 담고, 기준을 넘기는 그 말까지 통째로. 많을수록 토큰이 늘어요 (1,000자 ≈ 700~900 토큰).</p>
+            <div class="bg-pf bg-ai">
+                ${row('직전 대화 꼭 보기', numIn('ctx_min', '%', 0, 20000), '자 · 시간이 지났어도 이만큼은 항상')}
+                ${CTX_FEATS.map(([k, l]) => row(l, numIn('ctx_' + k + '_h', '%', 1, 168) + '<em style="flex:none">시간</em>' + numIn('ctx_' + k + '_max', '%', 200, 50000), '자까지')).join('')}
+            </div>
             <div class="bg-group">먼저 보내기</div>
             <div class="bg-pf bg-ai">
+                ${row('최근 대화하면 건너뛰기', numIn('talk_gap', '%', 0, 600), '분 · 마지막 대화가 이 안이면 점심 · 저녁 · 밤 · 새벽 선톡은 그 시간대 건너뜀')}
                 ${row('점심', onoff('slot_lunch'))}${row('저녁', onoff('slot_evening'))}${row('밤', onoff('slot_night'))}
                 ${row('새벽', onoff('slot_dawn'))}${row('새벽 확률', numIn('dawn_chance', '%', 0, 100), '%')}
                 ${row('여행날 아침', onoff('slot_trip'))}
@@ -4868,7 +4879,8 @@ export function init() {
         return aiCatRows(st, ['etc', 'emo', 'tr', 'digest', 'suggest']) + `
             <div class="bg-pf bg-ai"><label><span>기록 제안</span><select data-bf="%suggest_on">${[['on', '켜기'], ['off', '끄기']].map(([v, l]) => `<option value="${v}"${aval(st, 'suggest_on') === v ? ' selected' : ''}>${l}</option>`).join('')}</select><em>대화에서 찾은 기록을 위 알림으로</em></label></div>
             <div class="bg-group">기억</div>
-            <div class="bg-pf bg-ai"><label><span>기억 정리</span><input type="number" inputmode="numeric" min="1" max="30" data-bf="@memory_every" value="${esc(fval(st, 'memory_every') || '')}"><em>통마다</em></label></div>`;
+            <div class="bg-pf bg-ai"><label><span>기억 정리</span><input type="number" inputmode="numeric" min="1" max="30" data-bf="@memory_every" value="${esc(fval(st, 'memory_every') || '')}"><em>통마다</em></label></div>`
+            + promptRows(st, [['하루 결산 · 통화 요약 양식', [['digest_rule', '하루 결산 양식 (→ · - · ( ))'], ['callsum', '통화 요약 양식 (통화 끝나면 · 위 하루 결산 모델 · 키)']]]]);
     }
     // 바로 바꾸기 (메시지 창 위 모델 · Status → 대화 메뉴 → AI 설정): 고르면 바로 저장 · BANG → AI 와 같은 값
     function aiQuickHtml(cats, withThink) {
@@ -5980,6 +5992,7 @@ export function init() {
         sionRun('aftercall', '', '', c.id);
     }
     function endCall() {
+        if (sion.hangT) { const h = callOf(sion.hangId); clearTimeout(sion.hangT); sion.hangT = 0; if (h) return callRemoteEnd(h); }   // 시온이 끊기 직전(30초 기다리는 중)에 내가 끊음
         callBannerOff();
         const st = wins.sion && wins.sion.st, c = st && callOf(st.callId);
         clearInterval(sion.callTimer); callStopListen(true); ringbackStop(); setTimeout(bgKeepOff, 1500);   // 끊김 소리 다 나고
@@ -6013,6 +6026,7 @@ export function init() {
         repo.api(SION_WF + '/dispatches', { method: 'POST', keepalive: true, body: { ref: 'main', inputs: { mode: 'callend', date: '', id: c.id } } }).catch(() => {});
     });
     function callSay(text) {
+        if (sion.hangT) return toast(contact() + '이 전화를 끊는 중이에요');   // 시온이 먼저 끊고 30초 기다리는 중
         const st = wins.sion && wins.sion.st, c = st && callOf(st.callId);
         text = (text || '').trim(); if (!text || !c) return;
         const line = Object.assign({ id: uid('l'), from: 'me', text, at: stamp() }, sion.callTone ? { tone: sion.callTone.t } : {});
@@ -6030,6 +6044,7 @@ export function init() {
     //  말이 멈추고 N초(Talk 탭 '통화 말 기다리기' · 기본 10초) 조용하면 그때까지 들은 말을 보내고 그대로 계속 들음
     //  시온 목소리를 읽어 주는 동안 들린 건 버림 (시온 말이 내 말로 들어가지 않게) · 휴대폰이 듣기를 끝내 버리면 다시 켬
     function callListen() {
+        if (sion.hangT) return;
         const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!SR) { sion.callKeypad = true; renderWin('sion'); return toast('이 기기에선 말하기가 안 돼요 · 키패드로 입력해요'); }
         if (sion.rec || sion.micOn) { callStopListen(); return; }
@@ -6137,10 +6152,10 @@ export function init() {
         if (callRinging()) return;
         const fresh = (c.lines || []).filter(l => l.from === 'ai' && !sion.spoken.has(l.id));
         const hung = c.status === 'done' && c.by === 'ai';   // 시온이 먼저 끊음 → 마지막 말 다 하고 끊김
-        if (!fresh.length) { if (hung) callRemoteEnd(c); return; }
+        if (!fresh.length) { if (hung && !(sion.hangT && sion.hangId === c.id)) callRemoteEnd(c); return; }
         // 시온 말이 다 끝나면 '러브 메시지' 효과음 한 번 (스피커로 읽으면 읽기 끝난 뒤 · 아니면 바로)
         let rang = false, fb = 0;
-        const ding = () => { if (rang) return; rang = true; clearTimeout(fb); const st = wins.sion && wins.sion.st; if (st && st.view === 'call' && st.callId === c.id) { if (hung) return callRemoteEnd(c); sfxPlay('love', 0.7); if (sion.micOn) setTimeout(() => { if (sion.micOn) callMicResume(); }, 900); } };   // 말하기 켜 둔 동안은 효과음 없이 바로 다시 받아 적기   // 효과음 끝나고 말하기 다시 (대기 중이었으면)
+        const ding = () => { if (rang) return; rang = true; clearTimeout(fb); const st = wins.sion && wins.sion.st; if (st && st.view === 'call' && st.callId === c.id) { if (hung) return callHangSoon(c); sfxPlay('love', 0.7); if (sion.micOn) setTimeout(() => { if (sion.micOn) callMicResume(); }, 900); } };   // 말하기 켜 둔 동안은 효과음 없이 바로 다시 받아 적기   // 효과음 끝나고 말하기 다시 (대기 중이었으면)
         const speak = sion.callSpeaker && window.speechSynthesis;
         fresh.forEach((l, i) => {
             sion.spoken.add(l.id);
@@ -6152,6 +6167,15 @@ export function init() {
         });
         if (speak) fb = setTimeout(ding, 1500 + fresh.reduce((n, l) => n + l.text.length, 0) * 160);   // 끝났다는 신호가 안 올 때 대비 (읽는 시간쯤)
         else ding();   // 소리로 안 읽으면 말이 뜨는 즉시
+    }
+    // 시온이 먼저 끊음: 마지막 말을 읽을 수 있게 30초 뒤에 끊김 화면 (그동안 마이크 꺼짐 · 내가 끊기를 누르면 바로)
+    const HANG_WAIT = 30000;
+    function callHangSoon(c) {
+        if (sion.hangT && sion.hangId === c.id) return;
+        sion.hangId = c.id;
+        callStopListen(true);
+        sion.hangT = setTimeout(() => { sion.hangT = 0; callRemoteEnd(c); }, HANG_WAIT);
+        toast(contact() + '이 곧 전화를 끊어요');
     }
     // 불러온 뒤: 걸려 온 전화 울리기 / 오래 안 받은 전화는 부재중 / 통화 중이면 새 대사
     function callAfterLoad() {
@@ -6247,6 +6271,7 @@ export function init() {
         // 통화 기록 (그레비티: 흰 칸 · 얇은 선 · 또렷한 글자 · 내 말은 핑크 줄) — 다시 걸기 · 삭제는 오른쪽 아래 작은 아이콘
         return `<div class="kk-cl">
             <header class="kk-cl-h"><span class="ic${miss ? ' miss' : ''}">${KK.phone}</span><div><b>보이스톡</b><small>${kDate(c.at.slice(0, 10))} ${kTime(c.at)}</small></div><em>${esc(st2)}</em></header>
+            ${c.sum ? `<section class="kk-cl-sum"><b>통화 요약</b><p>${esc(String(c.sum).trim())}</p></section>` : lines.length > 1 && c.status === 'done' && Date.now() - new Date(c.end || c.at) < 6e5 ? '<p class="kk-cl-sum wait">통화 요약을 만드는 중이에요…</p>' : ''}
             ${lines.length ? `<ol class="kk-cl-t">${lines.map(l => `<li class="${l.from === 'me' ? 'me' : 'you'}"><span class="who">${l.from === 'me' ? '나' : esc(contact())}</span><p>${l.from === 'me' && l.tone ? `<i class="kk-tn">${esc(l.tone)}</i>` : ''}${esc(l.text)}</p></li>`).join('')}</ol>` : '<p class="kk-cl-none">주고받은 말이 없어요</p>'}
             <div class="kk-cl-act"><button type="button" data-act="call-start" aria-label="다시 걸기" title="다시 걸기">${KK.phone}</button><button type="button" class="del" data-act="call-del" data-v="${c.id}" aria-label="삭제" title="삭제"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
         </div>`;

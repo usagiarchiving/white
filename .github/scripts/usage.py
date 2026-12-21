@@ -47,7 +47,7 @@ def start(wf, mode):
     CTX['wf'], CTX['mode'] = wf, mode or ''
 
 
-def log(model, key, cat='', data=None, err='', img=0, t0=None, text='', ask='', why=''):
+def log(model, key, cat='', data=None, err='', img=0, t0=None, text='', ask='', why='', ctx=0):
     """AI 를 한 번 부른 결과. data: 응답 JSON (usageMetadata 로 토큰 수) · err: 실패 이유 (있으면 실패) · text: 쓴 글 앞부분 (사용량 → 꾹 누르면 보임)
     ask: 실패했을 때 무엇을 하려던 건지 · why: 구글이 준 실패 메시지"""
     u = (data or {}).get('usageMetadata') or {}
@@ -60,6 +60,8 @@ def log(model, key, cat='', data=None, err='', img=0, t0=None, text='', ask='', 
         row['think'] = int(u.get('thoughtsTokenCount') or 0)
     if img:
         row['img'] = img
+    if ctx:   # 넣은 대화 기록 글자 수 (AI 설정 '기록 보는 범위' 조정용)
+        row['ctx'] = int(ctx)
     if err:
         row['err'] = str(err)[:300]
         if ask:   # 뭘 하려다 실패했는지 (부탁 첫머리)

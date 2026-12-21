@@ -764,10 +764,7 @@ def make_tick(feed, store, cfg):
         ops += sb_social(feed, store, cfg)
     except Exception as e:
         print(f'[혼자 반응 못 함] {type(e).__name__}: {e}')
-    try:
-        ops += tr_op(feed, cfg)
-    except Exception as e:
-        print(f'[번역 못 함] {type(e).__name__}: {e}')
+    # 번역은 여기서 안 함: 인스타 화면을 열었을 때만 사이트가 task=tr 로 부름 (안 볼 때 돌 필요 없음)
     t = L.now()
     if not (t.hour in TICK_H and t.minute < 30) and not must_post(feed, cfg):   # 서버 일로만 깨운 거면 게시물은 정해 둔 시각에만
         return {'ops': ops} if ops else None
@@ -867,7 +864,7 @@ def main():
         due = tick_due(feed, cfg)
         if not due:
             try:
-                due = sb_due(feed) or bool(tr_todo(feed))
+                due = sb_due(feed)   # 번역은 인스타 화면을 열었을 때만 (사이트가 task=tr 로 부름)
             except Exception as e:
                 print(f'[혼자 반응 확인 못 함] {type(e).__name__}')
         print('인스타 확인: ' + ('지금' if due else '아직'))

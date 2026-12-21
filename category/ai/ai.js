@@ -27,7 +27,7 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
             window.__mjCat = 'ai';
             window.__mjEmbedClose = null;
             $b.innerHTML = '<div class="ai-empty">불러오는 중…</div>';
-            $($b).load('category/minjung/index.html?v=194');
+            $($b).load('category/minjung/index.html?v=195');
         }
     }
     page.addEventListener('click', e => { const b = e.target.closest('[data-ai-tab]'); if (b) setTab(b.dataset.aiTab); });
@@ -42,7 +42,7 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
     const big = n => { n = n || 0; if (n >= 1e8) return (n / 1e8).toFixed(n >= 1e9 ? 0 : 1).replace(/\.0$/, '') + '억'; if (n >= 1e4) return (n / 1e4).toFixed(n >= 1e5 ? 0 : 1).replace(/\.0$/, '') + '만'; return num(n); };
     const usd = v => v == null ? '' : '$' + (v < 0.01 && v > 0 ? v.toFixed(4) : v < 10 ? v.toFixed(2) : v.toFixed(1));
     const krw = v => v == null ? '' : '₩' + num(v);
-    const CAT = { chat: '대화', status: 'Status', proactive: '먼저 연락', letter: '편지', reply: '편지 답장', call: '전화', insta: '인스타 글', insta_img: '인스타 사진', etc: '정리 · 기타', emo: '이모티콘', tr: '번역', digest: '하루 결산', view: '시온의 민정', '': '기타' };
+    const CAT = { chat: '대화', status: 'Status', proactive: '먼저 연락', letter: '편지', reply: '편지 답장', call: '전화', insta: '인스타 글', insta_img: '인스타 사진', etc: '정리 · 기타', emo: '이모티콘', tr: '번역', digest: '하루 결산', view: '시온의 민정', caveep: '케덕 에피소드', suggest: '기록 제안', '': '기타' };
     const catName = c => CAT[c || ''] || c;
     const shortModel = m => String(m || '?').replace(/^models\//, '');
     const when = at => { const d = new Date(at); if (isNaN(d)) return at || ''; const p = x => String(x).padStart(2, '0'); return `${p(d.getMonth() + 1)}.${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
@@ -132,7 +132,7 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
         usage.items = (usage.items || []).concat(more.filter(r => !seen.has(r.id))).sort((a, b) => (a.at || '') < (b.at || '') ? -1 : 1);
     }
     let usage = null, fromBackfill = false, loadErr = '';
-    const ui = { month: 'all', only: 'all', shown: 40, editing: false };
+    const ui = { month: 'all', only: 'all', cat: null, shown: 40, editing: false };
     async function load() {
         loadErr = '';
         try {
@@ -186,6 +186,7 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
                     <button type="button" class="ai-chip${ui.month === 'all' ? ' on' : ''}" data-month="all">전체</button>
                     ${months.map(k => `<button type="button" class="ai-chip${ui.month === k ? ' on' : ''}" data-month="${k}">${monthName(k)}</button>`).join('')}
                 </div>
+                <button type="button" class="ai-link" data-act="claude" title="최근 3일 기능별 사용량 + 기록 보는 범위 설정을 글로 복사 (Claude 에게 붙여 넣고 조정 추천받기)">Claude 요약 복사</button>
                 <button type="button" class="ai-link" data-act="reload">새로고침</button>
             </div>
             ${fromBackfill ? '<p class="ai-note">아직 새 사용량 기록이 없어서, 12월부터 Actions 실행 기록에서 되살린 기록만 보여요. 다음 AI 호출부터 토큰 수까지 쌓여요.</p>' : ''}
@@ -223,6 +224,10 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
         if (ui.month !== 'all') items = items.filter(r => (r.at || '').startsWith(ui.month));
         const q = (ui.q || '').trim().toLowerCase();
         if (q) items = items.filter(r => [when(r.at), shortModel(r.model), catName(r.cat), r.cat, r.key, r.ok ? '성공' : '실패', r.err, r.ask, r.why, r.text].join(' ').toLowerCase().includes(q));
+        const catN = {};   // 기능 태그 칩: 지금 보이는 기록에 있는 기능만 · 많은 순
+        items.forEach(r => { const c = r.cat || ''; catN[c] = (catN[c] || 0) + 1; });
+        if (ui.cat != null && !catN[ui.cat]) ui.cat = null;
+        if (ui.cat != null) items = items.filter(r => (r.cat || '') === ui.cat);
         const failN = items.filter(r => !r.ok).length;
         if (ui.only === 'fail') items = items.filter(r => !r.ok);
         const rows = items.slice(0, ui.shown).map(r => {
@@ -239,6 +244,7 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
                     <button type="button" class="ai-chip${ui.only === 'all' ? ' on' : ''}" data-only="all">전체</button>
                     <button type="button" class="ai-chip${ui.only === 'fail' ? ' on' : ''}" data-only="fail">실패 ${num(failN)}</button>
                 </div></div>
+            ${Object.keys(catN).length > 1 ? `<div class="ai-chips ai-cats">${Object.entries(catN).sort((a, b) => b[1] - a[1]).map(([c, n]) => `<button type="button" class="ai-chip${ui.cat === c ? ' on' : ''}" data-cat="${esc(c || '-')}">${esc(catName(c))} <span class="n">${num(n)}</span></button>`).join('')}</div>` : ''}
             ${rows ? `<ul class="ai-log">${rows}</ul>` : '<div class="ai-empty">기록이 없어요.</div>'}
             ${items.length > ui.shown ? `<button type="button" class="ai-more" data-act="more">더 보기 (${num(items.length - ui.shown)})</button>` : ''}
             ${rows ? '<p class="ai-mini">기록을 누르면 (꾹 눌러도) 그 호출로 쓴 글 · 사진이 보여요.</p>' : ''}
@@ -380,11 +386,46 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
         }
     }
 
+    // Claude 요약 복사: 최근 3일 · 날짜 × 기능 × 실행 종류별 호출 수 · 평균 토큰 · 넣은 기록 글자 수 + 지금 설정 (기록 보는 범위 · 쿨다운 · 모델 · 생각)
+    async function claudeCopy(btn) {
+        const was = btn.textContent; btn.textContent = '만드는 중…';
+        try {
+            const kday = at => __kstAt(new Date(at).getTime()).slice(0, 10);
+            const days = [...new Set(((usage && usage.items) || []).map(r => kday(r.at)))].filter(Boolean).sort().slice(-3);
+            const avg = (xs, f) => { const v = xs.map(f).filter(x => x != null && !isNaN(x)); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : '-'; };
+            const out = ['# white AI 사용량 요약 (최근 ' + days.length + '일 · 한국 시각)', '형식: 기능(실행) 호출 수 · 실패 · 평균 입력 / 출력(생각 포함) 토큰 · 평균 넣은 기록 글자 수(ctx) · 모델'];
+            days.forEach(d => {
+                const rows = usage.items.filter(r => kday(r.at) === d);
+                const g = {};
+                rows.forEach(r => { const k = catName(r.cat) + (r.mode ? ' (' + r.mode + ')' : ''); (g[k] = g[k] || []).push(r); });
+                const tin = rows.reduce((a, r) => a + (+r.in || 0), 0), tout = rows.reduce((a, r) => a + (+r.out || 0) + (+r.think || 0), 0);
+                out.push('', `## ${d} · 호출 ${rows.length} · 입력 ${num(tin)} · 출력 ${num(tout)}`);
+                Object.entries(g).sort((a, b) => b[1].length - a[1].length).forEach(([k, xs]) => {
+                    const ok = xs.filter(r => r.ok), fail = xs.length - ok.length;
+                    out.push(`- ${k}: ${xs.length}회${fail ? ' · 실패 ' + fail : ''} · 입력 ${avg(ok, r => r.in)} / 출력 ${avg(ok, r => (+r.out || 0) + (+r.think || 0))}${ok.some(r => r.ctx) ? ' · ctx ' + avg(ok.filter(r => r.ctx), r => r.ctx) + '자' : ''} · 모델 ${[...new Set(ok.map(r => shortModel(r.model)))].join(', ') || '-'}`);
+                });
+            });
+            const cfg = await repo.readJSON('minjung/sion.json', {}).catch(() => ({}));
+            const ai = (cfg && cfg.ai) || {};
+            const pick = Object.keys(ai).filter(k => /^(ctx_|talk_gap|think_|key_|slot_|miss_|dawn_chance|remind_min)/.test(k)).sort();
+            out.push('', '## 지금 설정 (AI 설정에서 바꾼 값만 · 없으면 기본값)', pick.length ? pick.map(k => `${k}=${ai[k]}`).join(' · ') : '(기본값 그대로)');
+            const m = (cfg && cfg.models) || {};
+            const by = Object.keys(m).filter(k => k.startsWith('by_') && (m[k] || []).length).map(k => `${k.slice(3)}=${m[k][0]}`);
+            if (by.length) out.push('모델: ' + by.join(' · '));
+            const text = out.join('\n');
+            try { await navigator.clipboard.writeText(text); btn.textContent = '복사했어요'; }
+            catch (e) { window.prompt('복사해서 Claude 에게 붙여 넣어요', text); btn.textContent = was; }
+        } catch (e) { alert('요약을 만들지 못했어요.\n' + (e.message || e)); btn.textContent = was; }
+        setTimeout(() => { btn.textContent = was; }, 2200);
+    }
+
     $u.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
         if (b.dataset.month) { ui.month = b.dataset.month; ui.shown = 40; draw(); ensureMonth(ui.month).then(draw, e => console.warn('[ai] usage', e)); return; }
         if (b.dataset.only) { ui.only = b.dataset.only; ui.shown = 40; draw(); return; }
+        if (b.dataset.cat) { const c = b.dataset.cat === '-' ? '' : b.dataset.cat; ui.cat = ui.cat === c ? null : c; ui.shown = 40; draw(); return; }   // 기능 태그: 다시 누르면 풀림
         const act = b.dataset.act;
+        if (act === 'claude') { claudeCopy(b); return; }
         if (act === 'more') { ui.shown += 60; draw(); }
         else if (act === 'cr-edit') { ui.creditEdit = true; draw(); const i = $u.querySelector('[data-cr=left]'); if (i) i.focus(); }
         else if (act === 'cr-cancel') { ui.creditEdit = false; draw(); }
