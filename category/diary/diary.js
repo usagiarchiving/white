@@ -305,7 +305,7 @@ export function init() {
         keys.forEach((k, i) => { if (got[i + 1]) ext[k] = prepShared(k, got[i + 1]); });
         applyTheme(); renderAll(true);
         cacheData();
-        loadOha(); loadRcNote();
+        loadOha(); loadRcNote(); rcTrashHeal();
     }
     // 이 기기에 마지막으로 본 기록을 기억 → 다음에 열 때 바로 그림 (그 뒤 GitHub에서 새로 받아 바꿈)
     const CACHE_KEY = 'dy-data-cache';
@@ -334,7 +334,7 @@ export function init() {
             const got = await Promise.all(want.map(([k, p]) => repo.readJSON(p, k === 'todos' ? [] : {}).catch(e => { console.error(e); return null; })));
             if (pending || typingNow() || cardFn) return;            // 그새 쓰기 시작했으면 덮지 않음 (다음 변화 때 다시)
             want.forEach(([k], i) => { if (!got[i]) return; if (k === 'db') db = normalize(got[i]); else ext[k] = prepShared(k, got[i]); });
-            applyTheme(); renderAll(true); cacheData();
+            applyTheme(); renderAll(true); cacheData(); rcTrashHeal();
         }
         if (files.includes('diary/ohaasa.json')) loadOha();
         if (files.includes('diary/receipt.json') || files.includes('minjung/letters.json')) loadRcNote();
@@ -1386,25 +1386,54 @@ export function init() {
         } catch (e) { toast('사진으로 만들지 못했어요'); }
     }
     // 영수증 위 그림: 날짜마다 따로 (db.receipt.days[날짜]) · 안 고른 날은 기본 그림 (db.receipt.img · 예전 값) → 한 날 바꿔도 다른 날은 그대로
-    //   바꾼 전 그림 파일은 지우지 않음 (되돌리기로 돌아갔을 때 그림이 살아 있게 · 지웠다 되돌리면 없는 파일을 가리켜서 다음 저장이 막혔음)
+    //   바꾸기 전 사진(이제 아무 데도 안 쓰면)은 바로 안 지우고 공통 휴지통으로 (30일 뒤 bang trash.js 가 파일까지 지움 · 되살리면 receipt.back → 그림 고르기에 다시 나옴)
+    //   되돌리기로 그 사진을 다시 쓰게 되면 휴지통에서 빼 줌 (rcTrashHeal) → 30일 뒤 쓰는 사진이 지워지지 않게
     function rcImg(k) { const r = db.receipt || {}; return (r.days && r.days[k]) || r.img || 'c-white'; }
-    const setRcDay = (d, k, v) => { d.receipt = Object.assign({}, d.receipt); const days = Object.assign({}, d.receipt.days); if (v) days[k] = v; else delete days[k]; if (Object.keys(days).length) d.receipt.days = days; else delete d.receipt.days; };
+    const rcBack = () => ((db.receipt || {}).back || []).filter(x => x && x.img);
+    const setRcDay = (d, k, v) => {
+        d.receipt = Object.assign({}, d.receipt); const days = Object.assign({}, d.receipt.days); if (v) days[k] = v; else delete days[k];
+        if (Object.keys(days).length) d.receipt.days = days; else delete d.receipt.days;
+        if (v && Array.isArray(d.receipt.back)) { d.receipt.back = d.receipt.back.filter(x => x && x.img !== v); if (!d.receipt.back.length) delete d.receipt.back; }
+    };
+    const isPhotoPath = p => !!p && !CHAR[p] && p.indexOf('diary/') === 0;
+    const usedCount = p => (JSON.stringify(db) + JSON.stringify(ext.mj.settings || {})).split('"' + p + '"').length - 1;
+    function rcToTrash(old, k) {   // save() 뒤에 부름 (db 는 이미 바뀐 상태)
+        if (!isPhotoPath(old) || usedCount(old) > 0 || myStickerPaths().includes(old)) return;
+        // 메시지에 '자동' → 되돌리기 기록에 안 남음 (되돌리기 한 번 = 그림이 돌아옴 · 휴지통 줄은 rcTrashHeal 이 뺌)
+        import('https://xn--oi3b.love/trash.js?v=1').then(T => repo.commit('영수증 그림 휴지통으로 (자동)', {}, T.part([{ kind: '영수증 그림', title: k + ' 영수증 그림 (바꾸기 전)', text: '되살리면 영수증 그림 고르기에 다시 나와요', path: DATA, key: 'receipt.back', item: { id: 'rb' + uid(), img: old, date: k, at: stamp() }, files: [old] }])))
+            .catch(e => console.warn('[receipt trash]', e));
+    }
+    async function rcTrashHeal() {
+        const r = db.receipt || {}, used = [r.img].concat(Object.values(r.days || {}), rcBack().map(x => x.img)).filter(isPhotoPath);
+        const sig = used.slice().sort().join('|');
+        if (!used.length || sig === rcTrashHeal.sig || !window.ghdb.hasToken()) return;
+        rcTrashHeal.sig = sig;
+        try {
+            const T = await repo.readJSON('data/trash.json', { items: [] });
+            const hit = ((T && T.items) || []).filter(e => e && e.kind === '영수증 그림' && (e.files || []).some(f => used.includes(f))).map(e => e.id);
+            if (!hit.length) return;
+            await repo.commit('휴지통 자동 정리 (다시 쓰는 영수증 그림)', {}, { 'data/trash.json': { fallback: { items: [] }, mutate: cur => { cur = cur && Array.isArray(cur.items) ? cur : { items: [] }; cur.items = cur.items.filter(e => !hit.includes(e.id)); return cur; } } });
+        } catch (e) { rcTrashHeal.sig = ''; console.warn('[receipt trash]', e); }
+    }
     function openReceiptImgCard() {
         const k = V.rDate, cur = rcImg(k), own = !!((db.receipt || {}).days || {})[k];
+        const back = rcBack().filter(x => x.img !== cur);
         openCard(function draw() {
             cardBox.innerHTML = '<h3><img src="' + CHAR['c-white'] + '" alt="">영수증 그림 · ' + esc(k.slice(5).replace('-', '/')) + '</h3>' +
+                (back.length ? '<div class="dy-pick">' + back.map(x => '<button data-rimg="' + esc(x.img) + '" title="휴지통에서 되살린 그림"><img src="' + esc(src(x.img)) + '" alt=""></button>').join('') + '</div>' : '') +
                 '<div class="dy-pick">' + stickerOptions(cur, 'rimg', false) + '</div>' +
                 '<div class="foot">' + (own ? '<button class="dy-rb" data-c="base">기본 그림으로</button>' : '') + '<button class="dy-rb" data-c="photo">' + ic('photo') + '<span class="lbl">사진으로</span></button></div>';
             cardBox.onclick = async e => {
                 const b = e.target.closest('[data-rimg]'), c = e.target.closest('[data-c]');
-                if (b) { const v = b.dataset.rimg; closeCard(); if (v === cur) return; return save(k + ' 영수증 그림', d => setRcDay(d, k, v)); }
+                if (b) { const v = b.dataset.rimg; closeCard(); if (v === cur) return; save(k + ' 영수증 그림', d => setRcDay(d, k, v)); return rcToTrash(cur, k); }
                 if (!c) return;
                 if (c.dataset.c === 'close') return closeCard();
-                if (c.dataset.c === 'base') { closeCard(); return save(k + ' 영수증 그림', d => setRcDay(d, k, '')); }
+                if (c.dataset.c === 'base') { closeCard(); save(k + ' 영수증 그림', d => setRcDay(d, k, '')); return rcToTrash(cur, k); }
                 if (c.dataset.c === 'photo') {
                     const up = await uploadImage('photos', 500, false); if (!up) return;
                     closeCard();
                     save(k + ' 영수증 사진', d => setRcDay(d, k, up.path), up.files);
+                    rcToTrash(cur, k);
                 }
             };
         });
