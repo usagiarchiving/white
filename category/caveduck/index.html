@@ -1,5 +1,5 @@
 <!-- 케덕 백업: bang 케덕 엔진 화면 그대로 (board/frame.html?cave) — 보기 설정 · 꾸미기 · 형광펜 · 시온 기억 … 전부 bang caveduck.js 하나 (bang 고치면 여기도 같이)
-     데이터는 이 저장소 minjung/caveduck/ (형식은 minjung/caveduck/README.md) · 북마클릿(grab.js)은 이 창으로 보내고 → 이 창이 안쪽 화면에 넘겨 줌 -->
+     데이터는 이 저장소 minjung/caveduck/ (형식은 minjung/caveduck/README.md) · 북마클릿(뱅.love caveduck/grab.js 공통 엔진 · site 'white')은 이 창으로 보내고 → 이 창이 안쪽 화면에 넘겨 줌 -->
 <style>
     #cave-fr { position: fixed; left: 0; right: 0; bottom: 0; top: var(--hdr-h, 56px); width: 100%; height: calc(100% - var(--hdr-h, 56px)); border: 0; background: var(--back-color, #fff); z-index: 1; }
 </style>
@@ -8,7 +8,7 @@
 (function () {
     var fr = document.getElementById('cave-fr'), CAVE = /^https:\/\/([a-z0-9-]+\.)?caveduck\.io$/, src = null;
     window.__pageHold = new Promise(function (ok) { fr.addEventListener('load', function () { setTimeout(ok, 400); }, { once: true }); setTimeout(ok, 6000); });
-    fr.src = 'category/board/frame.html?v=6&cave=1#' + (location.hash === '#view' ? 'view' : 'caveduck');   // #view = 사이드 도구 '보기 설정' (케덕 백업 · 글 기본 보기 같이)
+    fr.src = 'category/board/frame.html?v=7&cave=1#' + (location.hash === '#view' ? 'view' : 'caveduck');   // #view = 사이드 도구 '보기 설정' (케덕 백업 · 글 기본 보기 같이)
     // 북마클릿(케덕 창) ↔ 안쪽 화면: 받은 건 그대로 넘기고, 안쪽 답은 케덕 창으로
     function onMsg(e) {
         if (!fr.isConnected) return window.removeEventListener('message', onMsg);
@@ -16,6 +16,6 @@
         if (e.source === fr.contentWindow && e.data && e.data.__cv && src) { try { src.w.postMessage(e.data.m, src.o); } catch (er) {} }
     }
     window.addEventListener('message', onMsg);
-    fr.addEventListener('load', function () { try { if (window.opener) window.opener.postMessage({ type: 'cvd-ready' }, 'https://caveduck.io'); } catch (e) {} }, { once: true });
+    // 'ready' 는 안쪽 화면이 정말 받을 수 있을 때만 (북마클릿 hello 에 답) — 예전엔 틀만 뜨면 먼저 ready 를 보내서, 잠금 풀리기 전에 온 백업이 사라지고 무한 로딩
 })();
 </script>
