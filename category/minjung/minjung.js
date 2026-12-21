@@ -4795,7 +4795,7 @@ export function init() {
         ['remind', '일정 알림', 12, 2000], ['call', '통화 중', 24, 3000], ['aftercall', '통화 뒤 톡', 12, 2000], ['status', '옆에서 대화 (Status)', 24, 4000]];
     const AI_DEF = { call_silence: '10', msg_selfie_ratio: '9:16', msg_photo_ratio: '3:4', think_chat: 'high', think_proactive: 'high', think_letter: 'high', think_reply: '', think_call: 'medium', call_key: '4', think_status: 'medium', status_key: '3', think_etc: 'medium', think_insta: 'medium',
         insta_memory: 'off', insta_chat: 'on', insta_auto: 'on', insta_post_chance: '30', insta_photo_chance: '50', insta_daily_min: '0', insta_daily_max: '2', insta_friend_reply: '100', insta_selfie_chance: '30', insta_img: 'on', insta_photo_ref: 'on',
-        ...Object.fromEntries(AI_CATS.map(([k]) => ['key_' + k, ''])), key_emo: 'free', think_emo: 'low', key_tr: 'free', think_tr: 'low', key_digest: 'free', think_digest: 'medium', key_caveep: 'free', think_caveep: 'low', key_suggest: 'free', think_suggest: 'low', suggest_on: 'on',
+        ...Object.fromEntries(AI_CATS.map(([k]) => ['key_' + k, ''])), key_emo: 'free', think_emo: 'low', key_tr: 'free', think_tr: 'low', key_digest: 'free', think_digest: 'medium', key_caveep: 'free', think_caveep: 'low', key_suggest: 'free', think_suggest: 'low', suggest_on: 'on', tr_on: 'off',
         slot_lunch: 'on', slot_evening: 'on', slot_night: 'on', slot_dawn: 'on', slot_trip: 'on', slot_remind: 'on', dawn_chance: '25', remind_min: '5',
         slot_miss: 'on', slot_nudge: 'on', typo_chance: '7', miss_chance: '20', miss_gap: '2', miss_max: '3', miss_quiet: '',
         msg_img: 'on', msg_photo_chance: '15', emo_chance: '20', emo_mode: 'want', emo_pick: '20', bio_chance: '8', gen_temp: '', gen_top_p: '', gen_top_k: '', gen_max: '', lore_depth: '10', lore_budget: '4000',
@@ -4956,6 +4956,7 @@ export function init() {
     function bangEtcView(st) {
         return aiCatRows(st, ['etc', 'emo', 'tr', 'digest', 'suggest']) + `
             <div class="bg-pf bg-ai"><label><span>기록 제안</span><select data-bf="%suggest_on">${[['on', '켜기'], ['off', '끄기']].map(([v, l]) => `<option value="${v}"${aval(st, 'suggest_on') === v ? ' selected' : ''}>${l}</option>`).join('')}</select><em>대화에서 찾은 기록을 위 알림으로</em></label></div>
+            <div class="bg-pf bg-ai"><label><span>인스타 번역</span><select data-bf="%tr_on">${[['off', '끄기'], ['on', '켜기']].map(([v, l]) => `<option value="${v}"${aval(st, 'tr_on') === v ? ' selected' : ''}>${l}</option>`).join('')}</select><em>외국어 글 · 댓글 번역 (끄면 AI 안 씀)</em></label></div>
             <div class="bg-group">기억</div>
             <div class="bg-pf bg-ai"><label><span>기억 정리</span><input type="number" inputmode="numeric" min="1" max="30" data-bf="@memory_every" value="${esc(fval(st, 'memory_every') || '')}"><em>통마다</em></label></div>`
             + promptRows(st, [['하루 결산 · 통화 요약 양식', [['digest_rule', '하루 결산 양식 (→ · - · ( ))'], ['callsum', '통화 요약 양식 (통화 끝나면 · 위 하루 결산 모델 · 키)']]]]);

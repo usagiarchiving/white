@@ -741,6 +741,9 @@ def tr_op(feed, cfg, extra=None):
 
 
 def make_tr(feed, store, cfg, text):
+    if str(L.AI(cfg, 'tr_on', 'off')) != 'on':   # AI 설정 '인스타 번역' (기본 끄기) → AI 안 부름
+        print('인스타 번역 꺼짐 → 아무것도 안 함')
+        return None
     try:
         extra = json.loads(text or '{}')
     except ValueError:
