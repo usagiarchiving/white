@@ -4853,7 +4853,7 @@ export function init() {
         ['remind', '일정 알림', 12, 2000], ['call', '통화 중', 24, 3000], ['aftercall', '통화 뒤 톡', 12, 2000], ['status', '옆에서 대화 (Status)', 24, 4000]];
     const AI_DEF = { call_silence: '10', msg_selfie_ratio: '9:16', msg_photo_ratio: '3:4', think_chat: 'high', think_proactive: 'high', think_letter: 'high', think_reply: '', think_call: 'medium', call_key: '4', think_status: 'medium', status_key: '3', think_etc: 'medium', think_insta: 'medium',
         insta_memory: 'off', insta_chat: 'on', insta_auto: 'on', insta_post_chance: '30', insta_photo_chance: '50', insta_daily_min: '0', insta_daily_max: '2', insta_friend_reply: '100', insta_selfie_chance: '30', insta_img: 'on', insta_photo_ref: 'on',
-        ...Object.fromEntries(AI_CATS.map(([k]) => ['key_' + k, ''])), key_emo: 'free', think_emo: 'low', key_tr: 'free', think_tr: 'low', key_digest: 'free', think_digest: 'medium', key_caveep: 'free', think_caveep: 'low', key_suggest: 'free', think_suggest: 'low', suggest_on: 'on', tr_on: 'off',
+        ...Object.fromEntries(AI_CATS.map(([k]) => ['key_' + k, ''])), key_emo: 'free', think_emo: 'low', key_tr: 'free', think_tr: 'low', key_digest: 'free', think_digest: 'medium', key_caveep: 'free', think_caveep: 'low', key_suggest: 'free', think_suggest: 'low', suggest_on: 'on', tr_on: 'off', letter_auto: 'off',
         slot_lunch: 'on', slot_evening: 'on', slot_night: 'on', slot_dawn: 'on', slot_trip: 'on', slot_remind: 'on', dawn_chance: '25', remind_min: '5',
         slot_miss: 'on', slot_nudge: 'on', typo_chance: '7', miss_chance: '20', miss_gap: '2', miss_max: '3', miss_quiet: '',
         msg_img: 'on', msg_photo_chance: '15', emo_chance: '20', emo_mode: 'want', emo_pick: '20', bio_chance: '8', gen_temp: '', gen_top_p: '', gen_top_k: '', gen_max: '', lore_depth: '10', lore_budget: '4000',
@@ -4943,6 +4943,7 @@ export function init() {
                 ${row('일정 알림', onoff('slot_remind'), '시작 전 · 끝나면 "끝났어요?" · 기념일 자정 정각')}${row('일정 몇 분 전', numIn('remind_min', '%', 1, 30), '분')}
                 ${row('상황 보고 먼저', onoff('slot_nudge'), '안 받은 송금 · 비 소식 · 밤에 "자요?"')}
                 ${row('오타·지우기', numIn('typo_chance', '%', 0, 100), '% (답장마다)')}
+                ${row('밤 편지 자동', onoff('letter_auto'), '켜면 잠든 뒤 하루 결산을 읽고 편지를 남겨요 · 끄면 \'내 토끼에게\' 눌렀을 때만')}
                 ${row('보고 싶을 때', onoff('slot_miss'), '시간대 상관없이 · 같이 집에 있어도 문자로')}
                 ${row('보고 싶을 때 확률', numIn('miss_chance', '%', 0, 100), '% (30분마다)')}
                 ${row('조용하면 몇 시간 뒤', numIn('miss_gap', '%', 1, 24), '시간')}${row('보고 싶을 때 하루 최대', numIn('miss_max', '%', 0, 20), '번')}

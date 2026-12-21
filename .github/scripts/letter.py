@@ -3296,7 +3296,8 @@ def make_tick(store, cfg):
             except SystemExit as e:
                 print(f'[시온 일기 실패] {e}')
         # 결산이 생긴 날: 밤 편지도 민정이 잠든 뒤에 (그날 결산 최종본을 읽고 · 이미 받았으면 안 씀)
-        if yday in (store.get('days') or {}) and yday not in (store.get('letters') or {}):
+        #   AI 설정 → Talk '먼저 보내기' '밤 편지 자동' (ai.letter_auto) 을 켰을 때만 · 기본 끄기 (편지는 '내 토끼에게' 눌러서)
+        if str(AI(cfg, 'letter_auto', 'off')) == 'on' and yday in (store.get('days') or {}) and yday not in (store.get('letters') or {}):
             try:
                 lt = make_letter(store, cfg, yday, False, asleep=True)
                 if lt:
