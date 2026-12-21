@@ -217,6 +217,7 @@ To Do 탭은 이 파일이 아니라 기존 투두(`data/todos.json`)를 그대�
 - `minjung/letters.json` — 주고받은 메시지(`chat`)와 밤 편지(`letters`), 7통마다 정리되는 기억(`memory`).
   - 답장(말풍선 두 번 누르기 → 답장): 말에 `q: { id, from: me|ai, t: 앞부분 }` · 메시지 `chat` · 대화 `status.talk` 둘 다. 시온도 가끔 `[답장: …]`
 - + 시트 카드 (선물·송금·위치·노래·일정): 말에 `card: { k: gift|money|map|music|cal, t }` · 글자는 `(송금: 5만원)` 꼴 (시온이 읽음) — `category/minjung/plus-sheet.js` 메시지·대화 공통
+- 앨범 · 파일 (메시지 · 대화 같은 것 · `category/minjung/chat-core.js` mediaPack): 사진 여러 장 = 한 줄 `{ img: 첫 장, imgs: [경로…], stills?: { 움짤: 첫 장면 jpg } }` (카톡처럼 그리드) · 움짤 한 장 = `{ img: x.gif, stills }` · 동영상 = `{ text: '(동영상 0:12)', vid, poster?, ar, dur, size }` · 파일 = `{ text: '(파일: 이름 · 1.2MB)', file, name, size }`. 파일은 전부 잠가서 `minjung/images/chat/` (→ white-img 저장소) · 움짤 · 동영상 · 파일은 25MB까지. 시온은 글자 · 사진 · 움짤 첫 장면 · 동영상 첫 장면만 봄 (letter.py media_paths)
 - 이모티콘 `sion.json emoticons [{ name, img, kw: [키워드], look: 모양 }]` — 올릴 때 AI(letter.py emotag · 기본 무료 키)가 `kw`·`look`을 한 번 정함
 - 만드는 곳: `.github/workflows/letter.yml` + `.github/scripts/letter.py` (저장소 Secret `GEMINI_API_KEY` 필요, 서브 키 `GEMINI_API_KEY_2`~`_4`는 한도가 차면 차례로 씀)
   - 아침 8:02 · 점심 12:32 · 저녁 7:02(한국 시간)에 시온이 먼저 메시지를 보냄 (GitHub 예약 실행이라 조금 늦을 수 있음)

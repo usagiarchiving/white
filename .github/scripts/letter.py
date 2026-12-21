@@ -1763,7 +1763,7 @@ def said_text(r):
     if r.get('_multi'):
         return t
     if r.get('img'):
-        t = f"(이모티콘: {r['stk']})" if r.get('stk') else '(사진을 보여 줌 — 아래 첨부)'
+        t = f"(이모티콘: {r['stk']})" if r.get('stk') else f"({media_note(r) or '사진'}을 보여 줌 — 아래 첨부)"
     q = r.get('q') if isinstance(r.get('q'), dict) else None
     if q:
         t = f"(↩ {'민정' if q.get('from') == 'me' else '시온'}의 \"{clip(str(q.get('t') or ''), 40)}\"에 답장) " + t
@@ -1867,7 +1867,7 @@ def chat_history(store, n=24, days=3, feat=None, cfg=None):
                 return f"[{r['at'][5:16].replace('T', ' ')}] ({who(r)} 하는 일: {r.get('text') or ''})"
             t = re.sub(r'[ \t]{2,}', ' ', OOC_RE.sub(' ', str(r.get('text') or ''))).strip()
             if r.get('img'):   # 대화에서 보여 준 사진 · 이모티콘
-                t = f"(이모티콘: {r['stk']})" if r.get('stk') else '(사진을 보여 줌)'
+                t = f"(이모티콘: {r['stk']})" if r.get('stk') else f"({media_note(r) or '사진'}을 보여 줌)"
             return f"[{r['at'][5:16].replace('T', ' ')}] (옆에서) {who(r)}: {t}{react_note(r)}" if t else ''
         if r.get('kind') == 'call':   # 통화 기록 (요약이 있으면 요약까지 · 원문은 키워드가 나올 때만 call_recall)
             what = '부재중 전화' if r.get('status') == 'missed' else f"통화 {r.get('text', '')}"
@@ -1876,7 +1876,9 @@ def chat_history(store, n=24, days=3, feat=None, cfg=None):
         if r.get('stk'):   # 이모티콘
             return f"[{r['at'][5:16].replace('T', ' ')}] {who(r)}: (이모티콘: {r['stk']})" + react_note(r)
         if r.get('img'):
-            return f"[{r['at'][5:16].replace('T', ' ')}] {who(r)}: (사진을 보냄{' — 아래 첨부' if r.get('_new') else ''}) {r.get('text') or ''}".rstrip() + react_note(r)
+            return f"[{r['at'][5:16].replace('T', ' ')}] {who(r)}: ({media_note(r) or '사진'}을 보냄{' — 아래 첨부' if r.get('_new') else ''}) {r.get('text') or ''}".rstrip() + react_note(r)
+        if r.get('vid'):   # 동영상: 글자 '(동영상 0:12)' + 첫 장면
+            return f"[{r['at'][5:16].replace('T', ' ')}] {who(r)}: {r.get('text') or '(동영상)'}{' — 첫 장면 아래 첨부 (영상 자체는 못 봄)' if r.get('_new') else ' (영상 내용은 못 봄)'}" + react_note(r)
         return f"[{r['at'][5:16].replace('T', ' ')}] {who(r)}: {r['text']}{react_note(r)}"
     return '\n'.join(line(r) for r in rows)
 
@@ -2385,7 +2387,7 @@ def day_talk(store, day, start=None, end=None):
         if r.get('kind') == 'call':
             rows.append((t, f"(전화) {'부재중' if r.get('status') == 'missed' else r.get('text') or '통화'}"))
         elif r.get('img'):
-            rows.append((t, f"(메시지) {who(r)}: (사진) {r.get('text') or ''}".rstrip()))
+            rows.append((t, f"(메시지) {who(r)}: ({media_note(r) or '사진'}) {r.get('text') or ''}".rstrip()))
         elif r.get('text'):
             rows.append((t, f"(메시지) {who(r)}: {clip(re.sub(r'[ \t]{2,}', ' ', OOC_RE.sub(' ', r['text'])).strip(), 400)}"))
     for r in (store.get('status') or {}).get('talk') or []:
@@ -3753,21 +3755,52 @@ def gemini_yt(*a, videos=None, **k):
     return gemini(*a, **k)
 
 
+def media_paths(r):
+    """사진 말 한 줄 → 시온한테 보여 줄 그림 경로들 (사진 여러 장 묶음 · 움짤은 첫 장면 jpg · 동영상은 첫 장면 · 파일은 없음)
+    사이트 chat-core.js mediaPack: { img, imgs:[…], stills:{gif: jpg} } · { vid, poster } · { file, name }"""
+    if r.get('stk') or r.get('file'):
+        return []
+    if r.get('vid'):
+        return [r['poster']] if r.get('poster') else []
+    st = r.get('stills') if isinstance(r.get('stills'), dict) else {}
+    out = []
+    for p in (r.get('imgs') if isinstance(r.get('imgs'), list) and r.get('imgs') else [r['img']] if r.get('img') else []):
+        p = st.get(p, p)
+        if p and not str(p).lower().endswith('.gif'):   # 움짤 그대로는 AI가 못 읽음
+            out.append(p)
+    return out
+
+
+def media_note(r):
+    """사진 여러 장 · 움짤 · 동영상 → 대화 기록에 적을 말 (사진 한 장은 None)"""
+    n = len(r['imgs']) if isinstance(r.get('imgs'), list) and len(r['imgs']) > 1 else 0
+    if n:
+        return f'사진 {n}장'
+    if r.get('vid'):
+        return '동영상'
+    if r.get('img') and str(r['img']).lower().endswith('.gif'):
+        return '움짤'
+    return None
+
+
 def new_photos(chat, limit=3):
-    """마지막 시온 말 뒤로 민정이 보낸 사진들 → (mime, base64)"""
+    """마지막 시온 말 뒤로 민정이 보낸 사진들 → (mime, base64) · 여러 장 묶음은 장마다 · 움짤 · 동영상은 첫 장면"""
     import base64
     out = []
     for r in reversed(chat):
         if r['from'] == 'ai':
             break
-        if r.get('img') and not r.get('stk'):   # 이모티콘은 이름으로 (사진 첨부 안 함)
+        ps = media_paths(r)   # 이모티콘은 이름으로 (사진 첨부 안 함)
+        if ps:
             r['_new'] = True
+        for p in reversed(ps):
             try:
-                data = vault.read_bytes(path(r['img']))
-                mime = 'image/png' if r['img'].lower().endswith('.png') else 'image/jpeg'
+                data = vault.read_bytes(path(p))
+                ext = p.lower().rsplit('.', 1)[-1]
+                mime = {'png': 'image/png', 'webp': 'image/webp'}.get(ext, 'image/jpeg')
                 out.append((mime, base64.b64encode(data).decode()))
             except OSError as e:
-                print(f'[사진 못 읽음] {r["img"]}: {e}')
+                print(f'[사진 못 읽음] {p}: {e}')
     return list(reversed(out))[-limit:]
 
 
@@ -4584,9 +4617,9 @@ def make_status(store, cfg):
     # Status: 3번 키부터 (BANG → AI 의 status_key 로 바꿀 수 있음), 막히면 기다리지 않고 바로 다른 모델로
     kn = str(AI(cfg, 'status_key', '3'))
     models = list(dict.fromkeys(cfg['models']['light'] + cfg['models']['letter']))
-    imgs = new_photos([r for r in talk if r.get('kind') is None and not r.get('src')], 2) if said and said.get('img') and not said.get('stk') else None   # 대화에서 보여 준 사진 (첨부)
+    imgs = new_photos([r for r in talk if r.get('kind') is None and not r.get('src')], 2) if said and (said.get('img') or said.get('vid')) and not said.get('stk') else None   # 대화에서 보여 준 사진 (첨부)
     if imgs:
-        prompt += '\n민정이 옆에서 사진을 보여 줬어 (첨부). 사진을 직접 보고 그 내용에 맞게 말해.'
+        prompt += ('\n민정이 옆에서 동영상을 보여 줬어 (첫 장면만 첨부 · 영상 전체는 못 봄). 보이는 만큼만 말해.' if said.get('vid') else '\n민정이 옆에서 사진을 보여 줬어 (첨부). 사진을 직접 보고 그 내용에 맞게 말해.')
     lk, lpics = new_links([r for r in talk if r.get('kind') is None and not r.get('src')]) if typed else ('', [])
     if lk:   # 대화에서 보낸 링크 → 같이 있으면 같이 봄
         imgs = (imgs or []) + lpics

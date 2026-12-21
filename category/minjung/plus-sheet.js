@@ -1,6 +1,6 @@
 /* + 시트 (메시지 · 대화 공통) — 카톡 + 처럼 기능 여러 개, 모양은 토끼굴(흰 바탕 · 얇은 선 · 블랙 앤 화이트)
  * PlusSheet.open({ doc, hide: ['call'], onPick: (k, value) => … })
- *   k: camera · photo · call → 바로 (value 없음) / gift · money · map · music · cal → 시트 안에서 한 줄 입력 → value
+ *   k: camera · photo(사진 · 움짤 · 동영상) · file · call → 바로 (value 없음) / gift · money · map · music · cal → 시트 안에서 한 줄 입력 → value
  * PlusSheet.card(card, mine) → 카드 말풍선 HTML · PlusSheet.of(text) → '(송금: 5만원)' 같은 글자에서 카드 { k, t }
  * PlusSheet.css(doc) → 그 문서에 모양 넣기 (Status 는 iframe 이라 그 문서에)
  */
@@ -23,6 +23,7 @@
         book: I('<path d="M5 4.5h10.5A3.5 3.5 0 0 1 19 8v11.5H8.5A3.5 3.5 0 0 1 5 16z"/><path d="M5 16a3 3 0 0 1 3-3h11"/>'),
         vote: I('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 2.5 2.5L16 9"/>'),
         here: I('<path d="M20 4 4 11l7 2 2 7z"/>'),
+        file: I('<path d="M7 3.5h7l4 4v13H7z"/><path d="M14 3.5v4h4M9.5 12.5h5M9.5 16h5"/>'),
         search: I('<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>'),
         play: '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z"/></svg>',
         pause: '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M7 5h3.5v14H7zm6.5 0H17v14h-3.5z"/></svg>'
@@ -30,7 +31,7 @@
     // [k, 이름, 글자 꼴 이름 (시온이 읽는 괄호 말), 입력칸 안내, 묶음]
     const ITEMS = [
         ['call', '통화', '', '', 1], ['gift', '선물하기', '선물', '무엇을 보낼까요? (예: 딸기 케이크)', 1], ['money', '송금', '송금', '얼마 보낼까요?', 1],
-        ['text', '글', '글', '다른 사람이 쓴 글을 붙여 넣어요', 2], ['link', '링크', '링크', '주소 (https://…)', 2],
+        ['text', '글', '글', '다른 사람이 쓴 글을 붙여 넣어요', 2], ['link', '링크', '링크', '주소 (https://…)', 2], ['file', '파일', '', '', 2],
         ['music', '노래', '노래', '노래 제목이나 가수', 3], ['movie', '영화 · 드라마', '영화', '영화나 드라마 제목', 3], ['book', '책', '책', '책 제목이나 작가', 3],
         ['map', '위치', '위치', '장소 · 주소 (예: 성수동 카페)', 4], ['cal', '일정', '일정', '어떤 일정? (예: 토요일 7시 영화)', 4], ['vote', '투표', '투표', '무엇을 물어볼까요?', 4]
     ];
@@ -231,7 +232,7 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
         const m = RE.exec(String(text || '')); if (m) return { k: KIND[m[1]], t: m[2] };
         const s = /^\s*[\/／]\s*(\S+?)\s*[:：]?\s+(.{1,80}?)\s*$/.exec(String(text || ''));   // '/송금 20000' 꼴도 카드로
         const k = s && SLASH[s[1].toLowerCase()];
-        if (!k || ['call', 'photo', 'camera', 'vote', 'link'].includes(k)) return null;
+        if (!k || ['call', 'photo', 'camera', 'vote', 'link', 'file'].includes(k)) return null;
         return { k, t: k === 'money' ? (wonOf(s[2]) || s[2]) : s[2] };
     }
     function wonOf(q) { let n = 0, r = String(q).replace(/,/g, ''); r = r.replace(/(\d+(?:\.\d+)?)\s*만/, (m, a) => { n += Math.round(parseFloat(a) * 10000); return ' '; }).replace(/(\d+(?:\.\d+)?)\s*천/, (m, a) => { n += Math.round(parseFloat(a) * 1000); return ' '; }); const d = (r.match(/\d+/) || [''])[0]; if (d) n += Number(d); return won(n); }
@@ -564,7 +565,7 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
     // 채팅에서 바로: '/노래 제목' · '/선물하기 케이크' · 링크만 · 아주 긴 글 → 그 양식 { k, q }
     const SLASH = { 노래: 'music', 음악: 'music', 뮤직: 'music', music: 'music', 선물: 'gift', 선물하기: 'gift', gift: 'gift', 송금: 'money', 돈: 'money', 이체: 'money',
         글: 'text', 링크: 'link', link: 'link', 영화: 'movie', 드라마: 'movie', 책: 'book', 위치: 'map', 지도: 'map', 장소: 'map', 일정: 'cal', 약속: 'cal', 투표: 'vote', 통화: 'call', 전화: 'call',
-        사진: 'photo', 앨범: 'photo', 카메라: 'camera' };
+        사진: 'photo', 앨범: 'photo', 동영상: 'photo', 움짤: 'photo', 카메라: 'camera', 파일: 'file' };
     const LONG = 280;
     function slash(t) {
         t = String(t || '').trim(); if (!t) return null;
@@ -589,7 +590,7 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
     }
     // '/' 만 쳐도 입력칸 위에 유리 메뉴 (명령어 목록 · 치는 대로 걸러짐) → 누르면 '/노래 ' 처럼 채워 줌
     const CMDS = [['music', '노래'], ['gift', '선물하기'], ['money', '송금'], ['cal', '일정'], ['map', '위치'], ['movie', '영화'], ['movie', '드라마'], ['book', '책'],
-        ['link', '링크'], ['text', '글'], ['vote', '투표'], ['photo', '사진'], ['camera', '카메라'], ['call', '통화']];
+        ['link', '링크'], ['text', '글'], ['vote', '투표'], ['photo', '사진'], ['file', '파일'], ['camera', '카메라'], ['call', '통화']];
     function slashWatch(doc, sel, opt) {
         opt = opt || {}; css(doc);
         if (doc.__psSlash) { doc.__psSlash.sel = sel; doc.__psSlash.hide = new Set(opt.hide || []); return; }

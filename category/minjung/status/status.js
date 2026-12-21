@@ -1995,6 +1995,13 @@
       if (r.kind === 'line') return `${sep}<div class="st-talk-row mj${first ? ' first' : ''}${re}" data-tid="${esc(r.id)}"><p class="st-talk-b line">${mark(r.text || '')}</p>${tmOf(r, i, d)}</div>${reRow('mj')}`;
       const prof = who === 'si' && first ? `<span class="st-av">${av}</span><span class="st-nm">${esc(sname)}</span>` : '';
       const qh = r.q ? quoteHtml(r.q, sname) : '';
+      if (r.vid || r.file || CC.isGrid(r)) {   // 동영상 · 파일 · 사진 여러 장 그리드 (메시지와 같은 모양 · chat-core.js) · 꾹 → 메뉴
+        const tp = (p, c) => `<img${c ? ` class="${c}"` : ''} data-tpic="${esc(p)}"${TPIC[p] ? ` src="${TPIC[p]}"` : ''} alt="">`;
+        const cls = r.vid ? 'ch-vidb' : r.file ? 'ch-fileb' : 'ch-gridb';
+        const inner = r.vid ? CC.vidHtml(r, p => tp(p, 'ch-vp')) : r.file ? CC.fileHtml(r) : CC.gridHtml(r, p => tp(p));
+        const da = r.vid ? ` data-vid="${esc(r.vid)}" style="--vw:${CC.vidW(r)}px"` : r.file ? ` data-file="${esc(r.file)}" data-name="${esc(r.name || '')}"` : '';
+        return `${sep}<div class="st-talk-row ${who}${first ? ' first' : ''}${re} pic" data-tid="${esc(r.id)}">${prof}<div class="st-talk-pic ${cls}"${da}>${qh}${inner}</div>${tmOf(r, i, d)}</div>${reRow(who)}`;
+      }
       const ps = PS(), cd = ps && (r.card || ps.of(noOoc(r.text)));
       if (cd) return `${sep}<div class="st-talk-row ${who}${first ? ' first' : ''}${re} pic" data-tid="${esc(r.id)}">${prof}<div class="st-talk-card">${qh}${ps.card(cd, me)}</div>${tmOf(r, i, d)}</div>${reRow(who)}`;   // 선물 · 송금 · 위치 · 노래 · 일정 카드
       if (r.xl && P && P.xlock) return `${sep}<div class="st-talk-row si${first ? ' first' : ''} pic" data-tid="${esc(r.id)}">${prof}<div class="st-talk-card st-xl">${P.xlock.row(r)}</div>${tmOf(r, i, d)}</div>`;   // 시온이 준 X 비번 쪽지 (메시지와 같은 것)
@@ -2093,13 +2100,19 @@
       e.preventDefault(); e.stopPropagation(); talkGoAsk(row);
     }, true);
     nl.addEventListener('click', e => {   // 이전 대화 보기: 위로 더 그리고 보던 자리 그대로
+      const mb = !talkSel && e.target.closest('.st-talk-pic.ch-vidb, .st-talk-pic.ch-fileb');   // 동영상 → 재생 · 파일 → 열기
+      if (mb) {
+        if (Date.now() - dblAt < 450 || !P || !P.media) return;
+        P.media.open({ vid: mb.dataset.vid, file: mb.dataset.file, name: mb.dataset.name }, document, mb).catch(er => say('', '열지 못했어요. ' + (er.message || er), -1));
+        return;
+      }
       const pic = !talkSel && e.target.closest('.st-talk-pic:not(.stk) img[src]');
       if (pic) {   // 사진 한 번 누르기 → 크게 (두 번 누르기는 메뉴라 잠깐 기다렸다가) · 대화 사진 전부 넘겨 보기
         if (Date.now() - dblAt < 450) return;
         clearTimeout(lbTimer);
         lbTimer = setTimeout(() => {
           const lb = (() => { try { return parent.lightbox; } catch (er) { return null; } })(); if (!lb) return;
-          const all = [...nl.querySelectorAll('.st-talk-pic:not(.stk) img[src]')];
+          const all = [...nl.querySelectorAll('.st-talk-pic:not(.stk):not(.ch-vidb) img[src]')];
           lb.open(all.map(x => x.src), all.indexOf(pic));
         }, 300);
         return;
@@ -2254,7 +2267,7 @@
     const ps = PS(), sl = !asAct && ps && ps.slash ? ps.slash(text) : null;
     if (sl && sl.k !== 'call') {   // '/노래 제목' · '/선물하기 …' · 링크만 · 아주 긴 글 → 그 양식으로
       talkDraft = ''; const t1 = SHEETS.talk && SHEETS.talk.querySelector('textarea'); if (t1) t1.value = '';
-      if (sl.k === 'camera' || sl.k === 'photo') return talkPhoto(sl.k === 'camera');
+      if (sl.k === 'camera' || sl.k === 'photo' || sl.k === 'file') return talkPhoto(sl.k === 'camera', sl.k === 'file');
       ps.quick(sl.k, sl.q).then(c => c ? talkCard(c) : talkPlus(sl.k, sl.q));
       return;
     }
@@ -2367,27 +2380,34 @@
   function talkPlus(start, q) {
     const ps = PS(); if (!ps) return talkPhoto();
     const ta = SHEETS.talk && SHEETS.talk.querySelector('textarea');
-    ps.open({ doc: document, hide: ['call'], start: typeof start === 'string' ? start : '', q, font: ta ? getComputedStyle(ta).fontFamily : '', onPick: (k, c) => k === 'camera' ? talkPhoto(true) : k === 'photo' ? talkPhoto() : talkCard(c) });
+    ps.open({ doc: document, hide: ['call'], start: typeof start === 'string' ? start : '', q, font: ta ? getComputedStyle(ta).fontFamily : '', onPick: (k, c) => k === 'camera' ? talkPhoto(true) : k === 'photo' ? talkPhoto() : k === 'file' ? talkPhoto(false, true) : talkCard(c) });
   }
   function talkCard(c) {
     const ps = PS(); if (!c || !ps) return;
     const t0 = Date.now();
     talkAdd({ id: 'm' + t0.toString(36), from: 'me', text: ps.text(c), card: c, at: CC.at(t0) }, null, 'Status: 대화 ' + ps.text(c));
   }
-  function talkPhoto(cam) {
+  // 앨범: 사진 · 움짤 · 동영상 (한 번에 10개 · 사진 여러 장은 카톡처럼 한 말풍선 그리드) · any: 파일 — 올리기는 메시지와 같은 것 (minjung.js media → chat-core.js mediaPack)
+  function talkPhoto(cam, any) {
     if (!P || !P.upPhoto) return;
-    const fi = document.createElement('input'); fi.type = 'file'; fi.accept = 'image/*'; if (cam) fi.setAttribute('capture', 'environment'); else fi.multiple = true;   // 앨범: 여러 장
+    const fi = document.createElement('input'); fi.type = 'file';
+    fi.accept = cam ? 'image/*' : any ? '*/*' : 'image/*,video/*'; if (cam) fi.setAttribute('capture', 'environment'); else fi.multiple = true;
     fi.onchange = async () => {
       const fs = [...(fi.files || [])].slice(0, 10); if (!fs.length) return;
-      const rows = [], files = {}, t0 = Date.now();
-      talkNote(fs.length > 1 ? `사진 ${fs.length}장 올리는 중…` : '사진 올리는 중…');
-      for (const [i, f] of fs.entries()) {
-        let up; try { up = await P.upPhoto(f); } catch (er) { say('', '사진을 올리지 못했어요.', -1); continue; }
-        try { TPIC[up.path] = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(f); }); } catch (er) {}   // 올리자마자 바로 보이게
-        files[up.path] = up.sha;
-        rows.push({ id: 'm' + (t0 + i).toString(36), from: 'me', text: '', img: up.path, at: CC.at(t0 + i) });
+      talkNote(fs.length > 1 ? `${fs.length}개 올리는 중…` : '올리는 중…');
+      let out;
+      if (P.media) out = await P.media.pack(fs);
+      else {   // 옛 김민정 코드 (사진만)
+        out = { rows: [], files: {}, errs: [] };
+        for (const f of fs) { try { const up = await P.upPhoto(f); out.files[up.path] = up.sha; out.rows.push({ text: '', img: up.path }); } catch (er) { out.errs.push(f.name || '사진'); } }
       }
-      if (rows.length) talkAdd(rows, files, rows.length > 1 ? `Status: 대화 사진 ${rows.length}장` : 'Status: 대화 사진');
+      if (out.errs.length) say('', '못 보낸 것: ' + out.errs.join(' / '), -1);
+      if (!out.rows.length) return;
+      const t0 = Date.now();
+      const rows = out.rows.map((r, i) => Object.assign({ id: 'm' + (t0 + i).toString(36), from: 'me' }, r, { at: CC.at(t0 + i) }));
+      rows.forEach(r => [r.img, r.poster].concat(r.imgs || []).filter(Boolean).forEach(p => { if (!TPIC[p]) talkPic(p).catch(() => {}); }));   // 올리자마자 바로 보이게
+      const what = rows.map(r => CC.mediaLabel(r) || '사진').join(' · ');
+      talkAdd(rows, out.files, 'Status: 대화 ' + what);
     };
     fi.click();
   }

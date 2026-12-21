@@ -367,3 +367,37 @@ html.talk-only .hm-talk :is(.st-talk-find, .st-talk-selbar) .st-btn { height: 32
 .ch-seek button:not(:disabled):active { background: rgba(127, 127, 127, .18); }
 .ch-hit mark { background: #ffb800 !important; color: #2b2200 !important; box-shadow: 0 0 0 2px #ffb800; border-radius: 3px; }
 .ch-hit:not(:has(mark)) :is(.sn-b, .st-talk-b, .sn-img, .st-talk-pic, .st-talk-card), .st-talk-act.ch-hit:not(:has(mark)) { outline: 2px solid #ffc933; outline-offset: 2px; }
+
+/* ---------------- 사진 묶음 · 동영상 · 파일 (chat-core.js gridHtml · vidHtml · fileHtml) ---------------- */
+/* 사진 여러 장: 카톡처럼 한 말풍선에 그리드 (3장씩 · 남으면 2장 줄) */
+.sn-img.ch-gridb, .st-talk-pic.ch-gridb { width: 240px; max-width: 72%; aspect-ratio: auto; background: none; border-radius: 14px; overflow: hidden; }
+.ch-grid { display: flex; flex-direction: column; gap: 2px; width: 100%; line-height: 0; }
+.ch-gr { display: grid; gap: 2px; }
+.ch-gr.c1 { grid-template-columns: 1fr; } .ch-gr.c2 { grid-template-columns: 1fr 1fr; } .ch-gr.c3 { grid-template-columns: 1fr 1fr 1fr; }
+.ch-gt { position: relative; display: block; aspect-ratio: 1; overflow: hidden; background: rgba(0, 0, 0, .05); }
+.ch-gt img { display: block; width: 100% !important; height: 100% !important; max-height: none !important; object-fit: cover; border-radius: 0 !important; cursor: zoom-in; }
+.ch-gt.gif::after, .ch-gif::after { content: 'GIF'; position: absolute; left: 5px; bottom: 5px; padding: 1px 4px; border-radius: 4px; font: 700 9px/1.4 -apple-system, sans-serif; letter-spacing: .03em; color: #fff; background: rgba(0, 0, 0, .38); pointer-events: none; }
+/* 동영상: 첫 장면 + ▶ + 길이 */
+.sn-img.ch-vidb, .st-talk-pic.ch-vidb { aspect-ratio: auto; background: none; border-radius: 14px; overflow: hidden; cursor: pointer; }
+.st-talk-pic.ch-vidb { width: var(--vw, 170px); }
+.ch-vid-in { position: relative; display: block; width: 100%; max-height: 360px; background: #1d1a1c; line-height: 0; }
+.ch-vid-in img { display: block; width: 100% !important; height: 100% !important; max-height: none !important; object-fit: cover; border-radius: 0 !important; pointer-events: none; }
+.ch-vplay { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .38); color: #fff; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); pointer-events: none; }
+.ch-vplay svg { width: 22px; height: 22px; margin-left: 2px; }
+.ch-vdur { position: absolute; right: 7px; bottom: 6px; font: 600 11px/1.3 -apple-system, sans-serif; font-style: normal; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .5); pointer-events: none; }
+/* 파일: 아이콘 + 이름 + 크기 (누르면 열기 · 받기) */
+.sn-img.ch-fileb, .st-talk-pic.ch-fileb { width: auto; max-width: 240px; aspect-ratio: auto; background: #fff; border-radius: 14px; border: 1px solid var(--ch-line); cursor: pointer; line-height: 1.3; }
+.ch-file-in { display: flex; align-items: center; gap: 10px; padding: 10px 13px 10px 10px; min-width: 170px; box-sizing: border-box; color: #3a3235; }
+.ch-fic { position: relative; flex: none; width: 34px; height: 40px; color: #b78596; }
+.ch-fic svg { width: 100%; height: 100%; }
+.ch-fic b { position: absolute; left: 0; right: 0; bottom: 7px; text-align: center; font: 700 7.5px/1 -apple-system, sans-serif; color: #b78596; }
+.ch-fnm { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.ch-fnm b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-all; }
+.ch-fnm small { font-size: 11px; color: #9a8b91; }
+.ch-fileb.busy, .ch-vidb.busy { opacity: .6; }
+/* 동영상 크게 */
+.ch-vplayer { position: fixed; inset: 0; z-index: 2147483000; background: rgba(0, 0, 0, .92); display: flex; align-items: center; justify-content: center; animation: chFade .2s; }
+.ch-vplayer video { max-width: 100vw; max-height: 100vh; max-height: 100dvh; width: 100%; outline: none; }
+.ch-vx { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 10px); right: 12px; z-index: 2; width: 38px; height: 38px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .16); color: #fff; display: flex; align-items: center; justify-content: center; }
+.ch-vx svg { width: 18px; height: 18px; }
+.ch-vwait { color: rgba(255, 255, 255, .8); font-size: 13px; }

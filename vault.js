@@ -548,7 +548,7 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
        사진은 보통 일꾼(sw.js)이 풀어 주는데, 아이패드 사파리는 일꾼이 기억한 키를 못 읽거나
        일꾼이 안 붙어 있을 때가 있음 → <img>가 못 뜨면 여기서 받아서 풀고 blob 주소로 바꿔 끼움 */
     var PRIV = ['data/', 'minjung/', 'diary/', 'myhome/', 'capture/'];
-    var IMG_TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml', heic: 'image/heic', avif: 'image/avif', ttf: 'font/ttf', otf: 'font/otf', woff: 'font/woff', woff2: 'font/woff2' };
+    var IMG_TYPES = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', svg: 'image/svg+xml', heic: 'image/heic', avif: 'image/avif', ttf: 'font/ttf', otf: 'font/otf', woff: 'font/woff', woff2: 'font/woff2', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', pdf: 'application/pdf', '3gp': 'video/3gpp' };   // 동영상 · pdf: 메시지 · 대화로 보낸 것
     var pageUrls = {};
     function repoPathOf(src) {
         var u; try { u = new URL(src, location.href); } catch (e) { return null; }

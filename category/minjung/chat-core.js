@@ -74,9 +74,9 @@
     }
 
     /* ---------------- 말 ---------------- */
-    const quoteOf = r => ({ id: r.id, from: r.from === 'me' ? 'me' : 'ai', t: r.stk ? '이모티콘' : r.img && !r.text ? '사진' : noOoc(r.text || '').replace(/\s+/g, ' ').slice(0, 60) || '사진' });
+    const quoteOf = r => ({ id: r.id, from: r.from === 'me' ? 'me' : 'ai', t: r.stk ? '이모티콘' : r.vid ? '동영상' : r.file ? '파일 ' + (r.name || '') : r.imgs && r.imgs.length > 1 ? `사진 ${r.imgs.length}장` : r.img && !r.text ? '사진' : noOoc(r.text || '').replace(/\s+/g, ' ').slice(0, 60) || '사진' });
     // /수정 · /삭제 가 고칠 내 마지막 말 (글만 · 행동 · 카드 · 사진 · 안내 줄은 빼고)
-    const lastMine = list => (list || []).filter(r => r.from === 'me' && !r.kind && !r.src && !r.del && !r.card && !r.img && !r.sys).pop() || null;
+    const lastMine = list => (list || []).filter(r => r.from === 'me' && !r.kind && !r.src && !r.del && !r.card && !r.img && !r.vid && !r.file && !r.sys).pop() || null;
     // '/수정 새 글' · '/수정' · '/삭제' → { k, t } (아니면 null)
     const editCmd = text => { const m = /^\s*\/(수정|삭제)(?:\s+([\s\S]*))?$/.exec(text || ''); return m ? { k: m[1], t: (m[2] || '').trim() } : null; };
     // list[i] 를 그 시간 자리로 옮김 (시간을 고쳤을 때)
@@ -230,7 +230,7 @@
     function bubbleItems(r, o) {
         const it = [];
         if (o.reply) it.push({ label: '답장', run: o.reply });
-        if (o.copy && r.text && !r.img && !r.del) it.push({ label: '복사', run: o.copy });
+        if (o.copy && r.text && !r.img && !r.vid && !r.file && !r.del) it.push({ label: '복사', run: o.copy });
         if (o.edit && !r.del) it.push({ label: '수정', run: o.edit });
         (o.extra || []).forEach(x => it.push(x));
         if (o.select) it.push({ label: '선택', run: o.select });
@@ -426,7 +426,132 @@
         document.addEventListener('contextmenu', e => { if (D || (e.target.closest && e.target.closest('.ch-chips .ch-chip'))) e.preventDefault(); });
     })();
 
+    /* ---------------- 사진 묶음 · 움짤 · 동영상 · 파일 (메시지 · 대화 같은 것) ----------------
+       말 한 줄 모양:
+         사진 여러 장 = { img: 첫 장, imgs: [경로…], stills?: { 움짤경로: 첫 장면 jpg } } → 카톡처럼 그리드 한 말풍선
+         움짤 한 장   = { img: x.gif, ar, stills: { x.gif: 첫 장면 } } (사진처럼 · 시온은 첫 장면을 봄)
+         동영상       = { text: '(동영상 0:12)', vid, poster?, ar, dur, size }
+         파일         = { text: '(파일: 이름.pdf · 1.2MB)', file, name, size }
+       글자(text)는 시온이 읽는 말 · 옛 화면에서도 글로 보임. 파일은 사진처럼 잠가서 minjung/images/chat/ (→ white-img 저장소) */
+    const MEDIA_MAX = 25 * 1024 * 1024;   // 움짤 · 동영상 · 파일 한 개 25MB까지 (저장소 하나 650~880MB에서 갈아탐 · API 는 base64 라 1.3배로 두 번 오감)
+    const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', heic: 'image/heic', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', '3gp': 'video/3gpp',
+        pdf: 'application/pdf', txt: 'text/plain', csv: 'text/csv', md: 'text/markdown', json: 'application/json', zip: 'application/zip', mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav',
+        doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', hwp: 'application/x-hwp', key: 'application/vnd.apple.keynote', pages: 'application/vnd.apple.pages' };
+    const extOf = n => { const e = (String(n || '').split('?')[0].split('/').pop().split('.').slice(1).pop() || '').toLowerCase(); return /^[a-z0-9]{1,5}$/.test(e) ? e : ''; };
+    const BY_TYPE = { 'video/quicktime': 'mov', 'video/mp4': 'mp4', 'video/webm': 'webm', 'image/gif': 'gif', 'application/pdf': 'pdf', 'text/plain': 'txt' };
+    const mediaExt = f => extOf(f.name) || BY_TYPE[f.type] || 'bin';
+    function mediaKind(f) {
+        const e = mediaExt(f), t = String(f.type || '');
+        if (t === 'image/gif' || e === 'gif') return 'gif';
+        if (/^video\//.test(t) || /^(mp4|m4v|mov|webm|3gp)$/.test(e)) return 'vid';
+        if ((/^image\//.test(t) && !/svg/.test(t)) || /^(jpe?g|png|webp|heic|heif|bmp)$/.test(e)) return 'img';
+        return 'file';
+    }
+    const fsize = n => { n = +n || 0; return n >= 1048576 ? (n / 1048576).toFixed(n >= 10485760 ? 0 : 1) + 'MB' : Math.max(1, Math.round(n / 1024)) + 'KB'; };
+    const dur = s => { s = Math.round(+s || 0); return s >= 3600 ? `${Math.floor(s / 3600)}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}` : `${Math.floor(s / 60)}:${pad(s % 60)}`; };
+    // 동영상 → 가로세로 · 길이 · 첫 장면 jpg (못 하면 null · 8초까지)
+    function vidInfo(file) {
+        return new Promise(res => {
+            const v = D.createElement('video'), u = URL.createObjectURL(file); let done = false;
+            const end = x => { if (done) return; done = true; clearTimeout(t); clearTimeout(t2); try { v.pause(); v.removeAttribute('src'); v.load(); } catch (e) {} URL.revokeObjectURL(u); res(x); };
+            const meta = () => v.videoWidth ? { w: v.videoWidth, h: v.videoHeight, dur: isFinite(v.duration) ? v.duration : 0 } : null;
+            const t = setTimeout(() => end(meta()), 8000);
+            const grab = () => {
+                const m = meta(); if (!m) return end(null);
+                try {
+                    const s = Math.min(1, 720 / Math.max(m.w, m.h)), c = D.createElement('canvas');
+                    c.width = Math.round(m.w * s); c.height = Math.round(m.h * s); c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+                    c.toBlob(b => end(Object.assign(m, { blob: b || null })), 'image/jpeg', 0.82);
+                } catch (e) { end(m); }
+            };
+            v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.setAttribute('muted', ''); v.preload = 'auto';
+            v.addEventListener('loadeddata', () => { try { v.currentTime = Math.min(0.15, (v.duration || 1) / 2); } catch (e) { grab(); } }, { once: true });
+            v.addEventListener('seeked', grab, { once: true });
+            v.addEventListener('error', () => end(null), { once: true });
+            const t2 = setTimeout(() => { if (!done && v.readyState < 2) { const p = v.play(); if (p && p.then) p.then(() => v.pause(), () => {}); } }, 1500);   // 아이폰이 미리 안 받을 때
+            v.src = u; v.load();
+        });
+    }
+    // 카톡처럼 줄마다 몇 장: 3장씩, 남는 게 1장이면 마지막 두 줄을 2·2, 2장이면 마지막 줄 2 (4장 = 2·2 · 5장 = 3·2 · 7장 = 3·2·2)
+    function gridRows(n) {
+        const k = Math.floor(n / 3), rem = n % 3, r = Array(k).fill(3);
+        if (rem === 2) r.push(2); else if (rem === 1) { if (k) { r.pop(); r.push(2, 2); } else r.push(1); }
+        return r;
+    }
+    const isGrid = r => !!(r && Array.isArray(r.imgs) && r.imgs.length > 1);
+    // tile(경로, 번호) → <img …> (화면마다 그림 넣는 법이 달라서)
+    function gridHtml(r, tile) {
+        let i = 0;
+        return `<span class="ch-grid">${gridRows(r.imgs.length).map(c => `<span class="ch-gr c${c}">${r.imgs.slice(i, i += c).map((p, j) => `<span class="ch-gt${/\.gif$/i.test(p) ? ' gif' : ''}">${tile(p, i - c + j)}</span>`).join('')}</span>`).join('')}</span>`;
+    }
+    const VPLAY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6.2v11.6L18 12z" fill="currentColor"/></svg>';
+    const FILE_IC = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4"/></svg>';
+    const vidAr = r => /^\d+\/\d+$/.test(r.ar || '') ? r.ar.split('/').map(Number) : [9, 16];
+    // 동영상 말풍선 속: 첫 장면(posterTag 가 그린 <img>) + ▶ + 길이
+    const vidHtml = (r, posterTag) => `<span class="ch-vid-in" style="aspect-ratio:${vidAr(r).join('/')}">${r.poster ? posterTag(r.poster) : ''}<i class="ch-vplay">${VPLAY}</i>${r.dur ? `<em class="ch-vdur">${dur(r.dur)}</em>` : ''}</span>`;
+    const vidW = r => { const a = vidAr(r); return a[0] >= a[1] ? 240 : 170; };
+    const fileHtml = r => `<span class="ch-file-in"><i class="ch-fic">${FILE_IC}<b>${esc((extOf(r.name || r.file) || 'file').toUpperCase().slice(0, 4))}</b></i><span class="ch-fnm"><b>${esc(r.name || '파일')}</b><small>${r.size ? fsize(r.size) : ''}</small></span></span>`;
+    // 보낼 파일들 → 메시지 줄들 (id · 시간은 부르는 쪽): up = { img(f) → { path, sha, land }, raw(f, ext) → { path, sha }, poster(blob) → { path, sha } }
+    //   사진 · 움짤 여러 장 = 한 줄 묶음 (맨 앞) · 동영상 · 파일 = 한 줄씩 · 25MB 넘는 건 빼고 errs 에
+    async function mediaPack(fs, up, onEach) {
+        const rows = [], files = {}, errs = [], pics = [], stills = {};
+        for (const [i, f] of [...fs].entries()) {
+            const k = mediaKind(f), nm = String(f.name || '').slice(0, 80);
+            try {
+                if (k === 'img') { const u = await up.img(f); files[u.path] = u.sha; pics.push({ p: u.path, land: u.land }); }
+                else if (f.size > MEDIA_MAX) errs.push(`${nm || (k === 'vid' ? '동영상' : '파일')} (${fsize(f.size)}) — ${fsize(MEDIA_MAX)}까지 보낼 수 있어요`);
+                else if (k === 'gif') {
+                    const u = await up.raw(f, 'gif'); files[u.path] = u.sha;
+                    const s = await up.img(f, 480).catch(() => null);   // 첫 장면 (시온이 봄 · 움짤은 AI가 못 읽어서)
+                    if (s) { files[s.path] = s.sha; stills[u.path] = s.path; }
+                    pics.push({ p: u.path, land: s && s.land });
+                } else if (k === 'vid') {
+                    const info = await vidInfo(f), u = await up.raw(f, mediaExt(f)); files[u.path] = u.sha;
+                    const m = { text: `(동영상${info && info.dur ? ' ' + dur(info.dur) : ''})`, vid: u.path, size: f.size };
+                    if (info) { m.ar = info.w + '/' + info.h; if (info.dur) m.dur = Math.round(info.dur * 10) / 10; }
+                    if (info && info.blob) { const p = await up.poster(info.blob).catch(() => null); if (p) { files[p.path] = p.sha; m.poster = p.path; } }
+                    rows.push(m);
+                } else {
+                    const u = await up.raw(f, mediaExt(f)); files[u.path] = u.sha;
+                    rows.push({ text: `(파일: ${nm || '이름 없음'} · ${fsize(f.size)})`, file: u.path, name: nm || 'file', size: f.size });
+                }
+            } catch (e) { errs.push(`${nm || '파일'} — ${e.message || e}`); }
+            if (onEach) onEach(i + 1);
+        }
+        if (pics.length) {
+            const m = { text: '', img: pics[0].p };
+            if (pics.length > 1) m.imgs = pics.map(x => x.p); else if (pics[0].land != null) m.land = pics[0].land;
+            const st = {}; pics.forEach(x => { if (stills[x.p]) st[x.p] = stills[x.p]; }); if (Object.keys(st).length) m.stills = st;
+            rows.unshift(m);
+        }
+        return { rows, files, errs };
+    }
+    // 동영상 크게 (화면 가득 · 바깥 · × 누르면 닫힘) · url 은 풀어 낸 blob 주소 (Promise 도 됨)
+    function player(url, o) {
+        o = o || {}; const d = o.doc || D;
+        const bg = d.createElement('div'); bg.className = 'ch-vplayer';
+        bg.innerHTML = `<button type="button" class="ch-vx" aria-label="닫기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button><p class="ch-vwait">불러오는 중…</p>`;
+        d.body.appendChild(bg);
+        const close = () => { const v = bg.querySelector('video'); if (v) { try { v.pause(); } catch (e) {} } bg.remove(); };
+        bg.addEventListener('click', e => { if (e.target === bg || e.target.closest('.ch-vx')) close(); });
+        Promise.resolve(url).then(u => {
+            if (!bg.isConnected) return;
+            if (!u) throw new Error('없음');
+            const v = d.createElement('video'); v.controls = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.autoplay = true; if (o.poster) v.poster = o.poster; v.src = u;
+            bg.querySelector('.ch-vwait').replaceWith(v); const p = v.play(); if (p && p.catch) p.catch(() => {});
+        }).catch(e => { const w = bg.querySelector('.ch-vwait'); if (w) w.textContent = '동영상을 열지 못했어요 (' + (e.message || e) + ')'; });
+        return { close };
+    }
+    // 파일 받기 · 열기 (아이폰: 미리 보기 → 공유로 저장)
+    function saveAs(url, name, doc) {
+        const d = doc || D, a = d.createElement('a'); a.href = url; a.download = name || 'file'; a.rel = 'noopener';
+        d.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1000);
+    }
+    const mediaLabel = r => isGrid(r) ? `사진 ${r.imgs.length}장` : r.vid ? '동영상' : r.file ? '파일' : r.img && /\.gif$/i.test(r.img) ? '움짤' : '';
+
     window.ChatCore = {
+        MEDIA_MAX, MIME, extOf, mediaExt, mediaKind, fsize, dur, vidInfo, gridRows, isGrid, gridHtml, vidHtml, vidW, fileHtml, mediaPack, player, saveAs, mediaLabel,
         inputBar, inputFit, holdSend, IN_ICON, settings, listEd, mvList, FONTS, SIZES, fsPx, at,
         esc, pad, parts, hm, day, dayKey, minKey, when,
         OOC_RE, noOoc, dateQ, find, mark,
