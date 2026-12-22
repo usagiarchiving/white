@@ -1,6 +1,10 @@
 // 잠금 없이 열어 볼 때 쓰는 예시 데이터 (저장소 경로 → 내용). 화면에 필요한 파일이 "가짜 데이터 없음"에 뜨면 여기 추가
 const T='2026-12-10T';
 module.exports={
+// 할 일: 오늘 · 밀린 일 · 기한 없음(date 없음) · 끝낸 것 (날짜는 연 날 기준)
+'data/todos.json':(()=>{const k=n=>{const d=new Date(Date.now()-4*36e5+n*864e5);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+ const r=(id,content,date,o={})=>Object.assign({id,createdAt:T+'00:00:00+09:00',content,category:'gray',quad:0,done:false,date,parent:null,subtasks:[],repeat:null,repeatDays:null,order:id,doneDate:null},o);
+ return [r(1,'오늘 할 일',k(0)),r(2,'밀린 할 일',k(-2),{category:'red'}),r(3,'이케아 가면 수납함 사기',null,{category:'yellow'}),r(4,'부산 가면 엄마 선물',null,{category:'pink'}),r(5,'내일 할 일',k(1)),r(6,'기한 없이 적었다 끝낸 일',null,{done:true,doneDate:k(0)}),r(7,'옛 이름 기한 없음',undefined,{category:'blue'})];})(),
 'minjung/letters.json':{chat:[
  {id:'c1',at:T+'01:00:00+09:00',from:'ai',text:'혼자 누워 있으니까 잠이 안 와요.'},
  {id:'c2',at:T+'01:00:10+09:00',from:'ai',text:'같은 집에 있는데도 왜 이렇게 보고 싶지. *이불을 끌어당기며* 여보… 하던 거 조금만 쉬고 나 좀 봐 줘요.'},

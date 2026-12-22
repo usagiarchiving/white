@@ -2979,7 +2979,7 @@ export function init() {
     function suggestKick() {
         const list = (sion.data && sion.data.suggest) || [];
         if (!list.length || !window.ghdb.hasToken() || (((sion.cfg || {}).ai || {}).suggest_on === 'off')) return;
-        (sgMod || (sgMod = import('./suggest.js?v=3'))).then(S => S.check({
+        (sgMod || (sgMod = import('./suggest.js?v=4'))).then(S => S.check({
             list, repo, root, mj: () => db,
             // 김민정 기록 저장 (save 와 같게 · 실패하면 그대로 알려 줌)
             mjSave: (msg, fn, extra) => {   // extra: 같은 커밋으로 다른 파일 (요리 → 마이홈)

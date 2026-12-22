@@ -38,7 +38,8 @@ const APPS = {
     done:  { title: '오늘의 영수증', icon: 'c-white', w: 400,  h: 640, x: 0.58, y: 0.05 },
     report: { title: '리포트',      icon: 'c-puppy',  w: 560,  h: 680, x: 0.30, y: 0.04 },
     tt:    { title: '타임테이블',    icon: 'cb-blue', w: 420,  h: 720, x: 0.62, y: 0.02 },
-    memo:  { title: '메모',          icon: 'c-gray',  w: 560,  h: 700, x: 0.33, y: 0.03 }
+    memo:  { title: '메모',          icon: 'c-gray',  w: 560,  h: 700, x: 0.33, y: 0.03 },
+    later: { title: '포괄실행목록',  icon: 'cb-pink', w: 380,  h: 600, x: 0.30, y: 0.06 }   // 기한 없는 할 일 (date 없음)
 };
 
 // 꾸미기 색 묶음
@@ -1099,10 +1100,34 @@ export function init() {
     function todosFor(k) {
         const t = todayKey();
         return ext.todos.filter(x => !x.parent && (k === t
-            ? (!x.done && (!x.date || x.date <= t)) || (x.done && (x.doneDate || x.date) === t)
+            ? (!x.done && x.date && x.date <= t) || (x.done && (x.doneDate || x.date) === t)   // 기한 없는 할 일(date 없음)은 포괄실행목록에만
             : x.done ? (x.doneDate || x.date) === k : x.date === k))
             .sort((a, b) => (a.done - b.done) || ((a.order || 0) - (b.order || 0)));
     }
+    // 포괄실행목록: 기한 없는 할 일 (안 끝난 것만 · 끝내면 끝낸 날의 할 일 · 영수증으로)
+    const laterList = () => ext.todos.filter(x => !x.parent && !x.done && !x.date).sort((a, b) => (a.order || 0) - (b.order || 0));
+    RENDER.later = (body, tools) => {
+        tools.innerHTML = '';
+        const list = laterList(), cat = V.lCat || 'gray';
+        body.innerHTML =
+            '<div class="dy-todo">' +
+                '<div style="font-size:12px;opacity:.7;line-height:1.5">날짜 없이 모아 두는 할 일이에요. 위클리 할 일에는 안 떠요 · 계획일을 정하면 그날로 가요</div>' +
+                '<div class="t-add"><button class="t-cat" data-a="l-pick" title="분류: ' + esc(TODO_CAT[cat] || '') + '"><svg class="hrt" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13.6S2.4 10.4 2.4 6.3A2.8 2.8 0 0 1 8 4.6a2.8 2.8 0 0 1 5.6 1.7c0 4.1-5.6 7.3-5.6 7.3z" fill="' + TODO_COLORS[cat] + '"></path></svg></button>' +
+                    '<input class="dy-in" data-enter="l-add">' +
+                    '<button class="dy-rb round" data-a="l-add" title="추가">' + ic('plus') + '</button></div>' +
+                (V.lPick ? '<div class="t-pop">' + Object.keys(TODO_COLORS).map(c => '<button data-a="l-set" data-k="' + c + '" class="' + (cat === c ? 'on' : '') + '"><i style="background:' + TODO_COLORS[c] + '"></i>' + esc(TODO_CAT[c] || '') + '</button>').join('') + '</div>' : '') +
+                Object.keys(TODO_COLORS).map(c => {
+                    const L = list.filter(t => (t.category || 'gray') === c); if (!L.length) return '';
+                    const col = TODO_COLORS[c];
+                    return '<div class="t-grp" style="--c:' + col + '"><div class="gh"><span class="pill" style="background:' + hexA(col, .28) + ';color:' + penInk(col, .38, .45) + '"><svg class="hrt" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13.6S2.4 10.4 2.4 6.3A2.8 2.8 0 0 1 8 4.6a2.8 2.8 0 0 1 5.6 1.7c0 4.1-5.6 7.3-5.6 7.3z" fill="' + col + '"></path></svg>' + esc(TODO_CAT[c] || '') + '</span></div><div class="gl">' + L.map(t => {
+                        const meta = (t.subtasks || []).length ? t.subtasks.filter(x => x.done).length + '/' + t.subtasks.length : '';
+                        return '<div class="t-row" data-id="' + esc(t.id) + '"><div class="tx" data-a="t-edit"><span class="t">' + esc(t.content) + '</span>' + (meta ? '<span class="m">' + meta + '</span>' : '') + '</div>' +
+                            '<button class="t-box" data-a="l-chk" title="했어요" style="border-color:' + col + '"></button></div>';
+                    }).join('') + '</div></div>';
+                }).join('') +
+                (list.length ? '' : '<div style="font-size:12px;opacity:.6;text-align:center;padding:14px 0">아직 없어요</div>') +
+            '</div>';
+    };
     // 할 일 창: 보기 편한 목록 (저장은 Todo 카테고리와 같은 data/todos.json)
     // Todo 카테고리와 같은 규칙: 오늘은 밀린 일도 같이, 다른 날은 그날 계획/완료한 일
     const findTodo = (list, id) => list.find(x => String(x.id) === String(id));
@@ -1166,13 +1191,15 @@ export function init() {
                     '<div class="dy-add" style="margin:0"><input class="dy-in" id="td-new-sub"><button class="dy-rb round" data-sub="add" title="하위 할 일 추가">' + ic('plus') + '</button></div></div>' +
                 '<div class="lb">영역</div>' + seg('quad', QUAD_OPT, d.q) +
                 '<div class="td-dates"><span class="lb">계획일</span><span class="lb">완료일</span>' +
-                    '<input class="dy-in" type="date" id="td-target" value="' + esc(d.target) + '"><input class="dy-in" type="date" id="td-done" value="' + esc(d.done) + '"></div>' +
+                    (d.target ? '<input class="dy-in" type="date" id="td-target" value="' + esc(d.target) + '">' : '<button class="dy-rb" data-nod="set" title="누르면 오늘로 계획일을 정해요">기한 없음</button>') +
+                    '<input class="dy-in" type="date" id="td-done" value="' + esc(d.done) + '"></div>' +
+                (d.target ? '<button class="dy-rb" data-nod="clear" style="align-self:flex-start;margin-top:6px">기한 없음 (포괄실행목록으로)</button>' : '') +
                 '<div class="lb">반복</div>' + seg('rep', REPEAT_OPT, d.repeat) +
                 '<div class="foot"><button class="dy-rb" data-c="del">' + ic('x') + '<span class="lbl">지우기</span></button><span style="flex:1"></span>' +
                     '<button class="dy-rb on" data-c="save">저장</button></div>';
             cardBox.querySelector('.td-content').oninput = e => { d.content = e.target.value; };
             cardBox.querySelectorAll('[data-subtx]').forEach(el => { el.oninput = () => { d.subtasks[+el.closest('.td-sub').dataset.i].content = el.value; }; });
-            cardBox.querySelector('#td-target').oninput = e => { d.target = e.target.value; };
+            const tg = cardBox.querySelector('#td-target'); if (tg) tg.oninput = e => { d.target = e.target.value; };
             cardBox.querySelector('#td-done').oninput = e => { d.done = e.target.value; };
             const ns = cardBox.querySelector('#td-new-sub');
             ns.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); addSub(); } };
@@ -1185,8 +1212,9 @@ export function init() {
         openCard(draw);
         cardGuard = () => JSON.stringify(d) !== first;
         cardBox.onclick = async e => {
-            const b = e.target.closest('[data-cat],[data-quad],[data-rep],[data-sub],[data-ord],[data-c]'); if (!b) return;
+            const b = e.target.closest('[data-cat],[data-quad],[data-rep],[data-sub],[data-ord],[data-nod],[data-c]'); if (!b) return;
             if (b.dataset.cat) { d.category = b.dataset.cat; return draw(); }
+            if (b.dataset.nod) { d.target = b.dataset.nod === 'set' ? todayKey() : ''; return draw(); }
             if (b.dataset.quad != null) { d.q = Number(b.dataset.quad); return draw(); }
             if (b.dataset.rep) { d.repeat = b.dataset.rep; return draw(); }
             if (b.dataset.sub) {
@@ -1196,7 +1224,7 @@ export function init() {
                 if (b.dataset.sub === 'del') { d.subtasks.splice(i, 1); return draw(); }
             }
             if (b.dataset.ord) {           // 같은 계획일 · 같은 영역 안에서 순서 바꾸기 (Todo와 같은 기준)
-                const sib = ext.todos.filter(x => !x.parent && x.date === x0.date && Number(x.quad || 0) === Number(x0.quad || 0))
+                const sib = ext.todos.filter(x => !x.parent && (x.date || '') === (x0.date || '') && Number(x.quad || 0) === Number(x0.quad || 0))
                     .sort((a, c) => (a.done - c.done) || ((a.order || 0) - (c.order || 0)));
                 const i = sib.findIndex(x => String(x.id) === String(x0.id)), j = b.dataset.ord === 'up' ? i - 1 : i + 1;
                 if (i < 0 || j < 0 || j >= sib.length) return toast(b.dataset.ord === 'up' ? '맨 위예요' : '맨 아래예요');
@@ -1234,7 +1262,7 @@ export function init() {
     // 사분면 (보기 전용): Todo 카테고리 매트릭스와 같은 기준 — 오늘까지의 못 한 일
     function openQuadCard() {
         const tk = todayKey();
-        const open = ext.todos.filter(t => !t.parent && !t.done && (!t.date || t.date <= tk))
+        const open = ext.todos.filter(t => !t.parent && !t.done && t.date && t.date <= tk)   // 기한 없는 할 일은 빼고
             .sort((a, b) => (a.order || 0) - (b.order || 0));
         const item = t => '<div class="q-i"><i style="background:' + (TODO_COLORS[t.category] || TODO_COLORS.gray) + '"></i><span>' + esc(t.content) + '</span>' +
             (t.date && t.date < tk ? '<em>' + t.date.slice(5).replace('-', '.') + '</em>' : '') + '</div>';
@@ -2329,6 +2357,31 @@ export function init() {
                 } });
             }
             case 't-edit': { const x0 = findTodo(ext.todos, rowId(t)); return x0 && openTodoCard(x0); }
+            /* 포괄실행목록 (기한 없는 할 일) */
+            case 'l-pick': V.lPick = !V.lPick; return render('later');
+            case 'l-set': { V.lCat = t.dataset.k; V.lPick = false; render('later'); const n = document.querySelector('[data-enter="l-add"]'); n && n.focus(); return; }
+            case 'l-add': {
+                const inp = document.querySelector('[data-enter="l-add"]'); const v = inp && inp.value.trim(); if (!v) { inp && inp.focus(); return; }
+                const now = Date.now();
+                const row = { id: now, createdAt: __kstAt(), content: v, category: V.lCat || 'gray', quad: 0, done: false,
+                    date: null, parent: null, subtasks: [], repeat: null, repeatDays: null, order: now, doneDate: null };
+                inp.value = '';
+                save('할 일 추가 (기한 없음)', null, null, { todos: L => { L.push(JSON.parse(JSON.stringify(row))); } });
+                tellRec('todo', '📝 할 일 추가 (기한 없음): ' + v, { date: todayKey() });
+                setTimeout(() => { const n = document.querySelector('[data-enter="l-add"]'); n && n.focus(); }, 30);
+                return;
+            }
+            case 'l-chk': {   // 끝내면 오늘 끝낸 할 일로 (위클리 · 영수증 오늘 칸)
+                const id = rowId(t), x0 = findTodo(ext.todos, id); if (!x0) return;
+                const day = todayKey(), at = stamp();
+                tellRec('todo', '☑️ 할 일 끝: ' + x0.content, { date: day });
+                toast('오늘 한 일로 옮겼어요');
+                return save('할 일 완료', null, null, { todos: L => {
+                    const x = findTodo(L, id); if (!x) return;
+                    x.done = true; x.doneDate = day; x.doneAt = at;
+                    if (Array.isArray(x.subtasks)) x.subtasks.forEach(st => { st.done = true; });
+                } });
+            }
             case 't-up': {
                 const id = rowId(t), list = todosFor(V.tDate), i = list.findIndex(x => String(x.id) === String(id));
                 if (i < 1) return;
@@ -2740,9 +2793,9 @@ export function init() {
        ========================================================================== */
     // 노란 강아지 = 리포트, 폴더 = 꾸미기 (이름·그림은 꾹 눌러 바꿀 수 있음: db.apps)
     const ICONS = [
-        ['diary', '다이어리'], ['todo', '할 일'], ['done', '영수증'], ['memo', '메모'], ['report', '리포트'], ['deco', '꾸미기'], ['tt', '타임테이블']
+        ['diary', '다이어리'], ['todo', '할 일'], ['later', '포괄실행목록'], ['done', '영수증'], ['memo', '메모'], ['report', '리포트'], ['deco', '꾸미기'], ['tt', '타임테이블']
     ];
-    const DEFAULT_ICON = { diary: 'c-blue', todo: 'c-pink', done: 'c-white', memo: 'c-gray', report: 'c-puppy', deco: 'folder', tt: 'cb-blue' };
+    const DEFAULT_ICON = { diary: 'c-blue', todo: 'c-pink', later: 'cb-pink', done: 'c-white', memo: 'c-gray', report: 'c-puppy', deco: 'folder', tt: 'cb-blue' };
     // 메뉴 순서 (꾹 눌러서 ▲▼로 바꿈): db.appOrder
     const appOrder = () => { const o = (db.appOrder || []).filter(id => ICONS.some(x => x[0] === id)); return o.concat(ICONS.map(x => x[0]).filter(id => !o.includes(id))); };
     const appDef = id => (ICONS.find(x => x[0] === id) || [])[1] || id;

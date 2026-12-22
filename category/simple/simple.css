@@ -487,3 +487,6 @@ textarea.field { resize: vertical; min-height: 44px; line-height: 1.5; }
 /* ---------------- 메시지 · 대화 (김민정 화면 그대로) ---------------- */
 .sp-embed { position: fixed; inset: 0; z-index: 9000; background: #fff; }
 .sp-embed .ld { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--ink-3); font-size: 12px; }
+
+/* 포괄실행목록 (기한 없는 할 일) */
+.td-note { font-size: var(--fs-xs); color: var(--ink-3); line-height: 1.5; }

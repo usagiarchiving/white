@@ -105,7 +105,7 @@ function draft(s, have) {
     d.date = s.type === 'cal' ? s.date : keyOf(at);
     if ((s.type === 'meal' || s.type === 'med') && !d.time) d.time = hmOf(at);
     if (s.type === 'todo') { const t = have.todos.find(x => String(x.id) === String(s.tid)); d.title = t ? t.content : s.title; d.date = s.date || keyOf(at); }
-    if (s.type === 'task') d.date = s.date || keyOf(at);
+    if (s.type === 'task') d.date = s.nodate ? '' : s.date || keyOf(at);   // nodate = 기한 없는 할 일 ('언젠가 ~ 할 때')
     if (s.type === 'plan_done') { d.date = s.date || keyOf(at); if (!d.time) d.time = hmOf(at); }
     return d;
 }
@@ -116,7 +116,7 @@ function words(d, have) {
     if (d.type === 'shop') return [d.name, '장보기 · ' + (d.tag || '장보기')];
     const dayW = k => { const t = keyOf(new Date()); return k === t ? '오늘' : k === addDays(t, -1) ? '어제' : k === addDays(t, 1) ? '내일' : (+k.slice(5, 7)) + '/' + (+k.slice(8)); };
     if (d.type === 'todo') return ['「' + d.title + '」 끝', '할 일 완료' + (d.date && d.date !== keyOf(new Date()) ? ' · ' + dayW(d.date) : '')];
-    if (d.type === 'task') return [d.content, '할 일 · ' + lab(CATS, d.cat) + (d.date && d.date !== keyOf(new Date()) ? ' · ' + dayW(d.date) : '')];
+    if (d.type === 'task') return [d.content, '할 일 · ' + lab(CATS, d.cat) + (!d.date ? ' · 기한 없음' : d.date !== keyOf(new Date()) ? ' · ' + dayW(d.date) : '')];
     if (d.type === 'did') return [d.content, '오늘 한 일 · ' + lab(CATS, d.cat)];
     if (d.type === 'plan') return [d.name + (d.memo ? ' · ' + d.memo : ''), 'Planned · ' + lab(PLAN, d.kind)];
     if (d.type === 'entr') return [d.body, '현관 메모'];
@@ -194,7 +194,15 @@ function detail(d, have, changed) {
     } else if (d.type === 'task' || d.type === 'did') {
         row('내용', input('text', () => d.content, v => { d.content = v; }, '', '할 일'));
         row('색', chips(CATS, () => d.cat || 'gray', v => { d.cat = v; }));
-        if (d.type === 'task') row('날짜', input('date', () => d.date, v => { if (v) d.date = v; }, '', '할 날'));
+        if (d.type === 'task') {   // 날짜 · 기한 없음 (누르면 오고 감)
+            const w = document.createElement('div'); w.style.cssText = 'display:flex;gap:6px;align-items:center;flex:1;min-width:0'; w.dataset.sgtFree = '1';
+            const drawD = () => {
+                w.innerHTML = ''; if (d.date) w.append(input('date', () => d.date, v => { if (v) d.date = v; }, '', '할 날'));
+                const b = document.createElement('button'); b.type = 'button'; b.className = 'sg-ch' + (d.date ? '' : ' on'); b.textContent = '기한 없음';
+                b.onclick = e => { e.stopPropagation(); d.date = d.date ? '' : keyOf(new Date()); drawD(); changed(); }; w.append(b);
+            };
+            drawD(); row('날짜', w);
+        }
     } else if (d.type === 'plan') {
         row('종류', chips(PLAN, () => d.kind, v => { d.kind = v; }));
         row('이름', input('text', () => d.name, v => { d.name = v; }, '', '이름'));
@@ -310,7 +318,7 @@ async function save(d, have, plan) {
     }
     if (d.type === 'task' || d.type === 'did') {   // 새 할 일 (did = 오늘 한 일 → 끝난 할 일로) · diary.js t-add 와 같은 모양
         const n = Date.now(), did = d.type === 'did', content = String(d.content || '').trim();
-        const row = { id: n, createdAt: stamp(), content, category: d.cat || 'gray', quad: 0, done: did, date: did ? today : (d.date || today),
+        const row = { id: n, createdAt: stamp(), content, category: d.cat || 'gray', quad: 0, done: did, date: did ? today : (d.date || null),
             parent: null, subtasks: [], repeat: null, repeatDays: null, order: n, doneDate: did ? today : null };
         if (did) row.doneAt = stamp();
         await commit((did ? '오늘 한 일 ' : '할 일 추가 ') + content + ' (대화에서)', TODOS, [], L => { todoRows(L); L.push(row); });

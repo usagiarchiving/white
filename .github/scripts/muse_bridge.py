@@ -785,10 +785,10 @@ def op_receipt_get(D, a, J):
     ql = (X.get('quest_log') or {}).get(k) or {}
     quests = [dict({'id': q.get('id'), 'title': q.get('title'), 'done': q.get('id') in ql}, **({'time': ql[q['id']]} if q.get('id') in ql else {}))
               for q in X.get('quests') or [] if isinstance(q, dict)]
-    # 남은 할 일: 다이어리 영수증 'Left' 와 같은 규칙 (오늘은 밀린 일까지, 다른 날은 그날 계획한 못 한 일)
+    # 남은 할 일: 다이어리 영수증 'Left' 와 같은 규칙 (오늘은 밀린 일까지, 다른 날은 그날 계획한 못 한 일 · 기한 없는 할 일은 안 셈)
     tk = today()
-    left = sum(1 for t in todos(D) if isinstance(t, dict) and not t.get('parent') and not t.get('done')
-               and ((not t.get('date') or t.get('date') <= tk) if k == tk else t.get('date') == k))
+    left = sum(1 for t in todos(D) if isinstance(t, dict) and not t.get('parent') and not t.get('done') and t.get('date')
+               and (t.get('date') <= tk if k == tk else t.get('date') == k))
     # 시온 한마디 (토끼가 열어 줌 · ver 8): 그날 text 만. 편지 · 메시지 · Status · 같이 하기는 계속 안 줌
     n = ((D.get(RECEIPT, {}) or {}).get('notes') or {}).get(k)
     note = str(n.get('text') or '') if isinstance(n, dict) else ''

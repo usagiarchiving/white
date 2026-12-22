@@ -5055,7 +5055,7 @@ def make_suggest(store, cfg, src, call_id=''):
               '{"items":[{"type":"meal","slot":"breakfast|lunch|dinner|snack|night","memo":"먹은 것","time":"HH:MM","cook":true|false},'
               '{"type":"chore","obj":"집안일 id","count":1},{"type":"med","name":"약 이름","time":"HH:MM"},'
               '{"type":"cal","title":"일정 이름","date":"YYYY-MM-DD","time":"HH:MM 또는 빈칸(종일)","repeat":"없으면 빈칸 · daily|weekly|monthly|yearly"},'
-              '{"type":"task","content":"할 일","cat":"gray","date":"할 날 YYYY-MM-DD (모르면 오늘)"},{"type":"did","content":"한 일","cat":"gray"},'
+              '{"type":"task","content":"할 일","cat":"gray","date":"할 날 YYYY-MM-DD (모르면 오늘 · 날짜 없이 \'언젠가 · 다음에 ~ 갈 때\' 같은 할 일이면 none)"},{"type":"did","content":"한 일","cat":"gray"},'
               '{"type":"shop","name":"살 것","tag":"태그"},{"type":"plan","kind":"cook|out|delivery|snack|med","name":"이름","memo":"덧붙일 말 (없으면 빈칸)"},'
               '{"type":"entr","body":"챙길 것"},{"type":"bucket","text":"버킷"},{"type":"goal","text":"목표"},{"type":"memo","text":"메모"},'
               '{"type":"lib","title":"작품 제목","kind":"Library 종류"},'
@@ -5118,7 +5118,10 @@ def make_suggest(store, cfg, src, call_id=''):
                 continue
             row = {'type': ty, 'content': c, 'cat': it.get('cat') if it.get('cat') in SUGGEST_CATS else 'gray'}
             if ty == 'task':
-                row['date'] = sg_day(it.get('date'), day)
+                if str(it.get('date') or '').strip().lower() == 'none':   # 기한 없는 할 일 (언젠가 · 어떤 일이 생기면)
+                    row['nodate'] = 1
+                else:
+                    row['date'] = sg_day(it.get('date'), day)
         elif ty == 'plan' and it.get('kind') in SUGGEST_PLAN and txt(it.get('name'), 40):
             name = txt(it['name'], 40)
             if any(sg_same(p.get('name'), name) for p in hv['planned']):

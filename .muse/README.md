@@ -85,8 +85,8 @@ Muse(AI 비서)가 hasion.love 기록을 읽고 고치는 통로. VAULT_KEY 는 
 | `bridge.ping` | | `at` · `today` · `ver` |
 | `bridge.clear` | `rids` [결과 rid] | 그 결과 파일 지움 |
 | `todos.list` | `all` (true 면 전부) · `since` 날짜 (기본 14일 전) · `changedSince` | `items` (안 끝난 것 전부 + since 뒤에 끝난 것) · `total` · `today` · `cursor` |
-| `todos.add` | `content` 필수 · `category` · `quad` 0~4 · `date` (기본 오늘) · `subtasks` [{content, done}] · `repeat` · `repeatDays` · `parent` | `item` (id = 숫자) |
-| `todos.edit` | `id` · `set` {content, category, quad, date, subtasks, repeat, repeatDays} | `item` |
+| `todos.add` | `content` 필수 · `category` · `quad` 0~4 · `date` (기본 오늘 · `null` = 기한 없는 할 일) · `subtasks` [{content, done}] · `repeat` · `repeatDays` · `parent` | `item` (id = 숫자) |
+| `todos.edit` | `id` · `set` {content, category, quad, date, subtasks, repeat, repeatDays} (`date: null` = 기한 없음으로) | `item` |
 | `todos.complete` | `id` · `done` (기본 true, false 면 되돌림) · `date` (완료 날짜, 기본 오늘) | `item` |
 | `todos.delete` | `id` (하위 할 일도 같이) | `deleted` · 휴지통으로 |
 | `memos.list` | `tab` · `limit` (기본 50) | `tabs` · `items` (`text` = 글자만) · `total` |

@@ -72,6 +72,7 @@ const I = {
     status: sv('<path d="M12 20s-7-4.4-7-9.6A3.9 3.9 0 0 1 12 8a3.9 3.9 0 0 1 7 2.4C19 15.6 12 20 12 20z"/>', 17),
     diary: sv('<path d="M6 4.5h10.5a1.5 1.5 0 0 1 1.5 1.5v13.5H7.5A1.5 1.5 0 0 1 6 18z"/><path d="M6 17.5a1.5 1.5 0 0 1 1.5-1.5H18M9.5 8.5h5"/>', 17),
     todo: sv('<circle cx="12" cy="12" r="8"/><path d="m8.5 12.3 2.4 2.4 4.6-5"/>', 17),
+    later: sv('<rect x="4.5" y="4.5" width="15" height="15" rx="3"/><path d="M8.5 9.5h7M8.5 12.5h7M8.5 15.5h4"/>', 17),
     home: sv('<path d="M4.5 10.5 12 4.5l7.5 6V19a1 1 0 0 1-1 1h-4v-5h-5v5h-4a1 1 0 0 1-1-1z"/>', 17),
     live: sv('<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>', 17),
     instagram: sv('<rect x="4" y="4" width="16" height="16" rx="4.5"/><circle cx="12" cy="12" r="3.6"/><circle cx="16.8" cy="7.2" r=".6" fill="currentColor"/>', 17),
@@ -88,6 +89,7 @@ const VIEWS = [
     { id: 'status', name: '상태', title: 'status.' },
     { id: 'diary', name: '다이어리', title: 'diary.' },
     { id: 'todo', name: '할 일', title: 'todo.' },
+    { id: 'later', name: '포괄실행목록', title: 'later.' },   // 기한 없는 할 일 (date 없음)
     { id: 'home', name: '마이홈', title: 'home.' },
     { id: 'live', name: '라이브', title: 'live.' },
     { id: 'instagram', name: '인스타그램', title: 'instagram.' }
@@ -335,10 +337,12 @@ function saveLocal(msg, fn) {
 function todosFor(k) {
     const t = todayKey();
     return Hub.get('todos').filter(x => !x.parent && (k === t
-        ? (!x.done && (!x.date || x.date <= t)) || (x.done && (x.doneDate || x.date) === t)
+        ? (!x.done && x.date && x.date <= t) || (x.done && (x.doneDate || x.date) === t)   // 기한 없는 할 일(date 없음)은 포괄실행목록에만
         : x.done ? (x.doneDate || x.date) === k : x.date === k))
         .sort((a, b) => (a.done - b.done) || ((a.order || 0) - (b.order || 0)));
 }
+// 포괄실행목록: 기한 없는 할 일 (안 끝난 것만 · 끝내면 그날 끝낸 할 일로)
+const laterList = () => Hub.get('todos').filter(x => !x.parent && !x.done && !x.date).sort((a, b) => (a.order || 0) - (b.order || 0));
 const findTodo = (L, id) => L.find(x => String(x.id) === String(id));
 function toggleTodo(id) {
     const x0 = findTodo(Hub.get('todos'), id); if (!x0) return;
@@ -694,8 +698,28 @@ function viewInstagram() {
     return `<div id="sp-instagram" class="slot" data-slot="instagram">${I.instagram}<span>인스타그램 자리</span></div>`;
 }
 
-const VIEW_FN = { today: viewToday, calendar: viewCalendar, status: viewStatus, diary: viewDiary, todo: viewTodo, home: viewHome, live: viewLive, instagram: viewInstagram };
-const FAB = { today: 'todo', calendar: 'ev', diary: 'diary', todo: 'todo', live: 'ev', status: 'cond' };
+function viewLater() {
+    const list = laterList(), cat = V.lCat || 'gray';
+    let h = `<div class="td">
+        <div class="td-note">날짜 없이 모아 두는 할 일이에요. 할 일(위클리)에는 안 떠요 · 날짜를 정하면 그날로 가요</div>
+        <form class="t-add" data-f="later"><button type="button" class="t-cat" data-a="l-pick" aria-label="분류: ${esc(TODO_CAT[cat] || '기본')}" aria-expanded="${!!V.lPick}">${HRT(TODO_COLORS[cat] || TODO_COLORS.gray)}</button>
+            <input name="v" data-k="lDraft" value="${esc(V.lDraft || '')}" placeholder="언젠가 할 일" autocomplete="off" enterkeyhint="done" aria-label="기한 없는 할 일">
+            <button type="submit" class="plus" aria-label="추가">${I.plus}</button></form>` +
+        (V.lPick ? '<div class="t-pop">' + Object.keys(TODO_COLORS).map(c => `<button type="button" data-a="l-set" data-v="${c}" class="${cat === c ? 'on' : ''}"><i style="background:${TODO_COLORS[c]}"></i>${esc(TODO_CAT[c] || '')}</button>`).join('') + '</div>' : '');
+    h += Object.keys(TODO_COLORS).map(c => {
+        const L = list.filter(t => (t.category || 'gray') === c); if (!L.length) return '';
+        const col = TODO_COLORS[c];
+        return `<div class="t-grp" style="--c:${col}"><span class="pill" style="background:${hexA(col, .22)};color:${inkOf(col)}">${HRT(col)}${esc(TODO_CAT[c] || '')}</span><div class="gl">` + L.map(t => {
+            const meta = (t.subtasks || []).length ? t.subtasks.filter(x => x.done).length + '/' + t.subtasks.length : '';
+            return `<div class="t-row" data-lp="todo:${esc(t.id)}"><button class="tx" data-a="todo-edit" data-v="${esc(t.id)}"><span class="t">${esc(t.content)}</span>${meta ? `<span class="mm">${meta}</span>` : ''}</button>
+                <button class="t-box" data-a="todo-chk" data-v="${esc(t.id)}" aria-pressed="false" aria-label="${esc(t.content)} 했어요"></button></div>`;
+        }).join('') + '</div></div>';
+    }).join('');
+    if (!list.length) h += '<div class="empty">아직 없어요</div>';
+    return h + '</div>';
+}
+const VIEW_FN = { today: viewToday, calendar: viewCalendar, status: viewStatus, diary: viewDiary, todo: viewTodo, later: viewLater, home: viewHome, live: viewLive, instagram: viewInstagram };
+const FAB = { today: 'todo', calendar: 'ev', diary: 'diary', todo: 'todo', later: 'todo', live: 'ev', status: 'cond' };
 
 /* ==========================================================================
    아래에서 올라오는 판
@@ -851,13 +875,13 @@ function openCals() {
 
 /* ---------------- 할 일 판 ---------------- */
 function openTodo(x0) {
-    const d = x0 ? clone(x0) : { content: '', category: V.tCat || 'gray', date: V.view === 'todo' ? (V.tdate || todayKey()) : todayKey(), subtasks: [] };
+    const d = x0 ? clone(x0) : { content: '', category: V.view === 'later' ? V.lCat || 'gray' : V.tCat || 'gray', date: V.view === 'later' ? '' : V.view === 'todo' ? (V.tdate || todayKey()) : todayKey(), subtasks: [] };
     const draw = sh => {
         sh.innerHTML = sheetTop(x0 ? '할 일' : '새 할 일') +
             `<input class="sh-title" data-k="content" placeholder="할 일" value="${esc(d.content)}" ${x0 ? '' : 'autofocus'} aria-label="할 일">
             <div class="kv"><span>분류</span><span class="muted">${esc(TODO_CAT[d.category] || '')}</span></div>
             <div class="cols" role="radiogroup" aria-label="분류">${Object.keys(TODO_COLORS).map(c => `<button type="button" role="radio" aria-checked="${d.category === c}" class="col-btn${d.category === c ? ' on' : ''}" style="--c:${TODO_COLORS[c]}" data-s="cat" data-v="${c}" title="${esc(TODO_CAT[c] || c)}" aria-label="${esc(TODO_CAT[c] || c)}"></button>`).join('')}</div>
-            <div class="kv" style="margin-top:10px"><span>날짜</span><input type="date" data-k="date" value="${esc(d.date || '')}" aria-label="날짜"></div>
+            <div class="kv" style="margin-top:10px"><span>날짜</span>${d.date ? `<span style="display:flex;gap:6px;align-items:center"><input type="date" data-k="date" value="${esc(d.date)}" aria-label="날짜"><button type="button" class="btn" data-s="nod" data-v="clear" aria-label="기한 없음으로 (포괄실행목록)">기한 없음</button></span>` : '<button type="button" class="btn" data-s="nod" data-v="set" aria-label="기한 없음 · 누르면 오늘로 날짜 정하기">기한 없음 · 날짜 정하기</button>'}</div>
             ${(d.subtasks || []).length ? `<div class="kv"><span>하위 할 일</span><span class="muted">${d.subtasks.filter(s => s.done).length}/${d.subtasks.length}</span></div>` +
                 d.subtasks.map((s, i) => `<div class="row" style="padding:6px 0"><button type="button" class="chk${s.done ? ' on' : ''}" style="--c:${TODO_COLORS[d.category] || TODO_COLORS.gray}" data-s="sub" data-v="${i}" aria-label="${esc(s.content)}">${I.check}</button><span class="m"><b class="${s.done ? 'done-t' : ''}">${esc(s.content)}</b></span></div>`).join('') : ''}
             ${x0 ? '<div class="sh-foot"><button class="btn danger" data-s="del">지우기</button></div>' : ''}`;
@@ -871,6 +895,7 @@ function openTodo(x0) {
             const s = b.dataset.s;
             if (s === 'x') return close();
             if (s === 'cat') { d.category = b.dataset.v; return draw(sh); }
+            if (s === 'nod') { d.date = b.dataset.v === 'set' ? todayKey() : ''; return draw(sh); }
             if (s === 'sub') { const st = d.subtasks[+b.dataset.v]; st.done = !st.done; return draw(sh); }
             if (s === 'del') {
                 if (!(await confirmSheet('"' + x0.content + '" 을(를) 지울까요?', '지우기', true))) return;
@@ -885,7 +910,7 @@ function openTodo(x0) {
                     const row = { id: now, createdAt: __kstAt(), content, category: d.category, quad: 0, done: false,
                         date: d.date || null, parent: null, subtasks: [], repeat: null, repeatDays: null, order: now, doneDate: null };
                     Hub.write('todos', '할 일 추가', L => { L.push(row); }).catch(() => {});
-                    tellRec('todo', '📝 할 일 추가: ' + content, { date: row.date || todayKey() });
+                    tellRec('todo', '📝 할 일 추가' + (row.date ? ': ' : ' (기한 없음): ') + content, { date: row.date || todayKey() });
                 } else {
                     const subs = d.subtasks || [], allSub = subs.length > 0 && subs.every(st => st.done);
                     Hub.write('todos', '할 일 고치기', L => {
@@ -1117,7 +1142,7 @@ function searchAll(q, layer) {
     if (want('talk')) ((Hub.get('sion').status || {}).talk || []).filter(r => has(noOoc(r.text))).slice(-30).reverse().forEach(r => out.push({ l: 'talk', k: '대화', t: noOoc(r.text), s: dayLabel((r.at || '').slice(0, 10)), run: () => openEmbed('talk') }));
     if (want('diary')) Hub.get('mj').diary.filter(x => has(x.title) || has(x.body) || (x.tags || []).some(has)).slice(-30).reverse().forEach(x => out.push({ l: 'diary', k: '일기', t: x.title || String(x.body || '').split('\n')[0], s: dayLabel(x.date) + ' · ' + String(x.body || '').slice(0, 60), run: () => openDiaryRead(x) }));
     if (want('memo')) Hub.get('memos').items.filter(x => has(stripHtml(x.html)) || has(x.title)).slice(0, 30).forEach(x => out.push({ l: 'memo', k: '메모', t: x.title || stripHtml(x.html).split('\n')[0], s: (x.date || ''), run: () => openMemo(x) }));
-    if (want('todo')) Hub.get('todos').filter(x => has(x.content)).slice(-30).reverse().forEach(x => out.push({ l: 'todo', k: '할 일', t: x.content, s: (TODO_CAT[x.category] || '') + (x.date ? ' · ' + x.date : '') + (x.done ? ' · 완료' : ''), run: () => openTodo(x) }));
+    if (want('todo')) Hub.get('todos').filter(x => has(x.content)).slice(-30).reverse().forEach(x => out.push({ l: 'todo', k: '할 일', t: x.content, s: (TODO_CAT[x.category] || '') + (x.date ? ' · ' + x.date : x.done ? '' : ' · 포괄실행목록') + (x.done ? ' · 완료' : ''), run: () => openTodo(x) }));
     return out.slice(0, 60);
 }
 function drawSearch() {
@@ -1158,6 +1183,8 @@ function lpItems(kind, id) {
         out.title = x.content;
         out.push(['고치기', () => openTodo(x)], [x.done ? '안 한 걸로' : '했어요', () => toggleTodo(id)],
             ['내일로', () => Hub.write('todos', '할 일 내일로', L => { const y = findTodo(L, id); if (y) y.date = addDays(todayKey(), 1); }).catch(() => {})],
+            x.date ? ['포괄실행목록으로', () => Hub.write('todos', '할 일 기한 없음', L => { const y = findTodo(L, id); if (y) y.date = null; }).catch(() => {})]
+                : ['오늘로', () => Hub.write('todos', '할 일 오늘로', L => { const y = findTodo(L, id); if (y) y.date = todayKey(); }).catch(() => {})],
             ['-'], ['지우기', async () => { if (await confirmSheet('"' + x.content + '" 을(를) 지울까요?', '지우기', true)) Hub.write('todos', '할 일 지우기', L => { const i = L.findIndex(y => String(y.id) === String(id)); if (i > -1) L.splice(i, 1); }).catch(() => {}); }, 'danger']);
     } else if (kind === 'diary') {
         const x = Hub.get('mj').diary.find(y => y.id === id); if (!x) return null;
@@ -1284,6 +1311,8 @@ async function onClick(e) {
         }
         case 'quest': return toggleQuest(v);
         case 'todo-chk': return toggleTodo(v);
+        case 'l-pick': { const inp = main.querySelector('[data-k=lDraft]'); if (inp) V.lDraft = inp.value; V.lPick = !V.lPick; return render(); }
+        case 'l-set': { const inp = main.querySelector('[data-k=lDraft]'); if (inp) V.lDraft = inp.value; V.lCat = v; V.lPick = false; render(); const n = main.querySelector('[data-k=lDraft]'); if (n) n.focus(); return; }
         case 'todo-edit': { const x = findTodo(Hub.get('todos'), v); return x && openTodo(x); }
         case 'tdate': V.tdate = v; V.tPick = null; return render();
         case 't-pick': { const inp = main.querySelector('[data-k=tDraft]'); if (inp) V.tDraft = inp.value; V.tPick = V.tPick === v ? null : v; return render(); }
@@ -1365,6 +1394,17 @@ function onSubmit(e) {
         setTimeout(() => { const n = main.querySelector('form[data-f=todo] input'); n && n.focus(); }, 30);
         return;
     }
+    if (kind === 'later') {   // 포괄실행목록: 기한 없는 할 일
+        const inp = f.querySelector('input'), v = inp.value.trim(); if (!v) return inp.focus();
+        const now = Date.now();
+        const row = { id: now, createdAt: __kstAt(), content: v, category: V.lCat || 'gray', quad: 0, done: false,
+            date: null, parent: null, subtasks: [], repeat: null, repeatDays: null, order: now, doneDate: null };
+        V.lDraft = ''; inp.value = '';
+        Hub.write('todos', '할 일 추가 (기한 없음)', L => { L.push(row); }).catch(() => {});
+        tellRec('todo', '📝 할 일 추가 (기한 없음): ' + v, { date: todayKey() });
+        setTimeout(() => { const n = main.querySelector('form[data-f=later] input'); n && n.focus(); }, 30);
+        return;
+    }
     if (kind === 'shop') {
         const inp = f.querySelector('input'), name = inp.value.trim(); if (!name) return;
         inp.value = '';
@@ -1411,7 +1451,7 @@ export function init() {
         if (V.view !== 'calendar' && V.view !== 'todo') go('calendar'); else render();
     });
     $('sp-q').addEventListener('input', drawSearch);
-    main.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.k === 'tDraft') V.tDraft = e.target.value; });
+    main.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.k === 'tDraft') V.tDraft = e.target.value; if (e.target.dataset && e.target.dataset.k === 'lDraft') V.lDraft = e.target.value; });
     $('sp-q').addEventListener('keydown', e => {
         if (e.key === 'Escape') toggleSearch(false);
         if (e.key === 'Enter' && V.sres && V.sres[0]) { const r = V.sres[0]; toggleSearch(false); r.run(); }
