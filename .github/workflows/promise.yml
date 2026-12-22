@@ -1,0 +1,91 @@
+# 약속한 시각에 딱 맞춰 시온 메시지 ("11시 38분에 서로 소원 보내요" · "예약메시지 ㄱㄱ")
+#   - 시온이 답장 끝에 /예약 HH:MM 무엇 → letters.json promises (letter.py take_promise)
+#   - letter.yml 30분 확인(tick)이 65분 안에 약속을 보면 이걸 깨움 → 그 시각 2분 반 전에 최신 대화를 보고 쓰고 → 딱 그 시각으로 올리고 알림
+#   - 두 번 깨워도 줄 서서 하나씩: 뒤엣것은 이미 보낸 걸 보고 그냥 끝남 · 손으로 약속 넣기 = letter.yml mode promise + id 'HH:MM 무엇'
+name: promise
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  promise:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    concurrency:
+      group: letter-promise
+      cancel-in-progress: false
+    env:
+      VAULT_KEY: ${{ secrets.VAULT_KEY }}
+      DATA_TOKEN: ${{ secrets.DATA_TOKEN }}   # 데이터 저장소 (white-hasion-1 …) 읽고 쓰기
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}   # 줄 서서 기다린 뒤 최신 기록으로 (앞 실행이 쓴 답장을 봐야 중복 안 함)
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet cryptography
+      - name: 기다렸다가 만들기
+        env:
+          VERTEX_API_KEY: ${{ secrets.VERTEX_API_KEY }}
+          VERTEX_PROJECT: ${{ secrets.VERTEX_PROJECT || 'website-998e0' }}
+          VERTEX_LOCATION: ${{ secrets.VERTEX_LOCATION }}
+          GEMINI_API_KEY_PAID: ${{ secrets.GEMINI_API_KEY_PAID }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+          GEMINI_API_KEY_4: ${{ secrets.GEMINI_API_KEY_4 }}
+          GEMINI_API_KEY_5: ${{ secrets.GEMINI_API_KEY_5 }}
+          GEMINI_API_KEY_6: ${{ secrets.GEMINI_API_KEY_6 }}
+          GEMINI_API_KEY_7: ${{ secrets.GEMINI_API_KEY_7 }}
+          GEMINI_API_KEY_8: ${{ secrets.GEMINI_API_KEY_8 }}
+          GEMINI_API_KEY_9: ${{ secrets.GEMINI_API_KEY_9 }}
+          GEMINI_API_KEY_10: ${{ secrets.GEMINI_API_KEY_10 }}
+          GEMINI_API_KEY_11: ${{ secrets.GEMINI_API_KEY_11 }}
+          GEMINI_API_KEY_12: ${{ secrets.GEMINI_API_KEY_12 }}
+          GEMINI_API_KEY_13: ${{ secrets.GEMINI_API_KEY_13 }}
+          GEMINI_API_KEY_14: ${{ secrets.GEMINI_API_KEY_14 }}
+          GEMINI_API_KEY_15: ${{ secrets.GEMINI_API_KEY_15 }}
+          GEMINI_API_KEY_16: ${{ secrets.GEMINI_API_KEY_16 }}
+          GEMINI_API_KEY_17: ${{ secrets.GEMINI_API_KEY_17 }}
+          GEMINI_API_KEY_18: ${{ secrets.GEMINI_API_KEY_18 }}
+          GEMINI_API_KEY_19: ${{ secrets.GEMINI_API_KEY_19 }}
+          GEMINI_API_KEY_20: ${{ secrets.GEMINI_API_KEY_20 }}
+        run: python .github/scripts/letter.py promise --out "$RUNNER_TEMP/patch.json"
+      - name: 저장
+        id: save
+        run: |
+          if [ ! -f "$RUNNER_TEMP/patch.json" ]; then echo '변경 없음'; exit 0; fi
+          git config user.name 'sion-bot'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          for i in 1 2 3 4 5; do
+            git fetch -q origin "${GITHUB_REF_NAME}"
+            git reset -q --hard FETCH_HEAD
+            python .github/scripts/letter.py apply "$RUNNER_TEMP/patch.json"
+            python .github/scripts/usage.py add "$RUNNER_TEMP/usage.json" >/dev/null && { python .github/scripts/vault.py assert-sealed data/ai/usage.json; git add -A data/ai; git add -u .github; }   # AI 사용량도 같은 커밋으로
+            python .github/scripts/vault.py assert-sealed minjung/letters.json
+            git add minjung/letters.json
+            [ -d minjung/archive ] && git add minjung/archive
+            dp=0; python .github/scripts/vault.py data-push '김민정: 시온 메시지' || dp=$?   # 데이터 저장소 먼저 (밀리면 다시 받아서 다시 적용)
+            [ $dp = 1 ] && { sleep $((i * 3)); continue; }
+            git diff --cached --quiet && { [ $dp = 10 ] && { rm -f "$RUNNER_TEMP/usage.json"; echo saved=1 >> "$GITHUB_OUTPUT"; }; echo '변경 없음'; exit 0; }
+            git commit -q -m '김민정: 시온 약속한 시각 메시지'
+            if git push -q origin "HEAD:${GITHUB_REF_NAME}"; then rm -f "$RUNNER_TEMP/usage.json"; echo saved=1 >> "$GITHUB_OUTPUT"; exit 0; fi
+            sleep $((i * 3))
+          done
+          exit 1
+      - name: 웹앱 알림
+        if: steps.save.outputs.saved == '1'
+        env:
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+        run: |
+          python .github/scripts/letter.py notify "$RUNNER_TEMP/patch.json"
+      - name: AI 사용량
+        if: always()
+        env:
+          VAULT_KEY: ${{ secrets.VAULT_KEY }}
+          DATA_TOKEN: ${{ secrets.DATA_TOKEN }}   # 데이터 저장소 (white-hasion-1 …) 읽고 쓰기
+        run: bash .github/scripts/usage-save.sh

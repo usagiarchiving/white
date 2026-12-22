@@ -32,7 +32,7 @@ KST = timezone(timedelta(hours=9))
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 STORE = 'minjung/letters.json'
 CONFIG = 'minjung/sion.json'
-SLOTS = {'morning': '아침', 'tripam': '아침', 'remind': '일정 전', 'aftercall': '통화 뒤', 'lunch': '점심', 'evening': '저녁', 'night': '밤', 'dawn': '새벽', 'miss': '보고 싶을 때', 'after': '일정 끝', 'midnight': '자정', 'nag': '안 받은 송금', 'rain': '비 소식', 'sleep': '자요?'}
+SLOTS = {'morning': '아침', 'tripam': '아침', 'remind': '일정 전', 'promise': '약속한 시각', 'aftercall': '통화 뒤', 'lunch': '점심', 'evening': '저녁', 'night': '밤', 'dawn': '새벽', 'miss': '보고 싶을 때', 'after': '일정 끝', 'midnight': '자정', 'nag': '안 받은 송금', 'rain': '비 소식', 'sleep': '자요?'}
 # 먼저 보내는 메시지: 시간 창 안에서 하루 한 번, 시각은 랜덤 (30분마다 확인). 새벽은 가끔만
 WINDOWS = {'lunch': (11.5, 14.0), 'evening': (17.0, 20.5), 'night': (21.0, 23.5), 'dawn': (1.0, 3.5)}
 DAWN_CHANCE = 0.25
@@ -3140,6 +3140,108 @@ def make_remind(store, cfg):
             'reminded': [k for _, k, _, _ in group]}
 
 
+# ---------------------------------------------------------------- 약속한 시각 메시지 ("11시 38분에 서로 소원 보내요")
+# 답장 끝에 /예약 HH:MM 무엇 → letters.json promises → 30분 확인(tick)이 PROMISE_AHEAD 분 안에 오면 promise 작업을 띄움
+# → 그 시각 PROMISE_LEAD 초 전에 최신 대화를 받아서 글을 쓰고 · 딱 그 시각(at)으로 찍어 올림 · 알림도 그 시각에
+PROMISE_RULE = ('- 민정과 "몇 시 몇 분에 (서로) 무엇을 보내자 · 연락하자"처럼 정해진 시각에 시온이 메시지를 보내기로 약속이 생겼을 때만, '
+                '맨 끝에 /예약 HH:MM 무엇 (오늘이 아니면 /예약 MM-DD HH:MM 무엇) 한 줄을 따로 써. 그 시각엔 시온이 알아서 딱 맞춰 보내니까 지금 미리 보내지 마. '
+                '약속이 없으면 쓰지 마. 민정이 그 약속을 취소하자고 하면 /예약 취소 한 줄.')
+PROMISE_RE = re.compile(r'^\s*[/／]\s*예약\s*[:：]?\s*(?:(\d{1,2})[-./월]\s*(\d{1,2})일?\s+)?(\d{1,2})\s*[:시]\s*(\d{1,2})\s*분?\s*(.*?)\s*$', re.M)
+PROMISE_CANCEL_RE = re.compile(r'^\s*[/／]\s*예약\s*[:：]?\s*취소\s*$', re.M)
+PROMISE_AHEAD = 65   # 분 · 30분 확인이 한 번 빠져도 그 앞 확인이 잡게
+PROMISE_LEAD = 150   # 초 · 이만큼 전에 글을 씀 (너무 미리는 아니게 · AI 가 늦어도 그 시각 안에)
+PROMISE_SAVE = 12    # 초 · 올리는 데 걸리는 만큼 먼저 올림 (말풍선 시각 · 알림은 딱 그 시각)
+PROMISE_LATE = 10    # 분 · 못 보내고 지났으면 이만큼까지는 늦게라도
+
+
+def take_promise(text, t, where='chat'):
+    """AI 답에서 /예약 줄을 빼고 → (남은 글, patch 조각). 시각이 이미 지났으면 다음 날"""
+    add, cancel = [], bool(PROMISE_CANCEL_RE.search(text or ''))
+    for m in PROMISE_RE.finditer(text or ''):
+        mo, dd, hh, mi, what = m.groups()
+        h12 = not hh.startswith('0')   # 09:00 처럼 0 을 붙였으면 24시간제 그대로
+        try:
+            hh, mi = int(hh), int(mi)
+            if hh == 24:
+                hh = 0
+            base = t.replace(month=int(mo), day=int(dd)) if mo else t
+            at = base.replace(hour=hh, minute=mi, second=0, microsecond=0)
+            if not mo and at <= t and h12 and hh < 12 and at + timedelta(hours=12) > t:   # 11:38 이라고 써도 지금이 오후면 밤 11시 38분
+                at += timedelta(hours=12)
+            elif not mo and at <= t:
+                at += timedelta(days=1)
+        except ValueError:
+            continue
+        if at <= t or at - t > timedelta(days=3):
+            continue
+        add.append({'id': new_id('p'), 'at': stamp(at), 'what': clip(what or '약속한 메시지', 120), 'made': stamp(t), 'where': where})
+    text = PROMISE_CANCEL_RE.sub('', PROMISE_RE.sub('', text or '')).strip()
+    out = {}
+    if add:
+        out['promise'] = add[-1:]
+        print(f"[약속] {add[-1]['at']} {add[-1]['what']}")
+    elif cancel:
+        out['promise_cancel'] = 1
+        print('[약속] 취소')
+    return text, out
+
+
+def due_promises(store, t, ahead=PROMISE_AHEAD):
+    done = set(store.get('reminded') or [])
+    out = []
+    for p in store.get('promises') or []:
+        try:
+            at = datetime.fromisoformat(p['at']).astimezone(KST)
+        except (KeyError, ValueError):
+            continue
+        if 'p:' + p['id'] in done or p.get('off'):
+            continue
+        if -PROMISE_LATE * 60 <= (at - t).total_seconds() <= ahead * 60:
+            out.append((at, p))
+    return sorted(out, key=lambda x: x[0])
+
+
+def make_promise(store, cfg):
+    """약속한 시각에 딱 맞춰 시온 메시지 (그 시각 2분 반쯤 전에 최신 대화를 보고 씀)"""
+    due = due_promises(store, now())
+    if not due:
+        print('약속한 시각 메시지 없음')
+        return None
+    first = due[0][0]
+    pre = (first - now()).total_seconds() - PROMISE_LEAD
+    if pre > 0:
+        print(f'{int(pre)}초 기다렸다가 글 쓰기 (약속 {first.strftime("%H:%M")})')
+        time.sleep(pre)
+        store = fresh_store(store)
+    due = [x for x in due_promises(store, now()) if (x[0] - first).total_seconds() <= 120]   # 그사이 취소 · 다른 실행이 보냈으면 빠짐
+    if not due:
+        print('그사이 취소됐거나 이미 보냄')
+        return None
+    keys = ['p:' + p['id'] for _, p in due]
+    day = first.strftime('%Y-%m-%d')
+    hm = first.strftime('%H:%M')
+    what = '\n'.join(f"- {p['what']} (약속한 때 {str(p.get('made', ''))[11:16]})" for _, p in due)
+    prompt = (f"지금은 {date_label(day)} {hm}. 아까 민정이랑 바로 이 시각({hm})에 맞춰 메시지를 보내기로 약속했어. 지금 딱 그 시각이야.\n"
+              f"# 약속\n{what}\n\n"
+              f"{trip_note(cfg, day)}"
+              f"# 기억\n{memory(store)}\n\n"
+              f"# 최근 대화 (약속할 때 한 말 · 그 뒤 흐름)\n{chat_history(store, feat='remind', cfg=cfg) or '(없음)'}\n\n"
+              f"# 쓰는 법\n- 약속한 그 메시지를 지금 보내. 소원이면 시온의 진짜 소원을, 인사면 그 인사를 직접. 시간 맞춰 보냈다고 설명하거나 알람처럼 말하지 마.\n"
+              f"- 말풍선 1~4개. 말풍선마다 줄을 바꿔. 메시지 본문만.\n"
+              f"- 대화에서 민정이 약속을 취소했거나, 시온이 이미 그 메시지를 보냈으면 본문 없이 /안보냄 한 줄만.")
+    text, model = gemini(cfg['models']['light'], system_prompt(cfg), prompt, max_tokens=4096, think=TH(cfg, 'proactive'), cat='proactive', cfg=cfg)
+    if skipped(text, '약속한 시각'):
+        return {'reminded': keys}
+    text = slash_tags(text)
+    wait = (first - now()).total_seconds() - PROMISE_SAVE
+    if wait > 0:
+        print(f'{int(wait)}초 기다렸다가 올림 (약속 {hm})')
+        time.sleep(wait)
+    at = stamp(max(first, now()))   # 말풍선 시각 = 약속한 그 분 (늦었으면 지금)
+    return {'chat': [{'id': new_id('s'), 'from': 'ai', 'text': b, 'at': at, 'slot': 'promise', 'model': model} for b in bubbles(text, 4)],
+            'reminded': keys}
+
+
 # ---------------------------------------------------------------- 상황 보고 먼저 (안 받은 송금 · 비 온대 · 자요?)
 def make_nudge(store, cfg, t, slot, focus):
     w = together()
@@ -3264,6 +3366,10 @@ def make_tick(store, cfg):
         with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
             f.write('remind=1\n')     # → 따로 기다렸다가 5분 전에 보내는 작업(remind)이 뜸
         print('곧 시작하는 일정 있음 → remind')
+    if due_promises(store, t) and os.environ.get('GITHUB_OUTPUT'):
+        with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+            f.write('promise=1\n')   # → 따로 기다렸다가 약속한 시각에 딱 보내는 작업(promise)이 뜸
+        print('곧 약속한 시각 있음 → promise')
     w = make_weather(store, cfg)
     if w:
         patch.update(w)
@@ -4093,6 +4199,7 @@ def make_chat(store, cfg):
               + f"# 대화 (마지막이 방금 온 메시지)\n{chat_history(store, feat='chat', cfg=cfg)}\n\n"
               f"# 쓰는 법\n{P(cfg, 'chat', '짧은 말풍선 1~4개.')}\n- 말풍선마다 줄을 바꿔. 메시지 본문만.\n{photo_rule(cfg)}\n{QUOTE_RULE}\n"
               + ('' if ringing else f"{P(cfg, 'callmsg', CALL_RULE)}\n")
+              + f"{PROMISE_RULE}\n"
               + (f"{react_rule(cfg)}\n- 공감을 달 때만 맨 첫 줄에 /공감 ❤️ 처럼 그 줄 하나만 따로 써 (민정의 마지막 메시지에 달림). 안 달면 쓰지 마.\n" if can_react else '')
               + reply_rule(cfg, ropts, store, 'chat', '맨 첫 줄에 /방식 talk 처럼 고른 걸 따로 한 줄 써. emo 면 그다음 줄에 /이모티콘 이름 하나만, react 면 /공감 이모티콘 한 줄만, seen · unread 면 다른 줄은 아무것도 쓰지 마.') + '\n')
     if imgs:
@@ -4122,6 +4229,7 @@ def make_chat(store, cfg):
     if mm:
         rmode = reply_mode_of(mm.group(1), ropts)
         text = (text[:mm.start()] + text[mm.end():]).strip()
+    text, pm = take_promise(text, t)   # /예약 HH:MM → 그 시각에 딱 맞춰 보냄
     text = slash_tags(text)   # / 명령 → 예전 꼴
     at = stamp(t)
     mine0 = next((r for r in reversed(chat) if r['from'] == 'me' and r.get('kind') != 'call'), None)
@@ -4130,6 +4238,7 @@ def make_chat(store, cfg):
         out = {'reply_mode': {'chat': {'m': rmode, 'at': at}}}
         if rmode == 'seen':
             out['seen'] = {'chat': at}
+        out.update(pm)
         return out
     if rmode == 'react':   # 공감만: 말풍선 없이 공감 하나
         rm0 = REACT_RE.search(text)
@@ -4137,6 +4246,7 @@ def make_chat(store, cfg):
         out = {'reply_mode': {'chat': {'m': 'react', 'at': at}}, 'seen': {'chat': at}}
         if mine0:
             out['react'] = [{'in': 'chat', 'id': mine0['id'], 'e': e0}]
+        out.update(pm)
         return out
     if rmode == 'emo':   # 이모티콘만: 이모티콘 줄 하나만 남김
         em0 = EMO.search(text)
@@ -4171,6 +4281,7 @@ def make_chat(store, cfg):
     if ring:
         patch['call_new'] = {'id': new_id('k'), 'dir': 'in', 'status': 'ringing', 'at': stamp(), 'lines': []}
     patch['reply_mode'] = {'chat': {'m': rmode, 'at': at}}
+    patch.update(pm)
     return patch
 
 
@@ -4620,6 +4731,7 @@ def make_status(store, cfg):
               + (', "reply": "' + '|'.join(ropts) + ' 중 하나"' if len(ropts) > 1 else '')
               + (', "emo": "보낼 이모티콘 이름 (안 보내면 빈 글자)"' if emo_on else '')
               + ((', "xlock": "X 비번 쪽지를 줄 때만 그 계정 @아이디 (아니면 빈 글자)"' if len(xlock_accs(store)) > 1 else ', "xlock": "X 비번 쪽지를 줄 때만 true (아니면 false)"') if xlock_on(store) else '')
+              + (', "promise": "정해진 시각에 시온이 메시지를 보내기로 약속이 생겼을 때만 HH:MM 무엇 (오늘이 아니면 MM-DD HH:MM 무엇) · 취소하자고 하면 취소 · 아니면 빈 글자"' if typed else '')
               + ', "card": "카톡 + 카드를 보내고 싶을 때만 아래 형식 하나 (안 보내면 빈 글자)"}\n' + CARD_RULE)
     # Status: 3번 키부터 (BANG → AI 의 status_key 로 바꿀 수 있음), 막히면 기다리지 않고 바로 다른 모델로
     kn = str(AI(cfg, 'status_key', '3'))
@@ -4730,6 +4842,9 @@ def make_status(store, cfg):
     if react and said and said.get('id'):   # 민정이 방금 한 말에 시온 공감
         res['react'] = [{'in': 'talk', 'id': said['id'], 'e': react}]
         print(f'[공감] {react}')
+    pv = str(j.get('promise') or '').strip() if typed else ''
+    if pv and pv.lower() not in ('none', 'false', 'null'):   # 대화에서 생긴 약속 → 메시지로 그 시각에
+        res.update(take_promise('/예약 ' + pv, t, 'talk')[1])
     if typed:
         res['reply_mode'] = {'talk': {'m': rmode, 'at': out['at']}}
         if rmode in ('seen', 'react', 'emo'):   # 말은 없어도 읽음 ('1' 사라짐)
@@ -5347,6 +5462,17 @@ def apply(store, patch):
                 log.append({k: old[k] for k in ('summary', 'upto', 'at', 'from', 'edited') if k in old})
             store['memory_log'] = log[-40:]
         store['memory'] = patch['memory']
+    if patch.get('promise') or patch.get('promise_cancel'):   # 약속한 시각 메시지 (지난 건 정리 · 같은 시각이면 새 것으로)
+        cut = stamp(now() - timedelta(days=2))
+        ps = [p for p in store.get('promises') or [] if str(p.get('at', '')) >= cut]
+        if patch.get('promise_cancel'):
+            done = set(store.get('reminded') or [])
+            for p in ps:
+                if p.get('at', '') > stamp() and 'p:' + p['id'] not in done:
+                    p['off'] = 1
+        for p in patch.get('promise') or []:
+            ps = [x for x in ps if x.get('at') != p['at']] + [p]
+        store['promises'] = ps[-20:]
     if patch.get('reminded'):
         store['reminded'] = (list(dict.fromkeys((store.get('reminded') or []) + patch['reminded'])))[-60:]
     if patch.get('brief'):
@@ -5477,6 +5603,15 @@ def notify(patch, cfg):
     if not key:
         print('VAPID_PRIVATE_KEY가 없어서 알림은 건너뜀')
         return
+    pr = [r['at'] for r in patch.get('chat') or [] if r.get('slot') == 'promise']
+    if pr:   # 약속한 시각 메시지는 그 시각에 딱 울리게 (조금 먼저 올렸으면 기다림)
+        try:
+            w = (datetime.fromisoformat(max(pr)) - now()).total_seconds()
+            if 0 < w <= 60:
+                print(f'약속한 시각까지 {int(w)}초 기다렸다가 알림')
+                time.sleep(w)
+        except ValueError:
+            pass
     # 알림 아이콘 = BANG에서 넣은 시온 프로필 사진 (사이트 주소로)
     photo = cfg.get('photo')
     if photo:
@@ -5541,7 +5676,7 @@ def vertex_check(cfg):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('mode', choices=['digest', 'letter', 'message', 'chat', 'reply', 'weather', 'tick', 'remind', 'call', 'aftercall', 'receipt', 'status', 'apply', 'notify', 'preview', 'vertexcheck', 'check', 'view', 'msgimg', 'emotag', 'caveep', 'caveclip', 'xlockdev', 'callend', 'cavemerge'])
+    ap.add_argument('mode', choices=['digest', 'letter', 'message', 'chat', 'reply', 'weather', 'tick', 'remind', 'promise', 'call', 'aftercall', 'receipt', 'status', 'apply', 'notify', 'preview', 'vertexcheck', 'check', 'view', 'msgimg', 'emotag', 'caveep', 'caveclip', 'xlockdev', 'callend', 'cavemerge'])
     ap.add_argument('patch', nargs='?')
     ap.add_argument('--date')
     ap.add_argument('--slot', choices=list(SLOTS) + [''], default='')
@@ -5659,6 +5794,11 @@ def main():
             patch['call_set'] = tidy['call_set']
     elif a.mode == 'remind':
         patch = make_remind(store, cfg)
+    elif a.mode == 'promise':   # --id 'HH:MM 무엇' (--date 날짜) = 손으로 약속 넣기 · 없으면 약속한 시각까지 기다렸다가 보냄
+        if a.id.strip():
+            patch = take_promise('/예약 ' + (a.date[5:] + ' ' if a.date else '') + a.id.strip(), now(), 'hand')[1] or None
+        else:
+            patch = make_promise(store, cfg)
     elif a.mode == 'receipt':
         patch = make_receipt(store, cfg, a.date or letter_day(), a.force)
     elif a.mode == 'msgimg':
@@ -5687,7 +5827,7 @@ def main():
             patch = {'emo_tag': list(tags.values())} if tags else None
     else:
         patch = make_reply(store, cfg, a.date or letter_day())
-    if patch and a.mode in ('chat', 'message', 'remind', 'tick', 'status', 'reply', 'letter') and call_busy(store):   # 전화 중엔 문자 안 보냄 (끝나면 tick · aftercall 이 이어서)
+    if patch and a.mode in ('chat', 'message', 'remind', 'promise', 'tick', 'status', 'reply', 'letter') and call_busy(store):   # 전화 중엔 문자 안 보냄 (끝나면 tick · aftercall 이 이어서)
         rows = patch.get('chat') or []
         keep = [r for r in rows if r.get('from') != 'ai' or r.get('kind') == 'call']
         if len(keep) != len(rows):

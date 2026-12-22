@@ -24,7 +24,7 @@ on:
         required: true
         default: chat
         type: choice
-        options: [chat, letter, reply, message, weather, tick, call, aftercall, remind, receipt, status, digest, view, vertexcheck, msgimg, emotag, caveep, caveclip, xlockdev, callend, cavemerge]
+        options: [chat, letter, reply, message, weather, tick, call, aftercall, remind, promise, receipt, status, digest, view, vertexcheck, msgimg, emotag, caveep, caveclip, xlockdev, callend, cavemerge]
       date:
         description: '날짜 (YYYY-MM-DD, 비우면 오늘)'
         required: false
@@ -34,7 +34,7 @@ on:
         required: false
         default: ''
       id:
-        description: 'call일 때: 통화 id · msgimg일 때: 메시지 id · emotag일 때: 이모티콘 그림 경로 (비우면 안 정한 것 전부) · caveep일 때: 케덕 방 UUID'
+        description: 'promise일 때: HH:MM 무엇 (손으로 약속 넣기 · date 로 날짜) · call일 때: 통화 id · msgimg일 때: 메시지 id · emotag일 때: 이모티콘 그림 경로 (비우면 안 정한 것 전부) · caveep일 때: 케덕 방 UUID'
         required: false
         default: ''
       force:
@@ -162,6 +162,13 @@ jobs:
         run: |
           git fetch -q origin "${GITHUB_REF_NAME}" && git reset -q --hard FETCH_HEAD
           if python .github/scripts/insta.py due; then gh workflow run insta.yml --ref "${GITHUB_REF_NAME}" -f task=tick; fi
+
+      # 약속한 시각 메시지: 따로 도는 promise.yml 을 깨움 (기다리는 동안 letter 실행이 '답장 중'으로 안 보이게 · reply.yml 이 막히지 않게)
+      - name: 약속한 시각 확인
+        if: always() && steps.make.outputs.promise == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run promise.yml --ref "${GITHUB_REF_NAME}"
 
   remind:
     needs: write
