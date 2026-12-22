@@ -6640,7 +6640,7 @@ export function init() {
        다시 받아 보니 이미 들어가 있던 건 줄에서 뺌 (두 번 안 들어감) · 답장 기다리기는 다 들어간 뒤부터 */
     const OUTBOX = 'sion_outbox';
     function outQ() {
-        if (!sion.outQ) { try { sion.outQ = JSON.parse(localStorage.getItem(OUTBOX) || '[]') || []; } catch (e) { sion.outQ = []; } sion.outFail = sion.outQ.length > 0; }
+        if (!sion.outQ) { try { sion.outQ = JSON.parse(localStorage.getItem(OUTBOX) || '[]') || []; } catch (e) { sion.outQ = []; } sion.outFail = false; }   // 남은 말은 실패로 묶어 두지 않고 다시 보냄 (이미 들어간 건 outMerge 가 뺌)
         return sion.outQ;
     }
     const outSave = () => { try { localStorage.setItem(OUTBOX, JSON.stringify(outQ())); } catch (e) {} };
@@ -6656,7 +6656,20 @@ export function init() {
         const t = row.querySelector('.sn-t'); if (t) t.remove();
         row.insertAdjacentHTML('beforeend', SENDING_HTML);
     }
-    function sionOut(m, label) { outQ().push(Object.assign({}, m, { _l: label })); outSave(); setTimeout(() => sionSlowMark(m.id), Math.max(0, SENDING_AFTER - (Date.now() - Date.parse(m.at))) + 300); sionFlush(); }
+    // 새 말을 보내면 앞에서 못 간 말도 같이 다시 (예전엔 한 번 실패하면 그 뒤 말이 전부 시도도 안 하고 ↻ × 로 남았음)
+    function sionOut(m, label) { outQ().push(Object.assign({}, m, { _l: label })); outSave(); setTimeout(() => sionSlowMark(m.id), Math.max(0, SENDING_AFTER - (Date.now() - Date.parse(m.at))) + 300); if (sion.outFail) { sion.outFail = false; sion.outTry = 0; } sionFlush(); }
+    // 못 간 말: 저절로 몇 번 더 (3초 · 10초 · 30초) → 그래도 안 되면 ↻ × · 앱으로 돌아오거나 인터넷이 다시 되면 또 저절로
+    const OUT_RETRY = [3000, 10000, 30000];
+    function outRetryLater() {
+        clearTimeout(sion.outT);
+        const n = sion.outTry || 0;
+        if (n >= OUT_RETRY.length) return false;
+        sion.outTry = n + 1;
+        sion.outT = setTimeout(() => { if (root.isConnected || sion.away) sionFlush(); }, OUT_RETRY[n]);
+        return true;
+    }
+    const outWake = () => { if (!root.isConnected) { document.removeEventListener('visibilitychange', outWake); window.removeEventListener('online', outWake); return; } if (document.visibilityState === 'visible' && sion.outFail && outQ().length) { sion.outTry = 0; sionRetry(); } };
+    document.addEventListener('visibilitychange', outWake); window.addEventListener('online', outWake);
     async function sionFlush() {
         if (sion.flushing || sion.outFail || !outQ().length) return;
         sion.flushing = true;
@@ -6665,14 +6678,25 @@ export function init() {
                 const m = outQ()[0], row = Object.assign({}, m); delete row._l;
                 const send = n => sionCommit(m._l || '시온에게 메시지', cur => { if (!cur.chat.some(x => x.id === m.id)) cur.chat.push(row); })
                     .catch(e => n > 0 ? new Promise(r => setTimeout(r, 2500)).then(() => send(n - 1)) : Promise.reject(e));
-                try { await send(2); } catch (e) { console.warn('send', e); sion.outFail = true; if (wins.sion) renderWin('sion'); toast('전송 실패 · ↻ 눌러 다시 보내기'); return; }
+                try { await send(2); } catch (e) {
+                    console.warn('send', e);
+                    if (await outLanded(m.id)) { if (outQ()[0] === m) outQ().shift(); outSave(); continue; }   // 답만 못 받았고 실제로는 들어가 있으면 성공
+                    if (outRetryLater()) return;   // 저절로 다시 (말풍선은 그대로 · 1분 넘으면 보내는 중 표시)
+                    sion.outFail = true; if (wins.sion) renderWin('sion');
+                    toast('전송 실패 · ↻ 눌러 다시 보내기' + (e && e.message ? '\n' + String(e.message).slice(0, 80) : ''));
+                    return;
+                }
+                sion.outTry = 0;
                 if (outQ()[0] === m) outQ().shift(); outSave();
                 const sp = wins.sion && wins.sion.el.querySelector(`[data-mid="${CSS.escape(m.id)}"] .ch-sending`); if (sp) sp.remove();   // 들어갔으면 보내는 중 표시 빼기 (다시 그리지 않고)
             }
             sionReplyLater();   // 다 들어간 뒤부터 1분 기다렸다 답장
         } finally { sion.flushing = false; }
     }
-    function sionRetry() { sion.outFail = false; if (wins.sion) renderWin('sion'); sionFlush(); }
+    function sionRetry() { sion.outFail = false; sion.outTry = 0; clearTimeout(sion.outT); if (wins.sion) renderWin('sion'); sionFlush(); }
+    async function outLanded(id) {   // 저장소에 이미 들어가 있는지 (요청이 끊겼어도 저장은 됐을 수 있음)
+        try { const d = await repo.readJSON(SION_DATA, {}); return !!(d && (d.chat || []).some(x => x.id === id)); } catch (e) { return false; }
+    }
     function sionDrop(id) {
         sion.outQ = outQ().filter(x => x.id !== id); outSave();
         if (sion.data) sion.data.chat = sion.data.chat.filter(x => x.id !== id);

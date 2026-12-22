@@ -598,6 +598,13 @@
         })();
     };
     // 커밋 하나로 여러 파일 (build(head) → { 경로: 글자 } · 데이터 저장소는 늘 잠금) · 그 사이 다른 커밋이 생기면 build 부터 다시
+    // 커밋이 겹치면 잠깐 쉼 (GitHub 이 방금 바뀐 브랜치를 옛것으로 줄 때가 있어서 바로 다시 하면 또 겹침)
+    function nap(attempt) { return new Promise(function (r) { setTimeout(r, 600 * (attempt + 1) + Math.random() * 400); }); }
+    // 브랜치 옮기기 요청이 끊겨도(답만 못 받음) 실제로는 옮겨졌을 수 있음 → 확인
+    async function landed(repo, commit) {
+        if (!commit || !commit.sha) return false;
+        try { var ref = await repo.api('/git/ref/heads/' + BRANCH); return !!(ref && ref.object && ref.object.sha === commit.sha); } catch (e) { return false; }
+    }
     Repo.prototype.commitFiles = function (message, build, onWait) {
         var self = this;
         var job = (this.queue || Promise.resolve()).then(async function () {
@@ -614,14 +621,16 @@
                     else if (typeof fv === 'object') tree.push({ path: paths[i], mode: '100644', type: 'blob', sha: fv.sha });   // 이미 올린 blob (사진 · 잠긴 채)
                     else tree.push({ path: paths[i], mode: '100644', type: 'blob', content: await self.sealFor(paths[i], fv) });
                 }
+                var newCommit = null;
                 try {
                     var newTree = await self.api('/git/trees', { method: 'POST', body: { base_tree: baseTree, tree: tree }, onWait: onWait });
-                    var newCommit = await self.api('/git/commits', { method: 'POST', body: { message: safeMsg(message), tree: newTree.sha, parents: [head] }, onWait: onWait });
+                    newCommit = await self.api('/git/commits', { method: 'POST', body: { message: safeMsg(message), tree: newTree.sha, parents: [head] }, onWait: onWait });
                     await self.api('/git/refs/heads/' + BRANCH, { method: 'PATCH', body: { sha: newCommit.sha, force: false }, onWait: onWait });
                     self.last = null;
                     return files;
                 } catch (e) {
-                    if ((e.status === 422 || e.status === 409) && attempt < 4) continue;
+                    if (await landed(self, newCommit)) { self.last = null; return files; }   // 답만 못 받았고 저장은 됐으면 성공
+                    if ((e.status === 422 || e.status === 409 || !e.status || e.status >= 500) && attempt < 4) { await nap(attempt); continue; }   // 다른 커밋과 겹침 · 잠깐 끊김 → 조금 쉬고 최신 기준으로 다시
                     throw e;
                 }
             }
@@ -659,10 +668,12 @@
                 results[jp] = next;
                 tree.push({ path: jp, mode: '100644', type: 'blob', content: await this.sealFor(jp, json[jp].text ? json[jp].text(next) : this.isData && fmt ? fmt(next) : JSON.stringify(next, null, 1) + '\n') });
             }
+            var newCommit = null;
             try {
                 var newTree = await this.api('/git/trees', { method: 'POST', body: { base_tree: baseTree, tree: tree }, onWait: onWait });
-                var newCommit = await this.api('/git/commits', { method: 'POST', body: { message: safeMsg(message), tree: newTree.sha, parents: [head] }, onWait: onWait });
-                await this.api('/git/refs/heads/' + BRANCH, { method: 'PATCH', body: { sha: newCommit.sha, force: false }, onWait: onWait });
+                newCommit = await this.api('/git/commits', { method: 'POST', body: { message: safeMsg(message), tree: newTree.sha, parents: [head] }, onWait: onWait });
+                try { await this.api('/git/refs/heads/' + BRANCH, { method: 'PATCH', body: { sha: newCommit.sha, force: false }, onWait: onWait }); }
+                catch (e2) { if (!(await landed(this, newCommit))) throw e2; }   // 답만 못 받았고 저장은 됐으면 그대로 성공
                 if (this.name === REPO) liveOwn({ sha: newCommit.sha, parents: [{ sha: head }] }, Object.keys(files).concat(Object.keys(json)));
                 var keep = last ? Object.assign({}, last.json) : {};
                 for (var k in results) keep[k] = results[k];
@@ -672,8 +683,8 @@
                 return results;
             } catch (e) {
                 this.last = null;
-                // 그 사이 다른 곳(다른 기기/다른 메뉴)에서 커밋이 생겼으면 최신 상태 기준으로 다시
-                if ((e.status === 422 || e.status === 409 || last) && attempt < 3) continue;
+                // 그 사이 다른 곳(다른 기기/다른 메뉴/봇)에서 커밋이 생겼거나 잠깐 끊겼으면 조금 쉬고 최신 상태 기준으로 다시
+                if ((e.status === 422 || e.status === 409 || !e.status || e.status >= 500 || last) && attempt < 3) { if (!last) await nap(attempt); continue; }
                 throw e;
             }
         }
