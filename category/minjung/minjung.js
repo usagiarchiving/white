@@ -691,8 +691,10 @@ export function init() {
     }
     const stLocal = fn => { if (!sion.data) sion.data = { letters: {}, chat: [] }; sion.data.status = sion.data.status || {}; fn(sion.data.status); };
     let statusOnData = null;   // Status 화면이 열려 있으면: 시온 데이터(letters.json)가 새로 오면 바로 다시 그리게
+    let statusOnShow = null;   // 대화 화면: 알림에 실려 온 시온 말 하나를 바로 (status.js talkShow)
     window.__mjStatus = {
         onData: fn => { statusOnData = fn; },
+        onShow: fn => { statusOnShow = fn; },
         goTalk: () => goTalk(),         // Status 메뉴 '대화' → 대화 화면
         goMessage: () => goMessage(),   // 대화 메뉴 '메시지로 가기' → 메시지 화면
         cfg: () => clone(S().status || {}),
@@ -2814,7 +2816,7 @@ export function init() {
             sion.lastServer = d;   // 보내기 줄: 이미 들어간 말 확인용
             // 방금 저장한 직후엔 GitHub가 잠깐 옛 내용을 줄 때가 있음 → 30초 동안은 화면을 되돌리지 않음 (시온 새 글은 force 로 바로)
             oldIds = sion.data ? new Set((sion.data.chat || []).map(r => r.id)) : null;
-            if (force || !(sion.writeAt && Date.now() - sion.writeAt < 30000)) { const oldSt = sion.data && sion.data.status; sion.data = Object.assign({ letters: {}, chat: [] }, d || {}); sionFixAt(sion.data); keepPending(oldSt); }
+            if (force || !(sion.writeAt && Date.now() - sion.writeAt < 30000)) { const oldSt = sion.data && sion.data.status; sion.data = Object.assign({ letters: {}, chat: [] }, d || {}); sionFixAt(sion.data); keepPending(oldSt); pushMerge(d); }
             if (c) { if (emoQ.length) emoQ.forEach(f => f(c)); sion.cfg = c; WIN.sion.title = contact(); stkApply(); }   // 아직 저장 줄에 있는 이모티콘 고친 것은 새로 받은 설정에도
             try { localStorage.setItem(SION_CACHE, JSON.stringify({ data: sion.data, cfg: sion.cfg })); } catch (e) {}
         } catch (e) { console.error(e); if (!sion.data) sion.data = { letters: {}, chat: [] }; }
@@ -2999,7 +3001,57 @@ export function init() {
         }
         return false;
     }
-    window.__sionPush = () => { if (root.isConnected) sionFresh(8); };
+    /* 알림이 왔을 때 (sw.js → script.js): 알림에 말풍선(row)이 실려 왔으면 저장소를 다시 받기 전에 바로 그림 → 알림과 화면이 거의 같이
+       (letter.py push_row · 메시지 = chat, 대화 = status.talk) · 받아 온 기록에 아직 없으면(GitHub가 잠깐 옛 파일을 줄 때) 지켜 둠 (pushMerge)
+       연달아 온 알림은 한 번만 받음 · 이미 받은 말이면 다시 안 받음 · 말풍선이 안 실려 오면 예전처럼 새로 받기만 */
+    sion.pushKeep = []; sion.pushWant = new Set();
+    let pushFetch = null;
+    window.__sionPush = d => {
+        if (!root.isConnected) return;
+        const r = d && d.row, talk = d && d.to === 'talk';
+        if (!r || !r.id || r.from !== 'ai' || !sion.data) { sionFresh(8); return; }
+        sionPushRow(r, talk);
+        if (pushHas(sion.lastServer, r.id, talk)) return;
+        sion.pushWant.add((talk ? 't|' : 'c|') + r.id);
+        if (!pushFetch) pushFetch = (async () => {
+            for (let i = 0; i < 6 && sion.pushWant.size; i++) {
+                if (i) await new Promise(res => setTimeout(res, 2500));
+                if (!root.isConnected) break;
+                await loadSion(false, true).catch(() => {});
+                sion.pushWant.forEach(k => { if (pushHas(sion.lastServer, k.slice(2), k[0] === 't')) sion.pushWant.delete(k); });
+            }
+        })().finally(() => { pushFetch = null; sion.pushWant.clear(); });
+    };
+    const pushHas = (srv, id, talk) => (((talk ? ((srv || {}).status || {}).talk : (srv || {}).chat) || []).some(x => x.id === id));
+    function sionPushRow(r, talk) {
+        r = clone(r);
+        if (talk) {   // 대화: 옛 파일이 와도 keepPending 이 15분 지켜 줌
+            const st = sion.data.status = sion.data.status || {}, list = st.talk = st.talk || [];
+            if (!list.some(x => x.id === r.id)) list.push(r);
+            if (statusOnShow) { try { statusOnShow(r.id); } catch (e) { statusOnShow = null; } }
+            return;
+        }
+        const chat = sion.data.chat = sion.data.chat || [];
+        let fresh = sion.rqHide.delete(r.id);   // 먼저 받아서 시간차로 숨겨 둔 말이면 알림에 맞춰 바로
+        if (!chat.some(x => x.id === r.id)) {
+            fresh = true; chat.push(r);
+            if (chat.length > 1 && chat[chat.length - 2].at > r.at) chat.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+            sion.pushKeep.push(Object.assign({}, r, { _t: Date.now() }));
+        }
+        if (!fresh) return;
+        const w = wins.sion;
+        if (w) { w.st.stick = true; renderWin('sion'); requestAnimationFrame(() => CC.pop(w.el, `[data-mid="${CSS.escape(r.id)}"]`)); }
+        else sionCheckNew();
+    }
+    function pushMerge(server) {   // 알림으로 먼저 그린 말: 받아 온 기록에 들어갔으면 놓고, 아직이면 화면에 다시 (5분까지)
+        if (!sion.pushKeep.length || !sion.data) return;
+        const got = new Set(((server || {}).chat || []).map(x => x.id)), now = Date.now();
+        sion.pushKeep = sion.pushKeep.filter(x => !got.has(x.id) && now - x._t < 5 * 60000);
+        const chat = sion.data.chat = sion.data.chat || [], here = new Set(chat.map(x => x.id));
+        let add = 0;
+        sion.pushKeep.forEach(x => { if (here.has(x.id)) return; const r = Object.assign({}, x); delete r._t; chat.push(r); add++; });
+        if (add) chat.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+    }
     // 알림 · 띠 · 버튼에서 여는 곳: 메시지 · 전화 → #message, 대화 → #talk, 편지 · 오늘 알림 → 이 방 (Diary · 알림판)
     window.__sionResumeHere = () => { if (!root.isConnected || EMBED !== 'sion' || !sion.data) return false; callResume(); return true; };
     window.__openSion = tab => {

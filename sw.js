@@ -69,8 +69,8 @@ self.addEventListener('push', e => {
         self.registration.showNotification(d.title || '내 여보♡', {
             body: d.body || '', tag: d.tag || 'sion', renotify: true, icon: d.icon || ICON, badge: ICON, data: { tab: d.tab || 'Message' }
         }),
-        // 열려 있는 화면에도 알려서 대화창을 바로 새로 불러오게
-        self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => list.forEach(c => c.postMessage({ sionPush: d.tab || 'Message' })))
+        // 열려 있는 화면에도 알려서 대화창을 바로 새로 불러오게 · 말풍선(row)이 실려 오면 받기 전에 바로 그림
+        self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => list.forEach(c => c.postMessage({ sionPush: d.tab || 'Message', row: d.row || null, to: d.to || '' })))
     ]));
 });
 

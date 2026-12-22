@@ -1927,6 +1927,13 @@
   const talkMorph = (el, html) => CC.morph(el, html), kbHold = s => CC.kbHold(s), kbBack = t => CC.kbBack(t);   // 공통 (chat-core.js)
   /* 시온 말풍선 시간차 도착 (메시지와 같게): 새로 온 말 → 첫 말 바로, 나머지는 ••• 뒤 하나씩 · 오타 고침 · 지운 말은 잠깐 원래 글 */
   const talkHide = new Set(), talkFlash = new Set(), talkSeenS = { seen: null, hide: talkHide, flash: talkFlash };
+  // 알림에 실려 온 시온 말 (부모 김민정이 letters.json 받기 전에 status.talk 에 넣어 줌) → 생각 중이어도 바로 그림 · 시간차로 숨겨 둔 말이면 알림에 맞춰
+  if (P && P.onShow) P.onShow(id => {
+    const was = talkHide.delete(id);   // 처음 보는 말은 talkStagger 가 바로 톡 · 숨겨 뒀던 말은 여기서
+    if (openSheet !== 'talk') return;
+    talkRedraw();
+    if (was) requestAnimationFrame(() => CC.pop(SHEETS.talk, `[data-tid="${CSS.escape(id)}"]`));
+  });
   function talkStagger(list) {   // 메시지와 같은 함수 (chat-core.js stagger)
     CC.stagger(talkSeenS, list, { redraw: () => talkRedraw(), pop: id => CC.pop(SHEETS.talk, `[data-tid="${CSS.escape(id)}"]`) });
   }

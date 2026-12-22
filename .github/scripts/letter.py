@@ -5568,6 +5568,17 @@ def notice_body(t, title, r=None, who='하시온'):
     return clip(t, 180)
 
 
+def push_row(note, r, where):
+    """알림에 말풍선 자체도 실어 보냄 → 열려 있는 화면이 저장소를 다시 받기 전에 바로 그림 (minjung.js sionPushRow)
+       알림 하나는 4KB까지라 긴 말(사진 여러 장 등)은 빼고 보냄 → 화면은 예전처럼 새로 받아서"""
+    row = dict(r)
+    if str(row.get('at') or '').endswith('Z'):
+        row['at'] = kst_at(row['at'])   # apply 와 같게 (한국 시간)
+    if len(json.dumps(dict(note, row=row, to=where), ensure_ascii=False).encode()) <= 3000:
+        note.update(row=row, to=where)
+    return note
+
+
 def notices_of(patch, cfg):
     """결과에서 알림 글 만들기 — 말풍선 하나에 알림 하나"""
     title = cfg.get('contact') or cfg.get('name') or '시온'
@@ -5581,10 +5592,10 @@ def notices_of(patch, cfg):
     if patch.get('brief_new'):
         b = patch['brief']
         out += [{'title': title, 'body': notice_body(t, title, None, who), 'tab': 'Notice', 'tag': f"sion-am-{b['date']}-{i}"} for i, t in enumerate(sion_lines(b))]
-    out += [{'title': title, 'body': notice_body(r['text'], title, r, who), 'tab': 'Message', 'tag': 'sion-' + r['id']}
+    out += [push_row({'title': title, 'body': notice_body(r['text'], title, r, who), 'tab': 'Message', 'tag': 'sion-' + r['id']}, r, 'chat')
             for r in patch.get('chat') or [] if r['from'] == 'ai' and not r.get('del') and r.get('kind') != 'call']
     out += [{'title': title, 'body': '📞 부재중 전화', 'tab': 'Message', 'tag': 'sion-' + r['id']} for r in patch.get('chat') or [] if r.get('kind') == 'call' and r.get('status') == 'missed' and r['from'] == 'ai']
-    out += [{'title': title, 'body': notice_body(r['text'], title, r, who), 'tab': 'Status', 'tag': 'sion-' + r['id']}
+    out += [push_row({'title': title, 'body': notice_body(r['text'], title, r, who), 'tab': 'Status', 'tag': 'sion-' + r['id']}, r, 'talk')
             for r in patch.get('status_talk') or [] if r['from'] == 'ai' and r.get('kind') != 'act' and not r.get('del')]   # Status 대사는 늘 알림 (메시지처럼)
     if patch.get('letter'):
         out.append({'title': title, 'body': '편지가 도착했어요 ♡', 'tab': 'Letter', 'tag': 'sion-letter'})

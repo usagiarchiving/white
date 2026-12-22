@@ -792,10 +792,16 @@
             }
         }
         function allPaths() { var a = []; subs.forEach(function (s) { s.paths.forEach(function (p) { if (a.indexOf(p) < 0) a.push(p); }); }); return a; }
+        // 한 번 확인 (코드 저장소 → 데이터 저장소) · 겹쳐 돌지 않게
+        var ticking = null;
+        function tick() {
+            if (!ticking) ticking = check().then(checkData).finally(function () { ticking = null; });
+            return ticking;
+        }
         function loop() {
             clearTimeout(timer);
             if (!subs.length) return;
-            timer = setTimeout(function () { check().then(checkData).then(loop, loop); }, getToken() ? FAST : SLOW);
+            timer = setTimeout(function () { tick().then(loop, loop); }, getToken() ? FAST : SLOW);
         }
         function start() {
             if (started) return;
@@ -808,7 +814,8 @@
                     if (m.files && m.files.length) emit(m.files, 'tab');
                 };
             } catch (e) { bc = null; }
-            var wake = function () { if (!document.hidden) { check(); loop(); } };
+            // 돌아오면 바로 확인: 데이터 저장소(시온 메시지 letters.json 등)도 4초 기다리지 않고 같이
+            var wake = function () { if (!document.hidden) { clearTimeout(timer); tick().then(loop, loop); } };
             document.addEventListener('visibilitychange', wake);
             window.addEventListener('focus', wake);
             window.addEventListener('online', wake);

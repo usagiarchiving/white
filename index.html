@@ -34,7 +34,7 @@
     <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
     <!-- '빛이 꺾이는 각도'(archive)만 아직 Supabase를 씁니다 -->
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
-    <script src="ghdb.js?v=32"></script>
+    <script src="ghdb.js?v=33"></script>
 </head>
 
 <body>
@@ -136,7 +136,7 @@
     <script src="lightbox.js?v=5"></script>
     <script src="site-noti.js?v=2"></script>
     <script src="site-bgm.js?v=16"></script>
-    <script src="script.js?v=41"></script>
+    <script src="script.js?v=42"></script>
     <!-- 되돌리기 · 다시 (bang 공통 엔진 undo.js): 이 사이트에서 한 저장만 · 사이드바 꾸미기 도구 ↔ CATEGORY 사이 작은 버튼 · 위 유리 알림 -->
     <script>setTimeout(function () { if (window.ghdb && ghdb.storeNotice) ghdb.storeNotice(); }, 3000);   // 데이터 저장소 새 번호 공지 (있을 때만)</script>
     <script type="module">import('https://xn--oi3b.love/undo.js?v=2').then(U => U.mount({ after: '#side .sb-tools', cls: 'sb-el', refresh: () => { const c = window.catOf && catOf(decodeURIComponent(location.hash.slice(1)) || 'home'); if (c && window.loadPage) loadPage(c.path); else location.reload(); } })).catch(e => console.warn('[undo]', e));</script>

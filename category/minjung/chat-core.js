@@ -145,7 +145,7 @@
             const prev = i ? q[i - 1] : fresh[0];
             S.hide.add(r.id);
             wait += Math.min(3200, 700 + String(r.text || '').length * 55) + ((prev.typo || prev.was) ? 1900 : 0);
-            setTimeout(() => { S.hide.delete(r.id); fl(r); o.redraw(r.id); pop(r); }, wait);
+            setTimeout(() => { if (!S.hide.delete(r.id)) return; fl(r); o.redraw(r.id); pop(r); }, wait);   // 알림이 먼저 와서 이미 보였으면 그대로
         });
     }
     // 톡 튀어오르기 (새로 온 말)
