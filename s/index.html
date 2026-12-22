@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+    <meta name="referrer" content="no-referrer" />
+    <title>white</title>
+    <!-- hasion.love/s/#카테고리/고유번호 = 공유한 공개글 한 장 (잠금 없이 누구나 · bang 공통 엔진 share-view.js)
+         읽는 것: 이 저장소 pub/<번호>.json 평문 사본만 (글 화면 공유 버튼 = bang 공통 엔진 share.js 가 올림) · 잠긴 data/ · minjung/ … 는 안 읽음
+         번호 주소가 아니면 갠홈 첫 화면으로 -->
+    <script>
+        (function () {
+            var h = location.hash, r = '';
+            try { r = decodeURIComponent(h.slice(1)); } catch (e) { r = h.slice(1); }
+            var m = /^[^\/=&]+\/(\d+)$/.exec(r);
+            if (!m) { location.replace('../' + h); return; }
+            window.__pubN = m[1];
+            document.documentElement.classList.add('pub');
+        })();
+    </script>
+    <style>html, body { margin: 0; background: #fff; }</style>
+</head>
+<body>
+    <main id="home"></main>
+    <script type="module">
+        if (window.__pubN) import('https://xn--oi3b.love/share-view.js?v=1').then(m => m.show({ n: window.__pubN, base: '../', raw: 'https://raw.githubusercontent.com/usagiarchiving/white/main/' }));
+    </script>
+</body>
+</html>
