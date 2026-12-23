@@ -3,6 +3,7 @@
 - 키: GitHub Secret VAULT_KEY (= 사이트에서 잠금 설정할 때 보여 준 복구 키)
 - 잠긴 파일 모양
     글(JSON): "WENC1." + base64(iv 12바이트 + AES-256-GCM 암호문)
+         "WENC2." + base64(iv + 암호문(zlib 압축한 글))   ← 압축판 · 읽기는 늘 둘 다 · 쓰기는 WRITE_V
     그 밖(사진): b"WENC\\x01" + iv 12바이트 + 암호문
 - vault.json 이 있으면(잠금 켜짐) 키 없이는 읽지도 쓰지도 않음 → 실수로 평문을 덮어쓰는 일 없음
 
@@ -16,9 +17,12 @@ import json
 import os
 import subprocess
 import sys
+import zlib
 
 MAGIC = b'WENC\x01'
 TXT = b'WENC1.'
+TXT2 = b'WENC2.'   # 압축(zlib) 후 잠금 · vault-core.js 와 같음
+WRITE_V = 1   # 글을 잠글 때 모양: 1 = WENC1 · 2 = WENC2 (모든 화면 · 봇이 WENC2 를 읽게 된 뒤에 2 로)
 CHECK = 'white-vault-ok'
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 PRIVATE = ('data/', 'minjung/', 'diary/', 'myhome/', 'capture/')
@@ -77,7 +81,7 @@ def need_key():
 
 
 def is_sealed(b):
-    return b.startswith(MAGIC) or b.startswith(TXT)
+    return b.startswith(MAGIC) or b.startswith(TXT) or b.startswith(TXT2)
 
 
 def open_bytes(b):
@@ -86,6 +90,11 @@ def open_bytes(b):
         d = b[len(MAGIC):]
     elif b.startswith(TXT):
         d = base64.b64decode(b[len(TXT):].strip())
+    elif b.startswith(TXT2):
+        try:
+            return zlib.decompress(open_bytes(TXT + b[len(TXT2):]))
+        except zlib.error:
+            raise VaultError('풀었는데 압축이 깨져 있어요')
     else:
         return b
     try:
@@ -102,6 +111,8 @@ def _seal(plain):
 
 
 def seal_text(plain_bytes):
+    if WRITE_V == 2:
+        return TXT2 + base64.b64encode(_seal(zlib.compress(plain_bytes, 9))) + b'\n'
     return TXT + base64.b64encode(_seal(plain_bytes)) + b'\n'
 
 

@@ -4,6 +4,7 @@
    - 비밀번호 → PBKDF2-SHA256(100만 번) → 데이터 키를 감싸서 vault.json 에 (공개돼도 비밀번호 없이는 못 품)
    - 잠긴 파일 모양
        글(JSON): "WENC1." + base64(iv 12바이트 + 암호문)       ← 한 줄 글자
+                 "WENC2." + base64(iv 12바이트 + 암호문(zlib 압축한 글)) ← 압축판 (읽기는 늘 둘 다 · 쓰기는 WRITE_V)
        그 밖(사진): "WENC" 0x01 + iv 12바이트 + 암호문            ← 바이트
    - 이 기기에 기억한 키는 IndexedDB 에 '꺼낼 수 없는(non-extractable)' 키로 저장
    ========================================================================== */
@@ -11,6 +12,8 @@
     var C = g.crypto.subtle;
     var MAGIC = [0x57, 0x45, 0x4E, 0x43, 0x01];          // "WENC" 1
     var TXT = [0x57, 0x45, 0x4E, 0x43, 0x31, 0x2E];      // "WENC1."
+    var TXT2 = [0x57, 0x45, 0x4E, 0x43, 0x32, 0x2E];     // "WENC2." (압축 후 잠금)
+    var WRITE_V = 1;   // 글을 잠글 때 모양: 1 = WENC1 · 2 = WENC2 (모든 화면 · 봇이 WENC2 를 읽게 된 뒤에 2 로)
     var CHECK = 'white-vault-ok';
     var ITER = 1000000;
     var te = new TextEncoder(), td = new TextDecoder();
@@ -53,7 +56,13 @@
     /* ---------- 잠금 / 풀기 ---------- */
     function isBin(a) { return startsWith(a, MAGIC); }
     function isTxt(a) { return startsWith(a, TXT); }
-    function isSealed(a) { a = u8(a); return isBin(a) || isTxt(a); }
+    function isTxt2(a) { return startsWith(a, TXT2); }
+    function isSealed(a) { a = u8(a); return isBin(a) || isTxt(a) || isTxt2(a); }
+    // zlib(deflate) 풀기 · 줄이기 (vault.py zlib 과 같은 모양)
+    async function zpipe(data, Stream) {
+        if (typeof Stream === 'undefined') throw new Error('이 브라우저는 압축된 기록을 못 풀어요 (브라우저를 업데이트해 주세요)');
+        return new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new Stream('deflate'))).arrayBuffer());
+    }
 
     async function rawSeal(key, plain) {
         var iv = g.crypto.getRandomValues(new Uint8Array(12));
@@ -64,12 +73,17 @@
         return new Uint8Array(await C.decrypt({ name: 'AES-GCM', iv: data.subarray(0, 12) }, key, data.subarray(12)));
     }
     async function sealBytes(key, plain) { return concat(new Uint8Array(MAGIC), await rawSeal(key, u8(plain))); }
-    async function sealText(key, str) { return 'WENC1.' + b64(await rawSeal(key, te.encode(str))) + '\n'; }
+    async function sealText(key, str, v) {
+        if ((v || WRITE_V) === 2 && typeof CompressionStream !== 'undefined')
+            return 'WENC2.' + b64(await rawSeal(key, await zpipe(te.encode(str), CompressionStream))) + '\n';
+        return 'WENC1.' + b64(await rawSeal(key, te.encode(str))) + '\n';
+    }
     // 잠긴 파일이면 풀고, 아니면 그대로
     async function open(key, data) {
         data = u8(data);
         if (isBin(data)) return rawOpen(key, data.subarray(MAGIC.length));
         if (isTxt(data)) return rawOpen(key, unb64(td.decode(data.subarray(TXT.length)).trim()));
+        if (isTxt2(data)) return zpipe(await rawOpen(key, unb64(td.decode(data.subarray(TXT2.length)).trim())), g.DecompressionStream);
         return data;
     }
     async function openText(key, data) { return td.decode(await open(key, data)); }
@@ -97,7 +111,7 @@
     async function checkKey(cfg, key) {
         try { return (await openText(key, te.encode(cfg.check))) === CHECK; } catch (e) { return false; }
     }
-    async function makeCheck(key) { return (await sealText(key, CHECK)).trim(); }
+    async function makeCheck(key) { return (await sealText(key, CHECK, 1)).trim(); }   // 비밀번호 확인 줄은 늘 WENC1 (옛 화면도 읽게)
 
     /* ---------- 이 기기에 기억 (IndexedDB) ---------- */
     function dbName(scopePath) { return 'white-vault:' + (scopePath || '/'); }
