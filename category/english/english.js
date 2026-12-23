@@ -38,10 +38,13 @@
     page.addEventListener('click', function (e) {
         var b = e.target.closest('[data-d]'); if (!b || !window.GDrive) return;
         var a = b.dataset.d;
-        if (a === 'connect') GDrive.connect(true).then(function () { drive(); }, function (er) { drive(er.message); });
+        if (a === 'connect') GDrive.connect(true).then(function () { drive(); if (window.StudyTool) StudyTool.sync(); }, function (er) { drive(er.message); });
         if (a === 'off') { GDrive.forget(); drive('이 기기 연결을 끊었어요'); }
     });
     if (page.querySelector('#en-drive')) drive();
+
+    window.__enTab = tab;   // 공부 툴바가 북마크 · 형광펜 자리로 갈 때 그 탭을 엶
+    if (window.StudyTool) StudyTool.mount(page);   // B 공부 툴바 (형광펜 · 북마크 · 모르는 단어)
 
     var saved = ''; try { saved = localStorage.getItem(TAB_KEY) || ''; } catch (e) {}
     if (page.querySelector('.en-tab')) tab(saved || 'words'); else glass();
