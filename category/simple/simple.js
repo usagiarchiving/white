@@ -253,8 +253,9 @@ const sionAvatar = () => {
     }
     return esc(sionEmoji());
 };
+const rung = r => !(r.pre && Date.parse(r.at) > Date.now());   // 미리 받아 둔 알람 말은 그 시각까지 빼고
 function sionUnread() {
-    const c = Hub.get('sion').chat;
+    const c = Hub.get('sion').chat.filter(rung);
     for (let i = c.length - 1; i >= 0; i--) if (c[i].from === 'ai') return c[i].at > (ls.get(SION_SEEN) || '');
     return false;
 }
@@ -433,7 +434,7 @@ function viewToday() {
         <span class="nm"><b>${esc(sionName())}</b>${mood ? `<span class="mood">${esc(mood)}</span>` : ''}<span class="muted" style="margin-left:auto">${si.at ? esc(ampm(si.at)) : ''}</span></span>
         <span class="line">${esc(si.line || '오늘 아직 말이 없어요')}</span>${si.act ? `<span class="act">${esc(si.act)}</span>` : ''}</span></button>`;
     // 마지막 메시지
-    const c = d.chat.filter(r => r.img || noOoc(r.text)), last = c[c.length - 1];
+    const c = d.chat.filter(r => rung(r) && (r.img || noOoc(r.text))), last = c[c.length - 1];
     if (last) {
         const tx = last.img ? '사진' : PHOTO_RE.test(noOoc(last.text)) ? '사진' : noOoc(last.text);
         h += `<button class="row tap" data-a="go" data-v="message"><span class="m"><b>메시지</b><small>${last.from === 'me' ? '나: ' : ''}${esc(tx)}</small></span>${sionUnread() ? '<span class="dot"></span>' : ''}<span class="r">${esc(ampm(last.at))}</span><span class="chev">${I.chev}</span></button>`;

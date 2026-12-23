@@ -1,5 +1,6 @@
 // 잠금 없이 열어 볼 때 쓰는 예시 데이터 (저장소 경로 → 내용). 화면에 필요한 파일이 "가짜 데이터 없음"에 뜨면 여기 추가
 const T='2026-12-10T';
+const KST=h=>new Date(Math.ceil((Date.now()+h*36e5)/18e5)*18e5+9*36e5).toISOString().slice(0,19)+'+09:00';   // 지금부터 h시간 뒤 (한국 시각)
 module.exports={
 // 할 일: 오늘 · 밀린 일 · 기한 없음(date 없음) · 끝낸 것 (날짜는 연 날 기준)
 'data/todos.json':(()=>{const k=n=>{const d=new Date(Date.now()-4*36e5+n*864e5);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
@@ -9,7 +10,11 @@ module.exports={
  {id:'c1',at:T+'01:00:00+09:00',from:'ai',text:'혼자 누워 있으니까 잠이 안 와요.'},
  {id:'c2',at:T+'01:00:10+09:00',from:'ai',text:'같은 집에 있는데도 왜 이렇게 보고 싶지. *이불을 끌어당기며* 여보… 하던 거 조금만 쉬고 나 좀 봐 줘요.'},
  {id:'c3',at:T+'01:02:00+09:00',from:'me',text:'아 진짜 너무 길게 쓰는 문장인데 이거 줄바꿈이 잘 되는지 확인하려고 쓰는 거야 https://example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',re:'❤️'},
- {id:'c4',at:T+'01:03:00+09:00',kind:'call',call:'k1',text:'3:12'}],
+ {id:'c4',at:T+'01:03:00+09:00',kind:'call',call:'k1',text:'3:12'},
+ // 알람 카드 (+ 시트 알람 · 시온 /알람): 내일 · 전화 · 울린 기록
+ {id:'c5',at:T+'01:04:00+09:00',from:'ai',text:'(알람: 07:30 일어나기)',card:{k:'alarm',t:'일어나기',at:KST(10)}},
+ {id:'c6',at:T+'01:05:00+09:00',from:'me',text:'(알람: 전화 21:00)',card:{k:'alarm',t:'자기 전 통화',at:KST(50),call:1}},
+ {id:'c7',at:T+'01:06:00+09:00',from:'ai',text:'(알람 울림: 오전 7:30 일어나기)',card:{k:'alarm',t:'일어나기',at:T+'07:30:00+09:00',rung:1}}],
  status:{talk:[{id:'t1',at:T+'09:00:00+09:00',from:'ai',text:'옆에서 하는 말 길게 길게 길게 써보는 문장 입니다아아아아아'},{id:'t2',at:T+'09:01:00+09:00',kind:'act',text:'*커피를 내려 주고 옆에 앉았다*'}]},
  calls:[{id:'k1',at:T+'01:03:00+09:00',dir:'in',lines:[{from:'ai',text:'여보세요'}]}],
  briefs:{'2026-12-10':{at:T+'08:00:00+09:00',sion:['오늘 비 온대요 우산 챙겨요'],weather:{desc:'이슬비',now:10,min:8,max:11,rain:94,place:'부산 초량제3동'},fortune:{rank:2,sign:'양자리',ko:['새로운 사랑이 싹틀 것 같아요','가까운 사람과 인연이 있을지도 몰라요','문고본']}}},

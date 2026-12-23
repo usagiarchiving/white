@@ -49,7 +49,7 @@ async function load() {
     let file = 'L';   // 어디 저장된 말인지 (반응 달 때 그 파일에)
     const add = (kind, r, extra) => {
         const id = kind + ':' + (r.id || r.at + (r.text || '').slice(0, 20));
-        if (seen.has(id) || !r.at) return; seen.add(id);
+        if (seen.has(id) || !r.at || (r.pre && Date.parse(r.at) > Date.now())) return; seen.add(id);   // pre: 미리 받아 둔 알람 말 (아직 안 울림)
         const ref = (kind === 'chat' || kind === 'talk') && r.id && !extra.act ? { file, list: kind, id: r.id, raw: r } : null;
         day(dayOf(r.at)).rows.push(Object.assign({ kind, at: r.at, from: r.from, ref }, extra));
     };
@@ -373,7 +373,7 @@ export async function init() {
     root = document.getElementById('sl'); main = document.getElementById('sl-main');
     if (!root) return;
     if (!window.PlusSheet && !document.getElementById('ps-js')) {   // 카드 말풍선 모양 (메시지 · 대화와 같은 것)
-        const sc = document.createElement('script'); sc.id = 'ps-js'; sc.src = 'category/minjung/plus-sheet.js?v=19';
+        const sc = document.createElement('script'); sc.id = 'ps-js'; sc.src = 'category/minjung/plus-sheet.js?v=20';
         sc.onload = () => { window.PlusSheet.css(document); window.dispatchEvent(new Event('plussheet')); render(); };
         document.head.appendChild(sc);
     } else if (window.PlusSheet) window.PlusSheet.css(document);

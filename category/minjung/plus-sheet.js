@@ -1,5 +1,6 @@
 /* + 시트 (메시지 · 대화 공통) — 카톡 + 처럼 기능 여러 개, 모양은 토끼굴(흰 바탕 · 얇은 선 · 블랙 앤 화이트)
  * PlusSheet.open({ doc, hide: ['call'], onPick: (k, value) => … })
+ *   알람 카드 { k: 'alarm', t: 무엇, at: 울릴 시각, call?: 1 시온이 전화, off?: 1 끔, rung?: 1 울렸다는 기록 } = 봇 letter.py make_alarm 이 그 시각에 울림 · '아이폰 알람에 넣기' = 단축어 '시온 알람' (phone)
  *   k: camera · photo(사진 · 움짤 · 동영상) · file · call → 바로 (value 없음) / gift · money · map · music · cal → 시트 안에서 한 줄 입력 → value
  * PlusSheet.card(card, mine) → 카드 말풍선 HTML · PlusSheet.of(text) → '(송금: 5만원)' 같은 글자에서 카드 { k, t }
  * PlusSheet.css(doc) → 그 문서에 모양 넣기 (Status 는 iframe 이라 그 문서에)
@@ -16,6 +17,7 @@
         map: I('<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>'),
         music: I('<path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/>'),
         cal: I('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4m-6.5 8 2.5 2 4.5-4.5"/>'),
+        alarm: I('<circle cx="12" cy="13" r="7"/><path d="M12 9.5V13l2.3 1.8M4.5 6.5 7.3 4M19.5 6.5 16.7 4"/>'),
         back: I('<path d="m15 5-7 7 7 7"/>'),
         text: I('<path d="M6 4h9l3 3v13H6z"/><path d="M9 10h6M9 13.5h6M9 17h4"/>'),
         letter: I('<rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="m4 6.5 8 6.5 8-6.5"/>'),
@@ -34,13 +36,13 @@
         ['call', '통화', '', '', 1], ['gift', '선물하기', '선물', '무엇을 보낼까요? (예: 딸기 케이크)', 1], ['money', '송금', '송금', '얼마 보낼까요?', 1],
         ['text', '글', '글', '다른 사람이 쓴 글을 붙여 넣어요', 2], ['letter', '편지', '편지', '편지를 써요', 2], ['link', '링크', '링크', '주소 (https://…)', 2], ['file', '파일', '', '', 2],
         ['music', '노래', '노래', '노래 제목이나 가수', 3], ['movie', '영화 · 드라마', '영화', '영화나 드라마 제목', 3], ['book', '책', '책', '책 제목이나 작가', 3],
-        ['map', '위치', '위치', '장소 · 주소 (예: 성수동 카페)', 4], ['cal', '일정', '일정', '어떤 일정? (예: 토요일 7시 영화)', 4], ['vote', '투표', '투표', '무엇을 물어볼까요?', 4]
+        ['alarm', '알람', '알람', '무엇을? (예: 일어나기)', 4], ['map', '위치', '위치', '장소 · 주소 (예: 성수동 카페)', 4], ['cal', '일정', '일정', '어떤 일정? (예: 토요일 7시 영화)', 4], ['vote', '투표', '투표', '무엇을 물어볼까요?', 4]
     ];
     const NAME = Object.fromEntries(ITEMS.filter(x => x[2]).map(x => [x[0], x[2]]));
     const KIND = Object.assign(Object.fromEntries(ITEMS.filter(x => x[2]).map(x => [x[2], x[0]])), { 드라마: 'movie' });
     const SEARCH = { music: 1, movie: 1, book: 1, map: 1 };   // 쳐서 찾고 골라서 보내는 것
     const CFG = { tmdb: '' };
-    const SUB = { gift: '선물이 도착했어요', money: '송금', map: '위치 공유', cal: '일정 공유' };
+    const SUB = { gift: '선물이 도착했어요', money: '송금', map: '위치 공유', cal: '일정 공유', alarm: '알람' };
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const won = v => { const n = Number(String(v).replace(/[^\d]/g, '')); return n ? n.toLocaleString('ko-KR') + '원' : ''; };
 
@@ -127,6 +129,36 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
 .ps-card.mine { background: #1d1d1f; color: #fff; border-color: #1d1d1f; }
 .ps-card.mine .ps-card-top .ps-ic { background: #fff; color: #1d1d1f; }
 .ps-card.money .ps-card-top .ps-ic, .ps-card.money.mine .ps-card-top .ps-ic { background: #ffd84d; color: #3a2e00; }   /* 송금은 노란 동전 */
+/* 알람: 아이폰 알람처럼 큰 시각 + 스위치 · 울린 기록(rung) · 시온 전화는 초록 */
+.ps-card.alarm { width: 224px; }
+.ps-al { display: flex; align-items: center; gap: 10px; padding: 13px 14px 11px; }
+.ps-card.alarm .ps-ic { flex: none; width: 34px; height: 34px; border: 0; border-radius: 50%; background: #ff9f0a; color: #fff; }
+.ps-card.alarm.call .ps-ic { background: #34c759; }
+.ps-card.alarm .ps-ic svg { width: 18px; height: 18px; }
+.ps-al > span:nth-child(2) { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.ps-al small { font-size: 11px; color: #8b939b; overflow-wrap: anywhere; }
+.ps-al b { font-size: 12px; font-weight: 600; white-space: nowrap; }
+.ps-al b i { margin-left: 3px; font-style: normal; font-size: 21px; font-weight: 700; letter-spacing: -.02em; }
+.ps-sw { flex: none; position: relative; width: 40px; height: 24px; padding: 0; border: 0; border-radius: 99px; background: rgba(120, 120, 128, .24); cursor: pointer; transition: background .22s ease; -webkit-tap-highlight-color: transparent; }
+.ps-sw::after { content: ''; position: absolute; left: 2px; top: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .22); transition: transform .22s cubic-bezier(.23, 1, .32, 1); }
+.ps-sw.on { background: #34c759; }
+.ps-sw.on::after { transform: translateX(16px); }
+.ps-card.alarm.off .ps-al > span:not(.ps-ic) { opacity: .45; }
+.ps-al-go { display: block; width: 100%; padding: 9px 14px; border: 0; border-top: 1px solid #f0f0f2; background: none; color: inherit; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.ps-card.mine .ps-al-go { border-color: #333; }
+.ps-al-go:active { opacity: .5; }
+.sl-cardb .ps-sw, .sl-cardb .ps-al-go { display: none; }   /* Log 는 기록만 */
+/* 알람 입력 · 단축어 안내 */
+.ps-seg { display: flex; gap: 6px; margin: 0 0 8px; }
+.ps-seg button { flex: 1; height: 34px; border: 1px solid var(--ps-line); border-radius: 999px; background: var(--ps-bg); color: var(--ps-sub); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: background .2s, color .2s; }
+.ps-seg button.on { background: var(--ps-ink); border-color: var(--ps-ink); color: var(--ps-bg); }
+.ps-when { margin: 8px 6px 0; font-size: 12px; color: var(--ps-sub); text-align: center; }
+.ps-how { margin: 0; padding: 0; list-style: none; counter-reset: h; font-size: 12.5px; line-height: 1.55; }
+.ps-how li { position: relative; margin: 0 0 9px; padding-left: 26px; counter-increment: h; }
+.ps-how li::before { content: counter(h); position: absolute; left: 0; top: 1px; width: 18px; height: 18px; border-radius: 50%; background: var(--ps-ink); color: var(--ps-bg); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+.ps-how small { display: block; color: var(--ps-sub); font-size: 11.5px; }
+.ps-how button { margin-left: 4px; padding: 2px 9px; border: 1px solid var(--ps-line); border-radius: 99px; background: var(--ps-bg); color: var(--ps-ink); font: inherit; font-size: 11px; cursor: pointer; }
+.ps-send.ghost { background: none; color: var(--ps-ink); border: 1px solid var(--ps-line); margin-top: 7px; }
 /* 카드마다 어울리는 색 (투표는 검정 그대로): 선물 핑크 리본 · 위치 초록 · 일정 파랑 · 노래는 원래대로 */
 .ps-card.gift .ps-card-top .ps-ic, .ps-card.gift.mine .ps-card-top .ps-ic { background: #ff9fb8; color: #fff; }
 .ps-card.map .ps-card-top .ps-ic, .ps-card.map.mine .ps-card-top .ps-ic, .ps-card.place .ps-place .ps-ic, .ps-card.place.mine .ps-place .ps-ic { background: #34c759; color: #fff; }
@@ -241,11 +273,79 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
         const s = /^\s*[\/／]\s*(\S+?)\s*[:：]?\s+(.{1,80}?)\s*$/.exec(String(text || ''));   // '/송금 20000' 꼴도 카드로
         const k = s && SLASH[s[1].toLowerCase()];
         if (!k || ['call', 'photo', 'camera', 'vote', 'link', 'file'].includes(k)) return null;
+        if (k === 'alarm') return alarmOf(s[2]);
         return { k, t: k === 'money' ? (wonOf(s[2]) || s[2]) : s[2] };
     }
     function wonOf(q) { let n = 0, r = String(q).replace(/,/g, ''); r = r.replace(/(\d+(?:\.\d+)?)\s*만/, (m, a) => { n += Math.round(parseFloat(a) * 10000); return ' '; }).replace(/(\d+(?:\.\d+)?)\s*천/, (m, a) => { n += Math.round(parseFloat(a) * 1000); return ' '; }); const d = (r.match(/\d+/) || [''])[0]; if (d) n += Number(d); return won(n); }
+    /* ---------------- 알람 ---------------- */
+    // 한국 시각으로 (letter.py 와 같은 꼴 '2026-12-24T07:30:00+09:00')
+    const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 19) + '+09:00';
+    const hm12 = at => { const h = +at.slice(11, 13); return [h < 12 ? '오전' : '오후', (h % 12 || 12) + ':' + at.slice(14, 16)]; };
+    // 오늘 · 내일 · 12월 25일 (금)
+    function dayWord(at) {
+        const d = Math.round((Date.parse(at.slice(0, 10)) - Date.parse(kst(Date.now()).slice(0, 10))) / 864e5);
+        return d === 0 ? '오늘' : d === 1 ? '내일' : d === -1 ? '어제' : `${+at.slice(5, 7)}월 ${+at.slice(8, 10)}일 (${'일월화수목금토'[new Date(at.slice(0, 10) + 'T00:00:00Z').getUTCDay()]})`;
+    }
+    // '내일 7시 반 일어나기' · '전화 21:00' · '12-25 08:00 …' → 카드 (letter.py alarm_of 와 같은 규칙) · 못 읽으면 null
+    function alarmOf(v) {
+        const m = /^\s*(전화|통화)?\s*(?:(?:\d{4}-)?(\d{1,2})[-./월]\s*(\d{1,2})일?\s+|(오늘|내일|모레)\s+)?(?:(오전|오후|아침|새벽|저녁|밤|낮)\s*)?(\d{1,2})\s*(?::\s*(\d{1,2})|시\s*(?:(\d{1,2})\s*분|(반))?)(?:에|\s)*(.*?)\s*$/.exec(String(v || ''));
+        if (!m) return null;
+        const ap = m[5], mi = +(m[7] || m[8] || (m[9] ? 30 : 0)); let h = +m[6], t = m[10].replace(/[()]/g, ''), call = !!m[1];
+        const cr = /^(?:전화|통화)(?:\s*[·—:-]\s*|\s*(?:해\s*줘|해\s*주세요|해줘요|할게|걸게|하기로)\s*|$)/.exec(t);
+        if (!call && cr) { call = true; t = t.slice(cr[0].length); }
+        if (/오전|새벽|아침/.test(ap) && h === 12) h = 0;
+        else if ((/오후|저녁/.test(ap) && h < 12) || (ap === '밤' && h >= 6 && h < 12) || (ap === '낮' && h < 6)) h += 12;
+        else if (ap === '밤' && h === 12) h = 0;
+        if (h === 24) h = 0;
+        if (h > 23 || mi > 59) return null;
+        const now = Date.now(), td = kst(now), H = 3600e3, p2 = n => String(n).padStart(2, '0');
+        let day = td.slice(0, 10); if (m[2]) day = `${td.slice(0, 4)}-${p2(m[2])}-${p2(m[3])}`;
+        let ms = Date.parse(`${day}T${p2(h)}:${p2(mi)}:00+09:00`) + ({ 내일: 1, 모레: 2 }[m[4]] || 0) * 24 * H;
+        if (isNaN(ms)) return null;
+        if (m[2] && ms < now - 300 * 24 * H) ms = Date.parse(`${+td.slice(0, 4) + 1}${day.slice(4)}T${p2(h)}:${p2(mi)}:00+09:00`);
+        if (ms <= now && !m[2] && (!m[4] || m[4] === '오늘')) ms += !ap && h < 12 && m[6][0] !== '0' && ms + 12 * H > now && !/일어|기상|깨|아침|모닝|출근|등교/.test(t) ? 12 * H : 24 * H;
+        if (ms <= now || ms - now > 30 * 24 * H) return null;
+        const c = { k: 'alarm', t: t.trim().slice(0, 60), at: kst(ms) }; if (call) c.call = 1;
+        return c;
+    }
+    // 진짜 아이폰 알람: 단축어 앱의 '시온 알람' 을 그 시각('2026-12-24 07:30')으로 실행 (웹에서 시계 앱을 바로 만질 수는 없음) · 처음엔 만드는 법
+    const SC = '시온 알람', SC_OK = 'ps_sc_alarm';
+    const jump = u => { const a = document.createElement('a'); a.href = u; document.body.appendChild(a); a.click(); a.remove(); };
+    const scRun = at => jump(`shortcuts://run-shortcut?name=${encodeURIComponent(SC)}&input=text&text=${encodeURIComponent(at.slice(0, 16).replace('T', ' '))}`);
+    function phone(btn) {
+        const at = btn.dataset.at, left = Date.parse(at) - Date.now(), doc = btn.ownerDocument;
+        if (left <= 0) return;
+        if (left > 24 * 3600e3) return guide(doc, at, true);   // 아이폰 알람은 시각만 있고 날짜가 없음 → 하루 안으로 남았을 때만
+        let ok = false; try { ok = !!localStorage.getItem(SC_OK); } catch (e) {}
+        if (ok) scRun(at); else guide(doc, at);
+    }
+    function guide(doc, at, far) {
+        css(doc); const old = doc.querySelector('.ps-bg'); if (old) old.remove();
+        const bg = doc.createElement('div'); bg.className = 'ps-bg'; const [ap, hm] = hm12(at);
+        bg.innerHTML = `<div class="ps${doc.documentElement.classList.contains('theme-dark') ? ' dark' : ''}" role="dialog" aria-label="아이폰 알람"><div class="ps-view ps-ask"><div class="ps-head" style="margin-left:0;padding-top:4px">${far ? '아직 멀었어요' : '아이폰 알람 연결 (처음 한 번)'}</div>${far
+            ? `<p class="ps-hint" style="text-align:left;margin:0 0 4px">아이폰 알람에는 날짜가 없어서, 지금 넣으면 ${ap} ${hm}이 처음 될 때 울려요. 울리기 하루 전부터 넣을 수 있어요. 토끼굴 알람은 그대로 그날 울려요.</p><button type="button" class="ps-send" data-x>알겠어요</button>`
+            : `<ol class="ps-how"><li>단축어 앱에서 새 단축어를 만들고 이름을 <b>${SC}</b>으로<button type="button" data-copy>이름 복사</button></li><li><b>입력에서 날짜 가져오기</b> 동작 추가<small>파란 '입력' 칸 → '단축어 입력' 고르기</small></li><li><b>알람</b>을 검색해서 알람 만드는 동작 추가<small>시간 칸 → 위에서 나온 '날짜' · 이름(레이블)은 하시온</small></li></ol><button type="button" class="ps-send" data-ok>다 만들었어요 · ${ap} ${hm} 넣기</button><button type="button" class="ps-send ghost" data-new>단축어 앱 열기</button>`}</div></div>`;
+        doc.body.appendChild(bg); void bg.offsetWidth; bg.classList.add('on');
+        const close = () => { bg.classList.add('out'); bg.classList.remove('on'); setTimeout(() => bg.remove(), 280); };
+        bg.addEventListener('click', e => {
+            const cp = e.target.closest('[data-copy]');
+            if (cp) { const nv = (doc.defaultView || window).navigator; (nv.clipboard ? nv.clipboard.writeText(SC) : Promise.reject()).then(() => { cp.textContent = '복사했어요'; }, () => { cp.textContent = SC; }); return; }
+            if (e.target.closest('[data-new]')) return jump('shortcuts://create-shortcut');
+            if (e.target.closest('[data-ok]')) { try { localStorage.setItem(SC_OK, '1'); } catch (er) {} close(); return scRun(at); }
+            if (e.target === bg || e.target.closest('[data-x]')) close();
+        });
+    }
+    function alarmCard(c, mine) {
+        const [ap, hm] = hm12(c.at), wait = Date.parse(c.at) > Date.now() && !c.rung;
+        const head = c.rung ? '알람이 울렸어요' : c.call ? (mine ? '전화해 줘요' : '시온이 전화할 시각') : mine ? '알람 부탁' : '시온이 맞춘 알람';
+        const sub = [c.rung ? '' : dayWord(c.at), c.t, c.off ? '꺼짐' : ''].filter(Boolean).join(' · ');
+        return `<div class="ps-card alarm${c.call ? ' call' : ''}${c.off ? ' off' : ''}${mine ? ' mine' : ''}"><div class="ps-al"><span class="ps-ic">${c.call ? ICON.call : ICON.alarm}</span><span><small>${head}</small><b>${ap}<i>${hm}</i></b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>`
+            + (wait ? `<button type="button" class="ps-sw${c.off ? '' : ' on'}" role="switch" aria-checked="${!c.off}" aria-label="알람 켜고 끄기" data-act="ps-alarm" data-v="${c.off ? 'on' : 'off'}"></button>` : '') + '</div>'
+            + (wait && !c.off ? `<button type="button" class="ps-al-go" data-at="${esc(c.at)}" onclick="${stop};(window.PlusSheet||parent.PlusSheet).phone(this)">아이폰 알람에 넣기</button>` : '') + '</div>';
+    }
+    const alarmText = c => `(${c.off ? '끈 알람' : '알람'}: ${c.call ? '전화 ' : ''}${c.at.slice(5, 10)} ${c.at.slice(11, 16)}${c.t ? ' ' + c.t : ''})`;
     // 시온이 읽는 글자
-    const text = c => c.k === 'music' ? `(노래: ${c.t}${c.a ? ' - ' + c.a : ''})` : c.k === 'link' ? `(링크: ${c.ti ? c.ti + ' ' : ''}${c.t})`
+    const text = c => c.k === 'alarm' && c.at ? alarmText(c) : c.k === 'music' ? `(노래: ${c.t}${c.a ? ' - ' + c.a : ''})` : c.k === 'link' ? `(링크: ${c.ti ? c.ti + ' ' : ''}${c.t})`
         : c.k === 'movie' ? `(${c.tv ? '드라마' : '영화'}: ${c.t}${c.y ? ' (' + c.y + ')' : ''})` : c.k === 'book' ? `(책: ${c.t}${c.a ? ' - ' + c.a : ''})`
         : c.k === 'vote' ? `(투표: ${c.t} — ${(c.o || []).map((x, i) => (i + 1) + ') ' + x).join(' / ')})` : c.k === 'map' ? `(위치: ${c.t}${c.ad ? ' · ' + c.ad : ''})`
         : `(${NAME[c.k]}: ${c.t}${c.src ? ' — ' + c.src : ''})`;
@@ -268,6 +368,7 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
     function card(c, mine) {
         if (!c || !NAME[c.k]) return '';
         const m = mine ? ' mine' : '';
+        if (c.k === 'alarm' && c.at) return alarmCard(c, mine);
         if (c.k === 'text') {   // 다른 사람이 쓴 글: 몇 줄까지만 · 더보기 · 시온 긴 글(/글 제목 … /글끝 · c.long): 제목 · **굵게**
             const long = c.t.length > 120 || (c.t.match(/\n/g) || []).length > 4;
             const body = c.long ? esc(c.t).replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>') : esc(c.t);
@@ -297,7 +398,7 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
             return `<div class="ps-card song${m}">${c.art ? `<img class="ps-art" src="${esc(safeUrl(c.art))}" alt="" loading="lazy">` : `<span class="ps-art none">${ICON.music}</span>`}<span class="ps-song"><b>${esc(c.t)}</b><span>${esc(c.a || '')}</span>${c.al ? `<small>${esc(c.al)}</small>` : ''}</span>`
                 + (c.pv ? `<button type="button" class="ps-play" data-pv="${esc(safeUrl(c.pv))}" aria-label="미리듣기" onclick="${stop};(window.PlusSheet||parent.PlusSheet).play(this)">${ICON.play}</button>` : '') + '</div>';
         }
-        let foot = { gift: mine ? '선물을 보냈어요' : '선물 받기', money: mine ? '보냈어요' : '받기', map: '지도에서 보기', music: '♪', cal: '캘린더' }[c.k];
+        let foot = { gift: mine ? '선물을 보냈어요' : '선물 받기', money: mine ? '보냈어요' : '받기', map: '지도에서 보기', music: '♪', cal: '캘린더', alarm: '알람' }[c.k];
         if (c.k === 'gift' || c.k === 'money') {   // 받기 · 거절 (받는 쪽이 누름 · 시온은 답장으로 정함)
             const what = c.k === 'gift' ? '선물' : '송금';
             if (c.st === 'ok') foot = mine ? `상대가 ${what}을 받았어요` : `${what}을 받았어요`;
@@ -467,9 +568,11 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
             const v0 = sheet.querySelector('.ps-view'), h0 = sheet.offsetHeight;
             v0.classList.add('hide');
             setTimeout(() => {
-                const k = x[0], money = k === 'money', music = !!SEARCH[k], letter = k === 'letter', txt = k === 'text' || letter, vote = k === 'vote';
+                const k = x[0], money = k === 'money', music = !!SEARCH[k], letter = k === 'letter', txt = k === 'text' || letter, vote = k === 'vote', alarm = k === 'alarm';
                 const opt = i => `<label class="ps-field small"><input class="ps-o" autocomplete="off" maxlength="30" placeholder="항목 ${i + 1}"></label>`;
-                const field = letter ? `<label class="ps-field area"><textarea rows="12" maxlength="6000" placeholder="${esc(x[3])}"></textarea></label>`   // 편지: 큰 칸 하나 (글처럼 팝업으로 열림)
+                const nx = kst(Date.now() + 3600e3).slice(11, 14) + '00';   // 처음 시각: 다음 정각쯤
+                const field = alarm ? `<div class="ps-seg"><button type="button" class="on" data-seg="">깨워 줘</button><button type="button" data-seg="1">전화해 줘</button></div><label class="ps-field"><input type="time" class="ps-tm" value="${nx}" required></label><label class="ps-field small"><input class="ps-o" enterkeyhint="send" autocomplete="off" maxlength="60" placeholder="${esc(x[3])}"></label><p class="ps-when"></p>`
+                    : letter ? `<label class="ps-field area"><textarea rows="12" maxlength="6000" placeholder="${esc(x[3])}"></textarea></label>`   // 편지: 큰 칸 하나 (글처럼 팝업으로 열림)
                     : txt ? `<label class="ps-field area"><textarea rows="6" maxlength="3000" placeholder="${esc(x[3])}"></textarea></label><label class="ps-field small"><input class="ps-src-in" autocomplete="off" maxlength="40" placeholder="누가 쓴 글? (선택)"></label>`
                     : vote ? `<label class="ps-field"><input autocomplete="off" maxlength="60" placeholder="${esc(x[3])}"></label><div class="ps-olist">${opt(0)}${opt(1)}</div><button type="button" class="ps-addo" data-addo>+ 항목 추가</button>`
                     : `<label class="ps-field${music ? ' find' : ''}"><input ${money ? 'inputmode="numeric" ' : k === 'link' ? 'type="url" inputmode="url" ' : music ? 'type="search" ' : ''}enterkeyhint="${music ? 'search' : 'send'}" autocomplete="off" maxlength="${money ? 13 : k === 'link' ? 500 : 60}" placeholder="${esc(x[3])}">${money ? '<b>원</b>' : music ? `<span class="ps-sic">${ICON.search}</span>` : ''}</label>${k === 'map' ? `<button type="button" class="ps-here" data-here>${ICON.here}<span>내 위치 보내기</span></button>` : ''}`;
@@ -482,9 +585,16 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
                 requestAnimationFrame(() => v.classList.remove('from'));
                 if (vote) v.addEventListener('input', () => { send.disabled = !voteVal(); });
                 const voteVal = () => { const o = [...v.querySelectorAll('.ps-o')].map(i => i.value.trim()).filter(Boolean); const q = inp.value.trim(); return q && o.length >= 2 ? { k, t: q, o } : null; };
-                const val = () => vote ? voteVal() : money ? won(inp.value) : k === 'link' ? safeUrl(inp.value.trim()) || (/^[\w-]+(\.[\w-]+)+/.test(inp.value.trim()) ? 'https://' + inp.value.trim() : '') : inp.value.trim();
+                const alarmVal = () => { const c = alarmOf((v.querySelector('.ps-seg .on').dataset.seg ? '전화 ' : '') + inp.value); if (c) c.t = v.querySelector('.ps-o').value.replace(/[()]/g, '').trim(); return c; };
+                const val = () => alarm ? alarmVal() : vote ? voteVal() : money ? won(inp.value) : k === 'link' ? safeUrl(inp.value.trim()) || (/^[\w-]+(\.[\w-]+)+/.test(inp.value.trim()) ? 'https://' + inp.value.trim() : '') : inp.value.trim();
                 const sync = () => { if (money) { const n = inp.value.replace(/[^\d]/g, ''); inp.value = n ? Number(n).toLocaleString('ko-KR') : ''; } send.disabled = !val(); if (music) find(); };
                 inp.addEventListener('input', sync);
+                if (alarm) {
+                    const when = () => { const c = alarmVal(); send.disabled = !c; v.querySelector('.ps-when').textContent = c ? `${dayWord(c.at)} ${hm12(c.at).join(' ')}에 ${c.call ? '시온이 전화해요' : '울려요'}` : '시각을 골라 주세요'; };
+                    v.addEventListener('input', when); when();
+                    v.addEventListener('click', e => { const b = e.target.closest('[data-seg]'); if (!b) return; v.querySelectorAll('[data-seg]').forEach(x => x.classList.toggle('on', x === b)); when(); });
+                    v.querySelector('.ps-o').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && val()) { e.preventDefault(); go(); } });
+                }
                 inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && !txt && !vote && val()) { e.preventDefault(); if (music) find(true); else go(); } });
                 // 노래 찾기 (iTunes 검색 · 키 필요 없음) → 누르면 그 노래 카드
                 let ft = null, fq = '', found = [];
@@ -540,15 +650,16 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
                 });
                 const go = async () => {
                     const t = val(); if (!t || send.busy) return;
-                    if (vote) return close(() => o.onPick && o.onPick(k, t));
+                    if (vote || alarm) return close(() => o.onPick && o.onPick(k, t));
                     const c = { k, t };
                     if (txt && !letter) { const sv = v.querySelector('.ps-src-in').value.trim(); if (sv) c.src = sv; }
                     if (k === 'link') { send.busy = true; send.disabled = true; send.textContent = '미리보기 만드는 중…'; Object.assign(c, await linkMeta(t)); }
                     close(() => o.onPick && o.onPick(k, c));
                 };
                 send.addEventListener('click', go);
+                if (o.q && alarm) { v.querySelector('.ps-o').value = o.q; o.q = ''; }
                 if (o.q && o.start === k) { inp.value = o.q; o.q = ''; sync(); if (music) find(true); }   // /노래 제목 → 바로 찾기
-                setTimeout(() => inp.focus(), 60);
+                if (!alarm) setTimeout(() => inp.focus(), 60);
             }, 180);
         }
         if (o.start) { const x0 = items.find(i => i[0] === o.start); if (x0 && x0[3]) setTimeout(() => ask(x0), 30); }   // /키워드 → 그 양식으로 바로
@@ -577,7 +688,7 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
     }
     // 채팅에서 바로: '/노래 제목' · '/선물하기 케이크' · 링크만 · 아주 긴 글 → 그 양식 { k, q }
     const SLASH = { 노래: 'music', 음악: 'music', 뮤직: 'music', music: 'music', 선물: 'gift', 선물하기: 'gift', gift: 'gift', 송금: 'money', 돈: 'money', 이체: 'money',
-        글: 'text', 편지: 'letter', 링크: 'link', link: 'link', 영화: 'movie', 드라마: 'movie', 책: 'book', 위치: 'map', 지도: 'map', 장소: 'map', 일정: 'cal', 약속: 'cal', 투표: 'vote', 통화: 'call', 전화: 'call',
+        글: 'text', 편지: 'letter', 링크: 'link', link: 'link', 영화: 'movie', 드라마: 'movie', 책: 'book', 위치: 'map', 지도: 'map', 장소: 'map', 일정: 'cal', 약속: 'cal', 알람: 'alarm', 모닝콜: 'alarm', 투표: 'vote', 통화: 'call', 전화: 'call',
         사진: 'photo', 앨범: 'photo', 동영상: 'photo', 움짤: 'photo', 카메라: 'camera', 파일: 'file' };
     const LONG = 280;
     function slash(t) {
@@ -592,6 +703,7 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
     async function quick(k, q) {
         if (!q) return null;
         if (k === 'text' || k === 'gift' || k === 'cal') return { k, t: q.slice(0, 3000) };
+        if (k === 'alarm') return alarmOf(q);   // '/알람 내일 7시 일어나기' · '/알람 전화 21:00'
         if (k === 'letter') return { k, t: q.slice(0, 6000) };
         if (k === 'money') {   // 5만 · 3천 · 1만 5천원 · 50000
             let n = 0, r = q.replace(/,/g, '');
@@ -603,7 +715,7 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
         return null;
     }
     // '/' 만 쳐도 입력칸 위에 유리 메뉴 (명령어 목록 · 치는 대로 걸러짐) → 누르면 '/노래 ' 처럼 채워 줌
-    const CMDS = [['music', '노래'], ['gift', '선물하기'], ['money', '송금'], ['cal', '일정'], ['map', '위치'], ['movie', '영화'], ['movie', '드라마'], ['book', '책'],
+    const CMDS = [['music', '노래'], ['gift', '선물하기'], ['money', '송금'], ['alarm', '알람'], ['cal', '일정'], ['map', '위치'], ['movie', '영화'], ['movie', '드라마'], ['book', '책'],
         ['link', '링크'], ['text', '글'], ['letter', '편지'], ['vote', '투표'], ['photo', '사진'], ['file', '파일'], ['camera', '카메라'], ['call', '통화']];
     function slashWatch(doc, sel, opt) {
         opt = opt || {}; css(doc);
@@ -640,5 +752,5 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
         const keep = e => { if (e.target.closest && e.target.closest('.ps-slash')) { e.preventDefault(); if (e.type === 'touchend' && W.ta) refocus(W.ta); } };
         ['touchstart', 'touchend', 'mousedown'].forEach(t => doc.addEventListener(t, keep, { capture: true, passive: false }));
     }
-    window.PlusSheet = { open, card, of, text, css, play, ICON, slash, quick, slashWatch, config: o => Object.assign(CFG, o || {}) };
+    window.PlusSheet = { open, phone, card, of, text, css, play, ICON, slash, quick, slashWatch, config: o => Object.assign(CFG, o || {}) };
 })();
