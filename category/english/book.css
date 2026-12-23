@@ -16,6 +16,8 @@ html.theme-dark .bk { --blue: #4BA3FF; --line: rgba(255, 255, 255, .11); --sub: 
 .bk-glass { position: relative; border-radius: 999px; background: var(--bar); border: .5px solid var(--b-glass-line); box-shadow: 0 6px 22px rgba(20, 60, 120, .10), inset 0 .5px 0 rgba(255, 255, 255, .5);
     -webkit-backdrop-filter: blur(16px) saturate(1.7); backdrop-filter: blur(16px) saturate(1.7); }
 .bk-top { position: sticky; top: calc(14px + env(safe-area-inset-top, 0px)); z-index: 30; display: flex; justify-content: flex-end; margin: 0 14px 0 60px; height: 34px; pointer-events: none; }
+.bk-top .bk-nav { transition: opacity .32s cubic-bezier(.23, 1, .32, 1), transform .32s cubic-bezier(.23, 1, .32, 1); } .bk-top.off:not(:focus-within:has(:focus-visible)) .bk-nav { opacity: 0; transform: translateY(-12px); pointer-events: none; }   /* 아래로 내리면 스르르 (book-ui.js slip) */
+@media (prefers-reduced-motion: reduce) { .bk-top.off .bk-nav { transform: none !important; } }
 .bk-nav { pointer-events: auto; display: flex; align-items: center; height: 34px; padding: 0 5px; max-width: 100%; box-sizing: border-box; overflow-x: auto; scrollbar-width: none; }
 .bk-nav::-webkit-scrollbar { display: none; }
 .bk-nav button { position: relative; flex: none; height: 26px; padding: 0 11px; border-radius: 999px; font-size: 12px; font-weight: 500; color: var(--sub); white-space: nowrap; transition: color .2s; }

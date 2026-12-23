@@ -5,7 +5,7 @@
    · 파일은 드라이브에서 이름으로 찾아 통째로 받아 기기에 넣어 둠 (Cache Storage en-mp3 · 다음엔 로그인 없이도 바로) · 자르지 않고 구간만 틀어 줌 (mp3-times.js)
    · PB01(빈출 단어 300): 파일을 처음 받았을 때 align.js 가 단어 자리를 찾아 기록에 기억 (prog.tm 'PB01v2' · 잰 자료 'PB01seg') · 못 맞추면 기기 음성으로
    · 버튼: [data-au="ref"] · 나오는 동안 .on + 아이콘 바뀜(스피커 → 움직이는 막대 · 재생 → 일시정지) · 그 줄(.row)에 .playing · 'en-audio' 이벤트
-   · 재생 줄(유리 슬라이더 LiquidSlider): 통째로 듣는 버튼이 보이는 화면이면 그 밑에(.en-seek) · 다른 화면 · A 모드로 가면 떠 있는 창(.en-fl · 톡 = 줄이기 · 꾹 = 설정 · 목록 · 브금처럼)으로 · 돌아오면 창은 사라짐 · 모양 player.css (머리에 붙여 둠 = 어느 화면에서나)
+   · 재생 줄(유리 슬라이더 LiquidSlider): 통째로 듣는 버튼이 보이는 화면이면 그 밑에(.en-seek) · 다른 화면 · A 모드로 가면 떠 있는 창(.en-fl · 톡 = 줄이기 · 타닥 = 바로 동그라미 · 꾹 = 설정 · 목록 · 브금처럼)으로 · 돌아오면 창은 사라짐 · 모양 player.css (머리에 붙여 둠 = 어느 화면에서나)
    ========================================================================== */
 (function () {
     if (window.EnAudio) return;
@@ -277,11 +277,17 @@
             if (e.target.closest('.en-sk')) return;
             if (pk) return shut();   // 설정이 열려 있으면 창을 눌러 닫기 (브금처럼)
             var b = e.target.closest('[data-f]'), f = b && b.dataset.f;
-            if (!f) return form(FORMS[(FORMS.indexOf(F.form) + 1) % 3]);
+            if (!f) { tap2 = { t: Date.now(), x: e.clientX, y: e.clientY, from: F.form }; return form(FORMS[(FORMS.indexOf(F.form) + 1) % 3]); }
             if (f === 'x' || (f === 'pp' && !whole())) return halt();
             toggle();
         });
     }
+    // 타닥 (두 번 톡) = 바로 동그라미로 · 동그라미에서 타닥 = 바로 큰 창 (첫 톡에 창이 줄어 두 번째 톡이 창 밖에 떨어져도 여기서 받음)
+    var tap2 = null;
+    document.addEventListener('click', function (e) {
+        var a = tap2; tap2 = null; if (!a || !fl || pk || Date.now() - a.t > 340 || Math.hypot(e.clientX - a.x, e.clientY - a.y) > 40) return;
+        e.preventDefault(); e.stopPropagation(); var f = a.from === 'dot' ? 'big' : 'dot'; if (F.form !== f) form(f);
+    }, true);
     function goHome() { var h = (q || cur || {}).home; if (!h) return; window.__enPlay = cur ? cur.ref : ''; if (h === here()) document.dispatchEvent(new CustomEvent('en-show')); else if (window.loadPageByHash) window.loadPageByHash(h); }
     // 듣기 목록: [모아듣기 중인 것] · 포켓북 · 메인 책의 MP3 전부
     function songs() {
