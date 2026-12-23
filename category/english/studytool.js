@@ -8,7 +8,7 @@
    · 모르는 단어 = 단어 + 나온 문장 · 뜻 적기 · 외웠어요
    · 저장: 이 기기 localStorage en_study + 구글 드라이브 English 폴더 english-study.json (gdrive.js · 연결 안 됐으면 기기에만 두었다가 연결되면 올림)
      { v:1, at, hl:[{id, doc, sec, text, pre, suf, c:'b'|'y', at}], bm:[{id, doc, sec, title, at}], words:[{id, w, ctx, mean, done, doc, at}] }
-   · 아무 카테고리 화면에서나 한 줄: <script src="category/english/studytool.js"></script>
+   · B 모드 카테고리 화면에서 한 줄 (A 에서는 아무것도 안 함): <script src="category/english/studytool.js"></script>
      → 그 화면에 툴바가 붙음 (모양 studytool.css · 드라이브 gdrive.js 는 이 파일이 알아서 불러옴)
      붙는 자리 = [data-study] 있으면 거기 · 없으면 .en-page · 없으면 #content-area · 북마크 단위 = [data-sec] (없으면 화면 전체)
    · window.StudyTool.mount(pageEl) — 직접 붙일 때 (같은 곳 두 번 불러도 한 번만)
@@ -24,8 +24,10 @@
     }
     need('link', 'href', 'studytool.css?v=1');
     if (!window.GDrive) need('script', 'src', 'gdrive.js?v=2');
+    function inB() { return document.documentElement.getAttribute('data-mode') === 'b'; }   // B 모드에서만 (A 에서는 한 줄 넣어도 아무것도 안 함)
     function auto() {
         setTimeout(function () {
+            if (!inB()) return;
             var el = document.querySelector('[data-study]') || document.querySelector('.en-page') || document.getElementById('content-area') || document.body;
             if (window.StudyTool) window.StudyTool.mount(el);
         }, 0);
@@ -290,7 +292,7 @@
 
     function live() { return page && page.isConnected && tools && tools.isConnected; }
     function mount(el) {
-        if (!el || (el === page && live())) return;
+        if (!el || !inB() || (el === page && live())) return;
         page = el; doc = (location.hash.replace('#', '').split('/')[0]) || 'english';
         sheet = null; bar = null;
         bind(); mountTools(); paint();
