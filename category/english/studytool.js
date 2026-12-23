@@ -8,10 +8,29 @@
    · 모르는 단어 = 단어 + 나온 문장 · 뜻 적기 · 외웠어요
    · 저장: 이 기기 localStorage en_study + 구글 드라이브 English 폴더 english-study.json (gdrive.js · 연결 안 됐으면 기기에만 두었다가 연결되면 올림)
      { v:1, at, hl:[{id, doc, sec, text, pre, suf, c:'b'|'y', at}], bm:[{id, doc, sec, title, at}], words:[{id, w, ctx, mean, done, doc, at}] }
-   · window.StudyTool.mount(pageEl) — 화면(.en-page)마다 한 번
+   · 아무 카테고리 화면에서나 한 줄: <script src="category/english/studytool.js"></script>
+     → 그 화면에 툴바가 붙음 (모양 studytool.css · 드라이브 gdrive.js 는 이 파일이 알아서 불러옴)
+     붙는 자리 = [data-study] 있으면 거기 · 없으면 .en-page · 없으면 #content-area · 북마크 단위 = [data-sec] (없으면 화면 전체)
+   · window.StudyTool.mount(pageEl) — 직접 붙일 때 (같은 곳 두 번 불러도 한 번만)
    ========================================================================== */
 (function () {
-    if (window.StudyTool) return;
+    var me = document.querySelector('script[src*="studytool.js"]');
+    var BASE = me ? me.src.replace(/studytool\.js.*$/, '') : 'category/english/';
+    function need(tag, attr, url) {
+        if (document.querySelector(tag + '[' + attr + '*="' + url.split('/').pop().split('?')[0] + '"]')) return;
+        var e = document.createElement(tag);
+        if (tag === 'link') { e.rel = 'stylesheet'; e.href = BASE + url; } else { e.src = BASE + url; }
+        document.head.appendChild(e);
+    }
+    need('link', 'href', 'studytool.css?v=1');
+    if (!window.GDrive) need('script', 'src', 'gdrive.js?v=2');
+    function auto() {
+        setTimeout(function () {
+            var el = document.querySelector('[data-study]') || document.querySelector('.en-page') || document.getElementById('content-area') || document.body;
+            if (window.StudyTool) window.StudyTool.mount(el);
+        }, 0);
+    }
+    if (window.StudyTool) return auto();
     var LS = 'en_study', FILE = 'english-study.json', FID = 'en_study_fid';
     var IC = {
         pen: '<path d="M14.5 5.5l4 4L9 19H5v-4z"/><path d="M12.5 7.5l4 4"/>',
@@ -209,7 +228,7 @@
     function onSel() {
         clearTimeout(selT);
         selT = setTimeout(function () {
-            if (!page || !page.isConnected) return;
+            if (!live()) return;
             var info = selInfo();
             if (!info) { if (bar && Date.now() - barAt > 700) hideBar(); return; }
             if (pen) return addHl(info, 'b');
@@ -217,7 +236,7 @@
         }, 260);
     }
     function onClick(e) {
-        if (!page || !page.isConnected) return;
+        if (!live()) return;
         var t = e.target;
         var a = t.closest('.st-bar [data-a]');
         if (a && bar) {
@@ -269,12 +288,14 @@
         window.addEventListener('scroll', function () { if (bar) hideBar(); }, { passive: true });
     }
 
+    function live() { return page && page.isConnected && tools && tools.isConnected; }
     function mount(el) {
-        if (!el) return;
+        if (!el || (el === page && live())) return;
         page = el; doc = (location.hash.replace('#', '').split('/')[0]) || 'english';
         sheet = null; bar = null;
         bind(); mountTools(); paint();
         sync().then(function () { if (page === el) { paint(); drawTools(); } });
     }
     window.StudyTool = { mount: mount, data: data, sync: sync };
+    auto();
 })();
