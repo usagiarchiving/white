@@ -8,7 +8,7 @@
      A = B 목록에 없는 전부 (원래 카테고리 그대로) · 숨김 줄(카테고리 편집 · 휴지통 · 보기 설정)은 두 모드 같이
    · 카테고리 편집(#cats · bang 엔진): 지금 모드 것만 보임 (frame.html BANG_SITE.pages · other) · B 에서 새로 만든 카테고리 = B
    · 테마: 아직 두 모드 같음 → 나중에 <html data-mode="a|b"> 에 맞춰 CSS · site.json dual.theme 자리 (비워 둠)
-   · B 처음 구성(한 번만 · 토큰 있는 기기에서 B 처음 열 때): English(글 카테고리) › 시계토끼 올인원 기본서(하위) · 책 본문 · MP3 는 아직 (나중에 맞춰 넣음)
+   · B 화면: English(category/english/ · 진도 정리 · 진도표 · 타임라인) › 시계토끼 올인원 기본서(book.html · 영어단어 · 포켓북 · 메인 책) — 아직 빈 칸
    ========================================================================== */
 (function () {
     var LS = 'dual_mode';
@@ -18,7 +18,8 @@
 
     function cfg() { return (window.siteSettings && window.siteSettings.cfg && window.siteSettings.cfg()) || {}; }
     function dual() { var d = cfg().dual; return d && typeof d === 'object' ? d : {}; }
-    function bList() { return Array.isArray(dual().b) ? dual().b : []; }
+    var DEFAULT_B = ['english', 'clockbook'];   // index.html 의 English 화면들 = 처음부터 B
+    function bList() { var b = Array.isArray(dual().b) ? dual().b : []; return b.concat(DEFAULT_B.filter(function (h) { return b.indexOf(h) < 0; })); }
     function modeOf(hash) { return bList().indexOf(String(hash || '').split('/')[0]) >= 0 ? 'b' : 'a'; }
     function cats() { return typeof CATEGORIES !== 'undefined' ? CATEGORIES : []; }
     function shows(cat) { return !!cat && (cat.hidden || modeOf(cat.hash) === mode); }
@@ -51,7 +52,7 @@
         if (list && go) { list.classList.remove('dual-fade'); void list.offsetWidth; list.classList.add('dual-fade'); }
         if (window.renderMenu) window.renderMenu(); else { draw(); glass(); }
         if (!go) return;
-        if (m === 'b' && !dual().seeded) seed();
+        if (m === 'b' && !(dual().seeded >= 2)) seed();
         var h = start(m);
         if (h && window.loadPageByHash) window.loadPageByHash(h);
     }
@@ -62,39 +63,35 @@
         if (modeOf(c.hash) !== mode) set(modeOf(c.hash), false);
     }
 
-    /* ---------------- B 처음 구성 (한 번만) ---------------- */
+    /* ---------------- B 정리 (한 번만 · seeded 2) ----------------
+       English · 시계토끼는 index.html 고정 화면 (category/english/) — 예전에 만든 글 카테고리 english(하위 clock)가 있으면
+       글이 없을 때 posts.json 에서 빼고 site.json 메뉴 줄도 고정 화면 줄로 · B 목록 = english · clockbook */
     var seeding = false;
     function seed() {
         if (seeding || !window.ghdb || !window.ghdb.hasToken || !window.ghdb.hasToken()) return;
         seeding = true;
-        var BID = 'english', CID = 'clock';
-        var files = {}, j = {};
+        var j = {};
         j['data/posts.json'] = { fallback: { boards: [], posts: [] }, mutate: function (db) {
-            db = db && typeof db === 'object' ? db : { boards: [], posts: [] };
-            db.boards = db.boards || []; db.posts = db.posts || [];
-            var b = db.boards.find(function (x) { return x.id === BID; });
-            if (!b) { b = { id: BID, name: 'English', cats: {} }; db.boards.push(b); }
-            b.cats = b.cats || {};
-            if (!b.cats[CID]) b.cats[CID] = '시계토끼 올인원 기본서';
+            if (!db || !Array.isArray(db.boards)) return db;
+            var used = (db.posts || []).some(function (p) { return p.board === 'english'; });
+            if (used) db.boards.forEach(function (b) { if (b.id === 'english' && b.name === 'English') b.name = 'English 글'; });   // 글이 있으면 남기고 이름만 (겹침 방지)
+            else db.boards = db.boards.filter(function (b) { return b.id !== 'english'; });
             return db;
         } };
         j['data/site.json'] = { fallback: {}, mutate: function (cur) {
             var out = Object.assign({}, cur && typeof cur === 'object' ? cur : {});
-            var list = Array.isArray(out.categories) ? out.categories.slice() : [];
-            if (!list.some(function (c) { return c.hash === BID; })) list.push({ hash: BID, active: true, board: true, name: 'English' });
-            out.categories = list;
+            if (Array.isArray(out.categories)) out.categories = out.categories.filter(function (c) { return !(c.hash === 'english' && c.board); });
             var du = Object.assign({}, out.dual || {});
             du.b = Array.isArray(du.b) ? du.b.slice() : [];
-            if (du.b.indexOf(BID) < 0) du.b.push(BID);
-            du.seeded = 1;
+            DEFAULT_B.forEach(function (h) { if (du.b.indexOf(h) < 0) du.b.push(h); });
+            du.seeded = 2;
             out.dual = du;
             out.version = out.version || 1;
             return out;
         } };
-        window.ghdb.repo().commit('듀얼: B 카테고리 (English)', files, j).then(function (res) {
+        window.ghdb.repo().commit('듀얼: B 정리 (English 화면)', {}, j).then(function (res) {
             var c = res && res['data/site.json'];
             if (c && window.siteSettings && window.siteSettings.use) window.siteSettings.use(c);
-            if (mode === 'b' && window.loadPageByHash) window.loadPageByHash(start('b') || BID);
         }).catch(function (e) { console.warn('[dual] seed', e); }).then(function () { seeding = false; });
     }
 
@@ -115,7 +112,7 @@
     document.addEventListener('DOMContentLoaded', draw);
 
     /* ---------------- B 디자인: 리퀴드글라스 (vendor/liquid-glass · B 에서만 불러옴) ---------------- */
-    var LG_SRC = 'vendor/liquid-glass/liquid-glass.js?v=1', lgLoad = null, glassed = [];
+    var LG_SRC = 'vendor/liquid-glass/liquid-glass.js?v=2', lgLoad = null, glassed = [];
     function lib() {
         if (window.LiquidGlass) return Promise.resolve(window.LiquidGlass);
         if (!lgLoad) lgLoad = new Promise(function (ok, no) { var s = document.createElement('script'); s.src = LG_SRC; s.onload = function () { ok(window.LiquidGlass); }; s.onerror = no; document.head.appendChild(s); });
@@ -135,5 +132,5 @@
         }).catch(function (e) { console.warn('[dual] glass', e); });
     }
 
-    window.siteDual = { glass: glass, mode: function () { return mode; }, set: set, shows: shows, other: other, modeOf: modeOf, start: start, follow: follow, draw: draw, seed: seed };
+    window.siteDual = { lg: lib, glass: glass, mode: function () { return mode; }, set: set, shows: shows, other: other, modeOf: modeOf, start: start, follow: follow, draw: draw, seed: seed };
 })();

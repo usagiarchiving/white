@@ -123,6 +123,7 @@ function renderMenu() {
         const a = $('<a class="cate-item">').attr('href', '#' + cat.hash).attr('data-hash', cat.hash)
             .html('<span class="ci">' + (CAT_ICON[cat.hash] || (cat.board ? (cat.photo ? CAT_ICON.capture : CAT_ICON.memo) : CAT_ICON.dot)) + '</span><span class="cl"></span><span class="cn"></span>');
         a.find('.cl').text(cat.name);
+        if (cat.parent) a.addClass('cate-sub');   // 아래 카테고리 (예: English › 시계토끼) 들여 쓰기
         if (cat.hash === cur.split('/')[0]) a.addClass('on').attr('aria-current', 'page');
         // 메뉴 클릭 시 페이지 로드와 동시에 주소창의 hash(#)도 함께 변경
         a.on('click', () => { closeSide(); loadPageByHash(cat.hash); return false; });
@@ -285,6 +286,7 @@ function loadPage(url) {
     Promise.all([covered, got]).then(([, data]) => {
         if (curPage !== url) return;
         window.__pageHold = null; window.__pageReady = null;
+        if (window.LiquidGlass) window.LiquidGlass.sweep(contentArea[0]);   // 전 화면 리퀴드글라스 정리
         contentArea.stop(true, true).html(data).css('opacity', '').show();
         if (window.siteEdit) window.siteEdit.apply(contentArea[0]);
         if (!first) window.scrollTo(0, 0);

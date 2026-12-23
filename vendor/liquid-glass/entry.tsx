@@ -3,7 +3,7 @@
 //   <div data-lg="card">…</div>   카드 (가만히 · 뒤를 흐리고 휘게)
 //   <button data-lg="button">…</button>   버튼 (누르면 출렁 · 끌면 따라옴)
 //   <span data-lg="pill">…</span>   탭 · 알약 (버튼과 같고 끌어도 제자리)
-//   LiquidGlass.scan(root) · mount(el, preset, props) · unmount(el)
+//   LiquidGlass.scan(root) · mount(el, preset, props) · unmount(el) · sweep(root) = 화면 바꾸기 전 정리
 import { createElement as h, Fragment } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { GlassLayer, type GlassOptics } from './glass-layer'
@@ -19,7 +19,7 @@ const PRESET: Record<string, any> = {
   button: {},
   pill: { pull: false },
 }
-const roots = new WeakMap<HTMLElement, { root: Root; box: HTMLElement }>()
+const roots = new Map<HTMLElement, { root: Root; box: HTMLElement }>()
 
 function mount(el: HTMLElement, preset?: string, props?: any) {
   if (!el || roots.has(el)) return
@@ -39,8 +39,12 @@ function unmount(el: HTMLElement) {
   r.root.unmount(); r.box.remove(); roots.delete(el)
   el.removeAttribute('data-glass-host'); el.removeAttribute('data-glass-ready')
 }
+// 화면을 바꾸기 전에: root 안 · 이미 떨어져 나간 유리는 다 내림 (그리기 고리 · WebGL 정리)
+function sweep(root?: Node) {
+  Array.from(roots.keys()).forEach(el => { if (!el.isConnected || (root && root.contains(el))) unmount(el) })
+}
 function scan(root: ParentNode = document) {
   root.querySelectorAll<HTMLElement>('[data-lg]').forEach(el => mount(el))
 }
 const ok = (() => { try { return !!document.createElement('canvas').getContext('webgl2') } catch (e) { return false } })()
-;(window as any).LiquidGlass = { mount, unmount, scan, ok }
+;(window as any).LiquidGlass = { mount, unmount, scan, sweep, ok }

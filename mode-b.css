@@ -32,6 +32,8 @@ html[data-mode="b"] .cate-item.on {
 }
 html[data-mode="b"] .cate-item:not(.on) { border: 1px solid transparent; }
 
+html[data-mode="b"] .cate-item.cate-sub { margin-left: 16px; width: calc(100% - 16px); }
+
 /* A | B 스위치: B 에선 유리 알약 · 손잡이 블루 */
 html[data-mode="b"] .dual-sw {
     background: var(--b-glass); border-color: var(--b-glass-line);
