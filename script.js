@@ -116,8 +116,10 @@ function renderMenu() {
     const menuContainer = $('#dropdown-menu');
     menuContainer.empty();
     const cur = (location.hash.replace('#', '') || window.SITE_START || 'home');
+    if (window.siteDual) window.siteDual.draw();
     CATEGORIES.forEach(cat => {
         if (!cat.active || cat.hidden) return;
+        if (window.siteDual && !window.siteDual.shows(cat)) return;   // 듀얼 모드: 지금 모드(A · B) 카테고리만
         const a = $('<a class="cate-item">').attr('href', '#' + cat.hash).attr('data-hash', cat.hash)
             .html('<span class="ci">' + (CAT_ICON[cat.hash] || (cat.board ? (cat.photo ? CAT_ICON.capture : CAT_ICON.memo) : CAT_ICON.dot)) + '</span><span class="cl"></span><span class="cn"></span>');
         a.find('.cl').text(cat.name);
@@ -130,6 +132,7 @@ function renderMenu() {
 window.renderMenu = renderMenu;
 function markMenu(url) {
     const cat = typeof CATEGORIES !== 'undefined' && CATEGORIES.find(c => c.path === url);
+    if (cat && window.siteDual) window.siteDual.follow(cat.hash);   // 다른 모드 화면이 열리면 메뉴도 그 모드로
     $('#dropdown-menu .cate-item').each(function () {
         const on = !!cat && this.dataset.hash === cat.hash;
         this.classList.toggle('on', on);
@@ -175,7 +178,8 @@ function initPageLoad() {
     const qc = /[?&]c=([^&#]+)/.exec(location.search);
     const currentHash = window.location.hash.replace('#', '') || (qc ? decodeURIComponent(qc[1]) : '');
     let targetPage = 'category/home.html'; // 기본값 (홈, 설정의 '처음 열 화면')
-    const start = typeof CATEGORIES !== 'undefined' && CATEGORIES.find(cat => cat.hash === window.SITE_START && cat.active);
+    const startHash = (window.siteDual && window.siteDual.start()) || window.SITE_START;   // 듀얼 모드 B 면 B 처음 화면
+    const start = typeof CATEGORIES !== 'undefined' && CATEGORIES.find(cat => cat.hash === startHash && cat.active);
     if (start) targetPage = start.path;
 
     if (currentHash && typeof CATEGORIES !== 'undefined') {

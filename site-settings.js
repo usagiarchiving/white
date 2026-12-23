@@ -3,7 +3,7 @@
    - 카테고리: 순서 · 메뉴 이름 · 메뉴에 보이기 · 홈 화면(웹앱) 사진과 이름
    - 처음 열 화면
    저장: data/site.json  (사진: data/images/appicons/)
-   { "start": "home", "categories": [ { "hash", "name", "active", "icon", "app" } ] }   ← 배열 순서 = 메뉴 순서
+   { "start": "home", "categories": [ { "hash", "name", "active", "icon", "app" } ], "dual": { "b": [hash…], "start", "seeded" } }   ← 배열 순서 = 메뉴 순서 · dual = 듀얼 모드 B 목록 (site-dual.js)
    홈 화면에 추가할 때는 그때 보고 있는 카테고리의 주소·사진·이름이 쓰임 (카테고리를 옮길 때마다 바꿔 둠)
    ========================================================================== */
 (function () {
@@ -322,7 +322,8 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
     //   rows[].icon (지금 사진 · '' = 기본) · app (홈 화면 이름) · iconBytes (새로 고른 사진 → 여기서 올림 · 폰이 직접 받아 가서 암호화 안 함)
     function setCats(rows, opt) {
         var prev = {}; (cfg && cfg.categories || []).forEach(function (c) { prev[c.hash] = c; });
-        var START = (opt && opt.start) || (cfg && cfg.start) || 'home';   // 처음 열 화면 (카테고리 편집 맨 위)
+        var D = window.siteDual, inB = !!(D && D.mode() === 'b');   // 듀얼 모드 (site-dual.js): 편집 화면엔 지금 모드 카테고리만 → 다른 모드 것은 그대로 두고 B 목록 · B 처음 화면은 dual 에
+        var START = (!inB && opt && opt.start) || (cfg && cfg.start) || 'home';   // 처음 열 화면 (카테고리 편집 맨 위) · B 에서 고른 건 dual.start
         var repo = window.ghdb.repo(), files = {}, ups = rows.filter(function (r) { return r.iconBytes; });
         return Promise.all(ups.map(function (r) { return repo.putBlob(r.iconBytes, null, true); })).then(function (shas) {
         ups.forEach(function (r, k) { var p = ICON_DIR + r.hash + '-' + Date.now().toString(36) + '.jpg'; files[p] = shas[k]; r.icon = p; });
@@ -336,13 +337,19 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
             if (ap) o.app = ap;
             return o;
         });
-        (cfg && cfg.categories || []).forEach(function (c) { if (!c.board && !cats.some(function (x) { return x.hash === c.hash; })) cats.push(c); });
+        (cfg && cfg.categories || []).forEach(function (c) { if ((!c.board || (D && D.other(c.hash))) && !cats.some(function (x) { return x.hash === c.hash; })) cats.push(c); });   // 고정 페이지 · 다른 모드 카테고리는 그대로
         var j = {}; j[FILE] = { fallback: {}, mutate: function (cur) {
             var out = Object.assign({}, cur && typeof cur === 'object' ? cur : {}, { version: 1, start: START, categories: cats });
+            if (D) {
+                var du = Object.assign({}, out.dual || {}), hs = rows.map(function (r) { return r.hash; });
+                if (inB) { du.b = hs; if (opt && opt.start) du.start = opt.start; }   // B 편집 = B 목록 그대로 (새로 만든 카테고리도 B)
+                else du.b = (du.b || []).filter(function (h) { return hs.indexOf(h) < 0; });
+                out.dual = du;
+            }
             out.updated_at = __kstAt(); return out;
         } };
         return repo.commit('설정: 카테고리', files, j).then(function (res) {
-            var c = (res && res[FILE]) || { start: START, categories: cats };
+            var c = (res && res[FILE]) || Object.assign({}, cfg || {}, { start: START, categories: cats });
             cfg = c; writeCache(c); apply(c);
             if (window.renderMenu) window.renderMenu();
             identity(current());
@@ -350,5 +357,5 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
         });
     }
 
-    window.siteSettings = { open: open, identity: identity, showGear: showGear, reload: load, setCats: setCats, defIcon: DEFAULT_ICON };
+    window.siteSettings = { cfg: function () { return cfg || {}; }, use: function (c) { cfg = c; writeCache(c); apply(c); if (window.renderMenu) window.renderMenu(); identity(current()); }, open: open, identity: identity, showGear: showGear, reload: load, setCats: setCats, defIcon: DEFAULT_ICON };
 })();

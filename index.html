@@ -23,7 +23,7 @@
 
     <!-- 디자인 값(글꼴 · 크기 · 색) → theme.css  /  모양 → style.css -->
     <link rel="stylesheet" href="theme.css?v=1" />
-    <link rel="stylesheet" href="style.css?v=48" />
+    <link rel="stylesheet" href="style.css?v=49" />
     <!-- 깜빡임 방지: 화면을 그리기 전에 테마 · 내가 고른 디자인부터 (script.js보다 먼저) -->
     <script>try { document.documentElement.className = localStorage.getItem('theme') === 'theme-dark' ? 'theme-dark' : 'theme-light'; } catch (e) {}</script>
     <script src="site-design.js?v=4"></script>
@@ -86,7 +86,11 @@
                             <ul class="menu-list" id="side-tools"></ul>
                         </div>
                         <nav class="sb-el" aria-label="카테고리">
-                            <h4 class="sb-title" data-edit="site.label.cate">CATEGORY</h4>
+                            <div class="sb-cate-h">
+                                <h4 class="sb-title" data-edit="site.label.cate">CATEGORY</h4>
+                                <!-- 듀얼 모드 A ↔ B (site-dual.js): 누르면 카테고리 목록이 통째로 바뀜 · 이름은 편집 모드에서 바로 고침 -->
+                                <div class="dual-sw" id="dual-sw" role="group" aria-label="카테고리 모드"><i class="ds-knob" aria-hidden="true"></i><span class="ds-b" data-m="a" role="button" tabindex="0" data-edit="dual.a">A</span><span class="ds-b" data-m="b" role="button" tabindex="0" data-edit="dual.b">B</span></div>
+                            </div>
                             <ul class="cate-list" id="dropdown-menu"></ul>
                         </nav>
                     </div>
@@ -131,12 +135,13 @@
 
     <!-- 같이 하기 · 혼자 하기 타이머: 사이트 전체에 하나 (카테고리를 옮겨도 그대로) -->
     <script src="category/minjung/status/sess-bar.js?v=8"></script>
-    <script src="site-settings.js?v=11"></script>
+    <script src="site-settings.js?v=12"></script>
+    <script src="site-dual.js?v=1"></script>
     <script src="site-edit.js?v=2"></script>
     <script src="lightbox.js?v=5"></script>
     <script src="site-noti.js?v=2"></script>
     <script src="site-bgm.js?v=16"></script>
-    <script src="script.js?v=42"></script>
+    <script src="script.js?v=43"></script>
     <!-- 되돌리기 · 다시 (bang 공통 엔진 undo.js): 이 사이트에서 한 저장만 · 사이드바 꾸미기 도구 ↔ CATEGORY 사이 작은 버튼 · 위 유리 알림 -->
     <script>setTimeout(function () { if (window.ghdb && ghdb.storeNotice) ghdb.storeNotice(); }, 3000);   // 데이터 저장소 새 번호 공지 (있을 때만)</script>
     <script type="module">import('https://xn--oi3b.love/undo.js?v=2').then(U => U.mount({ after: '#side .sb-tools', cls: 'sb-el', refresh: () => { const c = window.catOf && catOf(decodeURIComponent(location.hash.slice(1)) || 'home'); if (c && window.loadPage) loadPage(c.path); else location.reload(); } })).catch(e => console.warn('[undo]', e));</script>
