@@ -128,6 +128,7 @@ function renderMenu() {
         a.on('click', () => { closeSide(); loadPageByHash(cat.hash); return false; });
         menuContainer.append($('<li>').append(a));
     });
+    if (window.siteDual) window.siteDual.glass();   // B 모드: 지금 카테고리 · 스위치에 리퀴드글라스
 }
 window.renderMenu = renderMenu;
 function markMenu(url) {
@@ -138,6 +139,7 @@ function markMenu(url) {
         this.classList.toggle('on', on);
         if (on) this.setAttribute('aria-current', 'page'); else this.removeAttribute('aria-current');
     });
+    if (window.siteDual) window.siteDual.glass();
 }
 // 사이드바 MENU: 편집 모드 · 디자인 · 설정
 function renderSideTools() {

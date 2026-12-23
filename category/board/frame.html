@@ -15,6 +15,7 @@
     <script>
         // 테마는 white 따라 · 이 화면 안 # 링크는 이 화면 안에서 (기준 주소가 위라서)
         try { if (/theme-dark/.test(parent.document.documentElement.className)) document.documentElement.setAttribute('data-theme', 'dark'); } catch (e) {}
+        try { if (parent.document.documentElement.getAttribute('data-mode') === 'b') document.documentElement.classList.add('white-b'); } catch (e) {}   // 듀얼 모드 B: 포인트 아이폰 블루 (글자는 엔진 기본 13px)
         window.addEventListener('click', function (e) {
             if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey) return;
             var a = e.target.closest && e.target.closest('a[href^="#"]');
@@ -39,6 +40,7 @@
         if (/[?&]cave\b/.test(location.search)) BANG_SITE.cave = { base: 'minjung/caveduck/', grab: 'https://xn--oi3b.love/caveduck/grab.js', site: 'white', vdef: { ds: 'bold' } };   // 북마클릿 = bang 공통 엔진 하나 (site 만 white)
         var SITE = { title: 'white', desc: '', avatar: '', perPage: 12, listStyle: { home: 'webzine', tag: 'webzine', search: 'webzine' }, link: {}, me: ['민정', '김민정'], chars: {}, menu: [] };
     </script>
+    <style>:root.white-b, :root.white-b[data-theme='light'] { --color-primary: #0A84FF; --color-select-font: #0A84FF; --color-select-bg: #e3f0ff; --color-link: #0A84FF; } :root.white-b[data-theme='dark'] { --color-primary: #4BA3FF; --color-select-font: #6CB4FF; --color-select-bg: #17304a; --color-link: #4BA3FF; }</style>
     <style>.bang-embed #wrap { padding-top: 58px !important; }   /* white 메뉴 버튼(왼쪽 위에 떠 있음) 자리 */</style>
     <!-- 잠금: white 것 그대로 (비밀번호 · 키 같이) -->
     <script src="vault-core.js?v=4"></script>

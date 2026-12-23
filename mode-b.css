@@ -1,0 +1,39 @@
+/* ==========================================================================
+   mode-b.css — 듀얼 모드 B 디자인 (site-dual.js · <html data-mode="b"> 일 때만)
+   리퀴드글라스(vendor/liquid-glass · data-glass-host) · 글자 13px 기준으로 전부 작게 · 포인트 아이폰 블루
+   A 는 이 파일의 어떤 것도 안 받음 (설정 창 디자인 그대로)
+   ========================================================================== */
+html:root[data-mode="b"] { --font-size: 13px; --round: 8px; --sb-gap: 18px; --line-h: 1.7; }
+html:root[data-mode="b"].theme-light, html:root[data-mode="b"]:not(.theme-dark) {
+    --color-primary: #0A84FF; --color-icon: #ffffff; --color-select-font: #0A84FF; --color-select-bg: #e3f0ff;
+    --b-glow-1: rgba(10, 132, 255, .16); --b-glow-2: rgba(94, 92, 230, .10); --b-glass: rgba(255, 255, 255, .58); --b-glass-line: rgba(255, 255, 255, .9);
+}
+html:root[data-mode="b"].theme-dark {
+    --color-primary: #4BA3FF; --color-icon: #ffffff; --color-select-font: #6CB4FF; --color-select-bg: #17304a;
+    --b-glow-1: rgba(75, 163, 255, .16); --b-glow-2: rgba(120, 110, 255, .10); --b-glass: rgba(40, 40, 40, .55); --b-glass-line: rgba(255, 255, 255, .18);
+}
+
+/* 유리가 휘어 보일 바탕: 사이드바에 옅은 블루 빛 */
+html[data-mode="b"] .side {
+    background:
+        radial-gradient(120% 55% at 0% 0%, var(--b-glow-1), transparent 62%),
+        radial-gradient(100% 50% at 100% 100%, var(--b-glow-2), transparent 60%),
+        var(--color-bg);
+}
+
+/* 카테고리 줄: 작게 · 지금 카테고리는 유리 알약 (유리가 그려지기 전 · WebGL2 없을 때는 CSS 반투명) */
+html[data-mode="b"] .cate-item { gap: 8px; padding: 6px 10px 6px 6px; border-radius: var(--round-pill); }
+html[data-mode="b"] .cate-item .ci { width: 22px; height: 22px; border-radius: 50%; }
+html[data-mode="b"] .cate-item .ci svg { width: 13px; height: 13px; }
+html[data-mode="b"] .cate-item.on {
+    background: var(--b-glass); border: 1px solid var(--b-glass-line);
+    -webkit-backdrop-filter: blur(10px) saturate(1.5); backdrop-filter: blur(10px) saturate(1.5);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, .06);
+}
+html[data-mode="b"] .cate-item:not(.on) { border: 1px solid transparent; }
+
+/* A | B 스위치: B 에선 유리 알약 · 손잡이 블루 */
+html[data-mode="b"] .dual-sw {
+    background: var(--b-glass); border-color: var(--b-glass-line);
+    -webkit-backdrop-filter: blur(10px) saturate(1.5); backdrop-filter: blur(10px) saturate(1.5);
+}

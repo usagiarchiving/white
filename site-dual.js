@@ -49,7 +49,7 @@
         document.documentElement.setAttribute('data-mode', m);
         var list = document.getElementById('dropdown-menu');
         if (list && go) { list.classList.remove('dual-fade'); void list.offsetWidth; list.classList.add('dual-fade'); }
-        if (window.renderMenu) window.renderMenu(); else draw();
+        if (window.renderMenu) window.renderMenu(); else { draw(); glass(); }
         if (!go) return;
         if (m === 'b' && !dual().seeded) seed();
         var h = start(m);
@@ -114,5 +114,26 @@
     });
     document.addEventListener('DOMContentLoaded', draw);
 
-    window.siteDual = { mode: function () { return mode; }, set: set, shows: shows, other: other, modeOf: modeOf, start: start, follow: follow, draw: draw, seed: seed };
+    /* ---------------- B 디자인: 리퀴드글라스 (vendor/liquid-glass · B 에서만 불러옴) ---------------- */
+    var LG_SRC = 'vendor/liquid-glass/liquid-glass.js?v=1', lgLoad = null, glassed = [];
+    function lib() {
+        if (window.LiquidGlass) return Promise.resolve(window.LiquidGlass);
+        if (!lgLoad) lgLoad = new Promise(function (ok, no) { var s = document.createElement('script'); s.src = LG_SRC; s.onload = function () { ok(window.LiquidGlass); }; s.onerror = no; document.head.appendChild(s); });
+        return lgLoad;
+    }
+    function glass() {
+        var want = mode === 'b' ? Array.prototype.slice.call(document.querySelectorAll('#dropdown-menu .cate-item.on, #dual-sw')) : [];
+        glassed = glassed.filter(function (el) {
+            if (want.indexOf(el) >= 0 && el.isConnected) return true;
+            if (window.LiquidGlass) window.LiquidGlass.unmount(el);
+            return false;
+        });
+        if (!want.length) return;
+        lib().then(function (LG) {
+            if (!LG || !LG.ok || mode !== 'b') return;   // WebGL2 없으면 CSS 유리 그대로
+            want.forEach(function (el) { if (el.isConnected && glassed.indexOf(el) < 0) { LG.mount(el, 'pill', { pull: false }); glassed.push(el); } });
+        }).catch(function (e) { console.warn('[dual] glass', e); });
+    }
+
+    window.siteDual = { glass: glass, mode: function () { return mode; }, set: set, shows: shows, other: other, modeOf: modeOf, start: start, follow: follow, draw: draw, seed: seed };
 })();
