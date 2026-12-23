@@ -3126,7 +3126,7 @@ export function init() {
     //   여는 곳: 메시지 · 대화 ☰ '편지' · 채팅 '편지가 도착했어요' 줄 · 위 알림 띠
     function openLetterPop(k, o) {
         if (!sion.data) loadSion();
-        import('./letter-pop.js?v=2').then(M => {
+        import('./letter-pop.js?v=3').then(M => {
             lpM = M;
             M.setCtx({ data: () => sion.data, today: sionLetterDay, name: sionName, me: () => 'Me', title: dayTitle, waiting: () => !!sion.wait.letter,
                 ask: () => sionRun('letter'), fav: k2 => sionLetterFav(k2), archive: k2 => openArchive('Letter', { ldate: k2, llist: false, lfavs: false, searching: false }) });

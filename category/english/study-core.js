@@ -126,7 +126,8 @@
     function paintAll() { document.querySelectorAll('[data-st][data-k]').forEach(draw); }
     document.addEventListener('click', function (e) {
         var b = e.target.closest && e.target.closest('[data-st][data-k]'); if (!b || b.dataset.hold) return;
-        var n = +b.dataset.st; set(b.dataset.k, get(b.dataset.k) === n ? 0 : n);
+        var n = +b.dataset.st, k = b.dataset.k, was = get(k), to = was === n ? 0 : n; set(k, to);
+        if (window.StudyTool && StudyTool.rec) StudyTool.rec(['표시 끔', 'X', '화살표', '체크'][to], function () { set(k, was); return Promise.resolve(); }, function () { set(k, to); return Promise.resolve(); }, true);   // 되돌리기 (사이드바 · 툴바)
     });
 
     /* ---------------- 모르는 단어 (툴바와 같은 목록 en_study.words) · 알림 ---------------- */
@@ -136,8 +137,9 @@
     function addWord(w, mean, ctx) {
         var d = tool(); d.words = d.words || [];
         if (d.words.some(function (y) { return y.w.toLowerCase() === w.toLowerCase() && !y.done; })) return toast('이미 모르는 단어에 있어요');
-        d.words.unshift({ id: 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), w: w, ctx: ctx || '', mean: mean || '', done: false, doc: location.hash.replace('#', '').split('/')[0], at: kst() });
-        toolSave(d); toast('모르는 단어 · ' + w);
+        var x = { id: 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), w: w, ctx: ctx || '', mean: mean || '', done: false, doc: location.hash.replace('#', '').split('/')[0], at: kst() };
+        d.words.unshift(x); toolSave(d); toast('모르는 단어 · ' + w);
+        if (window.StudyTool && StudyTool.rec) StudyTool.rec('모르는 단어', function () { var t = tool(); t.words = t.words.filter(function (y) { return y.id !== x.id; }); toolSave(t); return Promise.resolve(); }, function () { var t = tool(); t.words.unshift(x); toolSave(t); return Promise.resolve(); }, true);
     }
     function meanWord(id, m) { var d = tool(); (d.words || []).forEach(function (w) { if (w.id === id) w.mean = m; }); toolSave(d); }
     var tT = 0;

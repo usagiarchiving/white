@@ -36,5 +36,5 @@
 .slt-sh .slt-cv { max-width: none; margin: 0; padding: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .slt-sh .slt-cv .cv-hls { border-top: 0; padding-top: 0; }
 .slt-sh .slt-cv .cv-hls > summary { display: none; }
-.slt-toast { position: fixed; z-index: 1400; left: 50%; bottom: 90px; transform: translate(-50%, 10px); opacity: 0; pointer-events: none; padding: 8px 14px; border-radius: 99px; font-size: var(--fs-s); background: color-mix(in srgb, var(--ink) 88%, transparent); color: var(--color-bg); transition: opacity 200ms, transform 300ms cubic-bezier(.22, 1, .36, 1); white-space: nowrap; }
+.slt-toast { position: fixed; z-index: 1400; left: 50%; bottom: 90px; transform: translate(-50%, 10px); opacity: 0; pointer-events: none; padding: 8px 14px; border-radius: 99px; font-size: var(--fs-s); color: var(--ink); background: color-mix(in srgb, var(--color-bg) 68%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.7); backdrop-filter: blur(18px) saturate(1.7); box-shadow: 0 6px 24px rgba(0, 0, 0, .12), inset 0 0 0 .5px rgba(255, 255, 255, .5), 0 0 0 .5px rgba(127, 127, 127, .22); transition: opacity 200ms, transform 300ms cubic-bezier(.22, 1, .36, 1); white-space: nowrap; }
 .slt-toast.on { opacity: 1; transform: translate(-50%, 0); }

@@ -531,7 +531,17 @@
     // JSON 읽기 (토큰 있으면 API 최신본, 없으면 사이트 배포본)
     //  같은 파일을 여러 화면 조각이 동시에 읽으면(실시간 알림이 한꺼번에 올 때) 한 번만 받아서 나눠 줌
     var reading = {};
+    // 저장이 끝나기 전에 먼저 보여 줄 값 (되돌리기 undo.js · 케덕 엔진): 맨 위 창에 모아 둠 → 같은 사이트 iframe 도 같이 봄 · 커밋할 때 읽는 건(atRef) 진짜 파일
+    function holdBox() { var w = window; try { if (window.top.location.origin === location.origin) w = window.top; } catch (e) {} return w.__ghHold || (w.__ghHold = {}); }
+    function held(base, path) { var h = holdBox()[base + '|' + path]; return h ? { v: h.v == null ? null : JSON.parse(JSON.stringify(h.v)) } : null; }
+    // hold(저장소 base, 경로, 값) → 놓기 함수 (저장 끝나면 부름)
+    function hold(base, path, v) {
+        var b = holdBox(), k = base + '|' + path, h = b[k] || (b[k] = { n: 0 }), done = false;
+        h.v = v; h.n++;
+        return function () { if (done) return; done = true; if (--h.n <= 0 && b[k] === h) delete b[k]; };
+    }
     Repo.prototype.readJSON = function (path, fallback, atRef) {
+        if (!atRef) { var hv = held(this.base, path); if (hv) return Promise.resolve(hv.v == null ? fallback : hv.v); }
         if (this.name !== REPO || atRef || path === STORES) return this.readJSON0(path, fallback, atRef);
         var self = this;
         return routed(path).then(function (rt) { return rt ? readRouted(rt, path, fallback) : self.readJSON0(path, fallback, atRef); });
@@ -855,6 +865,8 @@
                 if (!head || head === parent) head = commit.sha;
                 if (bc) try { bc.postMessage({ sha: commit.sha, parent: parent, files: files || [] }); } catch (e) {}
             },
+            // 되돌리기(undo.js): 이 파일들을 보는 화면한테 바로 다시 읽으라고 → 보는 화면이 있었으면 true
+            poke: function (files) { var on = subs.some(function (s) { return !(s.el && !s.el.isConnected) && files.some(function (f) { return match(s, f); }); }); if (on) emit(files, 'undo'); return on; },
             check: function () { check(); },
             head: function () { return head; }
         };
@@ -867,6 +879,9 @@
         owner: OWNER, repoName: REPO,
         hasToken: function () { return !!getToken(); },
         live: live,
+        hold: hold,
+        // 데이터 저장소 이름 + 안쪽 파일 → 옛 경로 (되돌리기 알림용) · 코드 저장소면 그대로
+        oldPath: async function (name, file) { if (name === REPO) return file; var s = await store(); if (!s) return file; var d = s.liveRepos().find(function (x) { return x.name === name; }); return (d && s.unroute(d.kind, file)) || file; },
         // 공통 휴지통 (bang 엔진 trash.js · data/trash.json · 사이드 도구 휴지통에서 30일 동안 되살리기)
         // list = [{ kind: '메시지' · '메모' · '장보기', title, text, path(되살릴 파일), key(배열 'chat' · 'a.b'), item(지운 줄 그대로) }]
         trash: function (list) { return import('https://xn--oi3b.love/trash.js?v=1').then(function (T) { return T.keep(list); }).catch(function (e) { console.warn('[trash]', e); }); },

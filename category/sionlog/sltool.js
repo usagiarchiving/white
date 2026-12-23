@@ -38,35 +38,37 @@ const can = () => window.ghdb && window.ghdb.hasToken && window.ghdb.hasToken();
 async function save(msg, fn) {
     if (!can()) throw new Error('GitHub 토큰이 있어야 저장돼요');
     const out = await window.ghdb.repo().commit(msg, {}, { [PATH]: { fallback: {}, mutate: cur => { cur = cur && typeof cur === 'object' ? cur : {}; cur.hl = fn(Array.isArray(cur.hl) ? cur.hl : []); return cur; } } });
-    H = (out && out[PATH] && out[PATH].hl) || H;
+    return out && out[PATH] && out[PATH].hl;
 }
 const addHls = hs => save('Log 형광펜 ' + (hs[0].c === 'p' ? '핑크' : '민트'), l => l.filter(y => !hs.some(h => h.id === y.id)).concat(hs));
 const delHls = ids => save('Log 형광펜 지움', l => l.filter(y => !ids.includes(y.id)));
 const setC = (id, c) => save('Log 형광펜 색', l => l.map(y => y.id === id ? Object.assign({}, y, { c }) : y));
-// 화면 먼저 바꾸고 저장 · 실패하면 되돌림
-async function work(local, remote) {
-    const was = H.slice(); local(); O.rerender(); drawSheet();
-    try { await remote(); } catch (e) { H = was; O.rerender(); drawSheet(); toast('저장하지 못했어요 · ' + (e.message || e)); throw e; }
-    O.rerender(); drawSheet();
+// 화면 먼저 · 저장은 뒤에서 차례로 (kit later: 위 유리 알약 '저장 중…' → ✓ · 못 하면 '다시')
+let chain = Promise.resolve(), waits = 0;
+function work(local, remote) {
+    local(); O.rerender(); drawSheet(); waits++;
+    const job = () => (chain = chain.catch(() => {}).then(remote).then(hl => { waits = Math.max(0, waits - 1); if (!waits && Array.isArray(hl)) { H = hl; O.rerender(); drawSheet(); } }));   // 남은 저장이 없을 때만 저장소 것으로 (다른 기기 것 합쳐짐)
+    if (K.later) K.later(job); else job().catch(e => toast('저장하지 못했어요 · ' + (e.message || e)));
 }
-async function addHl(c) {
+const put = (a, b) => () => { work(...a); return Promise.resolve(); };
+function addHl(c) {
     if (!sel) return;
+    if (!can()) return toast('GitHub 토큰이 있어야 저장돼요');
     const { text } = flat(), now = Date.now();
     const h = { id: 'h' + now.toString(36), room: 'log', tid: O.day(), d: O.day(), text: sel.q, vis: sel.q, pre: text.slice(Math.max(0, sel.a - 24), sel.a), suf: text.slice(sel.b, sel.b + 24), c, at: __kstAt() };
     popDone();
-    await work(() => { H = H.concat(h); }, () => addHls([h]));
-    HIST.rec(c === 'p' ? '핑크 형광' : '민트 형광', () => work(() => { H = H.filter(y => y.id !== h.id); }, () => delHls([h.id])), () => work(() => { H = H.concat(h); }, () => addHls([h])));
+    const on = [() => { H = H.filter(y => y.id !== h.id).concat(h); }, () => addHls([h])], off = [() => { H = H.filter(y => y.id !== h.id); }, () => delHls([h.id])];
+    work(...on); HIST.rec(c === 'p' ? '핑크 형광' : '민트 형광', put(off), put(on));
 }
-async function delHl(id) {
+function delHl(id) {
     const h = H.find(y => y.id === id); if (!h) return;
-    await work(() => { H = H.filter(y => y.id !== id); }, () => delHls([id]));
-    HIST.rec('형광펜 지움', () => work(() => { H = H.concat(h); }, () => addHls([h])), () => work(() => { H = H.filter(y => y.id !== id); }, () => delHls([id])));
+    const on = [() => { H = H.filter(y => y.id !== id).concat(h); }, () => addHls([h])], off = [() => { H = H.filter(y => y.id !== id); }, () => delHls([id])];
+    work(...off); HIST.rec('형광펜 지움', put(on), put(off));
 }
-async function swapHl(id) {
+function swapHl(id) {
     const h = H.find(y => y.id === id); if (!h) return;
-    const a = h.c, b = a === 'p' ? 'm' : 'p';
-    await work(() => { H = H.map(y => y.id === id ? Object.assign({}, y, { c: b }) : y); }, () => setC(id, b));
-    HIST.rec('형광펜 색', () => work(() => { H = H.map(y => y.id === id ? Object.assign({}, y, { c: a }) : y); }, () => setC(id, a)), () => work(() => { H = H.map(y => y.id === id ? Object.assign({}, y, { c: b }) : y); }, () => setC(id, b)));
+    const to = c => [() => { H = H.map(y => y.id === id ? Object.assign({}, y, { c }) : y); }, () => setC(id, c)], a = h.c, b = a === 'p' ? 'm' : 'p';
+    work(...to(b)); HIST.rec('형광펜 색', put(to(a)), put(to(b)));
 }
 
 /* ---------- 화면 글자 ↔ 자리 ---------- */
@@ -129,8 +131,8 @@ function openSheet() {
         const a = b.dataset.act, id = b.dataset.v;
         if (a === 'hlf') { hlF = id; return drawSheet(); }
         if (a === 'hl-go') { const h = H.find(y => y.id === id); closeSheet(); if (h) goTo(h); return; }
-        if (a === 'hl-swap') return swapHl(id).catch(() => {});
-        if (a === 'hl-del') { rowOpen = null; return delHl(id).catch(() => {}); }
+        if (a === 'hl-swap') return swapHl(id);
+        if (a === 'hl-del') { rowOpen = null; return delHl(id); }
     });
     drawSheet();
 }
@@ -176,7 +178,7 @@ export const penOn = () => pen && !!O && !!O.day();
 export function mount(o) {
     O = o; root = o.root; main = o.main;
     root.classList.add('slt-root');   // 공통 모양 sltool.css (Log · 편지 팝업 같이)
-    if (!document.querySelector('link[data-slt-css]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('./sltool.css?v=1', import.meta.url).href; l.dataset.sltCss = '1'; document.head.appendChild(l); }
+    if (!document.querySelector('link[data-slt-css]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('./sltool.css?v=2', import.meta.url).href; l.dataset.sltCss = '1'; document.head.appendChild(l); }
     tools = document.createElement('div'); tools.className = 'slt'; tools.hidden = true;
     tools.innerHTML = `<button type="button" data-t="pen" aria-label="펜 모드 (말풍선 글자도 고르기)">${svg('pen')}</button>
         <button type="button" data-t="list" aria-label="형광펜 모음">${svg('list')}<small></small></button>
@@ -201,7 +203,7 @@ export function mount(o) {
         const a = b.dataset.act;
         if (a === 'undo-x') { b.closest('#cv-undo').hidden = true; return; }
         if (a === 'pundo' || a === 'predo') return step(a === 'predo');
-        if (a === 'hlm' || a === 'hlp') return addHl(a === 'hlm' ? 'm' : 'p').catch(() => {});
+        if (a === 'hlm' || a === 'hlp') return addHl(a === 'hlm' ? 'm' : 'p');
     });
     // 글자 고르면 드래그 바
     let st = 0;
@@ -217,7 +219,7 @@ export function mount(o) {
     main.addEventListener('click', async e => {
         const m = e.target.closest('mark.cv-hlx[data-h]'); if (!m || !getSelection().isCollapsed) return;
         e.stopPropagation();
-        if (await K.ask('이 형광펜을 지울까요?')) delHl(m.dataset.h).catch(() => {});
+        if (await K.ask('이 형광펜을 지울까요?')) delHl(m.dataset.h);
     }, true);
     document.addEventListener('keydown', e => {
         if (!O.day() || /input|textarea/i.test((document.activeElement || {}).tagName || '')) return;

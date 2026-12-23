@@ -2,7 +2,7 @@
    site-dual.js — 듀얼 모드: 사이드바 카테고리 목록 A ↔ B (밤 · 낮 스위치처럼)
    --------------------------------------------------------------------------
    · 버튼: 사이드바 CATEGORY 줄 오른쪽 알약 [A | B] (index.html #dual-sw)
-     누르면 메뉴가 통째로 그 모드 것으로 바뀌고 그 모드 첫 화면이 열림 · 고른 모드는 기기마다 (localStorage dual_mode)
+     누르면 카테고리 목록만 그 모드 것으로 바뀜 (보던 화면 · 색은 그대로 → 목록에서 누르면 그 화면이 열리면서 색도 바뀜) · 고른 모드는 기기마다 (localStorage dual_mode)
    · 이름: 편집 모드(연필)에서 버튼 글자를 바로 고침 → data/content.json dual.a · dual.b (모든 기기 같이 · site-edit.js)
    · 저장: data/site.json  dual: { b: [B 카테고리 hash …], start: 'B 처음 화면', seeded: 1 }
      A = B 목록에 없는 전부 (원래 카테고리 그대로) · 숨김 줄(카테고리 편집 · 휴지통 · 보기 설정)은 두 모드 같이
@@ -14,7 +14,9 @@
     var LS = 'dual_mode';
     var mode = 'a';
     try { if (localStorage.getItem(LS) === 'b') mode = 'b'; } catch (e) {}
-    document.documentElement.setAttribute('data-mode', mode);
+    // data-mode = 지금 열린 화면의 모드 (화면 색 · 글자 크기 · mode-b.css) · data-list = 사이드바 목록 모드 — 스위치는 목록만 바꿈
+    var root = document.documentElement;
+    root.setAttribute('data-mode', mode); root.setAttribute('data-list', mode);
 
     function cfg() { return (window.siteSettings && window.siteSettings.cfg && window.siteSettings.cfg()) || {}; }
     function dual() { var d = cfg().dual; return d && typeof d === 'object' ? d : {}; }
@@ -47,19 +49,19 @@
         if (m === mode) return;
         mode = m;
         try { localStorage.setItem(LS, m); } catch (e) {}
-        document.documentElement.setAttribute('data-mode', m);
+        root.setAttribute('data-list', m);
         var list = document.getElementById('dropdown-menu');
         if (list && go) { list.classList.remove('dual-fade'); void list.offsetWidth; list.classList.add('dual-fade'); }
         if (window.renderMenu) window.renderMenu(); else { draw(); glass(); }
         if (!go) return;
         if (m === 'b' && !(dual().seeded >= 2)) seed();
-        var h = start(m);
-        if (h && window.loadPageByHash) window.loadPageByHash(h);
+        if (location.hash === '#cats' && window.loadPageByHash) window.loadPageByHash('cats');   // 카테고리 편집은 지금 목록 것을 고치는 화면이라 다시 엶
     }
     // 다른 모드 카테고리 화면이 열리면 (주소로 · 뒤로가기 · 링크) 메뉴도 그 모드로
     function follow(hash) {
         var c = hash && cats().find(function (x) { return x.hash === String(hash).split('/')[0]; });
         if (!c || c.hidden) return;
+        root.setAttribute('data-mode', modeOf(c.hash));
         if (modeOf(c.hash) !== mode) set(modeOf(c.hash), false);
     }
 
@@ -100,7 +102,7 @@
         if (!b) return;
         if (window.siteEdit && window.siteEdit.isOn()) return;   // 편집 모드: 글자 고치기만
         e.preventDefault();
-        if (b.dataset.m === mode) { if (window.loadPageByHash && start()) window.loadPageByHash(start()); return; }
+        if (b.dataset.m === mode) return;
         set(b.dataset.m, true);
     });
     document.addEventListener('keydown', function (e) {
