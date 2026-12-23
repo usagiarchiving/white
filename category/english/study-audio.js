@@ -191,6 +191,18 @@
     function made() {   // 시간 · 유리 슬라이더 · 전체 시간
         var d = document.createElement('div'); d.className = 'en-sk'; d.innerHTML = '<i>0:00</i><div></div><i></i>'; return d;
     }
+    // 손을 떼면 유리 손잡이가 꼭 흰색으로 돌아오게: 아이폰은 떼는 신호(pointerup)가 슬라이더에 안 올 때가 있음 → 화면 어디서든 떼면 대신 알리고 다시 그림
+    var held = null;
+    function letGo(e) {
+        if (!held || (e && !e.isTrusted) || (e && e.touches && e.touches.length)) return; var h = held; held = null;
+        setTimeout(function () {
+            if (held === null && h.tr.isConnected) h.tr.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: h.id, pointerType: h.type }));   // 이미 풀렸으면 아무 일 없음
+            [30, 250].forEach(function (t) { setTimeout(function () { if (sl && sl.api) sl.api.set({}); }, t); });
+        }, 0);
+    }
+    ['pointerup', 'pointercancel', 'touchend', 'touchcancel', 'lostpointercapture', 'blur', 'pagehide'].forEach(function (n) { window.addEventListener(n, letGo, true); });
+    document.addEventListener('visibilitychange', function (e) { if (document.hidden) letGo(e); });
+    document.addEventListener('pointerdown', function (e) { var tr = e.target.closest && e.target.closest('.en-sk [data-slot=slider-track]'); if (tr) held = { tr: tr, id: e.pointerId, type: e.pointerType }; }, true);
     function slide(host) {
         if (sl && sl.host === host) return; if (sl) sl.off();
         var me = sl = { host: host, api: null, off: function () { if (me.api) me.api.off(); if (sl === me) sl = null; } };
