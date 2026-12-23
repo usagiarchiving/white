@@ -3072,8 +3072,9 @@ def fresh_store(store):
     try:
         subprocess.run(['git', 'fetch', '-q', 'origin', os.environ.get('GITHUB_REF_NAME') or 'main'], cwd=ROOT, check=True, timeout=60)
         subprocess.run(['git', 'reset', '-q', '--hard', 'FETCH_HEAD'], cwd=ROOT, check=True, timeout=60)
-        if vault._stores():
-            vault._engine().cmd_pull()
+        have = sorted(os.listdir(vault.DATA_DIR)) if vault._stores() and os.path.isdir(vault.DATA_DIR) else []
+        if have:
+            vault._engine().cmd_pull(have)   # 받아 둔 데이터 저장소만 최신으로 (안 쓰는 저장소까지 새로 받지 않게)
         s = load_store()
         print('[기다린 뒤] 최신 기록 다시 받음')
         return s
