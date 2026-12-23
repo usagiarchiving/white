@@ -3,7 +3,7 @@
     var page = document.getElementById('en-page'); if (!page) return;
     function glass() { if (window.siteDual && window.siteDual.lg) window.siteDual.lg().then(function (LG) { if (LG && LG.ok && page.isConnected) LG.scan(page); }).catch(function () {}); }
     // 시계토끼 (book.html): 주소로 칸 고름 · #clockbook = 세 갈래 링크 · #cb-words · #cb-pocket · #cb-main = 그 칸 하나
-    var NAMES = { 'cb-words': '영어단어', 'cb-pocket': '포켓북', 'cb-main': '메인 책' };
+    var NAMES = { 'cb-words': '영어단어', 'cb-pocket': '포켓북', 'cb-main': '메인 책', 'cb-learn': '학습' };
     function part() {
         var parts = page.querySelectorAll('[data-part]'); if (!parts.length) return false;
         var h = location.hash.replace('#', '').split('/')[0]; if (!NAMES[h]) h = 'clockbook';
@@ -12,7 +12,7 @@
         });
         if (NAMES[h]) {   // 책 화면: 머리말 없이 화면 가득 (book-ui.js 가 그리고 툴바도 붙임)
             var hd = page.querySelector('.en-head'); if (hd) hd.remove();
-            page.classList.add('bk'); if (h !== 'cb-words') page.classList.add(h === 'cb-main' ? 'bk-main' : 'bk-pocket'); window.EnUI.open(page.querySelector('[data-study]'), h); return true;
+            page.classList.add('bk'); if (h !== 'cb-words') page.classList.add({ 'cb-main': 'bk-main', 'cb-learn': 'bk-learn' }[h] || 'bk-pocket'); window.EnUI.open(page.querySelector('[data-study]'), h); return true;
         }
         var t = page.querySelector('#en-book-title'); if (t) t.textContent = '시계토끼 올인원 기본서';
         return true;
