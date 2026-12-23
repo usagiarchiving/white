@@ -1647,10 +1647,24 @@ button.kk-smile.on { background: rgba(127, 127, 127, .32); color: inherit; }
 .bg-pause.off .pz-st i { background: #ff3b30; box-shadow: 0 0 0 3px color-mix(in srgb, #ff3b30 18%, transparent); }
 .bg-pause.wait .pz-st i { background: #ff9f0a; box-shadow: 0 0 0 3px color-mix(in srgb, #ff9f0a 18%, transparent); }
 .bg-pause .pz-st b { font-weight: 600; }
-.bg-pause .pz-when { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; align-self: stretch; }
-.bg-pause .pz-when label { display: flex; align-items: center; gap: 6px; flex: 1 1 150px; min-width: 0; font-size: 11px; opacity: .85; }
-.bg-pause .pz-when span { flex-shrink: 0; }
-.bg-pause .pz-when input { flex: 1; min-width: 0; height: 30px; padding: 0 6px; border: 1px solid var(--mj-line); border-radius: 2px; background: transparent; color: inherit; font: inherit; font-size: 12px; }
+/* 부터 · 까지: 한 줄에 하나씩 (둘을 한 줄에 놓으면 아이폰 날짜 칸이 줄지 않아 글자가 칸 밖으로 튐) · 날짜 글자는 왼쪽 정렬 */
+.bg-pause .pz-form { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; align-self: stretch; }
+.bg-pause .pz-when { display: flex; flex-direction: column; gap: 6px; align-self: stretch; }
+.bg-pause .pz-when label { display: grid; grid-template-columns: 26px minmax(0, 1fr); align-items: center; gap: 8px; min-width: 0; font-size: 11px; }
+.bg-pause .pz-when span { opacity: .85; white-space: nowrap; }
+.bg-pause .pz-when input { -webkit-appearance: none; appearance: none; display: block; box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; height: 30px; margin: 0; padding: 0 8px; border: 1px solid var(--mj-line); border-radius: 2px; background: transparent; color: inherit; font: inherit; font-size: 12px; line-height: 28px; text-align: left; overflow: hidden; }
+.bg-pause .pz-when input::-webkit-date-and-time-value { margin: 0; text-align: left; line-height: 28px; min-height: 28px; }
+.bg-pause .pz-when input::-webkit-datetime-edit { padding: 0; line-height: 28px; }
+.bg-pause .pz-when input::-webkit-calendar-picker-indicator { margin: 0; opacity: .5; }
+.bg-pause .pz-list { display: flex; flex-direction: column; gap: 4px; align-self: stretch; }
+.bg-pause .pz-row { display: flex; align-items: center; gap: 2px; min-height: 32px; padding-left: 10px; border: 1px solid var(--mj-line); border-radius: 2px; font-size: 12px; }
+.bg-pause .pz-row span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.bg-pause .pz-row.now span::before { content: '지금 '; font-weight: 600; color: #ff3b30; }
+.bg-pause .pz-row button { flex-shrink: 0; height: 30px; padding: 0 9px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 11px; opacity: .65; cursor: pointer; }
+.bg-pause .pz-row button:active { opacity: 1; }
+.bg-pause .pz-edit { padding: 8px; border: 1px solid var(--mj-line); border-radius: 2px; }
+.bg-pause .pz-b { display: flex; gap: 6px; }
+.bg-pause .pz-b button.ghost { background: transparent; color: inherit; }
 .bg-pause .pz-note { align-self: stretch; font-size: 10.5px; font-style: normal; opacity: .55; text-align: right; }
 .bg-pause .pz-b button { height: 32px; padding: 0 16px; border: 1px solid var(--mj-line); border-radius: 2px; background: var(--mj-ink); color: var(--mj-card); font: inherit; font-size: 12px; letter-spacing: .04em; cursor: pointer; transition: transform .16s cubic-bezier(.23, 1, .32, 1); }
 .bg-pause .pz-b button:active { transform: scale(.97); }

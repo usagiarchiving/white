@@ -1588,13 +1588,23 @@ export function init() {
                 case 'card-in': cardImport(w); break;
                 case 'io-in': if (v === 'Prompt') cardImport(w); else tabImport(w, v); break;
                 case 'io-all': allExport(); break;
-                case 'pz-stop': {   // AI 멈추기: 기간 안 넣으면 지금부터 '시작' 누를 때까지
-                    const box = b.closest('.bg-pause'), val = k => { const i = box && box.querySelector(`[data-pz="${k}"]`); const d = i && i.value ? new Date(i.value) : null; return d && !isNaN(d) ? CC.at(d) : ''; };
-                    const from = val('from'), until = val('until');
-                    if (until && Date.parse(until) <= (from ? Date.parse(from) : Date.now())) { mjAlert('끝나는 때가 시작보다 뒤여야 해요.'); break; }
-                    pauseSave({ on: true, from, until, at: CC.at() }, from && Date.parse(from) > Date.now() ? '멈춤을 예약했어요' : 'AI를 멈췄어요'); fresh(); break;
+                case 'pz-add': {   // 멈춤 기간 넣기: 부터 비면 지금부터 · 까지 비면 '시작하기' 누를 때까지 (여러 개 가능)
+                    const x = pzRead(b.closest('.pz-form')); if (!x) break;
+                    const later = pzT(x.from) > Date.now() + 30000;
+                    if (pauseSave(pausePlans().concat([x]), later ? '예약' : '시작', later ? '멈춤을 예약했어요' : 'AI를 멈췄어요')) fresh();
+                    break;
                 }
-                case 'pz-go': pauseSave({ on: false, at: CC.at() }, 'AI를 다시 시작했어요'); fresh(); break;
+                case 'pz-edit': st.pzEdit = v; fresh(); break;
+                case 'pz-cancel': st.pzEdit = null; fresh(); break;
+                case 'pz-save': {
+                    const l = pausePlans(), o = l.find(x => x.id === v); if (!o) { st.pzEdit = null; fresh(); break; }
+                    const x = pzRead(b.closest('.pz-form'), o.from); if (!x) break;
+                    Object.assign(o, x);
+                    if (pauseSave(l, '예약 고침', '멈춤 기간을 고쳤어요')) { st.pzEdit = null; fresh(); }
+                    break;
+                }
+                case 'pz-del': mjConfirm('이 멈춤 기간을 지울까요?', '삭제').then(ok => { if (ok && pauseSave(pausePlans().filter(x => x.id !== v), '예약 지움', '멈춤 기간을 지웠어요')) { if (st.pzEdit === v) st.pzEdit = null; fresh(); } }); break;
+                case 'pz-go': { const n = Date.now(); if (pauseSave(pausePlans().filter(x => !pzIn(x, n)), '끝', 'AI를 다시 시작했어요')) fresh(); break; }   // 지금 걸린 기간만 끝냄 · 나중 예약은 그대로
                 case 'io-out': if (v === 'Prompt') cardExport('json').catch(e => mjAlert('내보내지 못했어요.\n' + (e.message || e))); else tabExport(w, v); break;
                 case 'bg-world': {   // 한 번 = 그 세계 내용 보기·고치기 (Save) · 보고 있는 걸 한 번 더 = 그 세계로 바꾸기 (바로 저장)
                     const wv = v || '';
@@ -2716,28 +2726,51 @@ export function init() {
     const REACT_DEF = ['❤️', '👍', '😆', '😮', '😢', '🥺'];   // chat-core.js REACT_DEF 와 같게
     const reactsOf = () => { const l = sion.cfg && Array.isArray(sion.cfg.reacts) ? sion.cfg.reacts.filter(x => typeof x === 'string' && x.trim()) : []; return l.length ? l : REACT_DEF; };
     let rxT = 0;
-    // AI 구동 멈춤 (AI 카테고리 → AI 탭 맨 아래): sion.json ai_pause {on, from, until} — letter.py · insta.py 도 같은 규칙으로 쉼
+    // AI 구동 멈춤 (AI 카테고리 → AI 탭 맨 아래): sion.json ai_pause {plans: [{id, from, until}], at} — 기간 여러 개 (예약 · 고치기 · 지우기)
+    //   from 비면 처음부터 · until 비면 '시작하기' 누를 때까지 · 예전 모양 {on, from, until} 도 기간 하나로 읽음 — letter.py ai_paused · insta.py 도 같은 규칙
     function pauseOf() { return (sion.cfg && sion.cfg.ai_pause) || {}; }
-    function aiPaused(t) {
-        const p = pauseOf(), n = t ? Date.parse(t) : Date.now(), T = x => Date.parse(x);   // 시각은 글자 말고 시간으로 비교 (예전 'Z' · 새 '+09:00' 섞여도)
-        return !!p.on && (!p.from || T(p.from) <= n) && (!p.until || n < T(p.until));
+    const pzT = x => x ? Date.parse(x) : NaN;   // 시각은 글자 말고 시간으로 비교 (예전 'Z' · 새 '+09:00' 섞여도)
+    function pausePlans() {
+        const p = pauseOf(), l = (Array.isArray(p.plans) ? p.plans : []).filter(x => x && typeof x === 'object').map((x, i) => ({ id: String(x.id || 'p' + i), from: x.from || '', until: x.until || '' }));
+        if (p.on) l.unshift({ id: 'old', from: p.from || '', until: p.until || '' });
+        return l.sort((x, y) => (pzT(x.from) || 0) - (pzT(y.from) || 0));
     }
-    function pauseSave(p, msg) {
-        if (sionNeedToken()) return;
+    const pzIn = (x, n) => (!x.from || pzT(x.from) <= n) && (!x.until || n < pzT(x.until));
+    function aiPaused(t) { const n = t ? Date.parse(t) : Date.now(); return pausePlans().some(x => pzIn(x, n)); }
+    function pauseSave(plans, what, msg) {
+        if (sionNeedToken()) return false;
+        const n = Date.now();
+        plans = plans.filter(x => !x.until || pzT(x.until) > n)   // 끝난 기간은 뺌
+            .map(x => ({ id: x.id && x.id !== 'old' ? x.id : 'pz' + n.toString(36) + Math.random().toString(36).slice(2, 5), from: x.from || '', until: x.until || '' }));
+        const p = { plans, at: CC.at() };
         sion.cfg = sion.cfg || {}; sion.cfg.ai_pause = p;
-        repo.commit('김민정: AI ' + (p.on ? '멈춤' : '시작'), {}, { [SION_CFG]: { fallback: {}, mutate: c => { c = c || {}; c.ai_pause = p; return c; } } })
+        repo.commit('김민정: AI 멈춤 ' + what, {}, { [SION_CFG]: { fallback: {}, mutate: c => { c = c || {}; c.ai_pause = p; return c; } } })
             .then(() => toast(msg), e => mjAlert('저장하지 못했어요.\n' + (e.message || e)));
+        return true;
     }
-    function pauseView() {
-        const p = pauseOf(), now = Date.now(), off = aiPaused(), wait = p.on && p.from && Date.parse(p.from) > now && !(p.until && Date.parse(p.until) <= now);
+    // 부터 · 까지 칸 읽기 (넣기 · 고치기 같이) → {from, until} 또는 null (틀리면 알림)
+    function pzRead(box, keepFrom) {
+        const val = k => { const i = box && box.querySelector(`[data-pz="${k}"]`); const d = i && i.value ? new Date(i.value) : null; return d && !isNaN(d) ? CC.at(d) : ''; };
+        const from = val('from') || keepFrom || CC.at(), until = val('until');
+        if (until && pzT(until) <= Math.max(pzT(from), Date.now())) { mjAlert(pzT(until) <= Date.now() ? '끝나는 때가 지금보다 뒤여야 해요.' : '끝나는 때가 시작보다 뒤여야 해요.'); return null; }
+        return { from, until };
+    }
+    function pauseView(st) {
+        const P = pausePlans(), n = Date.now(), cur = P.filter(x => pzIn(x, n)), next = P.filter(x => x.from && pzT(x.from) > n), off = cur.length > 0, wait = !off && next.length > 0;
         const fmt = iso => { const d = new Date(iso); return `${d.getMonth() + 1}.${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
-        const loc = iso => { if (!iso) return ''; const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
-        const st = off ? `멈춤 · ${p.until ? fmt(p.until) + '까지' : '시작 누를 때까지'}` : wait ? `${fmt(p.from)}부터 멈춤 예정${p.until ? ' · ' + fmt(p.until) + '까지' : ''}` : '구동 중';
+        const loc = iso => { if (!iso || isNaN(pzT(iso))) return ''; const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
+        const end = cur.some(x => !x.until) ? '' : cur.reduce((m, x) => pzT(x.until) > pzT(m) || !m ? x.until : m, '');
+        const st0 = off ? `멈춤 · ${end ? fmt(end) + '까지' : '시작 누를 때까지'}` : wait ? `${fmt(next[0].from)}부터 멈춤 예정${next[0].until ? ' · ' + fmt(next[0].until) + '까지' : ''}` : '구동 중';
+        const ed = st && st.pzEdit, edit = ed && P.find(x => x.id === ed);
+        const when = x => `<div class="pz-when"><label><span>부터</span><input type="datetime-local" data-pz="from" value="${loc(x && x.from)}"></label><label><span>까지</span><input type="datetime-local" data-pz="until" value="${loc(x && x.until)}"></label></div>`;
+        const row = x => x === edit
+            ? `<div class="pz-form pz-edit" data-id="${esc(x.id)}">${when(x)}<div class="pz-b"><button type="button" class="ghost" data-act="pz-cancel">취소</button><button type="button" data-act="pz-save" data-v="${esc(x.id)}">저장</button></div></div>`
+            : `<div class="pz-row${pzIn(x, n) ? ' now' : ''}"><span>${x.from ? fmt(x.from) : '처음'} ~ ${x.until ? fmt(x.until) : '시작 누를 때까지'}</span><button type="button" data-act="pz-edit" data-v="${esc(x.id)}">수정</button><button type="button" data-act="pz-del" data-v="${esc(x.id)}">삭제</button></div>`;
         return `<div class="bg-pause${off ? ' off' : wait ? ' wait' : ''}">
-            <div class="pz-st"><i></i><b>AI ${st}</b></div>
-            ${off || wait ? '' : `<div class="pz-when"><label><span>부터</span><input type="datetime-local" data-pz="from" value="${loc(p.on ? p.from : '')}"></label><label><span>까지</span><input type="datetime-local" data-pz="until" value=""></label></div>
-            <em class="pz-note">기간은 비워도 돼요 · 비우면 지금부터 시작 누를 때까지</em>`}
-            <div class="pz-b">${off || wait ? '<button type="button" data-act="pz-go">시작하기</button>' : '<button type="button" data-act="pz-stop">멈추기</button>'}</div>
+            <div class="pz-st"><i></i><b>AI ${st0}</b></div>
+            ${P.length ? `<div class="pz-list">${P.map(row).join('')}</div>` : ''}
+            ${edit ? '' : `<div class="pz-form pz-new">${when(null)}<em class="pz-note">부터를 비우면 지금부터 · 까지를 비우면 시작 누를 때까지</em>
+            <div class="pz-b">${off ? '<button type="button" class="ghost" data-act="pz-go">시작하기</button>' : ''}<button type="button" data-act="pz-add">${off || wait ? '기간 추가' : '멈추기'}</button></div></div>`}
         </div>`;
     }
 // 통화 톤 칩 (내 말에만): 누르면 이번 말에만 · 꾹 누르면 고정 · 다시 누르면 끔 — 목록은 채팅방 설정에서
@@ -4879,7 +4912,7 @@ export function init() {
         if (st.tab === 'Prompt') {
             return promptRows(st, PROMPT_GROUPS) + bangIO('Prompt') + saveBar;
         }
-        if (st.tab === 'AI') return bangAiView(st) + bangIO('AI') + pauseView() + saveBar;
+        if (st.tab === 'AI') return bangAiView(st) + bangIO('AI') + pauseView(st) + saveBar;
         if (st.tab === 'Talk') return bangTalkView(st) + bangIO('Talk') + saveBar;
         if (st.tab === 'Status') return bangStatusView(st) + bangIO('Status') + saveBar;
         if (st.tab === 'Insta') return bangInstaView(st) + bangIO('Insta') + saveBar;
