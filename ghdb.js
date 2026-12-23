@@ -778,29 +778,38 @@
             finally { busy = false; }
         }
         // 데이터 저장소(옮긴 기록)도 같은 식으로 보고, 바뀐 파일은 옛 경로로 바꿔서 알림
+        // 열린 화면이 보는 파일이 들어 있는 저장소만 (케덕 · 사진처럼 보는 화면이 없는 저장소는 안 물어봄) · 여럿이면 한꺼번에
         var dh = {};
+        function wanted(s) {
+            var S = s.S || {}, rs = (S.paths || []).concat(S.paths2 || []).filter(function (r) { return r.on !== false; }), ks = {};
+            allPaths().forEach(function (p) {
+                if (p.slice(-1) === '/') rs.forEach(function (r) { if (r.from.indexOf(p) === 0 || p.indexOf(r.from) === 0) ks[r.kind] = 1; });
+                else { var rt = s.route(p); if (rt) ks[rt.kind] = 1; }
+            });
+            return s.liveRepos().filter(function (d) { return ks[d.kind]; });
+        }
+        async function checkOne(s, d) {
+            var st = dh[d.name] || (dh[d.name] = { head: null, etag: null });
+            try {
+                var h = { 'Accept': 'application/vnd.github.sha', 'X-GitHub-Api-Version': '2022-11-28', 'Authorization': 'Bearer ' + getToken() };
+                if (st.etag) h['If-None-Match'] = st.etag;
+                var r = await fetch('https://api.github.com/repos/' + OWNER + '/' + d.name + '/commits/' + BRANCH, { headers: h, cache: 'no-store' });
+                if (r.status === 304 || !r.ok) return;
+                st.etag = r.headers.get('ETag');
+                var sha = (await r.text()).trim(), old = st.head;
+                st.head = sha;
+                if (!old || old === sha) return;
+                var files = null;
+                var cmp = await nfetch('https://api.github.com/repos/' + OWNER + '/' + d.name + '/compare/' + old + '...' + sha, { headers: headers() });
+                if (cmp.ok) { var j = await cmp.json(); if ((j.files || []).length < 300) files = (j.files || []).map(function (f) { return s.unroute(d.kind, f.filename); }).filter(Boolean); }
+                emit(files || allPaths(), 'remote');
+            } catch (e) { console.warn('[ghdb.live]', d.name, e.message || e); }
+        }
         async function checkData() {
             if (document.hidden || !subs.length || !getToken() || !storeP) return;
             var s = null; try { s = await storeP; } catch (e) {}
             if (!s || !s.enabled) return;
-            var list = s.liveRepos();
-            for (var i = 0; i < list.length; i++) {
-                var d = list[i], st = dh[d.name] || (dh[d.name] = { head: null, etag: null });
-                try {
-                    var h = { 'Accept': 'application/vnd.github.sha', 'X-GitHub-Api-Version': '2022-11-28', 'Authorization': 'Bearer ' + getToken() };
-                    if (st.etag) h['If-None-Match'] = st.etag;
-                    var r = await fetch('https://api.github.com/repos/' + OWNER + '/' + d.name + '/commits/' + BRANCH, { headers: h, cache: 'no-store' });
-                    if (r.status === 304 || !r.ok) continue;
-                    st.etag = r.headers.get('ETag');
-                    var sha = (await r.text()).trim(), old = st.head;
-                    st.head = sha;
-                    if (!old || old === sha) continue;
-                    var files = null;
-                    var cmp = await nfetch('https://api.github.com/repos/' + OWNER + '/' + d.name + '/compare/' + old + '...' + sha, { headers: headers() });
-                    if (cmp.ok) { var j = await cmp.json(); if ((j.files || []).length < 300) files = (j.files || []).map(function (f) { return s.unroute(d.kind, f.filename); }).filter(Boolean); }
-                    emit(files || allPaths(), 'remote');
-                } catch (e) { console.warn('[ghdb.live]', d.name, e.message || e); }
-            }
+            await Promise.all(wanted(s).map(function (d) { return checkOne(s, d); }));
         }
         function allPaths() { var a = []; subs.forEach(function (s) { s.paths.forEach(function (p) { if (a.indexOf(p) < 0) a.push(p); }); }); return a; }
         // 한 번 확인 (코드 저장소 → 데이터 저장소) · 겹쳐 돌지 않게
