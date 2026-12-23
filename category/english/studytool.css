@@ -19,3 +19,13 @@ html[data-theme="dark"] .cv .cv-sb .yl, .theme-dark .cv .cv-sb .yl { background:
 .st-cv .cv-menu b, .st-cv .cv-menu span { white-space: nowrap; }
 /* sltool.css 가 .slt-root 안에서 쓰는 색 이름 (알림 · 반짝임) */
 .st-toast, mark.st-hl { --ink: var(--color-font); --pri: var(--color-primary); }
+/* 아이콘만 (사용자 요청): 드래그 바 · 메뉴 버튼 = 둥근 칸 · 글자 없이 회색 아이콘 · 이 툴바에서만 (bang caveduck.css 는 그대로) */
+.st-icons.cv .cv-sb button, .st-icons.cv .cv-sb .bl, .st-icons.cv .cv-sb .yl { background: transparent; color: #8e8e93; min-width: 36px; padding: 0 6px; font-weight: 400; }
+.st-icons.cv .cv-sb button svg { width: 20px; height: 20px; }
+.st-icons.cv .cv-sb button:active { background: rgba(0, 0, 0, .05); }
+.st-icons .cv-menu { width: auto; padding: 4px; gap: 2px; }
+.st-icons.cv .cv-menu button { width: 38px; height: 38px; padding: 0; align-items: center; justify-content: center; color: #8e8e93; background: transparent; border-radius: 50%; }
+.st-icons.cv .cv-menu button svg { width: 20px; height: 20px; }
+.st-icons.cv .cv-menu button.on { color: #0A84FF; }
+html[data-theme="dark"] .st-icons.cv .cv-sb button, .theme-dark .st-icons.cv .cv-sb button, html[data-theme="dark"] .st-icons.cv .cv-menu button, .theme-dark .st-icons.cv .cv-menu button { background: transparent !important; color: #98989d !important; }
+html[data-theme="dark"] .st-icons.cv .cv-menu button.on, .theme-dark .st-icons.cv .cv-menu button.on { color: #4BA3FF !important; }

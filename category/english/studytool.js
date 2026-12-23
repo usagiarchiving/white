@@ -6,6 +6,7 @@
      - 아래로 스크롤하면 동그란 버튼 숨고 위로 올리면 다시 (cv-sdown · 케덕 백업 fabScroll 과 같음)
      - 글 드래그하면 바로 아래 드래그 바 (.cv-sb.cv-pop): [되돌리기 · 다시] [블루 형광] [노랑 형광] [모르는 단어] [복사] · 펜 모드면 드래그 = 바로 블루
      - 칠한 곳 누르면 '이 형광펜을 지울까요?' (kit ask) · 되돌리기 줄 (kit undoBar · makeHist) · 형광펜 모음 = 케덕 형광펜 상자 모양 (rowHtml · ICB) + Log 모음 창 틀 (sltool.css)
+   · 버튼은 아이콘만 (회색 · 둥근 칸 · 글자 없음 · studytool.css .st-icons) — 블루 / 노랑은 형광펜 아이콘 밑 색 줄로
    · 모르는 단어 · 북마크는 넣기만 (모아 보기는 영어단어 화면 학습 목록에서)
    · 저장: 이 기기 localStorage en_study + 구글 드라이브 English 폴더 english-study.json (gdrive.js · 연결 전엔 기기에만, 연결되면 늦게 고친 쪽으로 맞춤)
      { v:1, at, hl:[{id, doc, sec, text, pre, suf, c:'b'|'y', at}], bm:[{id, doc, sec, title, at}], words:[{id, w, ctx, mean, done, doc, at}] }
@@ -22,7 +23,7 @@
         if (tag === 'link') { e.rel = 'stylesheet'; e.href = BASE + url; } else { e.src = BASE + url; }
         document.head.appendChild(e);
     }
-    need('link', 'href', 'studytool.css?v=2');
+    need('link', 'href', 'studytool.css?v=3');
     need('link', 'href', '../sionlog/sltool.css?v=1');   // 모음 창 틀 · 알림 (Log 툴바와 같은 모양)
     if (!window.GDrive) need('script', 'src', 'gdrive.js?v=3');
     function inB() { return document.documentElement.getAttribute('data-mode') === 'b'; }   // B 모드에서만
@@ -42,6 +43,19 @@
     var kst = function () { return new Date(Date.now() + 324e5).toISOString().slice(0, 19) + '+09:00'; };
     var clone = function (o) { return JSON.parse(JSON.stringify(o)); };
     var PEN = '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
+    // 아이콘만 (회색 · 칸 없음) — 드래그 바 · 메뉴
+    var I = function (d) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; };
+    var MARK = '<path d="M14.5 4.5l5 5-7.5 7.5H7v-5z"/><path d="M5 20h6"/>';
+    var IC = {
+        hlb: I(MARK + '<path class="st-c" d="M13 20h6" style="stroke:#0A84FF;stroke-width:2.6"/>'),
+        hly: I(MARK + '<path class="st-c" d="M13 20h6" style="stroke:#F5C400;stroke-width:2.6"/>'),
+        word: I('<path d="M5 5h9a4 4 0 0 1 4 4v10H9a4 4 0 0 1-4-4z"/><path d="M9 10h5M9 13.5h3"/>'),
+        pen: I('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'),
+        list: I('<path d="M8 6.5h11M8 12h11M8 17.5h11"/><circle cx="4.5" cy="6.5" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="17.5" r="1"/>'),
+        bm: I('<path d="M7 4h10v16l-5-3.5L7 20z"/>'),
+        bmOn: I('<path d="M7 4h10v16l-5-3.5L7 20z" fill="currentColor"/>'),
+        top: I('<path d="M6 14l6-6 6 6"/><path d="M6 5h12"/>')
+    };
     var XS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 
     /* ---------------- bang 공통 조각 (kit.js · base.css · caveduck.css) ---------------- */
@@ -188,12 +202,10 @@
     /* ---------------- 드래그 바 · 동그란 버튼 · 메뉴 ---------------- */
     function popShow(on) { if (!pop) return; pop.hidden = !on; box.classList.toggle('cv-popon', !!on); }
     function popDone() { try { window.getSelection().removeAllRanges(); } catch (e) {} sel = null; popShow(false); }
-    function menuHtml() {
+    function menuHtml() {   // 아이콘만 · 이름은 길게 누르면 (title)
         var nb = data().bm.some(function (b) { return b.doc === doc; });
-        return '<button type="button" data-m="pen"><b>펜 모드' + (pen ? ' · 켜짐' : '') + '</b><span>드래그하면 바로 블루 형광</span></button>' +
-            '<button type="button" data-m="hl"><b>형광펜 모음</b><span>이 화면에서 칠한 곳 ' + data().hl.filter(function (h) { return h.doc === doc; }).length + '개</span></button>' +
-            '<button type="button" data-m="bm"><b>이 자리 북마크</b><span>' + (nb ? '지금 보는 칸 · 다시 누르면 빼기' : '지금 보는 칸에 표시') + '</span></button>' +
-            '<button type="button" data-m="top"><b>맨 위로</b></button>';
+        var bt = function (m, ic, lbl, on) { return '<button type="button" data-m="' + m + '"' + (on ? ' class="on"' : '') + ' aria-label="' + lbl + '" title="' + lbl + '">' + ic + '</button>'; };
+        return bt('pen', IC.pen, '펜 모드' + (pen ? ' 켜짐' : ''), pen) + bt('hl', IC.list, '형광펜 모음') + bt('bm', nb ? IC.bmOn : IC.bm, '이 자리 북마크', nb) + bt('top', IC.top, '맨 위로');
     }
     function live() { return page && page.isConnected && box && box.isConnected; }
     var scrollY0 = null, touched = 0;
@@ -286,11 +298,11 @@
     }
 
     function build(k) {
-        box = document.createElement('div'); box.className = 'cv st-cv';
+        box = document.createElement('div'); box.className = 'cv st-cv st-icons';
         box.innerHTML = '<div class="cv-menu" hidden></div>' +
             '<button class="cv-fab" type="button" aria-label="공부 도구">' + PEN + '</button>' +
             '<div class="cv-sb cv-pop" hidden><div class="cv-sbr">' + k.B('act', 'pundo', k.IC_UNDO, '', ' aria-label="되돌리기"') + k.B('act', 'predo', k.IC_REDO, '', ' aria-label="다시하기"') + '<i></i>' +
-            k.B('act', 'hlb', '블루 형광', 'bl') + k.B('act', 'hly', '노랑 형광', 'yl') + '<i></i>' + k.B('act', 'word', '모르는 단어') + k.B('act', 'copy', k.KSVG.copy, '', ' aria-label="복사"') + '</div></div>';
+            k.B('act', 'hlb', IC.hlb, 'bl', ' aria-label="블루 형광"') + k.B('act', 'hly', IC.hly, 'yl', ' aria-label="노랑 형광"') + '<i></i>' + k.B('act', 'word', IC.word, '', ' aria-label="모르는 단어"') + k.B('act', 'copy', k.KSVG.copy, '', ' aria-label="복사"') + '</div></div>';
         page.appendChild(box);
         fab = box.querySelector('.cv-fab'); menu = box.querySelector('.cv-menu'); pop = box.querySelector('.cv-pop');
         box.addEventListener('pointerdown', function (e) { if (e.target.closest('.cv-sb button')) e.preventDefault(); });   // 고른 글자 안 풀리게
