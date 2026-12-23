@@ -185,7 +185,7 @@
     function local() { if (book) return book; try { var j = JSON.parse(localStorage.getItem(LS) || 'null'); if (j && j.ver === VER) { book = ready(j); return book; } } catch (e) {} return null; }
     function ready(j) {
         j.dict = dict(j);
-        j.pocket.forEach(function (s) { var all = []; s.groups.forEach(function (g) { g.rows.forEach(function (r) { if (r.au) { EnAudio.text(r.au, r.en.join(' ')); all.push(r.en.join(' ')); } }); }); if (s.mp3) EnAudio.text(s.mp3 + '*', all); });
+        j.pocket.forEach(function (s) { var all = []; s.groups.forEach(function (g) { g.rows.forEach(function (r) { if (r.au) { EnAudio.text(r.au, r.en.join(' ')); all.push({ en: r.en.join(' '), ko: r.ko }); } }); }); if (s.mp3) EnAudio.text(s.mp3 + '*', all); });
         return j;
     }
     function docs(G) {

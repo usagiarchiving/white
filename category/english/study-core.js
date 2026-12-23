@@ -23,7 +23,8 @@
 
     /* ---------------- 기록 ---------------- */
     var P = norm(json(ls.get(LS), {})), subs = [];
-    function norm(p) { p = p && typeof p === 'object' ? p : {}; return { v: 1, st: p.st || {}, act: p.act || {}, goal: p.goal || [30, 0], tm: p.tm || {} }; }
+    function norm(p) { p = p && typeof p === 'object' ? p : {}; return { v: 1, st: p.st || {}, act: p.act || {}, goal: p.goal || [30, 0], tm: tidy(p.tm) }; }
+    function tidy(t) { t = Object.assign({}, t || {}); delete t.PB01; return t; }   // 예전에 못 맞춘 단어 자리는 버림 (PB01v2 로 다시 잼)
     function merge(a, b) {
         a = norm(a); b = norm(b);
         var o = { v: 1, st: Object.assign({}, a.st), act: JSON.parse(JSON.stringify(a.act)), goal: b.goal[1] > a.goal[1] ? b.goal : a.goal, tm: Object.assign({}, b.tm, a.tm) };
@@ -52,7 +53,7 @@
     var last = Date.now(), timeDirty = 0;
     setInterval(function () {
         var t = Date.now(), dt = (t - last) / 1000; last = t;
-        var on = window.EnAudio && window.EnAudio.playing(), see = document.visibilityState === 'visible', c = catOf();
+        var on = window.EnAudio && window.EnAudio.playing(), see = document.visibilityState === 'visible', c = catOf() || (on ? CAT[window.EnAudio.home()] : '');   // 다른 화면에서 떠 있는 창으로 듣는 시간도
         if (!c || !(on || see)) return;
         act(c, Math.round(Math.min(dt, on ? 90 : 8)), 0); keep(); timeDirty++;
         if (timeDirty >= 36) { timeDirty = 0; touch(0); }   // 3분에 한 번 드라이브로
@@ -109,6 +110,7 @@
         vol: S('<path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/>'),
         play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.800v14.400a.9.9 0 0 0 1.370.77l11.500-7.200a.9.9 0 0 0 0-1.540L8.370 4.030A.9.9 0 0 0 7 4.800z"/></svg>',
         stop: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.300"/><rect x="14" y="5" width="4" height="14" rx="1.300"/></svg>',
+        wave: '<svg viewBox="0 0 24 24" fill="currentColor" class="en-wv" aria-hidden="true"><rect x="3.5" y="5" width="3.4" height="14" rx="1.7"/><rect x="10.3" y="5" width="3.4" height="14" rx="1.7"/><rect x="17.1" y="5" width="3.4" height="14" rx="1.7"/></svg>',
         eye: S('<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>'),
         eyeoff: S('<path d="M4 4l16 16M9.500 5.900A9.500 9.500 0 0 1 12 5.500c6 0 9.500 6.500 9.500 6.500a17 17 0 0 1-3 3.700M6.300 7.800A17 17 0 0 0 2.500 12S6 18.500 12 18.500a9.400 9.400 0 0 0 4.400-1.100"/>'),
         list: S('<path d="M4 6.500h11M4 12h7M4 17.500h7"/><path d="M15 12.200v7l5.500-3.500z" fill="currentColor"/>'),

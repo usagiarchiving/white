@@ -27,7 +27,7 @@
         var row = function (x, more) { return window.EnUI.row({ key: x.key, id: x.id, n: x.n, en: [x.w], ko: x.ko || '뜻 없음', au: x.au, more: more }); };
 
         /* ---------------- 틀 ---------------- */
-        function go(v, arg) { if (stopRec) stopRec(); if (window.EnAudio.playing()) window.EnAudio.stop(); view = v; el.onclick = null; el.onkeydown = null; VIEWS[v](arg); if (v !== 'home') window.scrollTo(0, 0); }
+        function go(v, arg) { if (stopRec) stopRec(); if (window.EnAudio.brief()) window.EnAudio.stop(); view = v; el.onclick = null; el.onkeydown = null; VIEWS[v](arg); if (v !== 'home') window.scrollTo(0, 0); }
         var head = function (t, em, r) { return '<div class="bk-top" style="height:20px"></div><div class="vh">' + btn('', 'data-home', 'back', '뒤로') + '<h2>' + esc(t) + '</h2>' + (em != null ? '<em>' + em + '</em>' : '') + (r ? '<span class="r">' + r + '</span>' : '') + '</div>'; };
         el.addEventListener('click', function (e) { if (e.target.closest('[data-home]')) { e.stopImmediatePropagation(); go('home'); } }, true);
         var line = function (i, n) { return '<div class="line"><i style="width:' + (n ? i / n * 100 : 0) + '%"></i></div>'; };
@@ -75,7 +75,7 @@
                 if (e.target.closest('[data-au]')) return;
                 if (e.target.closest('[data-more]')) return go('sort');
                 if (e.target.closest('[data-prev]')) { i--; return draw(); }
-                var b = e.target.closest('[data-s]'); if (b) { var n = +b.dataset.s, k = q[i].key; if (window.EnAudio.playing()) window.EnAudio.stop(); if (q[i].was) got[q[i].was]--; q[i].was = n; got[n]++; E.set(k, n); i++; return draw(); }
+                var b = e.target.closest('[data-s]'); if (b) { var n = +b.dataset.s, k = q[i].key; if (window.EnAudio.brief()) window.EnAudio.stop(); if (q[i].was) got[q[i].was]--; q[i].was = n; got[n]++; E.set(k, n); i++; return draw(); }
                 b = e.target.closest('.big'); if (b) b.classList.toggle('open');
             };
             el.onkeydown = function (e) { if ((e.key === ' ' || e.key === 'Enter') && e.target.classList.contains('big')) { e.preventDefault(); e.target.classList.toggle('open'); } };
