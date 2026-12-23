@@ -588,25 +588,7 @@ body:where(.game-page), :where(body.game-page) :where(*) { font-family: 'Pretend
 @media (min-width: 744px) { .mj-sion { top: 80px; left: 14px; } }
 .mj-game.editing .mj-sion { opacity: .3; pointer-events: none; }
 
-/* 화면 위 알림 띠 (새 메시지) */
-.sn-banner {
-    position: fixed; top: calc(10px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 100001;
-    width: min(360px, calc(100vw - 20px)); display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 0; text-align: left;
-    background: rgba(46, 40, 44, .94); color: #f7e9ee; border-radius: 14px; box-shadow: 0 8px 26px rgba(0, 0, 0, .28);
-    font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif; -webkit-font-smoothing: antialiased;
-    animation: snDrop .28s cubic-bezier(.2, .9, .3, 1.2); transition: opacity .35s, transform .35s;
-}
-.sn-banner.out { opacity: 0; transform: translate(-50%, -12px); }
-@keyframes snDrop { from { opacity: 0; transform: translate(-50%, -16px); } }
-.sn-banner .ic { flex: none; width: 34px; height: 34px; padding: 7px; box-sizing: border-box; border-radius: 9px; background: #f3b3c5; color: #fff; display: inline-flex; }
-.sn-banner .ic svg, .sn-banner .ic img { width: 100%; height: 100%; }
-.sn-banner .ic .mj-ico-img { width: 34px; height: 34px; margin: -7px; border-radius: 9px; object-fit: cover; }
-.sn-banner .ic.ph { padding: 0; overflow: hidden; background: #3d3539; }
-.sn-banner .ic.ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.sn-banner .tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12px; line-height: 1.38; }
-.sn-banner .tx b { font-size: 13px; font-weight: 700; }
-.sn-banner .tx span { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; color: #e6d6dc; }
-.sn-banner .tm { align-self: flex-start; font-size: 11px; color: #a8959c; }
+/* 화면 위 알림 띠 (새 메시지 · 대화 · 편지 · 아침 알림) = 유리 알림 sg-toast.js (minjung.js sionBanner) */
 
 /* 창: 배경 줄무늬 없이 */
 .mj-win-sion { --mj-stripe: transparent; background: var(--mj-paper); }
@@ -830,7 +812,7 @@ body:where(.game-page), :where(body.game-page) :where(*) { font-family: 'Pretend
 /* ==========================================================================
    메시지 글꼴: Pretendard (말풍선 · 알림 띠 · Daily)
    ========================================================================== */
-.sn-chat, .sn-bar textarea, .sn-banner, .mj-win-sion .sn-b, .dl-list, .mj-win-sion .dl-msgs {
+.sn-chat, .sn-bar textarea, .mj-win-sion .sn-b, .dl-list, .mj-win-sion .dl-msgs {
     font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif !important;
 }
 

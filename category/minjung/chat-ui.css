@@ -160,13 +160,18 @@ html.talk-only .hm-talk :is(.st-talk-find, .st-talk-selbar) .st-btn { height: 32
 }
 
 /* 대화: 알림 한 줄 (저장 못 함 · 토큰 없음 등) — 위에서 잠깐 */
-.st-talk-note { position: fixed; left: 50%; top: calc(64px + env(safe-area-inset-top)); z-index: 90; max-width: calc(100% - 40px); padding: 9px 14px; border-radius: 14px;
-    background: rgba(58, 50, 53, .9); color: #fff; font-size: 13px; line-height: 1.45; text-align: center; word-break: keep-all; pointer-events: none;
+.st-talk-note { position: fixed; left: 50%; top: calc(64px + env(safe-area-inset-top)); z-index: 90; max-width: calc(100% - 40px); padding: 9px 14px; border-radius: 18px;
+    font-size: 12px; line-height: 1.45; text-align: center; word-break: keep-all; pointer-events: none;
     opacity: 0; transform: translate(-50%, -6px); transition: opacity .2s ease-out, transform .2s var(--ch-ease); }
 .st-talk-note.on { opacity: 1; transform: translate(-50%, 0); }
 /* 메시지 알림 한 줄도 같은 모양 (자리만 아래) */
-.mj-embed .mj-toast { padding: 9px 14px; border: 0; border-radius: 14px; background: rgba(58, 50, 53, .9); color: #fff; box-shadow: none;
-    font-size: 13px; line-height: 1.45; transition: opacity .2s ease-out, transform .2s var(--ch-ease); }
+.mj-embed .mj-toast { padding: 9px 14px; border-radius: 18px;
+    font-size: 12px; line-height: 1.45; transition: opacity .2s ease-out, transform .2s var(--ch-ease); }
+
+/* 둘 다 유리 (기록 제안 · 새 메시지 알림 sg-toast.js 와 같은 유리) */
+.st-talk-note, .mj-embed .mj-toast { background: rgba(255, 255, 255, .58); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); border: 1px solid rgba(255, 255, 255, .7); color: #1d1d1f;
+    box-shadow: 0 12px 32px -10px rgba(0, 0, 0, .22), 0 2px 6px rgba(0, 0, 0, .06), inset 0 1px 0 rgba(255, 255, 255, .85), inset 0 -1px 0 rgba(255, 255, 255, .25); }
+.theme-dark .st-talk-note, .theme-dark .mj-embed .mj-toast { background: rgba(40, 40, 46, .55); border-color: rgba(255, 255, 255, .14); color: #f2f2f5; box-shadow: 0 12px 32px -10px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .12); }
 
 /* 보내는 중 (빙글) · 못 보냄 (↻ 다시 · × 지우기) — 메시지 · 대화 같이 */
 .ch-sending, .ch-fail { flex: none; align-self: flex-end; margin: 0 5px 2px; }
@@ -360,8 +365,8 @@ html.talk-only .hm-talk :is(.st-talk-find, .st-talk-selbar) .st-btn { height: 32
 
 /* 세리프 막기: 사이트 공통 '* { Noto Serif }' 가 body 에 바로 붙는 메시지 · 대화 창들(메뉴 · 고치기 카드 · X 쪽지 · + 시트 · / 명령 · 찾기 물방울 · 이모티콘 · 프사 · 알림 띠)에 들어가지 않게 → Pretendard
    (:where → 0 점수: 안에서 글꼴을 따로 정한 것(말풍선 글꼴 · 고정폭 비번)은 그대로) */
-:where(.ch-pick-bg, .ch-ed-bg, .xl-bg, .ps-bg, .ps-slash, .ff-box, .emo-pbar, .emo-st, .kk-prof, .sn-banner) { font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif; }
-:where(.ch-pick-bg, .ch-ed-bg, .xl-bg, .ps-bg, .ps-slash, .ff-box, .emo-pbar, .emo-st, .kk-prof, .sn-banner) :where(*) { font-family: inherit; }
+:where(.ch-pick-bg, .ch-ed-bg, .xl-bg, .ps-bg, .ps-slash, .ff-box, .emo-pbar, .emo-st, .kk-prof) { font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif; }
+:where(.ch-pick-bg, .ch-ed-bg, .xl-bg, .ps-bg, .ps-slash, .ff-box, .emo-pbar, .emo-st, .kk-prof) :where(*) { font-family: inherit; }
 
 /* 찾기 (카톡처럼): 찾기 칸 옆 3/12 ↑ ↓ · 지금 찾은 말 */
 .ch-seek { flex: none; display: inline-flex; align-items: center; gap: 0; font: 500 12px/1 'Pretendard Variable', Pretendard, -apple-system, sans-serif; color: inherit; opacity: .85; }

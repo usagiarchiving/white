@@ -11,7 +11,7 @@
    - 어디로 넣을지는 AI 설정 유저노트 (봇 프롬프트) · 여기선 고른 대로 저장만
    ========================================================================== */
 import { pad, keyOf, hmOf, addDays, parseKey, uid, stamp, todoRows, TODO_CAT } from '../common.js?v=2';
-import { toast } from './sg-toast.js?v=1';
+import { toast } from './sg-toast.js?v=2';
 
 const SEEN = 'sg_seen', FRESH = 3 * 3600000, MS = 8000;
 const MH = 'myhome/myhome.json', TODOS = 'data/todos.json', CAL = 'diary/calendar.json', DY = 'diary/diary.json', MEMOS = 'diary/memos.json';

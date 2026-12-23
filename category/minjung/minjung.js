@@ -841,7 +841,7 @@ export function init() {
         // 불러오는 동안 까맣게 안 보이게: Status 로딩 화면 색 · 대화로 바로면 대화 테마 색
         let th = null; if (talk === true) try { th = JSON.parse(localStorage.getItem('st-talk-theme') || 'null'); } catch (e) {}
         box.style.background = talk === true ? ((th && th.colors && th.colors.bg) || '#fff') : '';
-        box.innerHTML = '<iframe src="category/minjung/status/index.html?v=re73' + (talk === true ? '#talk' : '') + '" title="Status"></iframe>';   // #talk = 대화창 바로
+        box.innerHTML = '<iframe src="category/minjung/status/index.html?v=re74' + (talk === true ? '#talk' : '') + '" title="Status"></iframe>';   // #talk = 대화창 바로
         document.body.appendChild(box);
         document.documentElement.classList.add('mj-status-open');
         // 대화도 메시지처럼: 키보드가 떠 있으면 Status 칸을 키보드 위 보이는 칸에 딱 맞춤 (입력칸이 키보드 뒤로 안 내려가게)
@@ -2971,13 +2971,13 @@ export function init() {
         const briefShown = !quiet && briefBanner();
         if (briefShown) {
             // 아침 알림 띠에 시온 아침 메시지도 같이 보이니까 메시지 띠는 생략
-        } else if (a && a.id !== sion.lastAi && !quiet && (first ? sionUnread() : true) && !viewing('Message') && !root.querySelector('.sn-banner.open') && !(a.slot === 'morning' && briefs()[todayKey()])) {
+        } else if (a && a.id !== sion.lastAi && !quiet && (first ? sionUnread() : true) && !viewing('Message') && !(a.slot === 'morning' && briefs()[todayKey()])) {
             const run = sion.data.chat.filter(r => r.from === 'ai' && r.at === a.at);
             sionBanner(run.map(r => PHOTO_RE.test(r.text) ? '사진' : r.text).join(' '), 'Message');
         } else if (today && sion.lastLetters !== null && !sion.lastLetters && !(wins.diary && wins.diary.st.tab === 'Letter')) sionBanner('편지가 도착했어요 ♡', null, { run: () => openLetterPop(sionLetterDay()) });
         // 대화(Status) 새 말도 화면 위 알림 띠 — Status 를 보고 있으면 생략 (거기서 바로 보이니까)
         const tk = ((sion.data.status || {}).talk || []).filter(r => r.from === 'ai' && r.kind !== 'act' && noOoc(r.text || '')), lt = tk[tk.length - 1];
-        if (lt && sion.lastTalk != null && lt.id !== sion.lastTalk && !quiet && !briefShown && !document.getElementById('mj-status') && !root.querySelector('.sn-banner.open')) {
+        if (lt && sion.lastTalk != null && lt.id !== sion.lastTalk && !quiet && !briefShown && !document.getElementById('mj-status')) {
             const run = tk.filter(r => r.at === lt.at || (r.at > (sion.lastTalkAt || '')));
             sionBanner((run.length ? run : [lt]).map(r => r.stk ? '이모티콘' : r.img ? '사진' : noOoc(r.text)).join(' '), null, { run: () => openStatus(true) });
         }
@@ -2985,18 +2985,22 @@ export function init() {
         sion.lastAi = a ? a.id : '';
         sion.lastLetters = !!today;
     }
-    // 화면 위 알림 띠 (아이폰 알림처럼): 프사 · 이름 · 내용 한두 줄
-    function sionBanner(text, tab, o) {
+    // 화면 위 알림 띠: 프사 · 이름 · 내용 한두 줄 — 기록 제안과 같은 유리 알림 (sg-toast.js · × 없음 · 저절로 사라짐 · 밀어서 닫기)
+    let bnMod = null, bnId = 0, bnSeq = 0, bnT = 0;
+    function bannerOff() { bnSeq++; clearInterval(bnT); if (bnMod && bnId) { const id = bnId; bnId = 0; bnMod.dismiss(id); } }
+    async function sionBanner(text, tab, o) {
         o = o || {};
-        root.querySelectorAll('.sn-banner').forEach(x => x.remove());
-        const el = document.createElement('button');
-        el.className = 'sn-banner';
-        const ph = sionPhoto();
-        el.innerHTML = `<span class="ic${ph ? ' ph' : ''}">${ph || o.icon || iconHtml('sion')}</span><span class="tx"><b>${esc(o.title || contact())}</b><span>${esc(text)}</span></span><span class="tm">지금</span>`;
-        el.addEventListener('click', () => { el.remove(); if (o.run) o.run(); else window.__openSion(tab); });
-        root.appendChild(el);
-        setTimeout(() => el.classList.add('out'), 6200);
-        setTimeout(() => el.remove(), 6600);
+        bannerOff();
+        const my = bnSeq;
+        try { bnMod = bnMod || await import('./sg-toast.js?v=2'); } catch (e) { console.warn('[banner]', e); return; }
+        if (my !== bnSeq || !root.isConnected) return;   // 받아 오는 사이 새 알림이 왔거나 화면을 떠남
+        const id = bnMod.toast(o.title || contact(), {
+            description: text, icon: sionPhoto() || o.icon || iconHtml('sion'), time: '지금', ms: 6200, noX: true, bare: true,
+            link: () => { if (o.run) o.run(); else window.__openSion(tab); },
+            onClose: () => { if (bnId === id) { bnId = 0; clearInterval(bnT); } }
+        });
+        bnId = id;
+        bnT = setInterval(() => { if (!root.isConnected) bannerOff(); }, 400);   // 다른 화면으로 가면 같이 사라짐
     }
     // 알림을 눌러서 들어왔으면 그 탭으로 열기
     function sionOpenFromNotice() {
@@ -3016,7 +3020,7 @@ export function init() {
     function suggestKick() {
         const list = (sion.data && sion.data.suggest) || [];
         if (!list.length || !window.ghdb.hasToken() || (((sion.cfg || {}).ai || {}).suggest_on === 'off')) return;
-        (sgMod || (sgMod = import('./suggest.js?v=4'))).then(S => S.check({
+        (sgMod || (sgMod = import('./suggest.js?v=5'))).then(S => S.check({
             list, repo, root, mj: () => db,
             // 김민정 기록 저장 (save 와 같게 · 실패하면 그대로 알려 줌)
             mjSave: (msg, fn, extra) => {   // extra: 같은 커밋으로 다른 파일 (요리 → 마이홈)
@@ -3149,7 +3153,7 @@ export function init() {
         st.tab = 'Message'; st.stick = true;
         if (st.view !== 'call' && st.view !== 'ring') st.view = 'chat';   // 통화 중이면 통화 화면 그대로
         renderWin('sion');
-        root.querySelectorAll('.sn-banner').forEach(x => x.remove());
+        bannerOff();
         if (!sion.data) loadSion();
     }
     // 시온 창 + Diary 창(Daily·Letter 보고 있을 때) 다시 그리기
