@@ -1,11 +1,15 @@
 <!-- English (듀얼 모드 B): 진도 정리 · 진도표 · 타임라인 — 아직 빈 칸 (진도를 어디서 가져올지 정하면 채움) · 모양 english.css · 유리 english.js -->
-<link rel="stylesheet" href="category/english/english.css?v=1">
+<link rel="stylesheet" href="category/english/english.css?v=2">
 <div class="en-page" id="en-page">
     <header class="en-head">
         <h1 class="en-title">English</h1>
         <p class="en-sub">진도 · 기록</p>
     </header>
     <div class="en-grid">
+        <section class="en-card" data-lg="card" id="en-drive">
+            <h2><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h8l5 9-4 7H7l-4-7z"/><path d="M8 4l9 16M16 4 7 20M3 13h18"/></svg></span>구글 드라이브</h2>
+            <div class="en-drive-body"><p class="en-empty">불러오는 중…</p></div>
+        </section>
         <section class="en-card" data-lg="card">
             <h2><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l4 4 10-10"/></svg></span>진도 정리</h2>
             <p class="en-empty">공부한 진도를 자동으로 정리해 보여 줄 자리예요.</p>
@@ -26,4 +30,5 @@
         </section>
     </div>
 </div>
-<script src="category/english/english.js?v=1"></script>
+<script src="category/english/gdrive.js?v=1"></script>
+<script src="category/english/english.js?v=2"></script>

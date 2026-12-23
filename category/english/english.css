@@ -28,6 +28,16 @@
 .en-empty { margin: 0; padding: 10px 0 2px; font-size: 12px; color: var(--color-font-sub); }
 .en-link { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: inherit; text-decoration: none; cursor: pointer; }
 .en-link .go { font-size: 12px; color: var(--color-primary); white-space: nowrap; }
+/* 구글 드라이브 카드: 설정 칸 · 버튼 (글자 크기 그대로) */
+.en-f { display: grid; gap: 6px; margin-top: 6px; }
+.en-f input { width: 100%; box-sizing: border-box; padding: 7px 10px; border: 1px solid var(--color-border); border-radius: 10px; background: var(--color-bg); color: var(--color-font); font: inherit; font-size: 13px; }
+.en-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.en-btn { appearance: none; border: 0; padding: 6px 14px; border-radius: 999px; background: var(--color-primary); color: var(--color-icon, #fff); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.en-btn.q { background: transparent; color: var(--color-font-sub); font-weight: 400; padding: 6px 6px; }
+.en-msg { font-size: 12px; color: var(--color-font-sub); }
+.en-files { margin: 6px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--color-font-sub); }
+.en-files li { padding: 2px 0; }
+
 /* 탭 (시계토끼): 유리 알약 줄 */
 .en-tabs { display: inline-flex; gap: 4px; padding: 3px; margin: 0 0 12px; border-radius: 999px; background: var(--b-glass, rgba(255, 255, 255, .6)); border: 1px solid var(--b-glass-line, rgba(255, 255, 255, .9)); -webkit-backdrop-filter: blur(12px) saturate(1.5); backdrop-filter: blur(12px) saturate(1.5); }
 .en-tab { appearance: none; border: 0; margin: 0; padding: 5px 12px; border-radius: 999px; background: transparent; font: inherit; font-size: 12.5px; color: var(--color-font-sub); cursor: pointer; -webkit-tap-highlight-color: transparent; }

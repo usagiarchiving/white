@@ -1,0 +1,90 @@
+/* ==========================================================================
+   gdrive.js — English(B) 저장소 = 구글 드라이브 (사이트에서 바로 읽고 씀 · 구글 로그인)
+   --------------------------------------------------------------------------
+   · 설정: data/site.json english: { client: 'OAuth 클라이언트 ID', folder: 'English 폴더 id' } (English 화면 '드라이브' 카드에서 넣음)
+     클라이언트 ID 는 비밀이 아님 (구글 로그인 창을 여는 이름표) · 비밀번호 · 비밀 키는 어디에도 안 둠
+   · 권한: drive.readonly (내가 올린 책 · MP3 · 기록 읽기) + drive.file (사이트가 만든 진도 파일만 쓰기)
+   · 토큰: 구글이 주는 1시간짜리 → 이 기기 localStorage en_gtoken (끝나면 다시 연결 · 한 번 허락했으면 창이 잠깐 떴다 닫힘)
+   · window.GDrive = { ready, cfg, save(cfg), connect(), connected(), list(folderId), text(id), json(id), blobUrl(id), putJSON(folderId, name, data, id?) }
+   ========================================================================== */
+(function () {
+    if (window.GDrive) return;
+    var SCOPE = 'https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/drive.file';
+    var TK = 'en_gtoken', API = 'https://www.googleapis.com/drive/v3/', UP = 'https://www.googleapis.com/upload/drive/v3/';
+    var gsiLoad = null, client = null, waiting = null;
+
+    function cfg() { var c = window.siteSettings && window.siteSettings.cfg && window.siteSettings.cfg(); return (c && c.english) || {}; }
+    function save(next) {
+        if (!window.ghdb || !window.ghdb.hasToken()) return Promise.reject(new Error('저장하려면 자물쇠에 GitHub 토큰을 넣어 주세요'));
+        var j = { 'data/site.json': { fallback: {}, mutate: function (cur) {
+            var out = Object.assign({}, cur && typeof cur === 'object' ? cur : {});
+            out.english = Object.assign({}, out.english || {}, next);
+            return out;
+        } } };
+        return window.ghdb.repo().commit('English: 드라이브 연결 설정', {}, j).then(function (res) {
+            var c = res && res['data/site.json']; if (c && window.siteSettings && window.siteSettings.use) window.siteSettings.use(c);
+        });
+    }
+    // 드라이브 폴더 주소를 붙여 넣어도 id 만
+    function folderId(s) { s = String(s || '').trim(); var m = /folders\/([\w-]{10,})/.exec(s) || /[?&]id=([\w-]{10,})/.exec(s); return m ? m[1] : s; }
+
+    function token() { try { var t = JSON.parse(localStorage.getItem(TK) || 'null'); return t && t.exp > Date.now() + 60e3 ? t.v : ''; } catch (e) { return ''; } }
+    function gsi() {
+        if (window.google && google.accounts && google.accounts.oauth2) return Promise.resolve();
+        if (!gsiLoad) gsiLoad = new Promise(function (ok, no) { var s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.onload = ok; s.onerror = function () { gsiLoad = null; no(new Error('구글 로그인을 불러오지 못했어요')); }; document.head.appendChild(s); });
+        return gsiLoad;
+    }
+    // 연결: 버튼을 누를 때 부름 (처음엔 구글 허락 창) · 이미 허락했으면 prompt 없이
+    function connect(again) {
+        var id = cfg().client; if (!id) return Promise.reject(new Error('먼저 클라이언트 ID 를 넣어 주세요'));
+        if (!again && token()) return Promise.resolve(token());
+        return gsi().then(function () {
+            return new Promise(function (ok, no) {
+                if (!client || client._id !== id) {
+                    client = google.accounts.oauth2.initTokenClient({ client_id: id, scope: SCOPE, callback: function (r) {
+                        var w = waiting; waiting = null; if (!w) return;
+                        if (r && r.access_token) {
+                            try { localStorage.setItem(TK, JSON.stringify({ v: r.access_token, exp: Date.now() + (r.expires_in || 3600) * 1000 })); } catch (e) {}
+                            w.ok(r.access_token);
+                        } else w.no(new Error((r && (r.error_description || r.error)) || '연결하지 못했어요'));
+                    }, error_callback: function (e) { var w = waiting; waiting = null; if (w) w.no(new Error(e && e.type === 'popup_closed' ? '창을 닫았어요' : '연결하지 못했어요')); } });
+                    client._id = id;
+                }
+                waiting = { ok: ok, no: no };
+                client.requestAccessToken({ prompt: localStorage.getItem(TK) ? '' : 'consent' });
+            });
+        });
+    }
+    function forget() { try { localStorage.removeItem(TK); } catch (e) {} }
+    function call(url, opt, retry) {
+        var t = token();
+        var go = t ? Promise.resolve(t) : connect();
+        return go.then(function (tk) {
+            opt = Object.assign({}, opt || {}); opt.headers = Object.assign({ Authorization: 'Bearer ' + tk }, opt.headers || {});
+            return fetch(url, opt).then(function (r) {
+                if (r.status === 401 && !retry) { forget(); return call(url, opt, true); }
+                if (!r.ok) return r.text().then(function (x) { var e = new Error('드라이브 ' + r.status + (x ? ' · ' + x.slice(0, 160) : '')); e.status = r.status; throw e; });
+                return r;
+            });
+        });
+    }
+    function list(folder) {
+        var q = encodeURIComponent("'" + folderId(folder) + "' in parents and trashed = false"), out = [];
+        var page = function (tokenP) {
+            return call(API + 'files?q=' + q + '&pageSize=1000&orderBy=folder,name&fields=nextPageToken,files(id,name,mimeType,size,modifiedTime)&supportsAllDrives=true&includeItemsFromAllDrives=true' + (tokenP ? '&pageToken=' + tokenP : ''))
+                .then(function (r) { return r.json(); }).then(function (j) { out = out.concat(j.files || []); return j.nextPageToken ? page(j.nextPageToken) : out; });
+        };
+        return page('');
+    }
+    function media(id) { return call(API + 'files/' + encodeURIComponent(id) + '?alt=media&supportsAllDrives=true'); }
+    function text(id) { return media(id).then(function (r) { return r.text(); }); }
+    function json(id) { return text(id).then(function (t) { return JSON.parse(t); }); }
+    function blobUrl(id) { return media(id).then(function (r) { return r.blob(); }).then(function (b) { return URL.createObjectURL(b); }); }   // MP3 · 사진 (재생할 때 받음)
+    // 진도 같은 JSON 쓰기: id 있으면 고침 · 없으면 folder 안에 새로 (사이트가 만든 파일 = drive.file 로 씀)
+    function putJSON(folder, name, data, id) {
+        var meta = id ? {} : { name: name, parents: [folderId(folder)], mimeType: 'application/json' };
+        var b = '-------en' + Date.now(), body = '--' + b + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(meta) + '\r\n--' + b + '\r\nContent-Type: application/json\r\n\r\n' + JSON.stringify(data) + '\r\n--' + b + '--';
+        return call(UP + 'files' + (id ? '/' + encodeURIComponent(id) : '') + '?uploadType=multipart&fields=id,name,modifiedTime', { method: id ? 'PATCH' : 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + b }, body: body }).then(function (r) { return r.json(); });
+    }
+    window.GDrive = { cfg: cfg, save: save, folderId: folderId, connect: connect, connected: function () { return !!token(); }, forget: forget, list: list, text: text, json: json, blobUrl: blobUrl, putJSON: putJSON };
+})();
