@@ -23,7 +23,7 @@
         document.head.appendChild(e);
     }
     need('link', 'href', 'studytool.css?v=1');
-    if (!window.GDrive) need('script', 'src', 'gdrive.js?v=2');
+    if (!window.GDrive) need('script', 'src', 'gdrive.js?v=3');
     function inB() { return document.documentElement.getAttribute('data-mode') === 'b'; }   // B 모드에서만 (A 에서는 한 줄 넣어도 아무것도 안 함)
     function auto() {
         setTimeout(function () {
