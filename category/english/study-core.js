@@ -2,7 +2,7 @@
    study-core.js — English(B) 학습 기록 한 곳 (상태 아이콘 X · 화살표 · 체크 / 학습 시간 / 하루 목표) · window.EnStudy
    --------------------------------------------------------------------------
    · 저장: 이 기기 localStorage en_prog + 드라이브 English 폴더 english-study.json 의 `prog` 칸 (공부 툴바 studytool.js 와 같은 파일)
-     { v:1, st:{ 자리: [0|1|2|3, 초] }, act:{ 기기:{ 'YYYY-MM-DD':{ words|pocket|main:[초, 푼 수], quiz:[맞힘, 전체] } } }, goal:[n, 초], tm:{ PB01:[…] } }
+     { v:1, st:{ 자리: [0|1|2|3, 초] }, act:{ 기기:{ 'YYYY-MM-DD':{ words|pocket|main:[초, 푼 수], quiz:[맞힘, 전체] } } }, goal:[n, 초], tm:{ PB01:[…] }, ls:{ 레슨: [끝낸 수, 가장 높은 정확도 %, 초] } }   (ls = 학습 화면 learn.js)
      상태 1 = X(틀림) · 2 = 화살표(보류) · 3 = 체크(외움) · 0 = 껐음 / 자리마다 늦게 고친 쪽이 이김 · 시간은 기기마다 따로 적어서 합침 (두 기기가 안 덮음)
    · 같은 파일을 툴바도 쓰니까 GDrive.putJSON 을 감싸서 누가 쓰든 (드라이브 것 읽기 → prog 합치기 → 쓰기) 한 줄로 · 못 읽었으면 안 씀
    · 자리 이름: pb:<PART>:<번호> (포켓북 문장 · 단어 = PART 1) · pt:<PART>:<지문> (템플릿 · 패턴) · mp:P1_04 (메인 책 음원) · w:<id> (모르는 단어)
@@ -11,7 +11,7 @@
 (function () {
     if (window.EnStudy) return;
     var LS = 'en_prog', DIRTY = 'en_prog_dirty', DEV = 'en_dev', FILE = 'english-study.json', FID = 'en_study_fid', TOOL = 'en_study';
-    var CAT = { 'cb-words': 'words', 'cb-pocket': 'pocket', 'cb-main': 'main' };
+    var CAT = { 'cb-words': 'words', 'cb-pocket': 'pocket', 'cb-main': 'main', 'cb-learn': 'pocket' };
     var ls = { get: function (k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
     var json = function (s, d) { try { return JSON.parse(s) || d; } catch (e) { return d; } };
     var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -23,11 +23,12 @@
 
     /* ---------------- 기록 ---------------- */
     var P = norm(json(ls.get(LS), {})), subs = [];
-    function norm(p) { p = p && typeof p === 'object' ? p : {}; return { v: 1, st: p.st || {}, act: p.act || {}, goal: p.goal || [30, 0], tm: tidy(p.tm) }; }
+    function norm(p) { p = p && typeof p === 'object' ? p : {}; return { v: 1, st: p.st || {}, act: p.act || {}, goal: p.goal || [30, 0], tm: tidy(p.tm), ls: p.ls || {} }; }
     function tidy(t) { t = Object.assign({}, t || {}); delete t.PB01; return t; }   // 예전에 못 맞춘 단어 자리는 버림 (PB01v2 로 다시 잼)
     function merge(a, b) {
         a = norm(a); b = norm(b);
-        var o = { v: 1, st: Object.assign({}, a.st), act: JSON.parse(JSON.stringify(a.act)), goal: b.goal[1] > a.goal[1] ? b.goal : a.goal, tm: Object.assign({}, b.tm, a.tm) };
+        var o = { v: 1, st: Object.assign({}, a.st), act: JSON.parse(JSON.stringify(a.act)), goal: b.goal[1] > a.goal[1] ? b.goal : a.goal, tm: Object.assign({}, b.tm, a.tm), ls: Object.assign({}, a.ls) };
+        Object.keys(b.ls).forEach(function (k) { var x = b.ls[k], y = o.ls[k]; o.ls[k] = y ? [Math.max(x[0], y[0]), Math.max(x[1], y[1]), Math.max(x[2], y[2])] : x; });
         Object.keys(b.st).forEach(function (k) { if (!o.st[k] || b.st[k][1] > o.st[k][1]) o.st[k] = b.st[k]; });
         Object.keys(b.act).forEach(function (d) { var D = o.act[d] = o.act[d] || {}; Object.keys(b.act[d]).forEach(function (y) { var Y = D[y] = D[y] || {}; Object.keys(b.act[d][y]).forEach(function (c) { var x = b.act[d][y][c], z = Y[c] || [0, 0]; Y[c] = [Math.max(x[0], z[0]), Math.max(x[1], z[1])]; }); }); });
         return o;
@@ -48,6 +49,13 @@
     }
     function catOf() { return document.querySelector('.en-page') ? CAT[location.hash.replace('#', '').split('/')[0]] || '' : ''; }
     function sum(d) { var o = {}; Object.keys(P.act).forEach(function (x) { var Y = P.act[x][d || day()] || {}; Object.keys(Y).forEach(function (c) { o[c] = o[c] || [0, 0]; o[c][0] += Y[c][0]; o[c][1] += Y[c][1]; }); }); return o; }
+
+    // 레슨 하나 끝 (learn.js) · 연속 학습한 날 (문제를 푼 날만 · 오늘 아직이면 어제까지)
+    function lesson(id, pct) { var a = P.ls[id] || [0, 0, 0]; if (pct == null) return P.ls[id] || null; P.ls[id] = [a[0] + 1, Math.max(a[1], pct), now()]; touch(); tell(); }
+    function streak() {
+        var has = {}, n = 0, t = Math.floor(Date.now() / 1000); Object.keys(P.act).forEach(function (x) { Object.keys(P.act[x]).forEach(function (d) { var Y = P.act[x][d]; if (Object.keys(Y).some(function (c) { return Y[c][1] > 0; })) has[d] = 1; }); });
+        if (!has[day(t)]) t -= 86400; while (has[day(t)]) { n++; t -= 86400; } return n;
+    }
 
     /* ---------------- 학습 시간 ---------------- */
     var last = Date.now(), timeDirty = 0;
@@ -154,6 +162,7 @@
         on: function (el, fn) { subs.push({ el: el, fn: fn }); },
         at: function (k) { return P.st[k] ? P.st[k][1] : 0; },
         quiz: function (ok) { act('quiz', ok ? 1 : 0, 1); touch(); },
+        lesson: lesson, streak: streak,
         goal: function (n) { if (n) { P.goal = [n, now()]; touch(); tell(); } return P.goal[0]; },
         times: function (name, v) { if (v) { P.tm[name] = v; touch(); } return P.tm[name]; },
         words: words, addWord: addWord, meanWord: meanWord, marks: function () { return tool().bm || []; }, prog: function () { return P; }

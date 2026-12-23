@@ -57,7 +57,7 @@
         B.pocket.forEach(function (s) { if (ps.indexOf(s.part) < 0) ps.push(s.part); s.groups.forEach(function (g) { g.rows.forEach(function (r) { if (r.key && !keys[r.key]) { keys[r.key] = 1; if (r.au) order.push(r); } }); }); });
         // PART 하나씩만 보임 (위 바로 고름 · 이 기기에 기억) · 나머지는 숨겨만 둠 (형광펜 · 북마크 자리 그대로)
         var now = 0, KEY = 'en_part'; try { now = +localStorage.getItem(KEY); } catch (e) {}
-        el.innerHTML = nav(ps.map(function (p) { return ['p' + p, p]; }), 'PART') + '<div class="bk-h"><h1>포켓북</h1><span class="r">' + lecture(B.vids.pocket) + '</span></div>' +
+        el.innerHTML = nav(ps.map(function (p) { return ['p' + p, p]; }), 'PART') + '<div class="bk-h"><h1>포켓북</h1><span class="r"><button type="button" class="lrn" data-go="cb-learn">' + IC.pen + '학습</button>' + lecture(B.vids.pocket) + '</span></div>' +
             B.pocket.map(function (s) {
                 var nm = 'PART ' + s.part + ' ' + s.title, pg = s.pages.length ? (s.pages[0] + (s.pages.length > 1 ? '–' + s.pages[s.pages.length - 1] : '') + '쪽') : '';
                 return '<div data-hide="' + (s.kind === 'words' ? 'ko' : 'en') + '"' + ' data-pt="' + s.part + '"' + '><div class="sh"><span class="pill">PART ' + s.part + '</span><h2>' + esc(s.title) + '</h2>' + (s.mp3 ? '<span class="mp">' + s.mp3 + '</span>' : '') +
@@ -192,7 +192,7 @@
             var n = document.createElement('div'); n.className = 'bk-in'; n.setAttribute('data-study', '');
             if (window.LiquidGlass) window.LiquidGlass.sweep(root);
             root.replaceWith(n); root = n; fn(n); glass(n);
-            if (window.StudyTool) window.StudyTool.mount(n);
+            if (window.StudyTool && kind !== 'cb-learn') window.StudyTool.mount(n);   // 학습 화면엔 툴바 없음 (집중)
         }
         function gate(msg) {
             put(function (n) {
@@ -206,7 +206,7 @@
                 if (!B) return gate(err);
                 if (again && EnAudio.playing()) return;   // 듣는 중엔 안 갈아 끼움 (다음에 열 때 새 글)
                 var y = window.scrollY;
-                put(function (n) { (kind === 'cb-words' ? window.EnWords : kind === 'cb-main' ? main : pocket)(n, B); });
+                put(function (n) { ({ 'cb-words': window.EnWords, 'cb-learn': window.EnLearn, 'cb-main': main }[kind] || pocket)(n, B); });
                 if (drawn) window.scrollTo(0, y); drawn = true;
             });
         }
@@ -221,5 +221,5 @@
         var j = window.__enJump; if (!j) return; window.__enJump = null;
         var n = 0, t = setInterval(function () { var x = document.querySelector('.bk-in [data-sec="' + CSS.escape(j) + '"]'); if (x || ++n > 40) clearInterval(t); if (x) { var b = x.closest('.bk-in'); if (b.__show) b.__show(x); setTimeout(function () { x.scrollIntoView({ block: 'start' }); }, 250); } }, 200);
     }
-    window.EnUI = { open: open, row: rowHtml, btn: btn, queueBtn: queueBtn, hold: hold };
+    window.EnUI = { open: open, row: rowHtml, btn: btn, queueBtn: queueBtn, hold: hold, nav: nav };
 })();
