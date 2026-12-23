@@ -51,9 +51,9 @@
     }
     // 이번에 풀 부분: { pre, t, post }
     function part(t, max) {
-        var l = sents(t); if (l.length < 2 || t.split(/\s+/).length <= (max || 14)) return { pre: '', t: t, post: '' };
+        var l = sents(t); if (l.length < 2 || t.split(/\s+/).length <= (max || 0)) return { pre: '', t: t, post: '' };
         var ok = l.map(function (x, i) { return i; }).filter(function (i) { return l[i].split(/\s+/).length > 2; }), i = ok.length ? some(ok) : 0;
-        return { pre: l.slice(0, i).join(' '), t: l[i], post: l.slice(i + 1).join(' ') };
+        return { pre: l.slice(0, i).join(' '), t: l[i], post: l.slice(i + 1).join(' '), k: i, of: l.length };
     }
     var words = function (t) { return t.replace(/\s+\/\s+/g, '\u0001').split(/\s+/).map(function (x) { return x.replace(/\u0001/g, ' / '); }).filter(Boolean); };
     function tiles(t) {   // 조각 10개까지 (길면 두세 단어씩 묶음)
@@ -135,6 +135,7 @@
     }
 
     /* ========================================================================== 레슨 ========================================================================== */
+    var RATES = [.7, 1, 1.25, 1.5], speed = 1; try { speed = +localStorage.getItem('en_lrate') || 1; } catch (e) {} if (RATES.indexOf(speed) < 0) speed = 1;
     var noTalk = false;   // '지금은 말하기 어려워요' (새로 열 때까지)
     function plan(items, mode) {   // 문제 순서: 익히기 → 바로 써 보기 → 섞어서 → 안 보고 말하기
         var o = [], add = function (t, x) { o.push({ t: t, x: x }); }, can = function (x) { return x.say && !noTalk; }, own = function (x) { return can(x) && x.say === x.en; };   // own: 뜻만 보고 말할 수 있는 것 (템플릿 예문은 뜻이 없어서 따라 말하기만)
@@ -156,17 +157,20 @@
     }
 
     function lesson(L, after) {   // L { id, items, unit, name, mode }
-        var pool = L.unit ? L.unit.items : L.items, todo = plan(L.items, L.mode), good = 0, miss = {}, said = 0, tries = 0, right = 0, run = 0, t0 = Date.now(), deaf = false, vr = 0, mic = null, cur = null, phase = 'ask', myUrl = '', timers = [];
+        var pool = L.unit ? L.unit.items : L.items, todo = plan(L.items, L.mode).map(function (q) { if (q.t === 'hear' && HAN.test(q.x.en)) q.t = 'order'; return q; }), good = 0, miss = {}, said = 0, tries = 0, right = 0, run = 0, t0 = Date.now(), vr = 0, mic = null, cur = null, phase = 'ask', myUrl = '', timers = [];
         var lx = document.createElement('div'); lx.className = 'lx bk'; lx.setAttribute('role', 'dialog'); lx.setAttribute('aria-modal', 'true'); lx.setAttribute('aria-label', '레슨'); lx.tabIndex = -1;
         lx.innerHTML = '<div class="lx-h">' + tap('', 'data-x', 'x', '그만하기') + '<div class="lx-p" role="progressbar" aria-label="진행" aria-valuemin="0" aria-valuemax="100"><i></i></div><span class="lx-c" hidden></span></div><div class="lx-b"></div><div class="lx-f"></div>';
         document.body.appendChild(lx); document.documentElement.classList.add('lx-on'); lx.focus({ preventScroll: true });
         var $ = function (s) { return lx.querySelector(s); }, body = $('.lx-b'), foot = $('.lx-f'), later = function (f, ms) { timers.push(setTimeout(f, ms)); };
-        var hush = function () { vr++; timers.forEach(clearTimeout); timers = []; if (mic) mic.kill(); mic = null; if (A.brief()) A.stop(); A.pace(1); };
+        var hush = function () { vr++; timers.forEach(clearTimeout); timers = []; if (mic) mic.kill(); mic = null; if (A.brief()) A.stop(); A.pace(0); };
         function quit() { hush(); if (myUrl) URL.revokeObjectURL(myUrl); document.removeEventListener('keydown', keys, true); window.removeEventListener('hashchange', quit); document.documentElement.classList.remove('lx-on'); lx.classList.add('out'); setTimeout(function () { lx.remove(); }, 260); }
-        // 원어민 소리 (음원을 못 열면 이번 레슨은 기기 음성으로)
-        var ref = function (x, own) { return deaf ? 'tts:' + (x.say || x.en) : own && x.sayAu || x.au; };
-        function voice(x, slow, own, fin) { if (/[가-힣]/.test(x.en) && !(own && x.say)) return fin && fin(false); A.pace(slow ? .7 : 1); var r = ref(x, own), me = ++vr; A.play(r, function (ok, bad) { if (me !== vr) return; A.pace(1); if (bad && !deaf && !/^tts:/.test(r)) { deaf = true; return voice(x, slow, own, fin); } if (fin) fin(ok); }); }
-        var ears = function (big) { return '<span class="lx-e' + (big ? ' lg' : '') + '"><button type="button" data-v="1" aria-label="듣기" title="듣기" data-au-like>' + IC.vol + '</button><button type="button" data-v="2" aria-label="느리게 듣기" title="느리게">0.7×</button></span>'; };
+        // 원어민 소리 = 포켓북 음원의 그 줄 (단어는 영어만 · 여러 문장이면 묻는 문장만) · 템플릿처럼 음원이 없는 줄만 기기 음성 · 빠르기는 기본 1배 · 고르면 기기에 기억 (en_lrate)
+        var ref = function (x, own, p) { var r = own && x.sayAu || x.au; return p && p.of ? /^tts:/.test(r) ? 'tts:' + p.t : A.en(r, p.k, p.of) : A.en(r); };
+        function voice(x, own, p, fin) {
+            if (/[가-힣]/.test(x.en) && !(own && x.say)) return fin && fin(false); var r = ref(x, own, p), me = ++vr; A.pace(speed);
+            A.play(r, function (ok, bad) { if (me !== vr) return; A.pace(0); if (bad && !/^tts:/.test(r)) { E.toast('음원을 못 열어서 기기 음성으로 읽어요'); A.pace(speed); return A.play('tts:' + (p ? p.t : x.say || x.en), function (o) { if (me === vr) A.pace(0); if (fin && me === vr) fin(o); }); } if (fin) fin(ok); });
+        }
+        var ears = function (x, cls, own, p) { cur.own = own; cur.p = p; return '<span class="lx-e ' + (cls || '') + '"><button type="button" data-v aria-label="듣기" title="듣기">' + IC.vol + '</button><span class="lx-r" role="group" aria-label="빠르기">' + RATES.map(function (n) { return '<button type="button" data-rate="' + n + '" aria-pressed="' + (n === speed) + '">' + (n === 1 ? '1.0' : n) + '×</button>'; }).join('') + '</span>' + (/^tts:/.test(ref(x, own, p)) ? '<small>기기 음성</small>' : '') + '</span>'; };
         var btn = function (t, attrs, cls) { return '<button type="button" class="lx-go ' + (cls || '') + '" ' + (attrs || '') + '>' + t + '</button>'; };
         var ko = function (x) { return '<p class="lx-ko">' + esc(x.ko) + '</p>'; }, chip = function (x) { return (x.ask && x.ask.en ? '<p class="lx-ask">' + esc(x.ask.en) + '<small>' + esc(x.ask.ko) + '</small></p>' : '') + (x.tag ? '<p class="lx-tag">' + esc(x.tag) + '</p>' : ''); };
         var others = function (x, f, n) { var has = {}; has[f(x)] = 1; return mix(pool).filter(function (y) { var v = f(y); return v && !has[v] && (has[v] = 1); }).sort(function (a, b) { return Math.abs(f(a).length - f(x).length) - Math.abs(f(b).length - f(x).length); }).slice(0, n * 3).sort(function () { return Math.random() - .5; }).slice(0, n); };
@@ -177,7 +181,7 @@
         }
         function build(s, p, done) {   // 조각 눌러 순서대로 (한 번 더 누르면 빠짐)
             var ans = tiles(p.t), want = ans.join(' ').toLowerCase(), extra = [];
-            if (ans.length < 8) { var has = {}; words(p.t).forEach(function (w) { has[bare(w).toLowerCase()] = 1; }); mix(pool).some(function (y) { var w = some(words(y.en).map(bare)); if (w && w.length > 1 && !has[w.toLowerCase()]) { has[w.toLowerCase()] = 1; extra.push(w); } return extra.length >= (ans.length < 4 ? 3 : 2); }); }
+            if (ans.length < 8) { var has = {}; words(p.t).forEach(function (w) { has[bare(w).toLowerCase()] = 1; }); mix(pool).some(function (y) { var w = some(words(y.en).map(bare)); if (w && w.length > 1 && !HAN.test(w) && !has[w.toLowerCase()]) { has[w.toLowerCase()] = 1; extra.push(w); } return extra.length >= (ans.length < 4 ? 3 : 2); }); }
             var bank = mix(ans.concat(extra)), put = [];
             body.insertAdjacentHTML('beforeend', '<div class="lx-line" aria-label="만든 문장"></div><div class="lx-bank"></div>'); var line = $('.lx-line'), bk = $('.lx-bank');
             bk.innerHTML = bank.map(function (t, i) { return '<button type="button" data-i="' + i + '">' + esc(t) + '</button>'; }).join('');
@@ -189,12 +193,12 @@
 
         /* ---------------- 말하기 (따라 · 안 보고) ---------------- */
         function talk(s, done, blind) {
-            var x = s.x, p = part(x.say, 20), t = p.t, w = t.split(/\s+/), shown = !blind, tried = 0;
-            body.insertAdjacentHTML('beforeend', '<div class="lx-say' + (w.length > 9 ? ' s' : '') + (blind ? ' blind' : '') + '">' + around(p, w.map(function (a, i) { return '<span data-w="' + i + '"><b>' + esc(a) + '</b><u>' + esc(a.replace(/[A-Za-z0-9]/g, function (c, k) { return k ? '·' : c; })) + '</u></span>'; }).join(' ')) + '</div>' + (blind ? '' : ko(x)) + '<p class="lx-now" role="status"></p>');
+            var x = s.x, p = part(x.say, 12), t = p.t, w = t.split(/\s+/), shown = !blind, tried = 0;
+            body.insertAdjacentHTML('beforeend', '<div class="lx-say' + (w.length > 9 ? ' s' : '') + (blind ? ' blind' : '') + '">' + around(p, w.map(function (a, i) { return '<span data-w="' + i + '"><b>' + esc(a) + '</b><u>' + esc(a.replace(/[A-Za-z0-9]/g, function (c, k) { return k ? '·' : c; })) + '</u></span>'; }).join(' ')) + '</div>' + (blind ? '' : ko(x) + ears(x, '', 1, p)) + '<p class="lx-now" role="status"></p>');
             var say = $('.lx-say'), msg = function (t, c) { var n = $('.lx-now'); n.textContent = t; n.className = 'lx-now ' + (c || ''); };
             var paint = function (r, over) { say.querySelectorAll('[data-w]').forEach(function (b, i) { b.classList.toggle('ok', !!r.ok[i]); b.classList.toggle('no', !!over && !r.ok[i]); }); };
             function pad(st) {   // 아래: 마이크 + 작은 것들
-                foot.innerHTML = '<div class="lx-m"><button type="button" class="t" data-help>' + (blind && !shown ? '힌트' : '듣기') + '</button><button type="button" class="lx-mic ' + st + '" data-mic aria-label="' + (st === 'on' ? '말하기 끝' : '말하기') + '"><s></s>' + IC[st === 'on' ? 'wave' : 'mic'] + '</button><button type="button" class="t" data-skip>' + (tried ? '넘어가기' : '못 해요') + '</button></div>' + (tried || st === 'on' ? '' : '<button type="button" class="lx-no" data-mute>지금은 말하기 어려워요</button>');
+                foot.innerHTML = '<div class="lx-m">' + (blind ? '<button type="button" class="t" data-help>' + (shown ? '듣기' : '힌트') + '</button>' : '<span></span>') + '<button type="button" class="lx-mic ' + st + '" data-mic aria-label="' + (st === 'on' ? '말하기 끝' : '말하기') + '"><s></s>' + IC[st === 'on' ? 'wave' : 'mic'] + '</button><button type="button" class="t" data-skip>' + (tried ? '넘어가기' : '못 해요') + '</button></div>' + (tried || st === 'on' ? '' : '<button type="button" class="lx-no" data-mute>지금은 말하기 어려워요</button>');
             }
             function finish(r) {
                 tried++; var pct = Math.round(r.score * 100), ok = r.score >= .7; paint(r, true); tries++; if (r.score > (s.best || 0)) s.best = r.score;
@@ -217,40 +221,41 @@
                     if (me !== run) return URL.revokeObjectURL(url); mic = null; if (myUrl) URL.revokeObjectURL(myUrl); myUrl = url; say.classList.add('open'); msg('원어민 → 내 목소리');
                     foot.innerHTML = '<div class="lx-2">' + btn('다시', 'data-again', 'g') + btn('잘했어요', 'data-good') + '</div>';
                     foot.onclick = function (e) { if (phase !== 'ask') return; if (e.target.closest('[data-again]')) { hush(); pad(''); msg(''); foot.onclick = act; } else if (e.target.closest('[data-good]')) { hush(); said++; foot.onclick = null; done(true, { note: '좋아요' }); } };
-                    voice(x, 0, 1, function () { if (me !== run) return; var a = new Audio(url); a.play().catch(function () {}); });
+                    voice(x, 1, p, function () { if (me !== run) return; var a = new Audio(url); a.play().catch(function () {}); });
                 }, function () { if (me !== run) return; mic = null; pad(''); msg('마이크를 허용해 주세요', 'no'); });
             }
             function act(e) {
                 if (phase !== 'ask') return;
                 if (e.target.closest('[data-mic]')) return mic ? mic.stop() : go();
-                if (e.target.closest('[data-help]')) { if (blind && !shown) { shown = true; s.hint = 1; say.classList.add('hint'); return pad(mic ? 'on' : ''); } if (mic) return; if (blind) { say.classList.add('open'); s.hint = 2; } return voice(x, 0, 1); }
+                if (e.target.closest('[data-help]')) { if (blind && !shown) { shown = true; s.hint = 1; say.classList.add('hint'); return pad(mic ? 'on' : ''); } if (mic) return; if (blind) { say.classList.add('open'); s.hint = 2; } return voice(x, 1, p); }
                 if (e.target.closest('[data-skip]')) { if (mic) mic.kill(); mic = null; say.classList.add('open'); return done(!blind, { answer: t, note: blind ? '' : '넘어갈게요', soft: !blind }); }
                 if (e.target.closest('[data-mute]')) { noTalk = true; E.toast('이번엔 말하기를 빼고 할게요'); todo = todo.map(function (q) { return /speak|recall/.test(q.t) ? q.t === 'speak' ? null : { t: q.x.word ? 'pickEn' : 'order', x: q.x } : q; }).filter(Boolean); hush(); return step(); }
             }
             pad(''); foot.onclick = act;
             say.onclick = function (e) { var b = e.target.closest('[data-w]'); if (b && !mic && (!blind || say.classList.contains('open'))) A.play('tts:' + bare(w[+b.dataset.w]), function () {}); };
+            return p;
         }
         var mode = function () { return navigator.standalone || matchMedia('(display-mode: standalone)').matches ? 'standalone' : ''; };
 
         /* ---------------- 문제 종류 ---------------- */
         var STEPS = {
             learn: { q: '새로 배워요', on: function (s) {
-                var x = s.x; body.insertAdjacentHTML('beforeend', '<div class="lx-w' + (x.en.length > 26 ? ' s' : '') + '">' + esc(x.en) + x.more.map(function (m) { return '<small>' + esc(m) + '</small>'; }).join('') + '</div>' + ko(x) + (x.tip ? '<p class="lx-tip">' + esc(x.tip) + '</p>' : '') + (x.say && x.say !== x.en ? '<p class="lx-ex"><b>예</b>' + esc(x.say) + '</p>' : '') + (/[가-힣]/.test(x.en) && !x.say ? '' : ears(1)));
-                foot.innerHTML = btn('계속', 'data-next'); phase = 'told'; good++; voice(x, 0, x.sayAu && x.say !== x.en);
+                var x = s.x; body.insertAdjacentHTML('beforeend', '<div class="lx-w' + (x.en.length > 26 ? ' s' : '') + '">' + esc(x.en) + x.more.map(function (m) { return '<small>' + esc(m) + '</small>'; }).join('') + '</div>' + ko(x) + (x.tip ? '<p class="lx-tip">' + esc(x.tip) + '</p>' : '') + (x.say && x.say !== x.en ? '<p class="lx-ex"><b>예</b>' + esc(x.say) + '</p>' : '') + (/[가-힣]/.test(x.en) && !x.say ? '' : ears(x, 'lg', x.say !== x.en)));
+                foot.innerHTML = btn('계속', 'data-next'); phase = 'told'; good++; voice(x, x.say && x.say !== x.en);
             } },
-            pick: { q: '무슨 뜻일까요?', on: function (s, done) { var x = s.x; body.insertAdjacentHTML('beforeend', '<div class="lx-w">' + esc(x.en) + '</div>' + ears()); choose(s, mix(others(x, function (y) { return y.ko; }, 3).map(function (y) { return y.ko; }).concat(x.ko)), x.ko, done); voice(x); } },
+            pick: { q: '무슨 뜻일까요?', on: function (s, done) { var x = s.x; body.insertAdjacentHTML('beforeend', '<div class="lx-w">' + esc(x.en) + '</div>' + ears(x)); choose(s, mix(others(x, function (y) { return y.ko; }, 3).map(function (y) { return y.ko; }).concat(x.ko)), x.ko, done); voice(x); } },
             pickEn: { q: '영어로 고르세요', on: function (s, done) { var x = s.x; body.insertAdjacentHTML('beforeend', '<div class="lx-w k">' + esc(x.ko) + '</div>'); choose(s, mix(others(x, function (y) { return y.en; }, 3).map(function (y) { return y.en; }).concat(x.en)), x.en, function (ok, d) { voice(x); done(ok, d); }); } },
-            catch: { q: '듣고 뜻을 고르세요', on: function (s, done) { var x = s.x; body.insertAdjacentHTML('beforeend', ears(2)); $('.lx-e').classList.add('xl'); choose(s, mix(others(x, function (y) { return y.ko; }, 3).map(function (y) { return y.ko; }).concat(x.ko)), x.ko, done, x.en + ' — ' + x.ko); voice(x); } },
+            catch: { q: '듣고 뜻을 고르세요', on: function (s, done) { var x = s.x; body.insertAdjacentHTML('beforeend', ears(x, 'xl')); choose(s, mix(others(x, function (y) { return y.ko; }, 3).map(function (y) { return y.ko; }).concat(x.ko)), x.ko, done, x.en + ' — ' + x.ko); voice(x); } },
             blank: { q: '빈칸에 들어갈 말은?', on: function (s, done) {
                 var x = s.x, p = part(x.en), w = words(p.t), ok = w.map(function (v, i) { return i; }).filter(function (i) { var b = bare(w[i]); return /^[A-Za-z][A-Za-z'-]{2,}$/.test(b) && !/^(the|and|for|are|was|has|have|this|that|with|you|they|their|from|can|will|not|its|it's|there|who|your|she|his|her)$/i.test(b); });
                 if (!ok.length) ok = w.map(function (v, i) { return i; }).filter(function (i) { return /[A-Za-z]/.test(w[i]); }); var k = some(ok), a = bare(w[k]), has = {}; words(x.en).forEach(function (v) { has[bare(v).toLowerCase()] = 1; });
                 var bag = []; mix(pool).forEach(function (y) { words(y.en).forEach(function (v) { v = bare(v); if (/^[A-Za-z][A-Za-z'-]{2,}$/.test(v) && !has[v.toLowerCase()]) { has[v.toLowerCase()] = 1; bag.push(v); } }); });
                 bag.sort(function (m, n) { var g = function (v) { return Math.abs(v.length - a.length) - (v.slice(-2) === a.slice(-2) ? 4 : 0) - (/^[A-Z]/.test(v) === /^[A-Z]/.test(a) ? 2 : 0); }; return g(m) - g(n); });
                 body.insertAdjacentHTML('beforeend', '<div class="lx-w s t">' + around(p, w.map(function (v, i) { return i === k ? esc(v).replace(esc(a), '<em></em>') : esc(v); }).join(' ')) + '</div>' + ko(x));
-                choose(s, mix(mix(bag.slice(0, 8)).slice(0, 3).concat(a)), a, function (r, d) { var e = $('.lx-w em'); e.textContent = a; e.className = r ? 'ok' : 'no'; if (!HAN.test(x.en)) voice(x); done(r, d); }, p.t);
+                choose(s, mix(mix(bag.slice(0, 8)).slice(0, 3).concat(a)), a, function (r, d) { var e = $('.lx-w em'); e.textContent = a; e.className = r ? 'ok' : 'no'; if (!HAN.test(x.en)) voice(x, 0, p); done(r, d); }, p.t);
             } },
-            order: { q: '영어로 만들어 보세요', on: function (s, done) { var x = s.x, p = part(x.en); body.insertAdjacentHTML('beforeend', '<div class="lx-w k">' + esc(x.ko) + '</div>' + (p.pre || p.post ? '<p class="lx-cx">' + around(p, '<em></em>') + '</p>' : '')); build(s, p, function (ok, d) { if (!HAN.test(x.en)) voice(x); done(ok, d); }); } },
-            hear: { q: '들은 대로 만들어 보세요', on: function (s, done) { var x = s.x, p = part(x.en); if (HAN.test(x.en)) return STEPS.order.on(s, done); body.insertAdjacentHTML('beforeend', ears(2) + (p.pre || p.post ? '<p class="lx-cx">' + around(p, '<em></em>') + '</p>' : '')); build(s, p, function (ok, d) { d.sub = ok ? x.ko : ''; done(ok, d); }); voice(x); } },
+            order: { q: '영어로 만들어 보세요', on: function (s, done) { var x = s.x, p = part(x.en); body.insertAdjacentHTML('beforeend', '<div class="lx-w k">' + esc(x.ko) + '</div>' + (p.pre || p.post ? '<p class="lx-cx">' + around(p, '<em></em>') + '</p>' : '')); build(s, p, function (ok, d) { if (!HAN.test(x.en)) voice(x, 0, p); done(ok, d); }); } },
+            hear: { q: '들은 대로 만들어 보세요', on: function (s, done) { var x = s.x, p = part(x.en); body.insertAdjacentHTML('beforeend', ears(x, '', 0, p) + (p.pre || p.post ? '<p class="lx-cx">' + around(p, '<em></em>') + '</p>' : '')); build(s, p, function (ok, d) { d.sub = ok ? x.ko : ''; done(ok, d); }); voice(x, 0, p); } },
             match: { q: '짝을 맞춰 보세요', on: function (s, done) {
                 var l = s.l, sel = null, left = l.length, bad = 0, col = function (f, k) { return '<div>' + mix(l.map(function (x, i) { return i; })).map(function (i) { return '<button type="button" data-k="' + k + '" data-i="' + i + '">' + esc(f(l[i])) + '</button>'; }).join('') + '</div>'; };
                 body.insertAdjacentHTML('beforeend', '<div class="lx-x">' + col(function (x) { return x.en; }, 'e') + col(function (x) { return x.ko; }, 'k') + '</div>');
@@ -262,7 +267,7 @@
                     else { bad++; miss[l[+a.dataset.i].key] = miss[l[+a.dataset.i].key] || .5; [a, b].forEach(function (n) { n.classList.remove('no'); void n.offsetWidth; n.classList.add('no'); }); later(function () { [a, b].forEach(function (n) { n.classList.remove('no'); }); }, 450); }
                 };
             } },
-            speak: { q: '따라 말해 보세요', on: function (s, done) { body.insertAdjacentHTML('beforeend', chip(s.x)); talk(s, done, false); voice(s.x, 0, 1); } },
+            speak: { q: '따라 말해 보세요', on: function (s, done) { body.insertAdjacentHTML('beforeend', chip(s.x)); voice(s.x, 1, talk(s, done, false)); } },
             recall: { q: '영어로 말해 보세요', on: function (s, done) { body.insertAdjacentHTML('beforeend', chip(s.x) + '<div class="lx-w k">' + esc(s.x.ko) + '</div>'); talk(s, done, true); } }
         };
 
@@ -288,7 +293,8 @@
         }
         lx.addEventListener('click', function (e) {
             if (e.target.closest('[data-next]')) return step();
-            var v = e.target.closest('[data-v]'); if (v && cur) return voice(cur.x, v.dataset.v === '2', cur.t === 'learn' && cur.x.say !== cur.x.en);
+            if (cur && e.target.closest('[data-v]')) return voice(cur.x, cur.own, cur.p);
+            var sp = e.target.closest('[data-rate]'); if (sp && cur) { speed = +sp.dataset.rate; try { localStorage.setItem('en_lrate', speed); } catch (er) {} lx.querySelectorAll('[data-rate]').forEach(function (b) { b.setAttribute('aria-pressed', b === sp); }); if (!mic) voice(cur.x, cur.own, cur.p); return; }
             if (e.target.closest('[data-x]')) return leave();
         });
         function leave() { if (!cur || phase === 'end' || good < 2) { save(true); quit(); return after(); } hush(); foot.onclick = null; phase = 'told'; foot.className = 'lx-f'; foot.innerHTML = '<div class="lx-t"><div><b>그만할까요?</b><p>틀린 것만 기록해 둬요</p></div></div><div class="lx-2">' + btn('나가기', 'data-out', 'g') + btn('계속하기', 'data-stay') + '</div>'; var c = cur; foot.querySelector('[data-stay]').onclick = function () { todo.unshift(c); step(); }; foot.querySelector('[data-out]').onclick = function () { save(true); quit(); after(); }; }

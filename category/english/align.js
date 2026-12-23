@@ -63,7 +63,23 @@ function locate(v, rows) {
         return [+(Math.max(0, a - .08)).toFixed(2), +(z + .15).toFixed(2)];
     }) };
 }
+// 번호 | 단어 사이: 어림 자리(pred) ±0.35초 안에서 가장 긴 조용한 틈 (0.1초 넘는 것만 · 가까울수록) → { 단어 번호: 단어 시작 }
+function split(d, rate, l) {
+    var o = {}, H = Math.round(rate * .01);
+    l.forEach(function (x) {
+        var a = x[1], n = Math.floor((x[2] - a) / .01), v = [], i, j, top = 0, best = null, on = -1;
+        for (i = 0; i < n; i++) { var m = 0, s = Math.round(a * rate) + i * H; for (j = s; j < s + H && j < d.length; j++) m = Math.max(m, Math.abs(d[j])); v.push(m); top = Math.max(top, m); }
+        for (i = 0; i <= n; i++) {
+            if (i < n && v[i] < top * .045) { if (on < 0) on = i; continue; }
+            if (on >= 0) { var len = (i - on) * .01, c = (on + i) / 2 * .01 - x[3], sc = len - Math.abs(c) * .2; if (len >= .1 && Math.abs(c) < .35 && n * .01 - i * .01 > .2 && (!best || sc > best[0])) best = [sc, i * .01]; }
+            on = -1;
+        }
+        if (best) o[x[0]] = +(a + best[1] - .09).toFixed(2);
+    });
+    return o;
+}
 onmessage = function (e) {
+    if (e.data.spots) return postMessage(split(e.data.d, e.data.rate, e.data.spots));
     var v = env(e.data.d, e.data.rate), out = []; cut(v, .22).forEach(function (s) { out.push(Math.round(s[0] * 100), Math.round(s[1] * 100)); });
     postMessage({ v: locate(v, e.data.rows), segs: out, len: Math.round(e.data.d.length / e.data.rate) });
 };

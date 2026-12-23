@@ -68,7 +68,7 @@
                 }
                 var x = q[i], s = E.get(x.key);
                 el.innerHTML = head(name, (i + 1) + ' / ' + q.length, i ? btn('', 'data-prev', 'again', '앞 단어 다시') : '') + line(i, q.length) +
-                    '<div class="big" tabindex="0" role="button" aria-label="뜻 보기">' + (x.n ? '<div class="no">' + x.n + '</div>' : '') + '<div class="w1">' + esc(x.w) + '</div><div class="k1">' + esc(x.ko || '뜻 없음') + '</div>' + (x.src ? '<div class="c1">' + esc(x.src) + '</div>' : '') + btn('', 'data-au="' + esc(x.au) + '"', 'vol', '발음 듣기') + '</div>' +
+                    '<div class="big" tabindex="0" role="button" aria-label="뜻 보기">' + (x.n ? '<div class="no">' + x.n + '</div>' : '') + '<div class="w1">' + esc(x.w) + '</div><div class="k1">' + esc(x.ko || '뜻 없음') + '</div>' + (x.src ? '<div class="c1">' + esc(x.src) + '</div>' : '') + btn('', 'data-au="' + esc(window.EnAudio.en(x.au)) + '"', 'vol', '발음 듣기') + '</div>' +
                     '<div class="acts">' + ['x', 'arrow', 'check'].map(function (c, k) { return '<button type="button" class="' + c + (s === k + 1 ? ' on' : '') + '" data-s="' + (k + 1) + '" aria-label="' + ['틀림', '보류', '외움'][k] + '">' + IC[c] + '</button>'; }).join('') + '</div>';
             }
             el.onclick = function (e) {
@@ -108,7 +108,7 @@
             function draw() {
                 if (i >= q.length) { el.innerHTML = head('테스트') + end(Math.round(good / q.length * 100) + '%', q.length + '문제', '<span style="color:var(--blue)">' + IC.check + good + '</span><span style="color:var(--red)">' + IC.x + (q.length - good) + '</span>'); return; }
                 var x = q[i], T = TYPES[pick(KINDS, 1)[0]], d = T.make(x, all);
-                el.innerHTML = head('테스트', (i + 1) + ' / ' + q.length) + line(i, q.length) + '<div class="big" style="min-height:26vh;cursor:default"><div class="w1">' + esc(x.w) + '</div>' + btn('', 'data-au="' + esc(x.au) + '"', 'vol', '발음 듣기') + '</div><div data-q>' + T.html(x, d) + '</div>';
+                el.innerHTML = head('테스트', (i + 1) + ' / ' + q.length) + line(i, q.length) + '<div class="big" style="min-height:26vh;cursor:default"><div class="w1">' + esc(x.w) + '</div>' + btn('', 'data-au="' + esc(window.EnAudio.en(x.au)) + '"', 'vol', '발음 듣기') + '</div><div data-q>' + T.html(x, d) + '</div>';
                 T.on(el.querySelector('[data-q]'), x, d, function (ok) {
                     var s = E.get(x.key); E.set(x.key, ok ? Math.min(3, s + 1) : 1); E.quiz(ok); if (ok) good++;
                     clearTimeout(tm); var my = i; tm = setTimeout(function () { if (view === 'quiz' && i === my && el.isConnected) { i++; draw(); } }, ok ? 750 : 1900);
@@ -167,7 +167,7 @@
             function draw() {
                 var x = l[i];
                 el.innerHTML = head('발음 연습', (i + 1) + ' / ' + l.length) + '<nav class="bk-nav" style="padding:0 6px" aria-label="연습할 것">' + Object.keys(src).map(function (k) { return '<button type="button" data-src="' + k + '"' + (k === from ? ' class="on"' : '') + '>' + src[k] + '</button>'; }).join('') + '</nav>' +
-                    '<div class="big" style="cursor:default"><div class="w1"' + (x.w.length > 40 ? ' style="font-size:19px;line-height:1.5"' : '') + '>' + esc(x.w) + '</div><div class="k1" style="opacity:1;font-size:13px">' + esc(x.ko) + '</div>' + btn('', 'data-au="' + esc(x.au) + '"', 'vol', '원어민 듣기') + '</div>' +
+                    '<div class="big" style="cursor:default"><div class="w1"' + (x.w.length > 40 ? ' style="font-size:19px;line-height:1.5"' : '') + '>' + esc(x.w) + '</div><div class="k1" style="opacity:1;font-size:13px">' + esc(x.ko) + '</div>' + btn('', 'data-au="' + esc(window.EnAudio.en(x.au)) + '"', 'vol', '원어민 듣기') + '</div>' +
                     '<div class="acts" style="gap:38px;font-size:28px"><button type="button" data-mv="-1" aria-label="앞"' + (i ? '' : ' disabled') + '>' + IC.back + '</button><button type="button" data-rec class="' + (rec ? 'rec' : '') + '" aria-label="' + (rec ? '녹음 멈추기' : '녹음') + '">' + IC[rec ? 'stop' : 'mic'] + '</button><button type="button" class="b" data-ab aria-label="번갈아 듣기" title="원어민 ↔ 내 녹음"' + (my ? '' : ' disabled') + '>' + IC.play + '</button><button type="button" data-mv="1" aria-label="다음"' + (i < l.length - 1 ? '' : ' disabled') + '>' + IC.go + '</button></div><p class="none" style="padding:0" role="status" data-now>' + (rec ? '녹음 중 · 한 번 더 누르면 끝' : '') + '</p>';
             }
             var say = function (t) { var n = el.querySelector('[data-now]'); if (n) n.textContent = t; };
@@ -187,7 +187,7 @@
                 au.src = my; au.muted = true; au.play().then(function () { if (me === run && au.muted) { au.pause(); au.currentTime = 0; au.muted = false; } }).catch(function () { au.muted = false; });   // 아이폰: 누른 순간에 열어 두기
                 var step = function (ok) {
                     if (me !== run || !el.isConnected) return; if (ok === false || n >= 4) return say('');
-                    if (n++ % 2 === 0) { say('원어민'); window.EnAudio.play(l[i].au, function (o) { setTimeout(function () { step(o); }, 350); }); }
+                    if (n++ % 2 === 0) { say('원어민'); window.EnAudio.play(window.EnAudio.en(l[i].au), function (o) { setTimeout(function () { step(o); }, 350); }); }
                     else { say('내 녹음'); au.muted = false; au.currentTime = 0; au.onended = function () { setTimeout(function () { step(true); }, 350); }; au.play().catch(function () { step(false); }); }
                 };
                 step(true);

@@ -3,7 +3,7 @@
    --------------------------------------------------------------------------
    · 소리 이름(ref): 'P1_04' = 파일 하나 통째 (다시 누르면 멈춤 · 또 누르면 그 자리부터) · 'PB06:15' = 그 파일에서 15번 문장 구간만 · 'tts:글' = 기기 음성
    · 파일은 드라이브에서 이름으로 찾아 통째로 받아 기기에 넣어 둠 (Cache Storage en-mp3 · 다음엔 로그인 없이도 바로) · 자르지 않고 구간만 틀어 줌 (mp3-times.js)
-   · PB01(빈출 단어 300): 파일을 처음 받았을 때 align.js 가 단어 자리를 찾아 기록에 기억 (prog.tm 'PB01v2' · 잰 자료 'PB01seg') · 못 맞추면 기기 음성으로
+   · PB01(빈출 단어 300): 자리는 mp3-times.js EN_WORD (기기가 잰 조각 PB01seg 를 단어 순서에 맞춘 것) · 번호와 단어가 붙은 것만 기기에서 마저 뗌 (refine · prog.tm 'PB01n')
    · 버튼: [data-au="ref"] · 나오는 동안 .on + 아이콘 바뀜(스피커 → 움직이는 막대 · 재생 → 일시정지) · 그 줄(.row)에 .playing · 'en-audio' 이벤트
    · 재생 줄(유리 슬라이더 LiquidSlider): 통째로 듣는 버튼이 보이는 화면이면 그 밑에(.en-seek) · 다른 화면 · A 모드로 가면 떠 있는 창(.en-fl · 톡 = 줄이기 · 타닥 = 바로 동그라미 · 꾹 = 설정 · 목록 · 브금처럼)으로 · 돌아오면 창은 사라짐 · 모양 player.css (머리에 붙여 둠 = 어느 화면에서나)
    ========================================================================== */
@@ -14,7 +14,7 @@
     var SILENT = (function () { var n = 4000, b = new Uint8Array(44 + n), d = new DataView(b.buffer), w = function (o, s) { for (var i = 0; i < s.length; i++) b[o + i] = s.charCodeAt(i); }; w(0, 'RIFF'); d.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 8000, true); d.setUint32(28, 8000, true); d.setUint16(32, 1, true); d.setUint16(34, 8, true); w(36, 'data'); d.setUint32(40, n, true); b.fill(128, 44); return URL.createObjectURL(new Blob([b], { type: 'audio/wav' })); })();   // 소리 없는 0.5초
     (function () { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = BASE + 'player.css?v=2'; document.head.appendChild(l); })();
     var el = new Audio(); el.preload = 'auto'; el.setAttribute('playsinline', '');
-    var mem = {}, pos = {}, cur = null, run = 0, texts = {}, swap = false, pace = 1;   // pace: 학습 화면 '느리게'   // mem: 이름 → blob 주소 · cur: { ref, name, segs, i, done }
+    var mem = {}, pos = {}, cur = null, run = 0, texts = {}, swap = false, pace = 0;   // pace: 학습 화면 '느리게'   // mem: 이름 → blob 주소 · cur: { ref, name, segs, i, done }
     var ids = function () { try { return JSON.parse(localStorage.getItem(IDS) || '{}'); } catch (e) { return {}; } };
 
     /* ---------------- 파일 ---------------- */
@@ -46,8 +46,12 @@
     }
 
     /* ---------------- 틀기 ---------------- */
-    function parse(ref) { var m = /^(PB\d+):(\d+)$/.exec(ref); return m ? { name: m[1], n: +m[2] } : { name: ref, n: 0 }; }
-    function times(name) { return (window.EN_TIMES || {})[name] || E.times(name + 'v2'); }
+    function parse(ref) { var m = /^(PB\d+):(\d+)(?:\.(\d+))?$/.exec(ref); return m ? { name: m[1], n: +m[2], k: +m[3] || 0 } : { name: ref, n: 0 }; }
+    var words = {};   // PB01: 단어마다 [시작, 끝] · 번호를 마저 뗀 자리(prog.tm PB01n)가 있으면 거기부터
+    function word(name) { var W = (window.EN_WORD || {})[name], n = W && E.times(name + 'n'); if (!W) return null; if (!words[name] || words[name].n !== n) words[name] = { n: n, l: W.map(function (w, i) { return [n && n[i + 1] || w[0], w[1], w[3]]; }) }; return words[name].l; }
+    function times(name) { var W = word(name); if (W) return words[name].t || (words[name].t = W.map(function (w) { return [w[0], w[2]]; })); return (window.EN_TIMES || {})[name] || E.times(name + 'v2'); }
+    function piece(p) { var W = word(p.name), s = ((window.EN_PARTS || {})[p.name] || {})[p.n]; return W ? W[p.n - 1] && [W[p.n - 1][0], W[p.n - 1][1]] : s && s[p.k - 1]; }   // 'PB01:15.1' · 'PB04:1.2'
+    function en(ref, k, of) { var p = parse(ref || ''); if (!p.n || p.k) return ref; if (word(p.name)) return ref + '.1'; var s = ((window.EN_PARTS || {})[p.name] || {})[p.n]; return s && of === s.length ? ref + '.' + (k + 1) : ref; }   // 영어만 (단어) · k 번째 문장만
     var svg = function (b, h) { var s = b.querySelector('svg'); if (!s) return; if (b.__ic == null) b.__ic = s.outerHTML; s.outerHTML = h || b.__ic; if (!h) b.__ic = null; };
     var is = function (b) { return cur && b.dataset.au === cur.ref; };
     // 버튼 모양 맞추기 (화면을 새로 그려도 0.4초 안에)
@@ -89,7 +93,7 @@
         if (cur && cur.ref === ref && !done) return whole() ? toggle() : stop();
         swap = true; stop(true); swap = false;   // 다른 소리로 갈아타는 동안 떠 있는 창은 그대로
         if (/^tts:/.test(ref)) return say(ref, ref.slice(4), done);
-        var p = parse(ref), my = ++run, T = p.n ? times(p.name) : null, seg = T && T[p.n - 1];
+        var p = parse(ref), my = ++run, T = p.n ? times(p.name) : null, seg = T && (p.k && piece(p) || T[p.n - 1]);
         if (T && !seg) return texts[ref] ? say(ref, texts[ref], done) : done && done(false, true);   // 자리를 못 찾은 단어 = 기기 음성 (누른 그 순간에 불러야 아이폰에서 소리가 남)
         cur = { ref: ref, name: p.name, n: p.n, segs: null, i: 0, done: done, home: p.n || !homeOf(p.name) ? here() : homeOf(p.name), st: 'busy' };
         var at = function () { return seg ? seg[0] : pos[p.name] || 0; };
@@ -98,7 +102,7 @@
             cur = null; state('stop'); if (done) done(false, !e || e.name !== 'NotAllowedError');   // 둘째 = 소리를 못 연 것 (학습 화면이 기기 음성으로 바꿈)
             E.toast(e && e.name === 'NotAllowedError' ? '다 받았어요 · 한 번 더 눌러 주세요' : e && e.name === 'NotSupportedError' ? '소리를 열지 못했어요' : (e && e.message) || '소리를 틀지 못했어요');
         };
-        var on = function (url) { cur.segs = seg ? seg.slice() : null; return start(url, at()).then(function () { if (my === run) { state('on'); if (!p.n) prep(p.name); } }); };
+        var on = function (url) { cur.segs = seg ? seg.slice() : null; return start(url, at()).then(function () { if (my === run) { state('on'); if (!p.n) prep(p.name); refine(p.name); } }); };
         if (mem[p.name] && (seg || !p.n)) { on(mem[p.name]).catch(fail); if (my === run && cur) state('busy'); return; }
         state('busy');
         el.dataset.u = SILENT; el.src = SILENT; el.loop = true; el.play().catch(function () {});   // 아이폰: 누른 순간부터 소리 없는 걸 틀어 둬야 받은 뒤에도 소리가 남
@@ -132,7 +136,7 @@
     }
     function say(ref, text, done) {
         if (!window.speechSynthesis) { E.toast('이 기기는 음성 읽기를 못 해요'); return done && done(false); }
-        var u = new SpeechSynthesisUtterance(text.replace(/\s*\/\s*/g, ', ').replace(/[~～]/g, ' ')); u.lang = 'en-US'; u.rate = .92 * pace;
+        var u = new SpeechSynthesisUtterance(text.replace(/\s*\/\s*/g, ', ').replace(/[~～]/g, ' ')); u.lang = 'en-US'; u.rate = .92 * (pace || F.rate);
         var my = ++run; cur = { ref: ref, segs: null, i: 0, done: done, tts: u, home: here() }; state('on');
         u.onend = function () { if (my === run) end(); };
         u.onerror = function () { if (my === run) { E.toast('한 번 더 눌러 주세요'); var d = cur.done; cur = null; run++; state('stop'); if (d) d(false); } };
@@ -153,17 +157,20 @@
 
     /* ---------------- 단어 자리 찾기 (PB01 · 파일을 받았을 때 한 번) ---------------- */
     var doing = {};
+    function pcm(url) {   // 파일 → 소리 물결 (8000Hz)
+        return fetch(url).then(function (r) { return r.arrayBuffer(); }).then(function (b) {
+            var C = window.OfflineAudioContext || window.webkitOfflineAudioContext, c; try { c = new C(1, 1, 8000); } catch (e) { c = new C(1, 1, 44100); }
+            return new Promise(function (ok, no) { var p = c.decodeAudioData(b, ok, no); if (p && p.then) p.then(ok, no); });
+        });
+    }
     function prep(name) {
         var rows = texts[name + '*']; if (!rows || !rows.length || times(name)) return Promise.resolve();
         if (doing[name]) return doing[name];
         E.toast('단어 자리를 찾는 중이에요 (처음 한 번)');
-        return (doing[name] = file(name).then(function (url) { return fetch(url); }).then(function (r) { return r.arrayBuffer(); }).then(function (b) {
-            var C = window.OfflineAudioContext || window.webkitOfflineAudioContext, c; try { c = new C(1, 1, 8000); } catch (e) { c = new C(1, 1, 44100); }
-            return new Promise(function (ok, no) { var p = c.decodeAudioData(b, ok, no); if (p && p.then) p.then(ok, no); });
-        }).then(function (buf) {
+        return (doing[name] = file(name).then(pcm).then(function (buf) {
             var d = new Float32Array(buf.getChannelData(0));
             return new Promise(function (ok, no) {
-                var w = new Worker(BASE + 'align.js?v=1'), t = setTimeout(function () { w.terminate(); no(new Error('단어 자리를 찾지 못했어요')); }, 90000);
+                var w = new Worker(BASE + 'align.js?v=2'), t = setTimeout(function () { w.terminate(); no(new Error('단어 자리를 찾지 못했어요')); }, 90000);
                 w.onmessage = function (e) { clearTimeout(t); w.terminate(); ok(e.data); }; w.onerror = function () { clearTimeout(t); w.terminate(); no(new Error('단어 자리를 찾지 못했어요')); };
                 w.postMessage({ d: d, rate: buf.sampleRate, rows: rows }, [d.buffer]);
             });
@@ -173,6 +180,16 @@
             E.times(name + 'v2', ok ? v.t : rows.map(function () { return null; }));   // 어긋나면 엉뚱한 소리 대신 기기 음성
             delete doing[name];
         }, function (e) { delete doing[name]; throw e; }));
+    }
+
+    // PB01: 번호와 단어가 거의 붙은 것들만 사이 틈을 기기에서 마저 찾음 (한 번 · 뒤에서 조용히 · 못 찾은 건 번호까지 읽음)
+    function refine(name) {
+        var W = (window.EN_WORD || {})[name]; if (!W || E.times(name + 'n') || doing[name]) return;
+        var l = W.map(function (w, i) { return [i + 1, w[0] + .08, w[1] - .15, w[4]]; }).filter(function (w) { return w[3]; }), end = function () { delete doing[name]; };
+        doing[name] = new Promise(function (ok) { setTimeout(ok, 1500); }).then(function () { return file(name); }).then(pcm).then(function (buf) {
+            var d = new Float32Array(buf.getChannelData(0)), w = new Worker(BASE + 'align.js?v=2');
+            return new Promise(function (ok) { w.onerror = function () { ok(null); }; w.onmessage = function (e) { ok(e.data); }; w.postMessage({ d: d, rate: buf.sampleRate, spots: l }, [d.buffer]); }).then(function (r) { w.terminate(); if (r) E.times(name + 'n', r); });
+        }).then(end, end);
     }
 
     /* ---------------- 재생 줄 · 떠 있는 창 ---------------- */
@@ -243,11 +260,12 @@
         if (fl.__b !== b) { fl.__b = b; fl.style.bottom = 'max(' + b + 'px, calc(16px + env(safe-area-inset-bottom, 0px)))'; }
     }
     /* 떠 있는 창 = 브금 창과 같은 손짓: 한 번 톡 → 큰 창 → 한 줄 → 동그라미 (줄이기 · 펼치기) · 꾹 → 설정 · 듣기 목록 · 끌기 → 자리 */
-    var FORMS = ['big', 'bar', 'dot'], LOOKS = [['white', '화이트'], ['gray', '그레이'], ['glass', '글라스'], ['clear', '투명']], RATES = [.7, .85, 1, 1.15, 1.3], pk = null;
+    var FORMS = ['big', 'bar', 'dot'], LOOKS = [['white', '화이트'], ['gray', '그레이'], ['glass', '글라스'], ['clear', '투명']], RATES = [.7, .85, 1, 1.25, 1.5], pk = null;
     var F = Object.assign({ form: 'big', look: 'glass', rate: 1 }, (function () { try { return JSON.parse(localStorage.getItem('en_fls') || '{}'); } catch (e) { return {}; } })());
+    if ([.7, .85, 1, 1.25, 1.5].indexOf(F.rate) < 0) F.rate = 1;   // 예전 빠르기 (1.15 · 1.3)
     if (FORMS.indexOf(F.form) < 0) F.form = 'big';
     function keepF() { try { localStorage.setItem('en_fls', JSON.stringify(F)); localStorage.setItem(FP, JSON.stringify(at)); } catch (e) {} }
-    function rate() { el.defaultPlaybackRate = el.playbackRate = F.rate * pace; } rate();
+    function rate() { el.defaultPlaybackRate = el.playbackRate = pace || F.rate; } rate();
     function put() {   // 자리 (옮긴 적 있으면 그 자리 · 화면 밖으로 안 나가게)
         if (!fl) return; if (!at) { fl.style.left = fl.style.top = fl.style.right = ''; fl.__b = null; return dodge(); }
         var w = fl.offsetWidth, h = fl.offsetHeight; fl.style.right = fl.style.bottom = 'auto';
@@ -339,6 +357,6 @@
     window.addEventListener('hashchange', function () { if (cur && !q && !whole()) stop(); });   // 한 문장 · 한 단어는 화면을 떠나면 멈춤 (통째 · 모아듣기는 떠 있는 창으로 이어서)
     window.EnAudio = {
         play: play, stop: halt, queue: queue, playing: function () { return !!cur && cur.st === 'on'; }, brief: function () { return !!cur && !q && !whole(); }, queued: function () { return !!q; },
-        home: function () { return cur ? (q || cur).home : ''; }, text: function (ref, t) { texts[ref] = t; }, warm: function (n) { return cached(n); }, prep: prep, file: file, pace: function (x) { pace = x || 1; rate(); }
+        home: function () { return cur ? (q || cur).home : ''; }, text: function (ref, t) { texts[ref] = t; }, warm: function (n) { return cached(n); }, prep: prep, file: file, en: en, pace: function (x) { pace = x || 0; rate(); }   // 학습 화면 빠르기 (0 = 창에서 고른 빠르기로)
     };
 })();
