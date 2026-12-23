@@ -6,13 +6,13 @@
        주석 넣기 : 고른 글(없으면 고르라고 함)에 메모 → 밑줄 + 말풍선 · 누르면 보기 · 고치기 · 지우기
        페이지 북마크 넣기 : 지금 보는 칸([data-sec]) · 이미 있으면 빼기
        모아 보기 : 이 화면 형광펜 · 주석 · 북마크 (누르면 그 자리로)
-       보기 설정 : 글자 크기 · 글꼴 · 행간 … (kit viewCard · 책 화면만 · 값 → .bk 의 CSS 변수 --fz --lz --ls --gz --ew --ff --ta · book.css)
+       보기 설정 : 영어 · 한국어 따로 (크기 · 굵기 · 색 · 글꼴) + 행간 · 자간 · 간격 (kit viewCard · 책 화면만 · 값 → .bk 의 CSS 변수 · book.css)
    · 글 드래그하면 늘 아래 드래그 바만 뜸 (바로 칠해지지 않음 · 펜 모드 없앰): [되돌리기 · 다시] [블루 · 노랑 형광] [주석] [모르는 단어] [복사]
    · 아래로 스크롤하면 ✎ 숨고 위로 올리면 다시 (cv-sdown)
    · 되돌리기 = kit makeHist 하나 (드래그 바 · 아래 유리 줄 · 사이드바 되돌리기 버튼 undo.js attach 가 같은 기록) · 책 화면 X · 화살표 · 체크도 여기로 (rec)
    · 저장: 이 기기 localStorage en_study + 구글 드라이브 English 폴더 english-study.json (gdrive.js · 연결 전엔 기기에만, 연결되면 늦게 고친 쪽으로 맞춤)
      { v:1, at, hl:[{id, doc, sec, text, pre, suf, c:'b'|'y' 또는 f:'b'|'i'|'u'|'s' · fg · bg (꾸미기), at}], notes:[{id, doc, sec, text, pre, suf, t, at}],
-       bm:[{id, doc, sec, title, at}], words:[{id, w, ctx, mean, done, doc, at}], view:{ fs, lh, ls, gap, ew, ff, ta } }
+       bm:[{id, doc, sec, title, at}], words:[{id, w, ctx, mean, done, doc, at}], view:{ es, ew, ef, ec, ks, kw, kf, kc, lh, ls, gap, ta } }
    · B 모드 화면에서 한 줄: <script src="category/english/studytool.js"></script> (A 에서는 아무것도 안 함)
      붙는 자리 = [data-study] 있으면 거기 · 없으면 .en-page · 없으면 #content-area · 북마크 단위 = [data-sec] (없으면 화면 전체)
    · window.StudyTool = { mount(pageEl), data(), sync(), rec(이름, 되돌리기, 다시) }
@@ -26,7 +26,7 @@
         if (tag === 'link') { e.rel = 'stylesheet'; e.href = BASE + url; } else { e.src = BASE + url; }
         document.head.appendChild(e);
     }
-    need('link', 'href', 'studytool.css?v=4');
+    need('link', 'href', 'studytool.css?v=5');
     need('link', 'href', '../sionlog/sltool.css?v=2');   // 모음 창 틀 · 알림 (Log 툴바와 같은 모양)
     if (!window.GDrive) need('script', 'src', 'gdrive.js?v=3');
     function inB() { return document.documentElement.getAttribute('data-mode') === 'b'; }   // B 모드에서만
@@ -68,7 +68,7 @@
         if (kitP) return kitP;
         var day = Math.floor(Date.now() / 864e5);   // 하루 한 번 새로 (bang 고친 게 넘어오게)
         ['base.css', 'caveduck.css'].forEach(function (f) { if (!document.querySelector('link[data-cvk="' + f + '"]')) { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = ENG + f + '?d=' + day; l.dataset.cvk = f; document.head.appendChild(l); } });
-        kitP = import(ENG + 'kit.js?d=' + day).then(function (k) {
+        kitP = import(ENG + 'kit.js?v=5&d=' + day).then(function (k) {
             K = k;
             HIST = k.makeHist({ note: function (t) { if (/없어요/.test(t)) toast(t); }, toast: function (l) { if (box && box.isConnected) k.undoBar(box, HIST, l); } });
             recQ.splice(0).forEach(function (x) { HIST.rec.apply(HIST, x); });
@@ -227,21 +227,29 @@
     }
     var undoBtns = function () { return K.B('act', 'pundo', K.IC_UNDO, '', ' aria-label="되돌리기"') + K.B('act', 'predo', K.IC_REDO, '', ' aria-label="다시하기"'); };
     /* 보기 설정 (kit viewCard) — 책 화면 글자만 · 툴바 · 메뉴는 그대로 */
-    var VDEF = { fs: 13, lh: 1.6, ls: 0, gap: 1, ew: '600', ff: 'sans', ta: 'left' };
-    function viewVars(el, v) {
-        if (!el) return; var g = function (k) { return v[k] != null ? v[k] : VDEF[k]; }, set = function (n, x) { if (x == null) el.style.removeProperty(n); else el.style.setProperty(n, x); };
-        set('--fz', g('fs') === 13 ? null : (g('fs') / 13).toFixed(3)); set('--lz', g('lh') === 1.6 ? null : (g('lh') / 1.6).toFixed(3)); set('--ls', v.ls ? v.ls + 'em' : null); set('--gz', g('gap') === 1 ? null : g('gap'));
-        set('--ew', v.ew || null); set('--ta', v.ta || null);
-        var ff = K && K.FONTS[g('ff')] ? g('ff') : 'sans'; if (K && ff !== 'sans') K.fontLoad(ff); set('--ff', ff === 'sans' || !K ? null : K.FONTS[ff][1]);
-        el.classList.toggle('v-ls', !!v.ls); el.classList.toggle('v-ff', ff !== 'sans');
+    var VDEF = { es: 15, ew: '600', ef: 'sans', ec: '', ks: 13, kw: '400', kf: 'sans', kc: '', lh: 1.6, ls: 0, gap: 1, ta: 'left' };
+    var VC = ['#1C1C1E', '#4A4A55', '#8A8A8E', '#0A84FF', '#0E865E', '#B8860B', '#FF3B30', '#D04978'];
+    function vNow() {   // 저장한 값 (예전 한 벌짜리 fs · ff 는 영어 · 한국어 둘 다로)
+        var v = Object.assign({}, data().view || {}); if (v.fs) { v.es = v.es || Math.round(v.fs / 13 * 30) / 2; v.ks = v.ks || v.fs; } if (v.ff) { v.ef = v.ef || v.ff; v.kf = v.kf || v.ff; } delete v.fs; delete v.ff; return v;
     }
-    function viewApply() { var bk = page && page.closest('.bk'); if (bk) viewVars(bk, data().view || {}); }
+    function viewVars(el, v) {
+        if (!el) return; var g = function (k) { return v[k] != null && v[k] !== '' ? v[k] : VDEF[k]; }, set = function (n, x) { if (x == null) el.style.removeProperty(n); else el.style.setProperty(n, x); }, num = function (n, k, d) { set(n, +g(k) === d ? null : (g(k) / d).toFixed(3)); };
+        num('--ez', 'es', 15); num('--kz', 'ks', 13); num('--lz', 'lh', 1.6); num('--gz', 'gap', 1); set('--ls', v.ls ? v.ls + 'em' : null); set('--ta', v.ta || null); el.classList.toggle('v-ls', !!v.ls);
+        ['e', 'k'].forEach(function (x) {
+            var f = K && K.FONTS[g(x + 'f')] ? g(x + 'f') : 'sans', w = g(x + 'w') !== VDEF[x + 'w']; if (K && f !== 'sans') K.fontLoad(f);
+            set('--' + x + 'f', f === 'sans' || !K ? null : K.FONTS[f][1]); set('--' + x + 'w', w ? g(x + 'w') : null); set('--' + x + 'c', g(x + 'c') || null);
+            el.classList.toggle('v-' + x + 'f', f !== 'sans'); el.classList.toggle('v-' + x + 'w', w); el.classList.toggle('v-' + x + 'c', !!g(x + 'c'));
+        });
+    }
+    function viewApply() { var bk = page && page.closest('.bk'); if (bk) viewVars(bk, vNow()); }
     function viewOpen() {
-        K.viewCard({ title: '보기 설정', sub: '책 화면만 · 저장 눌러야 반영', v: data().view || {}, def: VDEF, prevCls: 'bk st-prev', apply: viewVars,
+        var fs = Object.keys(K.FONTS).map(function (k) { return [k, K.FONTS[k][0]]; });
+        K.viewCard({ title: '보기 설정', sub: '책 화면만 · 저장 눌러야 반영', v: vNow(), def: VDEF, prevCls: 'bk st-prev', apply: viewVars,
             prev: '<div class="row"><div class="en"><span class="no">1</span><span class="t">I usually take the bus to work.</span></div><div class="sub"><span class="ko">나는 보통 버스를 타고 출근해요.</span></div></div>' +
-                '<div class="row"><div class="en"><span class="no">2</span><span class="t">It is convenient because the stop is right in front of my house.</span></div><div class="sub"><span class="ko">집 바로 앞에 정류장이 있어서 편해요.</span></div></div>',
-            rows: [['h', '글자'], ['rng', 'fs', '크기', 11, 19, .5, 'px'], ['seg', 'ff', '글꼴', Object.keys(K.FONTS).map(function (k) { return [k, K.FONTS[k][0]]; })], ['seg', 'ew', '영어 굵기', [['400', '보통'], ['600', '조금 굵게'], ['700', '굵게']]],
-                ['seg', 'ta', '정렬', [['left', '왼쪽'], ['justify', '양쪽']]], ['rng', 'lh', '행간', 1.2, 2.4, .05], ['rng', 'ls', '자간', -.05, .1, .01, 'em'], ['h', '간격'], ['rng', 'gap', '줄 사이', .4, 2.4, .1, '배']],
+                '<div class="row"><div class="en"><span class="no">2</span><span class="t">The stop is right in front of my house.</span></div><div class="sub"><span class="ko">집 바로 앞에 정류장이 있어요.</span></div></div>',
+            rows: [['h', '영어'], ['rng', 'es', '크기', 12, 22, .5, 'px'], ['seg', 'ew', '굵기', [['400', '보통'], ['600', '조금 굵게'], ['700', '굵게']]], ['sw', 'ec', '색', VC], ['seg', 'ef', '글꼴', fs],
+                ['h', '한국어'], ['rng', 'ks', '크기', 10, 20, .5, 'px'], ['seg', 'kw', '굵기', [['400', '보통'], ['600', '조금 굵게'], ['700', '굵게']]], ['sw', 'kc', '색', VC], ['seg', 'kf', '글꼴', fs],
+                ['h', '줄 · 간격'], ['seg', 'ta', '정렬', [['left', '왼쪽'], ['justify', '양쪽']]], ['rng', 'lh', '행간', 1.2, 2.4, .05], ['rng', 'ls', '자간', -.05, .1, .01, 'em'], ['rng', 'gap', '줄 사이', .4, 2.4, .1, '배']],
             save: function (v) { change('보기 설정', function (d) { d.view = v; }); viewApply(); } });
     }
     function delHl(id) { change('형광펜 지움', function (d) { d.hl = d.hl.filter(function (h) { return h.id !== id; }); }); }
@@ -280,7 +288,7 @@
         var h = bmHere(), n = data().hl.concat(data().notes, data().bm).filter(function (x) { return x.doc === doc && !(x.f || x.fg || x.bg); }).length;
         var bt = function (m, t, d) { return '<button type="button" data-m="' + m + '"><b>' + t + '</b><span>' + esc(d) + '</span></button>'; };
         return bt('style', '꾸미기', '드래그 → 굵게 · 형광 · 색') + bt('note', '주석 넣기', sel ? '고른 글에 메모' : '드래그한 글에 메모') + bt('bm', '페이지 북마크 ' + (h.has ? '빼기' : '넣기'), secTitle(h.se || page)) +
-            bt('hl', '모아 보기', '형광펜 · 주석 · 북마크' + (n ? ' ' + n : '')) + (page.closest('.bk') ? bt('view', '보기 설정', '글자 · 행간 · 글꼴 · 미리보기') : '');
+            bt('hl', '모아 보기', '형광펜 · 주석 · 북마크' + (n ? ' ' + n : '')) + (page.closest('.bk') ? bt('view', '보기 설정', '영어 · 한국어 글자 · 간격') : '');
     }
     function live() { return page && page.isConnected && box && box.isConnected; }
     var scrollY0 = null, touched = 0;

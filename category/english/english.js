@@ -12,7 +12,7 @@
         });
         if (NAMES[h]) {   // 책 화면: 머리말 없이 화면 가득 (book-ui.js 가 그리고 툴바도 붙임)
             var hd = page.querySelector('.en-head'); if (hd) hd.remove();
-            page.classList.add('bk'); if (h === 'cb-main') page.classList.add('bk-main'); window.EnUI.open(page.querySelector('[data-study]'), h); return true;
+            page.classList.add('bk'); if (h !== 'cb-words') page.classList.add(h === 'cb-main' ? 'bk-main' : 'bk-pocket'); window.EnUI.open(page.querySelector('[data-study]'), h); return true;
         }
         var t = page.querySelector('#en-book-title'); if (t) t.textContent = '시계토끼 올인원 기본서';
         return true;

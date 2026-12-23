@@ -36,6 +36,7 @@ mark.st-note.end::after { content: ''; display: inline-block; width: 11px; heigh
 .theme-dark .st-icons.cv .cv-sb button, .theme-dark .st-icons.cv .cv-col { background: transparent !important; color: #b0b0b6 !important; } .theme-dark .st-icons.cv .cv-sb .bl { color: #4BA3FF !important; } .theme-dark .st-icons.cv .cv-sb .yl { color: #FFD84D !important; }
 .st-icons.cv-popon .cv-fab { bottom: calc(68px + env(safe-area-inset-bottom)); } .st-icons.cv-styling .cv-fab { bottom: calc(68px + env(safe-area-inset-bottom)); } .st-icons.cv-styling .cv-fabx { bottom: calc(120px + env(safe-area-inset-bottom)); }
 .st-prev { font-size: 13px; } .cv-vw .st-prev .row:first-child { border-top: 0; } .cv-vw .st-prev { padding: 6px 2px !important; }
+.cv-vw.dark .cv-vprev.st-prev { background: #1c1c1e; color: #f4f4f5; }
 .st-icons.cv-styling #cv-undo { display: none; }   /* 꾸미는 동안은 아래 줄에 되돌리기가 있어서 */
 .st-icons.cv .st-bar button, .st-icons.cv .st-bar .cv-col { min-width: 0; width: 29px; padding: 0; } .st-icons.cv .st-bar button.tx { width: auto; padding: 0 8px; } .st-icons.cv .st-bar i { margin: 0 1px; }
 /* 창 단추 · 막대 = B 모드 블루 (모양은 그대로) */

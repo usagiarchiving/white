@@ -5,16 +5,16 @@
    · 파일은 드라이브에서 이름으로 찾아 통째로 받아 기기에 넣어 둠 (Cache Storage en-mp3 · 다음엔 로그인 없이도 바로) · 자르지 않고 구간만 틀어 줌 (mp3-times.js)
    · PB01(빈출 단어 300): 파일을 처음 받았을 때 align.js 가 단어 자리를 찾아 기록에 기억 (prog.tm 'PB01v2' · 잰 자료 'PB01seg') · 못 맞추면 기기 음성으로
    · 버튼: [data-au="ref"] · 나오는 동안 .on + 아이콘 바뀜(스피커 → 움직이는 막대 · 재생 → 일시정지) · 그 줄(.row)에 .playing · 'en-audio' 이벤트
-   · 재생 줄(유리 슬라이더 LiquidSlider): 통째로 듣는 버튼이 보이는 화면이면 그 밑에(.en-seek) · 다른 화면 · A 모드로 가면 떠 있는 창(.en-fl · 브금처럼)으로 · 돌아오면 창은 사라짐 · 모양 player.css (머리에 붙여 둠 = 어느 화면에서나)
+   · 재생 줄(유리 슬라이더 LiquidSlider): 통째로 듣는 버튼이 보이는 화면이면 그 밑에(.en-seek) · 다른 화면 · A 모드로 가면 떠 있는 창(.en-fl · 톡 = 줄이기 · 꾹 = 설정 · 목록 · 브금처럼)으로 · 돌아오면 창은 사라짐 · 모양 player.css (머리에 붙여 둠 = 어느 화면에서나)
    ========================================================================== */
 (function () {
     if (window.EnAudio) return;
     var E = window.EnStudy, IDS = 'en_mp3_ids', BOX = 'en-mp3';
     var BASE = ((document.currentScript || {}).src || 'category/english/study-audio.js').replace(/study-audio\.js.*$/, '');
     var SILENT = (function () { var n = 4000, b = new Uint8Array(44 + n), d = new DataView(b.buffer), w = function (o, s) { for (var i = 0; i < s.length; i++) b[o + i] = s.charCodeAt(i); }; w(0, 'RIFF'); d.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 8000, true); d.setUint32(28, 8000, true); d.setUint16(32, 1, true); d.setUint16(34, 8, true); w(36, 'data'); d.setUint32(40, n, true); b.fill(128, 44); return URL.createObjectURL(new Blob([b], { type: 'audio/wav' })); })();   // 소리 없는 0.5초
-    (function () { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = BASE + 'player.css?v=1'; document.head.appendChild(l); })();
+    (function () { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = BASE + 'player.css?v=2'; document.head.appendChild(l); })();
     var el = new Audio(); el.preload = 'auto'; el.setAttribute('playsinline', '');
-    var mem = {}, pos = {}, cur = null, run = 0, texts = {};   // mem: 이름 → blob 주소 · cur: { ref, name, segs, i, done }
+    var mem = {}, pos = {}, cur = null, run = 0, texts = {}, swap = false;   // mem: 이름 → blob 주소 · cur: { ref, name, segs, i, done }
     var ids = function () { try { return JSON.parse(localStorage.getItem(IDS) || '{}'); } catch (e) { return {}; } };
 
     /* ---------------- 파일 ---------------- */
@@ -78,6 +78,7 @@
         if (el.readyState >= 1) go(); else el.addEventListener('loadedmetadata', go, { once: true });
         return el.play();
     }
+    var homeOf = function (n) { return /^PB\d/.test(n) ? 'cb-pocket' : /^P\d/.test(n) ? 'cb-main' : ''; };   // 통째로 듣는 MP3 가 있는 화면 (떠 있는 창 목록에서 골라도 맞게)
     function toggle() {   // 통째로 듣는 것: 일시정지 ↔ 이어서
         if (cur.st === 'on') { cur.st = 'pause'; el.pause(); return state('pause'); }
         if (cur.st === 'pause') { var my = run; state('on'); el.play().catch(function () { if (my === run && cur) state('pause'); }); return; }
@@ -86,11 +87,11 @@
     // 틀기 · 같은 걸 다시 누르면 멈춤 · done(끝까지 들었는지)
     function play(ref, done) {
         if (cur && cur.ref === ref && !done) return whole() ? toggle() : stop();
-        stop(true);
+        swap = true; stop(true); swap = false;   // 다른 소리로 갈아타는 동안 떠 있는 창은 그대로
         if (/^tts:/.test(ref)) return say(ref, ref.slice(4), done);
         var p = parse(ref), my = ++run, T = p.n ? times(p.name) : null, seg = T && T[p.n - 1];
         if (T && !seg) return texts[ref] ? say(ref, texts[ref], done) : done && done(false);   // 자리를 못 찾은 단어 = 기기 음성 (누른 그 순간에 불러야 아이폰에서 소리가 남)
-        cur = { ref: ref, name: p.name, n: p.n, segs: null, i: 0, done: done, home: here(), st: 'busy' };
+        cur = { ref: ref, name: p.name, n: p.n, segs: null, i: 0, done: done, home: p.n || !homeOf(p.name) ? here() : homeOf(p.name), st: 'busy' };
         var at = function () { return seg ? seg[0] : pos[p.name] || 0; };
         var fail = function (e) {
             if (my !== run) return;
@@ -141,7 +142,7 @@
     // 이어서 듣기: refs 순서대로 · each(ref) 마다 · 끝나면 fin()
     var q = null;
     function queue(refs, each, fin) {
-        stop(true); var me = q = { i: 0, n: refs.length, home: here() }, i = 0;
+        stop(true); var me = q = { i: 0, n: refs.length, home: here(), refs: refs, go: function (k) { i = k; next(true); } }, i = 0;
         var next = function (ok) {
             if (q !== me) return; if (ok === false || i >= refs.length) { q = null; place(); return fin && fin(); }
             var r = refs[i++]; me.i = i; if (each) each(r); play(r, function (o) { if (q === me) o ? setTimeout(function () { next(true); }, 650) : next(false); });
@@ -207,6 +208,7 @@
         if (sl.api && m && (sl.at !== v || sl.m !== m)) { sl.at = v; sl.m = m; sl.api.set({ value: v, max: m }); }
     }
     function place() {
+        if (swap) return;
         var btn = null; if (cur) document.querySelectorAll('.en-page [data-au="' + CSS.escape(cur.ref) + '"]').forEach(function (b) { if (!btn && seen(b)) btn = b; });
         var w = whole(), out = cur && !btn && (w || q) || !cur && q && q.home !== here();
         // 화면 안: 듣는 머리 바로 밑
@@ -215,39 +217,100 @@
         if (head && !bar) { bar = made(); bar.classList.add('en-seek'); head.after(bar); }
         if (bar) slide(bar);
         // 다른 화면: 떠 있는 창
-        if (!out) { if (fl) { if (sl && fl.contains(sl.host)) sl.off(); var x = fl; fl = null; x.classList.remove('in'); setTimeout(function () { x.remove(); }, 260); } return; }
+        if (!out) { shut(); if (fl) { if (sl && fl.contains(sl.host)) sl.off(); var x = fl; fl = null; x.classList.remove('in'); setTimeout(function () { x.remove(); }, 260); } return; }
         if (!cur) return;   // 모아듣기 사이 잠깐
         if (!fl) float();
         var L = label(); fl.querySelector('.tt').textContent = L[0]; fl.querySelector('.ar').textContent = L[1];
         var pp = fl.querySelector('[data-f=pp]'), on = cur.st === 'on' || cur.st === 'busy' || q; if (pp.__on !== !!on) { pp.__on = !!on; pp.innerHTML = on ? IC.stop : IC.play; pp.setAttribute('aria-label', on ? '멈추기' : '재생'); }
-        var s = fl.querySelector('.en-sk'); s.hidden = !w; if (w) slide(s); else if (sl && sl.host === s) sl.off();
+        fl.classList.toggle('on', cur.st === 'on'); fill();
+        var s = fl.querySelector('.en-sk'), big = w && F.form === 'big'; s.hidden = !big; if (big) slide(s); else if (sl && sl.host === s) sl.off();
         if (!at) dodge();
     }
     function dodge() {   // 브금 창 · 공부 툴바 버튼이 있으면 그 위로
         var b = 16; document.querySelectorAll('.bgm:not(.dock):not([hidden]), .cv-fab').forEach(function (x) { var r = x.getBoundingClientRect(); if (r.width && r.right > innerWidth - 290 && r.bottom > innerHeight - 200 && r.top > innerHeight * .4) b = Math.max(b, innerHeight - r.top + 10); });
         if (fl.__b !== b) { fl.__b = b; fl.style.bottom = 'max(' + b + 'px, calc(16px + env(safe-area-inset-bottom, 0px)))'; }
     }
+    /* 떠 있는 창 = 브금 창과 같은 손짓: 한 번 톡 → 큰 창 → 한 줄 → 동그라미 (줄이기 · 펼치기) · 꾹 → 설정 · 듣기 목록 · 끌기 → 자리 */
+    var FORMS = ['big', 'bar', 'dot'], LOOKS = [['white', '화이트'], ['gray', '그레이'], ['glass', '글라스'], ['clear', '투명']], RATES = [.7, .85, 1, 1.15, 1.3], pk = null;
+    var F = Object.assign({ form: 'big', look: 'glass', rate: 1 }, (function () { try { return JSON.parse(localStorage.getItem('en_fls') || '{}'); } catch (e) { return {}; } })());
+    if (FORMS.indexOf(F.form) < 0) F.form = 'big';
+    function keepF() { try { localStorage.setItem('en_fls', JSON.stringify(F)); localStorage.setItem(FP, JSON.stringify(at)); } catch (e) {} }
+    function rate() { el.defaultPlaybackRate = el.playbackRate = F.rate; } rate();
+    function put() {   // 자리 (옮긴 적 있으면 그 자리 · 화면 밖으로 안 나가게)
+        if (!fl) return; if (!at) { fl.style.left = fl.style.top = fl.style.right = ''; fl.__b = null; return dodge(); }
+        var w = fl.offsetWidth, h = fl.offsetHeight; fl.style.right = fl.style.bottom = 'auto';
+        fl.style.left = Math.min(innerWidth - w - 6, Math.max(6, at.x * innerWidth)) + 'px'; fl.style.top = Math.min(innerHeight - h - 6, Math.max(6, at.y * innerHeight)) + 'px';
+    }
+    function form(f) {   // 모양 바꾸기 · 옮겨 둔 창은 가까운 구석 쪽을 붙들고 커졌다 작아짐
+        var a = fl.getBoundingClientRect(); F.form = f; look();
+        if (at) { var b = fl.getBoundingClientRect(), w = fl.offsetWidth, h = fl.offsetHeight; if (a.left + a.width / 2 > innerWidth / 2) at.x = (a.right - w) / innerWidth; else at.x = a.left / innerWidth; if (a.top + a.height / 2 > innerHeight / 2) at.y = (a.bottom - h) / innerHeight; else at.y = a.top / innerHeight; }
+        put(); keepF(); place(); fl.classList.remove('morph'); void fl.offsetWidth; fl.classList.add('morph');
+    }
+    function look() { FORMS.forEach(function (x) { fl.classList.toggle('f-' + x, x === F.form); }); fl.dataset.look = F.look; }
     function float() {
-        fl = document.createElement('div'); fl.className = 'en-fl'; fl.setAttribute('role', 'region'); fl.setAttribute('aria-label', '듣는 중');
-        fl.innerHTML = '<div class="top"><button type="button" class="info" data-f="go" aria-label="듣던 화면으로"><span class="tt"></span><span class="ar"></span></button><button type="button" data-f="pp"></button><button type="button" data-f="x" aria-label="끄기">' + IC.x + '</button></div>';
-        fl.appendChild(made()); document.body.appendChild(fl); var me = fl;
-        var put = function () { if (!at) return; var w = me.offsetWidth, h = me.offsetHeight; me.style.right = me.style.bottom = 'auto'; me.style.left = Math.min(innerWidth - w - 6, Math.max(6, at.x * innerWidth)) + 'px'; me.style.top = Math.min(innerHeight - h - 6, Math.max(6, at.y * innerHeight)) + 'px'; };
-        put(); requestAnimationFrame(function () { me.classList.add('in'); });
-        var moved = false;
-        me.addEventListener('pointerdown', function (e) {   // 끌어서 옮기기 (슬라이더 빼고)
-            if (e.target.closest('.en-sk')) return; moved = false; var r = me.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top, x0 = e.clientX, y0 = e.clientY;
-            var mv = function (ev) { if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 8) return; moved = true; at = { x: (ev.clientX - dx) / innerWidth, y: (ev.clientY - dy) / innerHeight }; put(); };
-            var up = function () { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); if (moved) try { localStorage.setItem(FP, JSON.stringify(at)); } catch (er) {} };
+        fl = document.createElement('div'); fl.className = 'en-fl'; fl.setAttribute('role', 'region'); fl.setAttribute('aria-label', '듣는 중 · 누르면 줄이기, 꾹 누르면 설정');
+        fl.innerHTML = '<div class="top"><div class="info"><span class="tt"></span><span class="ar"></span></div><button type="button" data-f="pp"></button><button type="button" data-f="x" aria-label="끄기">' + IC.x + '</button></div>';
+        fl.appendChild(made()); document.body.appendChild(fl); var me = fl; look(); put(); requestAnimationFrame(function () { me.classList.add('in'); });
+        var moved = false, held = false, t = 0;
+        me.addEventListener('contextmenu', function (e) { e.preventDefault(); if (!held) { held = true; open(); } });
+        me.addEventListener('pointerdown', function (e) {   // 끌어서 옮기기 · 꾹 = 설정 (슬라이더 빼고)
+            if (e.target.closest('.en-sk')) return; moved = held = false; var r = me.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top, x0 = e.clientX, y0 = e.clientY;
+            clearTimeout(t); t = setTimeout(function () { held = true; open(); }, 480);
+            var mv = function (ev) { if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 8) return; clearTimeout(t); if (held) return; moved = true; at = { x: (ev.clientX - dx) / innerWidth, y: (ev.clientY - dy) / innerHeight }; put(); spot(); };
+            var up = function () { clearTimeout(t); removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); if (moved) keepF(); };
             addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
         });
         me.addEventListener('click', function (e) {
-            if (moved) { moved = false; return; }
-            var b = e.target.closest('[data-f]'); if (!b) return; var f = b.dataset.f;
+            if (moved || held) { moved = held = false; return; }
+            if (e.target.closest('.en-sk')) return;
+            if (pk) return shut();   // 설정이 열려 있으면 창을 눌러 닫기 (브금처럼)
+            var b = e.target.closest('[data-f]'), f = b && b.dataset.f;
+            if (!f) return form(FORMS[(FORMS.indexOf(F.form) + 1) % 3]);
             if (f === 'x' || (f === 'pp' && !whole())) return halt();
-            if (f === 'pp') return toggle();
-            var h = (q || cur || {}).home; if (!h) return; window.__enPlay = cur ? cur.ref : '';
-            if (h === here()) document.dispatchEvent(new CustomEvent('en-show')); else if (window.loadPageByHash) window.loadPageByHash(h);
+            toggle();
         });
+    }
+    function goHome() { var h = (q || cur || {}).home; if (!h) return; window.__enPlay = cur ? cur.ref : ''; if (h === here()) document.dispatchEvent(new CustomEvent('en-show')); else if (window.loadPageByHash) window.loadPageByHash(h); }
+    // 듣기 목록: [모아듣기 중인 것] · 포켓북 · 메인 책의 MP3 전부
+    function songs() {
+        var B = window.EnBook && EnBook.local(), o = [], has = {}, add = function (g, n, t) { if (n && !has[n]) { has[n] = 1; o.push({ g: g, ref: n, t: t || n }); } };
+        if (B) {
+            B.pocket.forEach(function (s) { add('포켓북', s.mp3, 'PART ' + s.part + ' ' + s.title); });
+            var key = '', deep = function (bs, t) { (bs || []).forEach(function (b) { if (b.k === 'key') key = b.t; add('메인 책', b.mp3, b.t || t); deep(b.blocks, t); }); };
+            B.main.forEach(function (P) { P.steps.forEach(function (s) { s.secs.forEach(function (c) { var t = c.title.replace(/\..*시간.*$/, '') || s.name; if (/^발음 연습/.test(t) && key) t = key; add('메인 책', c.mp3, t); deep(c.blocks, t); }); }); });
+        }
+        if (whole()) add('지금 듣는 것', cur.name, label()[0]);
+        return o;
+    }
+    var ic = function (d) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; };
+    function open() {   // 모양은 브금 설정 창 그대로 (style.css .bgm-pick)
+        if (!fl || pk) return; pk = document.createElement('div'); pk.className = 'bgm-pick en-pk'; pk.setAttribute('role', 'dialog'); pk.setAttribute('aria-label', '듣기 설정');
+        pk.innerHTML = '<div class="ph"><b>듣기 설정</b><button type="button" class="done" data-p="done">완료</button></div><div class="sw">' + LOOKS.map(function (l) { return '<button type="button" data-p="look" data-v="' + l[0] + '" aria-label="' + l[1] + '" title="' + l[1] + '"><i></i></button>'; }).join('') + '</div>' +
+            '<div class="seg" role="group" aria-label="빠르기">' + RATES.map(function (x) { return '<button type="button" data-p="rate" data-v="' + x + '">' + x + '×</button>'; }).join('') + '</div>' +
+            '<div class="ir"><button type="button" class="go" data-p="go">' + ic('<path d="M5 5h10a4 4 0 0 1 4 4v11H9a4 4 0 0 1-4-4z"/><path d="M9 10h6M9 13.500h4"/>') + '<span>듣던 화면으로</span></button><button type="button" class="ic" data-p="reset" aria-label="제자리로" title="제자리로">' + ic('<path d="M4.500 12a7.500 7.500 0 1 0 2.200-5.300"/><path d="M4.500 4.500v3.700h3.700"/>') + '</button><button type="button" class="ic warn" data-p="off" aria-label="끄기" title="끄기">' + ic('<path d="M12 4v7"/><path d="M7.200 7.200a7 7 0 1 0 9.600 0"/>') + '</button></div><div class="sg" role="list" aria-label="듣기 목록"></div>';
+        document.body.appendChild(pk); fill(); spot(); var bx = pk.querySelector('.sg'), on1 = bx.querySelector('.on'); if (on1) bx.scrollTop = on1.offsetTop - bx.offsetTop - bx.clientHeight / 2 + on1.offsetHeight / 2; pk.classList.add('in'); try { navigator.vibrate && navigator.vibrate(12); } catch (e) {}
+        pk.addEventListener('click', function (e) {
+            var sr = e.target.closest('.sr'); if (sr) { if (sr.dataset.q) q && q.go(+sr.dataset.q); else if (!(cur && cur.ref === sr.dataset.ref && cur.st === 'on' && !q)) { q = null; play(sr.dataset.ref); } return fill(); }
+            var b = e.target.closest('[data-p]'); if (!b) return; var a = b.dataset.p;
+            if (a === 'done') return shut(); if (a === 'off') { shut(); return halt(); } if (a === 'go') { shut(); return goHome(); }
+            if (a === 'look') { F.look = b.dataset.v; look(); } if (a === 'rate') { F.rate = +b.dataset.v; rate(); } if (a === 'reset') { at = null; put(); spot(); }
+            keepF(); fill();
+        });
+        setTimeout(function () { document.addEventListener('pointerdown', away, true); }, 0);
+    }
+    function away(e) { if (pk && !pk.contains(e.target) && !(fl && fl.contains(e.target))) shut(); }
+    function shut() { if (!pk) return; document.removeEventListener('pointerdown', away, true); var x = pk; pk = null; x.classList.remove('in'); x.classList.add('out'); setTimeout(function () { x.remove(); }, 200); }
+    function fill() {
+        if (!pk) return;
+        pk.querySelectorAll('[data-p=look]').forEach(function (b) { b.classList.toggle('on', b.dataset.v === F.look); }); pk.querySelectorAll('[data-p=rate]').forEach(function (b) { b.classList.toggle('on', +b.dataset.v === F.rate); }); pk.querySelector('[data-p=reset]').hidden = !at;
+        var g = '', box = pk.querySelector('.sg'), eq = '<span class="eq' + (cur && cur.st === 'on' ? ' go' : '') + '"><em></em><em></em><em></em></span>';
+        var line = function (x) { var hd = x.g !== g ? '<p class="gl">' + E.esc(g = x.g) + '</p>' : ''; return hd + '<div class="sr' + (x.on ? ' on' : '') + '" role="listitem" ' + (x.q != null ? 'data-q="' + x.q + '"' : 'data-ref="' + E.esc(x.ref) + '"') + '><span class="mt"><b>' + E.esc(x.t) + '</b><small>' + E.esc(x.s) + '</small></span>' + (x.on ? eq : '') + '</div>'; };
+        var h = (q ? q.refs.map(function (f, i) { return { g: '모아듣기', q: i, t: texts[f] || f, s: (i + 1) + ' / ' + q.n, on: i === q.i - 1 }; }) : []).concat(songs().map(function (x) { var on = !!cur && !q && cur.ref === x.ref, p = pos[x.ref]; return Object.assign(x, { on: on, s: x.ref + (p && !on ? ' · ' + mmss(p) + '부터' : '') }); }));
+        var html = h.map(line).join('') || '<p class="emp">책을 한 번 열면 목록이 나와요</p>'; if (box.__h === html) return; box.__h = html; var y = box.scrollTop; box.innerHTML = html; box.scrollTop = y;
+    }
+    function spot() {   // 창 위(자리 없으면 아래)에 펼침
+        if (!pk || !fl) return; var r = fl.getBoundingClientRect(), w = pk.offsetWidth, up = r.top > innerHeight / 2, L = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)), ox = r.left + r.width / 2 - L;
+        pk.style.left = L + 'px'; pk.style.top = up ? 'auto' : r.bottom + 10 + 'px'; pk.style.bottom = up ? innerHeight - r.top + 10 + 'px' : 'auto'; pk.style.maxHeight = Math.min(up ? r.top - 18 : innerHeight - r.bottom - 18, 480) + 'px'; pk.style.transformOrigin = ox + 'px ' + (up ? 'calc(100% + 30px)' : '-30px');
     }
     setInterval(function () { if (!cur && !fl && !bar) return; mark(); place(); time(); }, 400);
 
