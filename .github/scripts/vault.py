@@ -122,8 +122,8 @@ def should_seal(p):
 
 # ---------------------------------------------------------------- 데이터 저장소 길 바꾸기
 # data/stores.json 의 paths 에 있는 옛 경로(minjung/letters.json …)는 데이터 저장소에서 읽고 씀.
-# 워크플로가 bang 의 공통 엔진을 .github/_engine/store.py 로 받고, 데이터 저장소를 _data/<이름>/ 에 받아 둠 (store.py pull)
-# paths 가 없으면 예전 그대로.
+# 읽고 쓰는 길은 bang 공통 엔진 store.py 의 Router 하나 (white · bang 같이) · 여기는 이름만 이어 줌.
+# 데이터 저장소는 처음 만질 때 그 저장소만 _data/<이름>/ 에 받음 · paths 가 없으면 예전 그대로.
 DATA_DIR = os.path.join(ROOT, '_data')
 _S = [None]
 
@@ -148,53 +148,46 @@ def _engine():
     if _E[0]:
         return _E[0]
     import importlib.util
+    import time
     import urllib.request
     f = os.path.join(ROOT, '.github', '_engine', 'store.py')
-    if not os.path.exists(f):
-        os.makedirs(os.path.dirname(f), exist_ok=True)
-        with urllib.request.urlopen(ENGINE_URL, timeout=30) as r, open(f, 'wb') as o:
-            o.write(r.read())
     os.environ.setdefault('STORE_CODE_DIR', ROOT)
-    spec = importlib.util.spec_from_file_location('store_engine', f)
-    m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
+    # bang 이 막 바뀌어서 raw 캐시(최대 5분)가 예전 판(Router 없음)을 주면: 다른 주소 모양으로 · 그래도면 잠깐씩 기다렸다 다시
+    urls = [ENGINE_URL, ENGINE_URL.replace('/main/', '/refs/heads/main/')] + [ENGINE_URL + '?t=%d'] * 10
+    m = None
+    for i, u in enumerate([None] + urls):
+        if u is not None or not os.path.exists(f):
+            u = u or ENGINE_URL
+            if i > 2:
+                time.sleep(30)
+            os.makedirs(os.path.dirname(f), exist_ok=True)
+            with urllib.request.urlopen(u.replace('%d', str(int(time.time()))), timeout=30) as r, open(f, 'wb') as o:
+                o.write(r.read())
+        spec = importlib.util.spec_from_file_location('store_engine', f)
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        if hasattr(m, 'Router'):
+            break
     _E[0] = m
     return m
 
 
+_R = [None]
+
+
+def _router():
+    if _R[0] is None:
+        _R[0] = _engine().Router(sys.modules[__name__], ROOT)
+    return _R[0]
+
+
 def routed(p):
     """옛 경로 → 받아 둔 데이터 저장소 안 경로 (길 바꿀 것 없으면 None)"""
-    S = _stores()
-    r = rel(p) if S else None
-    if not r:
-        return None
-    eng = _engine()
-    rt = eng.route_in(S, r)
-    if not rt:
-        return None
-    name = S['kinds'][rt[0]]['prefix'] + str(eng.where_in(S, rt[0], rt[1]))
-    d = os.path.join(DATA_DIR, name)
-    if not os.path.isdir(d):
-        eng.cmd_pull()   # 처음 쓸 때 받음 (DATA_TOKEN)
-    if not os.path.isdir(d):
-        raise VaultError(f'{r} 은(는) {name} 로 옮겨졌는데 받지 못했어요')
-    return os.path.join(d, rt[1])
+    return _router().routed(p) if _stores() else None
 
 
 def _spec(p):
-    """나눠 저장하는 파일이면 split 규칙 (store.js splitDoc · 바탕 + 칸별 · 달별 조각)"""
-    S = _stores()
-    r = rel(p) if S else None
-    eng = _engine() if S else None
-    for x in eng.all_paths(S) if S else []:
-        if x.get('on') is False or not r:
-            continue
-        if x['from'].endswith('/'):
-            if r.startswith(x['from']):
-                return eng.split_for(x, r[len(x['from']):])
-        elif x['from'] == r:
-            return eng.split_for(x, '')
-    return None
+    return _router().spec(p) if _stores() else None
 
 
 def _read_file_json(f):
@@ -203,39 +196,18 @@ def _read_file_json(f):
 
 
 def _read_split(q, sp):
-    eng = _engine()
-    base = _read_file_json(q)
-    parts = {}
-    for k, names in ((base.get('_split') or {}) if isinstance(base, dict) else {}).items():
-        for n in names:
-            f = eng.part_file(q, k, n)
-            if os.path.exists(f):
-                parts[k + '/' + n] = _read_file_json(f)
-    return eng.join_doc(base, parts, sp)   # 조각이 없으면 오류 (반쪽으로 저장하지 않게)
+    return _router().read_split(q, sp)
 
 
 def _write_if_changed(f, text):
-    if os.path.exists(f):
-        try:
-            if _engine().stringify(_read_file_json(f)) == text:
-                return
-        except (ValueError, VaultError):
-            pass
-    os.makedirs(os.path.dirname(f), exist_ok=True)
-    data = text.encode('utf-8')
-    with open(f, 'wb') as fh:
-        fh.write(seal_text(data) if _key() else data)
+    _router().write_if_changed(f, text)
 
 
 def read_bytes(p):
-    q = routed(p)
-    if q and os.path.exists(q):   # 데이터 저장소에 아직 없으면 옛 자리 (처음 저장할 때 거기 생김)
-        sp = _spec(p)
-        if sp:
-            return json.dumps(_read_split(q, sp), ensure_ascii=False).encode('utf-8')
-        p = q
-    with open(p, 'rb') as f:
-        return open_bytes(f.read())
+    if not _stores():
+        with open(p, 'rb') as f:
+            return open_bytes(f.read())
+    return _router().read_bytes(p)
 
 
 def read_json(p):
@@ -243,52 +215,33 @@ def read_json(p):
 
 
 def write_text(p, text):
+    if _stores():
+        return _router().write_text(p, text)
     data = text.encode('utf-8')
-    q = routed(p)
-    sp = _spec(p) if q else None
-    if sp and text.strip().startswith('{'):   # 나눠 저장: 바뀐 조각 + 바탕만 다시 씀
-        eng = _engine()
-        base, parts = eng.split_doc(json.loads(text), sp)
-        for name, v in parts.items():
-            k, n = name.split('/', 1)
-            _write_if_changed(eng.part_file(q, k, n), eng.stringify(v))
-        _write_if_changed(q, eng.stringify(base))
-        return
-    if q:   # 데이터 저장소는 늘 잠금 · 읽기 쉬운 모양 (store.py stringify)
-        os.makedirs(os.path.dirname(q), exist_ok=True)
-        if text.strip().startswith(('{', '[')):
-            data = _engine().stringify(json.loads(text)).encode('utf-8')
-        if should_seal(p) or _key():
-            data = seal_text(data)
-        p = q
-    elif should_seal(p):
-        data = seal_text(data)
     with open(p, 'wb') as f:
-        f.write(data)
+        f.write(seal_text(data) if should_seal(p) else data)
 
 
 def write_bytes(p, raw):
     """파일(사진) 쓰기: 잠금 대상이면 잠가서 · 옮긴 폴더면 데이터 저장소 쪽 (올리는 건 data-push)"""
-    q = routed(p)
-    data = seal_bin(raw) if (should_seal(p) or (q and _key())) else raw
-    t = q or p
-    os.makedirs(os.path.dirname(t), exist_ok=True)
-    with open(t, 'wb') as f:
-        f.write(data)
+    if _stores():
+        return _router().write_bytes(p, raw)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, 'wb') as f:
+        f.write(seal_bin(raw) if should_seal(p) else raw)
 
 
 def exists(p):
     """옮긴 경로면 데이터 저장소 쪽 · 아직 거기 없으면 옛 자리"""
-    q = routed(p)
-    return bool(q and os.path.exists(q)) or os.path.exists(p)
+    return _router().exists(p) if _stores() else os.path.exists(p)
 
 
 def remove(p):
     """파일 지우기 (옮긴 경로면 데이터 저장소 쪽) — 올리는 건 data-push · git add -A"""
-    q = routed(p)
-    for x in ([q] if q else [p]):
-        if os.path.exists(x):
-            os.remove(x)
+    if _stores():
+        return _router().remove(p)
+    if os.path.exists(p):
+        os.remove(p)
 
 
 def write_json(p, obj):
@@ -300,7 +253,6 @@ def cmd_data_push(message):
     if not os.path.isdir(DATA_DIR):
         return 0
     return _engine().cmd_push(message)
-
 
 # ---------------------------------------------------------------- 명령
 def cmd_check():
