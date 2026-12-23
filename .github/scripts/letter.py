@@ -749,7 +749,7 @@ CHAT_IMG_DIR = 'minjung/images/chat/'
 # 시온도 카톡 + 기능처럼 카드를 보냄 (사이트 plus-sheet.js 가 같은 글자를 카드로 그림)
 CARD_RULE = ('- 카톡 + 기능 (송금 · 선물 · 투표 · 노래 · 일정 등). 확률로 정하지 말고 대화 맥락을 보고, 실제 연인이 카톡에서 그 기능을 누를 만한 순간이면 말로만 하지 말고 진짜 보내. '
              '말풍선 하나를 통째로 / 로 시작하는 명령으로 써 (카톡 기능 버튼을 누르는 것과 같아):\n'
-             '  /선물 보낼 것 · /송금 30,000원 · /노래 제목 - 가수 · /영화 제목 · /드라마 제목 · /책 제목 - 작가 · /위치 장소 이름 · /일정 언제 무엇\n'
+             '  /선물 보낼 것 · /송금 30,000원 · /노래 제목 - 가수 · /영화 제목 · /드라마 제목 · /책 제목 - 작가 · /위치 장소 이름 · /일정 언제 무엇 · /알람 언제 무엇 (아래 알람)\n'
              '  /투표 질문 — 1) 보기 / 2) 보기 / 3) 보기 · /링크 제목 주소 — 주소를 모르면 /링크 검색할 말 (검색 링크로 만들어 줌) · /글 나누고 싶은 글귀·시·문장 — 출처 — 한 줄로\n'
              '  긴 글 (운동 스케줄 · 하루 생활 패턴 · 식단 · 루틴 · 계획표처럼 말풍선으로는 길고 정리해서 보여 줘야 하는 것): 줄을 바꿔서 /글 제목 한 줄 → 그 밑에 여러 줄 본문 → 마지막 줄 /글끝. '
              '민정의 행복과 건강을 진심으로 바라는 마음으로, 민정 생활 · 몸 상태 · 일정에 맞춘 맞춤 제안으로 써 (요일 · 시간 · 항목은 줄을 나눠 보기 좋게 · 앞뒤 말은 보통 말풍선으로 짧게). 민정이 부탁하거나 정말 필요할 때 · 그 밖에도 길게 꼭 하고 싶은 말이 있을 때만\n'
@@ -757,9 +757,17 @@ CARD_RULE = ('- 카톡 + 기능 (송금 · 선물 · 투표 · 노래 · 일정 
              '뭐 먹을지 · 뭐 할지 고민 → /투표 … / 노래 · 영화 · 책 얘기 → 그 카드 / 약속 · 데이트 잡기 → /일정 … / 어디서 만날지 → /위치 ….\n'
              '  "사 줄게" 해 놓고 카드 없이 말만 하고 끝내지 마. 반대로 그런 순간이 아닌데 억지로 넣지는 마 (한 답장에 카드는 보통 하나). '
              '실제로 있는 노래 · 영화 · 책 · 주소만 (지어내지 마).')
+# 알람 카드 (+ 시트 '알람' 과 같은 것): 그 시각에 진짜로 울림 → make_alarm (알람 울림 카드 + 시온 말 · 전화면 전화가 걸려 옴)
+ALARM_RULE = ('- 알람: 시온이 민정 알람을 맞춰 주기로 하거나 (알람 맞춰 둘게 · 깨워 줄게 · 몇 시에 알려 줄게), 정해진 시각에 전화하기로 하면 (이따 9시에 전화할게 · 모닝콜 해 줄게) '
+              '말로만 하지 말고 그 답에 꼭 /알람 한 줄을 따로 써. 그러면 진짜로 맞춰져서 그 시각에 울리고, 시온이 깨우거나 전화를 걸게 돼.\n'
+              '  깨우기 · 알려 주기 = /알람 HH:MM 무엇 (예: /알람 07:30 일어나기) · 시온이 전화 걸기 = /알람 전화 HH:MM 무엇 (예: /알람 전화 21:00 자기 전 통화). 지금 바로 거는 전화는 /알람 이 아니야.\n'
+              '  시각은 24시간제. 다음에 오는 그 시각이면 날짜는 안 써도 되고, 더 뒤면 시각 앞에 내일 · 모레 · MM-DD (한 달 안). "10분 뒤"는 지금 시각에 더해서. 몇 시인지 안 정해졌으면 /알람 없이 먼저 물어봐.\n'
+              '  민정이 보낸 (알람: …) 카드는 이미 맞춰진 부탁이야 → 또 보내지 말고 대답만. 이미 있는 알람을 다시 보내지 마. 끄자고 하면 /알람 취소 (하나만 끌 땐 /알람 취소 07:30).')
+CARD_RULE += '\n' + ALARM_RULE
 # 시온이 쓴 '/송금 20000' · '/선물하기 케이크' → 저장은 예전 꼴 '(송금: 20,000원)' (사이트 · 지난 기록 그대로 읽힘)
 SLASH_KIND = {'선물': '선물', '선물하기': '선물', '송금': '송금', '이체': '송금', '노래': '노래', '음악': '노래', '뮤직': '노래', '영화': '영화', '드라마': '드라마',
-              '책': '책', '위치': '위치', '지도': '위치', '장소': '위치', '일정': '일정', '약속': '일정', '투표': '투표', '링크': '링크', '글': '글'}
+              '책': '책', '위치': '위치', '지도': '위치', '장소': '위치', '일정': '일정', '약속': '일정', '투표': '투표', '링크': '링크', '글': '글',
+              '알람': '알람', '모닝콜': '알람'}
 SLASH_RE = re.compile(r'^\s*[/／]\s*(' + '|'.join(sorted(SLASH_KIND, key=len, reverse=True)) + r')\s*[:：]?\s+(.+?)\s*$')
 
 
@@ -862,8 +870,9 @@ def slash_card(line):
     return f'({k}: {won_text(v) if k == "송금" else v})'
 
 
-CARD_RE = re.compile(r'\(\s*(선물|송금|노래|영화|드라마|책|위치|일정|투표|링크|글)\s*[:：]\s*([\s\S]+?)\s*\)')
-CARD_KIND = {'선물': 'gift', '송금': 'money', '노래': 'music', '영화': 'movie', '드라마': 'movie', '책': 'book', '위치': 'map', '일정': 'cal', '투표': 'vote', '링크': 'link', '글': 'text'}
+CARD_RE = re.compile(r'\(\s*(선물|송금|노래|영화|드라마|책|위치|일정|투표|링크|글|알람)\s*[:：]\s*([\s\S]+?)\s*\)')
+CARD_KIND = {'선물': 'gift', '송금': 'money', '노래': 'music', '영화': 'movie', '드라마': 'movie', '책': 'book', '위치': 'map', '일정': 'cal', '투표': 'vote', '링크': 'link', '글': 'text', '알람': 'alarm'}
+ALARM_TAG = re.compile(r'\(\s*알람\s*[:：]\s*([^()\n]+?)\s*\)')
 
 
 def link_meta(u):
@@ -886,7 +895,7 @@ def link_meta(u):
     return out
 
 
-CARD_SPLIT = re.compile(r'\(\s*(?:선물|송금|노래|영화|드라마|책|위치|일정|링크|글)\s*[:：]\s*[^()\n]+?\)')   # 말풍선 나눌 때 (투표는 안에 괄호가 있어서 빼고)
+CARD_SPLIT = re.compile(r'\(\s*(?:선물|송금|노래|영화|드라마|책|위치|일정|링크|글|알람)\s*[:：]\s*[^()\n]+?\)')   # 말풍선 나눌 때 (투표는 안에 괄호가 있어서 빼고)
 
 
 SONG_JUNK = re.compile(r'karaoke|노래방|originally performed|in the style of|instrumental|\bmr\b|반주|cover|커버|tribute|lullaby|오르골|music box|remix|sped up|slowed', re.I)
@@ -1687,7 +1696,8 @@ def bubbles(text, limit=4):
     text = BIO_RE.sub(lambda m: f'\n[한줄: {m.group(1).strip()}]\n', text)
     parts = [p.strip().strip('"“”').strip() for p in re.split(r'\n+', text) if p.strip().strip('"“”').strip()]
     bio = [p for p in parts if BIO_RE.fullmatch(p)][:1]   # 한줄소개 바꾸기는 말풍선 개수와 상관없이 (finish_chat 이 빼 감)
-    return (enforce_bubbles([p for p in parts if not BIO_RE.fullmatch(p)], limit) or [text.strip() or '…']) + bio
+    al = [p for p in parts if ALARM_TAG.fullmatch(p)]   # 알람 카드도 말풍선 개수와 상관없이 (잘려서 안 맞춰지지 않게)
+    return (enforce_bubbles([p for p in parts if not BIO_RE.fullmatch(p) and p not in al], limit) or ([] if al else [text.strip() or '…'])) + al + bio
 
 
 SENT_END = re.compile(r'(?<=[.!?…~])\s+(?=\S)')
@@ -1702,7 +1712,8 @@ def status_bubbles(text, limit=4):
             continue
         sents = [x.strip() for x in SENT_END.split(l.strip().strip('"“”').strip()) if x.strip()]
         out += [' '.join(sents[i:i + 2]) for i in range(0, len(sents), 2)]
-    return [b for b in out if b and b != '…'][:limit]
+    al = [b for b in out if ALARM_TAG.fullmatch(b)]   # 알람 카드는 개수에 안 셈
+    return [b for b in out if b and b != '…' and b not in al][:limit] + al
 
 
 def bubble_max(rule, default=3):
@@ -1855,6 +1866,8 @@ def chat_history(store, n=24, days=3, feat=None, cfg=None):
         c = r.get('card') if isinstance(r.get('card'), dict) else None
         if s and c and c.get('k') in ('money', 'gift'):
             s += {'ok': ' [받음]', 'no': ' [거절함]'}.get(c.get('st'), ' [아직 안 받음]')
+        if s and c and c.get('k') == 'alarm' and c.get('off'):
+            s += ' [끈 알람]'
         if s and c and c.get('k') == 'vote' and (c.get('me') is not None or c.get('si') is not None):
             s += ' [고른 것: ' + ', '.join(f"{w} {c[k] + 1}번" for k, w in (('me', '민정'), ('si', '시온')) if c.get(k) is not None) + ']'
         return s
@@ -3067,6 +3080,18 @@ def end_known(store, group, day):
     return ''
 
 
+def drop_pre(s):
+    """미리 받아 둔 알람 말 · 전화(pre · 시각이 아직 안 됨)는 아직 없는 걸로 (글 만들 때만 · 저장은 apply 가 원본에)"""
+    cut = stamp()
+    ok = lambda r: not (isinstance(r, dict) and r.get('pre') and str(r.get('at') or '') > cut)
+    for k in ('chat', 'chat_all', 'calls'):
+        if s.get(k):
+            s[k] = [r for r in s[k] if ok(r)]
+    if (s.get('status') or {}).get('talk'):
+        s['status'] = dict(s['status'], talk=[r for r in s['status']['talk'] if ok(r)])
+    return s
+
+
 def fresh_store(store):
     """오래 기다린 뒤: 그사이 쌓인 메시지 · 통화를 다시 받아서 읽음 (못 받으면 원래 것 그대로)"""
     try:
@@ -3075,7 +3100,7 @@ def fresh_store(store):
         have = sorted(os.listdir(vault.DATA_DIR)) if vault._stores() and os.path.isdir(vault.DATA_DIR) else []
         if have:
             vault._engine().cmd_pull(have)   # 받아 둔 데이터 저장소만 최신으로 (안 쓰는 저장소까지 새로 받지 않게)
-        s = load_store()
+        s = drop_pre(load_store())
         print('[기다린 뒤] 최신 기록 다시 받음')
         return s
     except Exception as e:
@@ -3146,7 +3171,7 @@ def make_remind(store, cfg):
 # → 그 시각 PROMISE_LEAD 초 전에 최신 대화를 받아서 글을 쓰고 · 딱 그 시각(at)으로 찍어 올림 · 알림도 그 시각에
 PROMISE_RULE = ('- 민정과 "몇 시 몇 분에 (서로) 무엇을 보내자 · 연락하자"처럼 정해진 시각에 시온이 메시지를 보내기로 약속이 생겼을 때만, '
                 '맨 끝에 /예약 HH:MM 무엇 (오늘이 아니면 /예약 MM-DD HH:MM 무엇) 한 줄을 따로 써. 그 시각엔 시온이 알아서 딱 맞춰 보내니까 지금 미리 보내지 마. '
-                '약속이 없으면 쓰지 마. 민정이 그 약속을 취소하자고 하면 /예약 취소 한 줄.')
+                '깨워 주기 · 알람 · 몇 시에 전화하기로 한 건 /예약 말고 /알람 으로. 약속이 없으면 쓰지 마. 민정이 그 약속을 취소하자고 하면 /예약 취소 한 줄.')
 PROMISE_RE = re.compile(r'^\s*[/／]\s*예약\s*[:：]?\s*(?:(\d{1,2})[-./월]\s*(\d{1,2})일?\s+)?(\d{1,2})\s*[:시]\s*(\d{1,2})\s*분?\s*(.*?)\s*$', re.M)
 PROMISE_CANCEL_RE = re.compile(r'^\s*[/／]\s*예약\s*[:：]?\s*취소\s*$', re.M)
 PROMISE_AHEAD = 65   # 분 · 30분 확인이 한 번 빠져도 그 앞 확인이 잡게
@@ -3187,10 +3212,167 @@ def take_promise(text, t, where='chat'):
     return text, out
 
 
+# ---------------------------------------------------------------- 알람 ("7시에 깨워 줄게" · "이따 9시에 전화할게" · + 시트 알람)
+# 시온 답의 /알람 → 카드 { k: 'alarm', t, at, call?, off? } 말풍선 (민정이 + 시트로 보낸 것도 같은 카드) = 카드 자체가 알람 목록 (따로 저장 안 함 · 지우면 알람도 없음)
+# → 약속(promise)과 같은 길로 promise.yml 이 떠서 ALARM_LEAD 초 전에 시온 말을 받아 저장 (pre: 1 · at = 그 시각 → 사이트는 그 시각까지 숨김)
+# → 그 시각: '알람이 울렸어요' 카드(rung) + 시온 말 · 전화 약속이면 전화가 걸려 옴 (첫마디까지 미리 받아 둠) + 알림
+ALARM_LEAD = 300     # 초 · 미리 받아 두는 때
+ALARM_RING = 10      # 분 · 약속한 전화는 이만큼까지 울리는 중 (들어가면 바로 전화 화면) · 사이트 RING_AL 과 같게
+ALARM_DAYS = 30
+ALARM_RE = re.compile(r'^\s*(?P<call>전화|통화)?\s*(?:(?:\d{4}-)?(?P<mo>\d{1,2})[-./월]\s*(?P<d>\d{1,2})일?\s+|(?P<rel>오늘|내일|모레)\s+)?(?:(?P<ap>오전|오후|아침|새벽|저녁|밤|낮)\s*)?'
+                      r'(?P<h>\d{1,2})\s*(?::\s*(?P<m>\d{1,2})|시\s*(?:(?P<m2>\d{1,2})\s*분|(?P<half>반))?)(?:에|\s)*(?P<what>.*?)\s*$')
+ALARM_CALL = re.compile(r'^(?:전화|통화)(?:\s*[·—:-]\s*|\s*(?:할게|걸게|해\s*줄게|하기로|줄게)\s*|$)')
+ALARM_WAKE = re.compile(r'일어|기상|깨|아침|모닝|출근|등교')
+
+
+def alarm_of(v, t):
+    """'내일 07:30 일어나기' · '전화 21:00 자기 전' → 카드 · 못 읽으면 None"""
+    m = ALARM_RE.match(str(v or ''))
+    if not m:
+        return None
+    what, call = m.group('what').strip(), bool(m.group('call'))
+    if not call and ALARM_CALL.match(what):
+        call, what = True, ALARM_CALL.sub('', what).strip()
+    raw, h, mi, ap = m.group('h'), int(m.group('h')), int(m.group('m') or m.group('m2') or (30 if m.group('half') else 0)), m.group('ap')
+    if ap in ('오전', '새벽', '아침') and h == 12:
+        h = 0
+    elif (ap in ('오후', '저녁') and h < 12) or (ap == '밤' and 6 <= h < 12) or (ap == '낮' and h < 6):
+        h += 12
+    elif ap == '밤' and h == 12:
+        h = 0
+    if h == 24:
+        h = 0
+    try:
+        base = t.replace(month=int(m.group('mo')), day=int(m.group('d'))) if m.group('mo') else t + timedelta(days={'내일': 1, '모레': 2}.get(m.group('rel'), 0))
+        at = base.replace(hour=h, minute=mi, second=0, microsecond=0)
+        if m.group('mo') and at < t - timedelta(days=300):   # 12월에 적은 1월
+            at = at.replace(year=at.year + 1)
+    except ValueError:
+        return None
+    if at <= t and not m.group('mo') and m.group('rel') in (None, '오늘'):
+        if not ap and h < 12 and not raw.startswith('0') and at + timedelta(hours=12) > t and not ALARM_WAKE.search(what):   # 9:00 이라고 써도 지금이 오후면 밤 9시
+            at += timedelta(hours=12)
+        else:
+            at += timedelta(days=1)
+    if at <= t or at - t > timedelta(days=ALARM_DAYS):
+        return None
+    c = {'k': 'alarm', 't': clip(re.sub(r'[()]', '', what), 60), 'at': stamp(at)}
+    if call:
+        c['call'] = 1
+    return c
+
+
+def alarm_text(c):
+    return f"(알람: {'전화 ' if c.get('call') else ''}{c['at'][5:10]} {c['at'][11:16]}{' ' + c['t'] if c.get('t') else ''})"
+
+
+def alarm_hm(at):
+    h, m = int(at[11:13]), at[14:16]
+    return f"{'오전' if h < 12 else '오후'} {h % 12 or 12}:{m}"
+
+
+def alarms_on(store, t):
+    """켜져 있고 아직 안 지난(조금 지난 것까지) 알람 카드: [(시각, 어디, 말풍선)] — 메시지 · 대화 둘 다"""
+    out = []
+    for where, rows in (('chat', store.get('chat_all') or store.get('chat') or []), ('talk', (store.get('status') or {}).get('talk') or [])):
+        for r in rows:
+            c = r.get('card') if isinstance(r.get('card'), dict) else None
+            if not c or c.get('k') != 'alarm' or c.get('off') or c.get('rung') or r.get('del'):
+                continue
+            at = kst_of(c.get('at'))
+            if at and (at - t).total_seconds() >= -PROMISE_LATE * 60:
+                out.append((at, where, r))
+    return out
+
+
+def alarm_rows(patch, store, t):
+    """시온이 보낸 (알람: …) 말풍선 → 진짜 알람 카드 (시각 계산) · 취소 · 이미 있는 것 · 못 읽는 것은 뺌"""
+    have = {(at.strftime('%Y-%m-%dT%H:%M'), bool(r['card'].get('call'))) for at, _, r in alarms_on(store, t)}
+    for key in ('chat', 'status_talk'):
+        if not (patch or {}).get(key):
+            continue
+        keep = []
+        for r in patch[key]:
+            m = ALARM_TAG.fullmatch(str(r.get('text') or '').strip()) if r.get('from') == 'ai' and not r.get('kind') else None
+            if not m:
+                keep.append(r)
+                continue
+            off = re.match(r'^(?:전화\s*)?(?:취소|끄기|해제|꺼)\s*(.*)$', m.group(1))
+            if off:
+                one = re.search(r'(\d{1,2})\s*(?::\s*(\d{2})|시(?:\s*(\d{1,2})\s*분|\s*(반))?)', off.group(1))
+                hm = (int(one.group(1)), int(one.group(2) or one.group(3) or (30 if one.group(4) else 0))) if one else None
+                for at, where, x in alarms_on(store, t):
+                    if hm and (at.minute != hm[1] or at.hour not in (hm[0], (hm[0] + 12) % 24)):
+                        continue
+                    patch.setdefault('card_set', []).append({'in': where, 'id': x['id'], 'set': {'off': 1}})
+                    have.discard((at.strftime('%Y-%m-%dT%H:%M'), bool(x['card'].get('call'))))
+                print('[알람] 끔')
+                continue
+            c = alarm_of(m.group(1), t)
+            k = c and (c['at'][:16], bool(c.get('call')))
+            if not c or k in have:
+                print('[알람] ' + ('이미 있음' if c else '시각을 못 읽음'))
+                continue
+            have.add(k)
+            keep.append(dict(r, text=alarm_text(c), card=c))
+            print(f"[알람] {c['at'][:16]}{' 전화' if c.get('call') else ''}")
+        patch[key] = keep
+    return patch
+
+
+def soon_new(patch, store, t):
+    """방금 생긴 약속 · 알람이 30분 확인보다 먼저일 수 있으면 → promise 를 바로 띄움 (시온이 맞춘 것 · 민정이 방금 보낸 카드)"""
+    ats = [p.get('at') for p in (patch or {}).get('promise') or []]
+    ats += [r['card'].get('at') for k in ('chat', 'status_talk') for r in (patch or {}).get(k) or [] if isinstance(r.get('card'), dict) and r['card'].get('k') == 'alarm' and not r['card'].get('rung')]
+    ats += [r['card'].get('at') for _, _, r in alarms_on(store, t) if r.get('from') == 'me' and _ago(r.get('at')) < 20]
+    return any(a and -60 <= (a - t).total_seconds() <= PROMISE_AHEAD * 60 for a in map(kst_of, ats))
+
+
+def make_alarm(store, cfg, group):
+    """알람 시각 몇 분 전: 시온 말을 미리 받아 둠 → 그 시각에 나타남 (전화 약속이면 걸려 올 전화 + 첫마디)"""
+    first = group[0][0]
+    day, hm = first.strftime('%Y-%m-%d'), first.strftime('%H:%M')
+    keys = ['p:' + p['id'] for _, p in group]
+    call = next((p for _, p in group if p.get('call')), None)
+    w = together()
+    what = '\n'.join(f"- {'전화 걸기 · ' if p.get('call') else '알람 · ' if p.get('alarm') else ''}{p['what']} ({'민정이 부탁함' if p.get('by') == 'me' else '시온이 해 주기로 함'})" for _, p in group)
+    how = ('방금 전화가 연결돼서 민정이 받았어. 시온의 첫마디를 말해. 전화로 말하는 대사만 1~3줄, 줄마다 줄을 바꿔. 괄호 · 행동 묘사 · / 명령 금지.' if call else
+           ('민정이 바로 옆에 있어. 옆에서 직접 하는 말로.' if w else '메시지로.') + ' 말풍선 1~4개, 말풍선마다 줄을 바꿔. 본문만 (괄호 · 행동 묘사 · / 명령 금지).')
+    prompt = (f"지금은 {date_label(day)} {hm}. 민정이랑 맞춰 둔 시각이 방금 됐어{'' if call else ' (알람이 막 울렸어)'}.\n# 맞춰 둔 것\n{what}\n\n"
+              f"{trip_note(cfg, day)}"
+              f"# 기억\n{memory(store)}\n\n"
+              f"# 최근 대화 (알람 맞출 때 한 말 · 그 뒤 흐름)\n{chat_history(store, feat='remind', cfg=cfg) or '(없음)'}\n\n"
+              f"# 쓰는 법\n- {how}\n- 알람에 맞는 말을 해: 깨우는 거면 시온답게 깨우고, 할 일이면 그걸 챙겨 줘. 알람 앱처럼 시각만 읽지 말고, 늦었다거나 미리 써 둔 말이라는 티는 내지 마.\n"
+              + (f"- 말하는 법: {P(cfg, 'call', '')}\n" if call else ''))
+    text, model = '', ''
+    try:
+        text, model = gemini(cfg['models']['light'], system_prompt(cfg), prompt, max_tokens=2048, think=TH(cfg, 'proactive'), cat='proactive', cfg=cfg)
+    except (SystemExit, Exception) as e:   # 말을 못 받아도 알람 · 전화는 그대로
+        print(f'[알람 말 실패] {e}')
+    text = re.sub(r'\[[^\]\n]*\]', '', re.sub(r'[(（][^)）\n]*[)）]', '', clean(re.sub(r'^\s*[/／].*$', '', text or '', flags=re.M)))).strip()
+    at = stamp(max(first, now()))
+    if call:
+        lines = '\n'.join([x.strip() for x in text.split('\n') if x.strip()][:5])
+        print(f'[알람] 전화 {hm}')
+        return {'call_new': {'id': new_id('k'), 'dir': 'in', 'status': 'ringing', 'at': at, 'al': call['id'], 'why': call['what'], 'pre': 1,
+                             'lines': [{'id': new_id('l'), 'from': 'ai', 'text': lines, 'at': at, 'model': model}] if lines else []},
+                'reminded': keys}
+    al = [p for _, p in group if p.get('alarm')]
+    base = {'from': 'ai', 'at': at, 'slot': 'promise', 'pre': 1, 'al': al[0]['id']}
+    rows = [dict(base, id=new_id('s'), al=p['id'], text=f"(알람 울림: {alarm_hm(p['at'])}{' ' + p['t'] if p.get('t') else ''})",
+                 card={'k': 'alarm', 't': p.get('t') or '', 'at': p['at'], 'rung': 1}) for p in al]
+    if text:
+        rows += [dict(base, id=new_id('s'), text=b, model=model) for b in (status_bubbles(text, 4) if w else bubbles(text, 4))]
+    print(f'[알람] 울림 {hm} · 말풍선 {len(rows)}개')
+    return {'status_talk' if w else 'chat': rows, 'reminded': keys}
+
+
 def due_promises(store, t, ahead=PROMISE_AHEAD):
     done = set(store.get('reminded') or [])
     out = []
-    for p in store.get('promises') or []:
+    al = [{'id': r['id'], 'at': r['card']['at'], 'what': r['card'].get('t') or ('전화' if r['card'].get('call') else '알람'), 't': r['card'].get('t') or '', 'made': r.get('at'),
+           'by': r.get('from'), 'alarm': 1, 'call': r['card'].get('call')} for _, _, r in alarms_on(store, t) if r.get('id')]
+    for p in (store.get('promises') or []) + al:
         try:
             at = datetime.fromisoformat(p['at']).astimezone(KST)
         except (KeyError, ValueError):
@@ -3204,20 +3386,22 @@ def due_promises(store, t, ahead=PROMISE_AHEAD):
 
 def make_promise(store, cfg):
     """약속한 시각에 딱 맞춰 시온 메시지 (그 시각 2분 반쯤 전에 최신 대화를 보고 씀)"""
-    due = due_promises(store, now())
-    if not due:
-        print('약속한 시각 메시지 없음')
-        return None
-    first = due[0][0]
-    pre = (first - now()).total_seconds() - PROMISE_LEAD
-    if pre > 0:
+    while True:   # 5분마다 새로 확인: 기다리는 동안 취소 · 다른 실행이 보냄 · 더 이른 약속이 생김
+        due = due_promises(store, now())
+        if not due:
+            print('약속한 시각 메시지 없음')
+            return None
+        first = due[0][0]
+        due = [x for x in due if (x[0] - first).total_seconds() <= 120]
+        alarm = any(p.get('alarm') for _, p in due)
+        pre = (first - now()).total_seconds() - (ALARM_LEAD if alarm else PROMISE_LEAD)
+        if pre <= 0:
+            break
         print(f'{int(pre)}초 기다렸다가 글 쓰기 (약속 {first.strftime("%H:%M")})')
-        time.sleep(pre)
+        time.sleep(min(pre, 300))
         store = fresh_store(store)
-    due = [x for x in due_promises(store, now()) if (x[0] - first).total_seconds() <= 120]   # 그사이 취소 · 다른 실행이 보냈으면 빠짐
-    if not due:
-        print('그사이 취소됐거나 이미 보냄')
-        return None
+    if alarm:
+        return make_alarm(store, cfg, due)
     keys = ['p:' + p['id'] for _, p in due]
     day = first.strftime('%Y-%m-%d')
     hm = first.strftime('%H:%M')
@@ -4271,7 +4455,8 @@ def make_chat(store, cfg):
     tk = TAKE_RE.search(text)
     text = TAKE_RE.sub('', text)
     text = re.sub(r'\[\s*전화\s*\]', '', text).strip() or '…잠깐만요.'
-    patch = {'chat': typo_fix([{'id': new_id('c'), 'from': 'ai', 'text': b, 'at': at, 'model': model} for b in bubbles(text, 6)])[:4]}
+    patch = {'chat': typo_fix([{'id': new_id('c'), 'from': 'ai', 'text': b, 'at': at, 'model': model} for b in bubbles(text, 6)])}
+    patch['chat'] = patch['chat'][:4] + [r for r in patch['chat'][4:] if ALARM_TAG.fullmatch(r.get('text') or '')]
     if pc and tk:   # 송금 · 선물 받기 · 거절
         patch['card_set'] = [{'in': 'chat', 'id': pc['id'], 'set': {'st': 'ok' if tk.group(1) == '받기' else 'no', 'stAt': at}}]
         print(f'[카드] {tk.group(1)}')
@@ -4475,10 +4660,14 @@ def _ago(at):
         return 1e9
 
 
+def ring_min(c):
+    return ALARM_RING if c.get('al') else 3   # 약속한 전화(알람)는 조금 더 오래 울림
+
+
 def call_busy(store):
     """지금 진짜로 울리거나 통화 중인 전화가 있나 (오래 멈춘 건 빼고: 울림 3분 · 통화는 마지막 말 20분)"""
     for c in store.get('calls') or []:
-        if c.get('status') == 'ringing' and _ago(c.get('at')) < 3:
+        if c.get('status') == 'ringing' and _ago(c.get('at')) < ring_min(c):
             return True
         if c.get('status') == 'live' and _ago(max([c.get('at') or ''] + [l.get('at') or '' for l in c.get('lines') or []])) < 20:
             return True
@@ -4491,7 +4680,7 @@ def call_tidy(store):
     has = {r.get('call') for r in store.get('chat_all') or store['chat'] if r.get('kind') == 'call'}
     for c in store.get('calls') or []:
         st = c.get('status')
-        if st == 'ringing' and _ago(c.get('at')) >= 3:
+        if st == 'ringing' and _ago(c.get('at')) >= ring_min(c):
             sets.append({'id': c['id'], 'status': 'missed'})
             if c['id'] not in has:
                 chat.append({'id': new_id('m'), 'from': 'ai' if c.get('dir') == 'in' else 'me', 'kind': 'call', 'status': 'missed', 'call': c['id'], 'text': '', 'at': c.get('at') or stamp()})
@@ -4595,6 +4784,8 @@ def make_call(store, cfg, call_id):
     again, ago = call_before_note(store, c)   # 끊고 금방 다시 건 통화
     if not lines:
         start = '시온이 전화를 걸었고 민정이 방금 받았어. 먼저 말해.' if c.get('dir') == 'in' else '민정이 전화를 걸었고 시온이 방금 받았어. 받으면서 먼저 말해.'
+        if c.get('why'):
+            start += f" 이 시각에 전화하기로 약속한 거야 ({c['why']})."
         if again:
             start += (f" {ago} 통화하고 끊었는데 {'시온이' if c.get('dir') == 'in' else '민정이'} 다시 건 거야. 처음 통화하는 것처럼 인사하지 말고, "
                       "방금 통화에 이어지는 전화라는 걸 알고 자연스럽게 받아 (왜 또 걸었는지 궁금해하거나, 끊고 나서 생각난 말처럼).")
@@ -4613,6 +4804,7 @@ def make_call(store, cfg, call_id):
               f"# 말하는 법\n{P(cfg, 'call', '전화로 말하는 대사만. 숨소리나 행동 묘사, 괄호 금지.')}\n"
               f"# 길이 (위보다 이걸 따라)\n{P(cfg, 'call_len', CALL_LEN)}\n"
               + (f"# 먼저 끊기\n{P(cfg, 'call_hangup', CALL_HANGUP)}\n" if lines else '')
+              + f"# 알람\n{ALARM_RULE}\n  (통화 중엔 /알람 줄은 소리로 안 나가고 메시지에 카드로 남아. 말은 말대로 해)\n"
               + "- 시온이 지금 할 말만 출력.")
     # 통화: 생각 보통, 4번 키부터, 막히면 기다리지 않고 바로 다른 모델로
     models = list(dict.fromkeys(cfg['models']['light'] + cfg['models']['letter']))
@@ -4620,8 +4812,9 @@ def make_call(store, cfg, call_id):
     text = slash_tags(text)   # / 명령 → 예전 꼴
     hang = bool(lines) and bool(re.search(r'\[\s*(끊기|끊음|전화\s*끊기)\s*\]', text))   # 시온이 먼저 끊음
     text = re.sub(r'\[\s*(끊기|끊음|전화\s*끊기)\s*\]', '', text)
+    al = [m.group(0) for m in ALARM_TAG.finditer(text)]   # 통화에서 맞춘 알람 → 메시지에 카드로
     rows = [re.sub(r'\s{2,}', ' ', re.sub(r'[(（][^)）]*[)）]', '', x)).strip() for x in clean(text).split('\n')]   # 통화엔 괄호 묘사 없이 · 줄은 그대로 (2~7줄)
-    text = '\n'.join([x for x in rows if x][:12]) or '…여보?'
+    text = '\n'.join([x for x in rows if x][:12]) or ('맞춰 둘게요.' if al else '…여보?')
     patch = {'call_line': {'id': call_id, 'item': {'id': new_id('l'), 'from': 'ai', 'text': text, 'at': stamp(t), 'model': model}}}
     if hang:
         first = next((l.get('at') for l in lines if l.get('from') == 'ai'), None) or c.get('at')
@@ -4630,6 +4823,8 @@ def make_call(store, cfg, call_id):
         patch['call_end'] = {'id': call_id, 'dur': dur, 'end': stamp(t)}
         patch['chat'] = [{'id': new_id('m'), 'from': 'me' if c.get('dir') == 'out' else 'ai', 'kind': 'call', 'status': 'done', 'call': call_id,
                           'text': f'{dur // 60:02d}:{dur % 60:02d}', 'at': stamp(t)}]
+    if al:
+        patch['chat'] = (patch.get('chat') or []) + [{'id': new_id('s'), 'from': 'ai', 'text': x, 'at': stamp(t), 'model': model} for x in al]
     return patch
 
 
@@ -4777,7 +4972,7 @@ def make_status(store, cfg):
               + (', "reply": "' + '|'.join(ropts) + ' 중 하나"' if len(ropts) > 1 else '')
               + (', "emo": "보낼 이모티콘 이름 (안 보내면 빈 글자)"' if emo_on else '')
               + ((', "xlock": "X 비번 쪽지를 줄 때만 그 계정 @아이디 (아니면 빈 글자)"' if len(xlock_accs(store)) > 1 else ', "xlock": "X 비번 쪽지를 줄 때만 true (아니면 false)"') if xlock_on(store) else '')
-              + (', "promise": "정해진 시각에 시온이 메시지를 보내기로 약속이 생겼을 때만 HH:MM 무엇 (오늘이 아니면 MM-DD HH:MM 무엇) · 취소하자고 하면 취소 · 아니면 빈 글자"' if typed else '')
+              + (', "promise": "정해진 시각에 시온이 메시지를 보내기로 약속이 생겼을 때만 (깨우기 · 전화 약속은 여기 말고 line 에 /알람 줄) HH:MM 무엇 (오늘이 아니면 MM-DD HH:MM 무엇) · 취소하자고 하면 취소 · 아니면 빈 글자"' if typed else '')
               + ', "card": "카톡 + 카드를 보내고 싶을 때만 아래 형식 하나 (안 보내면 빈 글자)"}\n' + CARD_RULE)
     # Status: 3번 키부터 (BANG → AI 의 status_key 로 바꿀 수 있음), 막히면 기다리지 않고 바로 다른 모델로
     kn = str(AI(cfg, 'status_key', '3'))
@@ -4876,7 +5071,8 @@ def make_status(store, cfg):
         else:
             rows.append(dict(xr, id=new_id('t'), **({'re': said.get('id')} if said else {})))
     rows, chat = typo_fix(rows), typo_fix(chat)
-    said_rows = [r['text'] for r in (chat or rows) if r.get('kind') is None and r.get('text') and not (r.get('card') or r.get('img') or r.get('xl'))]
+    said_rows = [r['text'] for r in (chat or rows) if r.get('kind') is None and r.get('text') and not (r.get('card') or r.get('img') or r.get('xl') or ALARM_TAG.fullmatch(r['text']))]
+    out['line'] = ALARM_TAG.sub('', out['line']).strip() or '…'
     out['line'] = ' '.join(said_rows) or re.sub(r'\s{2,}', ' ', DEL_RE.sub('', FIX_RE.sub('', out['line']))).strip() or out['line']
     tk = str(j.get('take') or '').strip().lower()
     take = {'card_set': [{'in': 'talk', 'id': pc['id'], 'set': {'st': 'ok' if tk in ('ok', '받기', 'true') else 'no', 'stAt': out['at']}}]} if pc and typed and tk in ('ok', 'no', '받기', '거절', 'true', 'false') else {}
@@ -4920,7 +5116,8 @@ def make_aftercall(store, cfg, call_id):
               f"# 방금 통화\n{talk or '(거의 말없이 짧게 끊음)'}\n\n"
               f"# 기억\n{memory(store)}\n\n"
               f"# 통화 전 메시지 (이 흐름에 이어서)\n{chat_history(store, feat='aftercall', cfg=cfg) or '(없음)'}\n\n"
-              f"# 쓰는 법\n- 말풍선 1~3개. 말풍선마다 줄을 바꿔. 메시지 본문만.\n{photo_rule(cfg)}")
+              f"# 쓰는 법\n- 말풍선 1~3개. 말풍선마다 줄을 바꿔. 메시지 본문만.\n{photo_rule(cfg)}\n"
+              "- 방금 통화에서 시온이 알람을 맞춰 주거나 몇 시에 전화하기로 했는데 위에 그 (알람: …) 카드가 없으면, 이번에 /알람 줄을 꼭 같이 써.")
     text, model = gemini(cfg['models']['light'], system_prompt(cfg), prompt, max_tokens=4096, think=TH(cfg, 'chat'), cat='chat', cfg=cfg)
     text = slash_tags(text)   # / 명령 → 예전 꼴
     at = stamp(t)
@@ -5359,6 +5556,8 @@ def apply(store, patch):
     for cs in patch.get('call_set') or []:   # 멈춘 전화 정리 (부재중 · 끝 · 응답 없음)
         c = next((x for x in calls if x.get('id') == cs['id']), None)
         if c is not None and c.get('status') in ('ringing', 'live'):
+            if c.get('al') and c['status'] == 'ringing' and cs['status'] in ('missed', 'cancelled'):
+                c['lines'] = []   # 안 받은 전화: 미리 받아 둔 첫마디는 없던 말
             c['status'] = cs['status']
             for k in ('dur', 'end'):   # 페이지를 닫아서 끝난 통화 (callend)
                 if cs.get(k) is not None:
@@ -5606,6 +5805,9 @@ def notice_body(t, title, r=None, who='하시온'):
         return '사진'
     if r and r.get('stk'):
         return '이모티콘'
+    c = r.get('card') if r and isinstance(r.get('card'), dict) else {}
+    if c.get('k') == 'alarm' and c.get('at'):
+        return f"⏰ {alarm_hm(c['at'])}{' ' + c['t'] if c.get('t') else ''}" if c.get('rung') else f"⏰ {alarm_hm(c['at'])} {'전화' if c.get('call') else '알람'}을 맞췄어요".replace('전화을', '전화를')
     m = CARD_RE.fullmatch(t.strip())
     if m and m.group(1) == '송금':
         return f'{who} 님이 {m.group(2).strip()}을 보냈어요.'
@@ -5650,25 +5852,44 @@ def notices_of(patch, cfg):
     return out
 
 
+def still_there(patch):
+    """미리 받아 두고 기다리는 동안 민정이 끈 알람 · 벌써 받은 전화는 알림 안 보냄"""
+    s = fresh_store(None)
+    if not s:
+        return
+    ids = {r.get('id') for r in (s.get('chat_all') or []) + ((s.get('status') or {}).get('talk') or [])}
+    for k in ('chat', 'status_talk'):
+        if patch.get(k):
+            patch[k] = [r for r in patch[k] if not r.get('pre') or r.get('id') in ids]
+    c = patch.get('call_new')
+    if c and c.get('pre') and not any(x.get('id') == c['id'] and x.get('status') == 'ringing' for x in s.get('calls') or []):
+        patch.pop('call_new')
+
+
 def notify(patch, cfg):
     key = os.environ.get('VAPID_PRIVATE_KEY', '').strip()
     subs = (load(PUSH_SUBS, {}) or {}).get('subs') or []
-    notes = notices_of(patch, cfg)
-    if not notes or not subs:
+    if not notices_of(patch, cfg) or not subs:
         print('알림 보낼 것 없음')
         return
     if not key:
         print('VAPID_PRIVATE_KEY가 없어서 알림은 건너뜀')
         return
-    pr = [r['at'] for r in patch.get('chat') or [] if r.get('slot') == 'promise']
+    pr = [r['at'] for k in ('chat', 'status_talk') for r in patch.get(k) or [] if r.get('slot') == 'promise'] + ([patch['call_new']['at']] if (patch.get('call_new') or {}).get('pre') else [])
     if pr:   # 약속한 시각 메시지는 그 시각에 딱 울리게 (조금 먼저 올렸으면 기다림)
         try:
             w = (datetime.fromisoformat(max(pr)) - now()).total_seconds()
-            if 0 < w <= 60:
+            if 0 < w <= 900:
                 print(f'약속한 시각까지 {int(w)}초 기다렸다가 알림')
                 time.sleep(w)
+                if w > 45:
+                    still_there(patch)
         except ValueError:
             pass
+    notes = notices_of(patch, cfg)
+    if not notes:
+        print('그사이 꺼짐 → 알림 없음')
+        return
     # 알림 아이콘 = BANG에서 넣은 시온 프로필 사진 (사이트 주소로)
     photo = cfg.get('photo')
     if photo:
@@ -5780,7 +6001,7 @@ def main():
         print('AI 멈춤 중 (AI 설정 맨 아래) → 아무것도 안 함')
         return
     if a.mode == 'check':   # reply.yml: 앱을 닫아도 답장 오게 — 답 안 온 말이 있으면 어느 쪽인지 출력
-        need = sorted(pending_reply(load_store(), cfg, now(), lo=float(a.slot_min or 1), hi=6 * 60))
+        need = sorted(pending_reply(drop_pre(load_store()), cfg, now(), lo=float(a.slot_min or 1), hi=6 * 60))
         print('답 필요:', ' '.join(need) or '없음')
         if os.environ.get('GITHUB_OUTPUT'):
             with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
@@ -5795,7 +6016,7 @@ def main():
             notify(patch, cfg)
         return
     usage.start('letter', a.mode)
-    store = load_store()
+    store = drop_pre(load_store())
     try:
         emo_ctx(store)
     except Exception as er:
@@ -5886,11 +6107,17 @@ def main():
         patch = make_reply(store, cfg, a.date or letter_day())
     if patch and a.mode in ('chat', 'message', 'remind', 'promise', 'tick', 'status', 'reply', 'letter') and call_busy(store):   # 전화 중엔 문자 안 보냄 (끝나면 tick · aftercall 이 이어서)
         rows = patch.get('chat') or []
-        keep = [r for r in rows if r.get('from') != 'ai' or r.get('kind') == 'call']
+        keep = [r for r in rows if r.get('from') != 'ai' or r.get('kind') == 'call' or r.get('pre')]   # 미리 받아 둔 알람은 그대로
         if len(keep) != len(rows):
             print(f'[통화 중] 시온 메시지 {len(rows) - len(keep)}개 안 보냄')
             patch['chat'] = keep
     patch = finish_chat(patch, cfg, store) if patch else patch
+    if a.mode != 'promise':
+        patch = alarm_rows(patch, store, now()) if patch else patch
+        if os.environ.get('GITHUB_OUTPUT') and soon_new(patch, store, now()):
+            with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+                f.write('promise=1\n')   # 30분 확인을 안 기다리고 바로 (10분 뒤 알람 같은 것)
+            print('곧 울릴 새 알람 · 약속 → promise')
     patch = suggest_merge(patch, sg_job)
     patch = callsum_merge(patch, cs_job)
     if patch and a.out:

@@ -220,7 +220,7 @@ function shrink(file, max, type, q) {
 function plusLoad() {
     if (window.PlusSheet) { window.PlusSheet.slashWatch && window.PlusSheet.slashWatch(document, 'textarea[data-sn=msg]'); return; }
     if (document.getElementById('ps-js')) return;
-    const sc = document.createElement('script'); sc.id = 'ps-js'; sc.src = 'category/minjung/plus-sheet.js?v=19';
+    const sc = document.createElement('script'); sc.id = 'ps-js'; sc.src = 'category/minjung/plus-sheet.js?v=20';
     sc.onload = () => { window.PlusSheet.css(document); window.PlusSheet.config({ tmdb: TMDB_KEY }); window.PlusSheet.slashWatch(document, 'textarea[data-sn=msg]'); window.dispatchEvent(new Event('plussheet')); };
     document.head.appendChild(sc);
 }
@@ -821,6 +821,7 @@ export function init() {
             run: () => sionRun('status'),
             busy: () => !!sion.wait.status,   // Actions 가 대화 답을 쓰는 중 (다른 데서 부른 것도) → 대화창 ••• 
             reload: () => loadSion(false, true),   // 다른 데서(마이홈·알림) 바뀐 letters.json 다시 받기
+            alarm: (id, off) => alarmSet(id, off),   // 알람 카드 켜고 끄기 (메시지와 같은 것)
             hasToken: () => window.ghdb.hasToken()
         }
     };
@@ -840,7 +841,7 @@ export function init() {
         // 불러오는 동안 까맣게 안 보이게: Status 로딩 화면 색 · 대화로 바로면 대화 테마 색
         let th = null; if (talk === true) try { th = JSON.parse(localStorage.getItem('st-talk-theme') || 'null'); } catch (e) {}
         box.style.background = talk === true ? ((th && th.colors && th.colors.bg) || '#fff') : '';
-        box.innerHTML = '<iframe src="category/minjung/status/index.html?v=re72' + (talk === true ? '#talk' : '') + '" title="Status"></iframe>';   // #talk = 대화창 바로
+        box.innerHTML = '<iframe src="category/minjung/status/index.html?v=re73' + (talk === true ? '#talk' : '') + '" title="Status"></iframe>';   // #talk = 대화창 바로
         document.body.appendChild(box);
         document.documentElement.classList.add('mj-status-open');
         // 대화도 메시지처럼: 키보드가 떠 있으면 Status 칸을 키보드 위 보이는 칸에 딱 맞춤 (입력칸이 키보드 뒤로 안 내려가게)
@@ -1745,6 +1746,7 @@ export function init() {
                 case 'sn-drop': sionDrop(b.dataset.v); break;
                 case 'kk-xlock': xlOpen(); break;
                 case 'sn-re-x': st.reply = null; fresh(); break;
+                case 'ps-alarm': { const row = b.closest('[data-mid]'); if (row) alarmSet(row.dataset.mid, v === 'off'); break; }
                 case 'ps-vote': { const row = b.closest('[data-mid]'); if (row && !sionNeedToken()) {
                     const m0 = (sion.data.chat || []).find(x => x.id === row.dataset.mid), pick = m0 && m0.card && m0.card.me !== +v;
                     sionEditMsg(row.dataset.mid, x => { if (!x.card) return; x.card = Object.assign({}, x.card); if (x.card.me === +v) delete x.card.me; else x.card.me = +v; }, '투표');
@@ -2849,7 +2851,7 @@ export function init() {
             sion.lastServer = d;   // 보내기 줄: 이미 들어간 말 확인용
             // 방금 저장한 직후엔 GitHub가 잠깐 옛 내용을 줄 때가 있음 → 30초 동안은 화면을 되돌리지 않음 (시온 새 글은 force 로 바로)
             oldIds = sion.data ? new Set((sion.data.chat || []).map(r => r.id)) : null;
-            if (force || !(sion.writeAt && Date.now() - sion.writeAt < 30000)) { const oldSt = sion.data && sion.data.status; sion.data = Object.assign({ letters: {}, chat: [] }, d || {}); sionFixAt(sion.data); keepPending(oldSt); pushMerge(d); }
+            if (force || !(sion.writeAt && Date.now() - sion.writeAt < 30000)) { const oldSt = sion.data && sion.data.status; sion.data = Object.assign({ letters: {}, chat: [] }, d || {}); sionFixAt(sion.data); keepPending(oldSt); pushMerge(d); preSplit(); }
             if (c) { if (emoQ.length) emoQ.forEach(f => f(c)); sion.cfg = c; WIN.sion.title = contact(); stkApply(); }   // 아직 저장 줄에 있는 이모티콘 고친 것은 새로 받은 설정에도
             try { localStorage.setItem(SION_CACHE, JSON.stringify({ data: sion.data, cfg: sion.cfg })); } catch (e) {}
         } catch (e) { console.error(e); if (!sion.data) sion.data = { letters: {}, chat: [] }; }
@@ -3039,6 +3041,48 @@ export function init() {
        연달아 온 알림은 한 번만 받음 · 이미 받은 말이면 다시 안 받음 · 말풍선이 안 실려 오면 예전처럼 새로 받기만 */
     sion.pushKeep = []; sion.pushWant = new Set();
     let pushFetch = null;
+    /* 미리 받아 둔 알람 말 · 전화 (letter.py make_alarm: pre 1 · at = 울릴 시각 · 몇 분 전에 저장됨) → 그 시각까지 화면에 없는 걸로, 되면 나타남
+       저장소 기록은 안 건드림 (화면에 든 sion.data 에서만 빼 둠) · 전화 약속이면 callCheckRing 이 전화 화면으로 */
+    const preWait = r => !!(r && r.pre && Date.parse(r.at) > Date.now());
+    function preSplit() {
+        clearTimeout(sion.preT); sion.pre = null;
+        const d = sion.data; if (!d) return;
+        const out = { chat: [], talk: [], calls: [] }, cut = (list, to) => { if (!list || !list.some(preWait)) return list; to.push(...list.filter(preWait)); return list.filter(r => !preWait(r)); };
+        d.chat = cut(d.chat, out.chat); d.calls = cut(d.calls, out.calls);
+        if (d.status && d.status.talk) { const t = cut(d.status.talk, out.talk); if (t !== d.status.talk) d.status = Object.assign({}, d.status, { talk: t }); }
+        const all = [...out.chat, ...out.talk, ...out.calls]; if (!all.length) return;
+        sion.pre = out;
+        sion.preT = setTimeout(preShow, Math.max(50, Math.min(...all.map(r => Date.parse(r.at))) - Date.now() + 50));
+    }
+    function preShow() {
+        const L = sion.pre, d = sion.data; sion.pre = null;
+        if (!L || !d || (!root.isConnected && !sion.away)) return;
+        const old = new Set((d.chat || []).map(r => r.id)), add = (list, rows) => { const has = new Set((list || []).map(r => r.id)); return (list || []).concat(rows.filter(r => !has.has(r.id))); };
+        const by = (a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
+        d.chat = add(d.chat, L.chat).sort(by); d.calls = add(d.calls, L.calls);
+        if (L.talk.length) { d.status = Object.assign({}, d.status, { talk: add((d.status || {}).talk, L.talk) }); }
+        preSplit();   // 아직 안 된 건 다시 빼 둠
+        if ((d.chat || []).some(r => !old.has(r.id))) { sionStagger(old); sionCheckNew(); if (wins.sion) { wins.sion.st.stick = true; renderWin('sion'); } }
+        if (L.talk.length && statusOnData) { try { statusOnData(); } catch (e) { statusOnData = null; } }
+        callCheckRing(false);
+    }
+    // 알람 카드 스위치 (메시지 · 대화 같이 씀): 끄면 미리 받아 둔 말 · 걸려 올 전화도 같이 뺌
+    function alarmSet(id, off) {
+        if (sionNeedToken()) return Promise.reject(new Error('token'));
+        const fix = d => {
+            const talk = (d.status || {}).talk || [];
+            [...(d.chat || []), ...talk].forEach(r => { if (r.id !== id || !r.card) return; r.card = Object.assign({}, r.card); if (off) r.card.off = 1; else delete r.card.off; if (window.PlusSheet) r.text = window.PlusSheet.text(r.card); r.edited = stamp(); });
+            if (!off) return;
+            const gone = r => r.al === id && preWait(r);
+            if ((d.chat || []).some(gone)) d.chat = d.chat.filter(r => !gone(r));
+            if ((d.calls || []).some(gone)) d.calls = d.calls.filter(r => !gone(r));
+            if (talk.some(gone)) d.status.talk = talk.filter(r => !gone(r));
+        };
+        fix(sion.data);
+        if (off && sion.pre) ['chat', 'talk', 'calls'].forEach(k => { sion.pre[k] = sion.pre[k].filter(r => r.al !== id); });
+        if (wins.sion) renderWin('sion');
+        return sionCommit(off ? '알람 끔' : '알람 켬', fix).catch(e => { mjAlert('저장하지 못했어요.\n' + (e.message || e)); loadSion(true, true); });
+    }
     window.__sionPush = d => {
         if (!root.isConnected) return;
         const r = d && d.row, talk = d && d.to === 'talk';
@@ -6242,18 +6286,19 @@ export function init() {
         sfxPrime();
         c.status = 'live';
         clearTimeout(sion.ringTimer); ringStop();
-        callCommit('시온 전화 받기', d => { const x = d.calls.find(y => y.id === id); if (x) x.status = 'live'; });
+        const pre = (c.lines || []).length ? c.lines = c.lines.map(l => Object.assign({}, l, { at: stamp() })) : null;   // 약속한 전화: 첫마디를 미리 받아 둠 → 받자마자 바로 말함
+        callCommit('시온 전화 받기', d => { const x = d.calls.find(y => y.id === id); if (x) { x.status = 'live'; if (pre) x.lines = pre; } });
         enterCall(id);
-        sionRun('call', '', '', id);
+        if (pre) callSpeakNew(c); else sionRun('call', '', '', id);
     }
     function missCall(id, declined) {
         const c = callOf(id); if (!c || c.status === 'missed' || c.status === 'done') return;
-        c.status = 'missed';
+        c.status = 'missed'; if (c.al) c.lines = [];
         clearTimeout(sion.ringTimer); ringStop();
         const m = callChat(c, 'missed');
         sion.data.chat.push(m);
         callCommit(declined ? '시온 전화 거절' : '시온 부재중 전화', d => {
-            const x = d.calls.find(y => y.id === id); if (x) x.status = 'missed';
+            const x = d.calls.find(y => y.id === id); if (x) { x.status = 'missed'; if (x.al) x.lines = []; }
             if (!d.chat.some(y => y.call === id)) d.chat.push(m);
         });
         if (wins.sion && wins.sion.st.view === 'ring') wins.sion.st.view = 'chat';
@@ -6463,16 +6508,17 @@ export function init() {
         if (st && st.view === 'call') { const c = callOf(st.callId); if (c && !callPickup(c)) callSpeakNew(c); }
         callCheckRing(false);
     }
+    const RING_AL = 10, ringFor = c => (c.al ? RING_AL : 3) * 60000;   // 약속한 전화(알람)는 10분 안에 들어오면 바로 전화 화면 (letter.py ALARM_RING)
     function callCheckRing(force) {
-        const ring = calls().filter(c => c.dir === 'in' && c.status === 'ringing');
+        const ring = calls().filter(c => c.dir === 'in' && c.status === 'ringing' && !preWait(c));
         // 메시지 화면이 아닌 곳(김민정 방 · Status · 대화)에서 전화가 오면: 메시지 화면(#message)으로 가서 받음 (겹쳐 띄우지 않음)
-        if (EMBED !== 'sion' && ring.some(c => Date.now() - new Date(c.at).getTime() <= 3 * 60000)) {
+        if (EMBED !== 'sion' && ring.some(c => Date.now() - new Date(c.at).getTime() <= ringFor(c))) {
             if (!EMBED || CAT) { goCat('message', 'Call'); return; }
             if (document.getElementById('mj-status')) closeStatus({ type: 'swap' });   // simple 안 대화: 대화를 닫고 그 자리에서 받음
         }
         ring.forEach(c => {
             const age = Date.now() - new Date(c.at).getTime();
-            if (age > 3 * 60000) { if (!sion.missing.has(c.id)) { sion.missing.add(c.id); missCall(c.id); } return; }
+            if (age > ringFor(c)) { if (!sion.missing.has(c.id)) { sion.missing.add(c.id); missCall(c.id); } return; }
             const st = wins.sion && wins.sion.st;
             if (st && (st.view === 'call' || (st.view === 'ring' && st.callId === c.id))) return;
             openSion('Message');
@@ -6480,7 +6526,7 @@ export function init() {
             renderWin('sion');
             ringStart();
             clearTimeout(sion.ringTimer);
-            sion.ringTimer = setTimeout(() => missCall(c.id), Math.max(15000, 60000 - age));
+            sion.ringTimer = setTimeout(() => missCall(c.id), c.al ? 60000 : Math.max(15000, 60000 - age));
         });
         if (force && !ring.length) openSion('Message');
     }
@@ -6492,7 +6538,7 @@ export function init() {
         if (!c) return empty('전화가 끊겼어요');
         const bg = sion.cfg && sion.cfg.ring_bg ? `<div class="kk-ringbg">${imgTag(sion.cfg.ring_bg, '')}</div>` : '<div class="kk-ringbg none"></div>';
         return `${bg}<div class="kk-ring">
-                <div class="kk-ringtop"><b>${esc(contact())}</b><span>모바일 · 수신 중…</span></div>
+                <div class="kk-ringtop"><b>${esc(contact())}</b><span>${c.al ? '약속한 전화' : '모바일'} · 수신 중…</span></div>
                 <div class="kk-ringbtns">
                     <button class="kk-rb no" data-act="call-decline" data-v="${c.id}">${KK.hang}<span>거절</span></button>
                     <button class="kk-rb yes" data-act="call-accept" data-v="${c.id}">${KK.pick}<span>수락</span></button>

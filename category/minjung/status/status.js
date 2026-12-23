@@ -2137,6 +2137,8 @@
       const db = e.target.closest('[data-act="sn-drop"]'); if (db) { talkDrop(db.dataset.v); return; }
       const xb = !talkSel && e.target.closest('[data-act="sn-xl"]');
       if (xb && P && P.xlock) { P.xlock.show(xb.dataset.xl, document); return; }   // X 비번 쪽지 열기
+      const aw = !talkSel && e.target.closest('[data-act="ps-alarm"]');
+      if (aw) { const rw = aw.closest('[data-tid]'); if (rw && P && P.ai && P.ai.alarm) { P.ai.alarm(rw.dataset.tid, aw.dataset.v === 'off').catch(() => {}); talkRedraw(); } return; }   // 알람 켜고 끄기 (메시지와 같은 것)
       const pv = e.target.closest('[data-act="ps-vote"]');
       if (pv) {   // 투표: 내 표 (다시 누르면 빼기)
         const id = (pv.closest('[data-tid]') || {}).dataset?.tid, i = +pv.dataset.v; if (!id) return;

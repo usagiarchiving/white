@@ -15,9 +15,10 @@
         var out = [], cut = Date.now() - DAYS * 864e5, me = ls(SEEN, ''), chatSeen = ls('mj_sion_seen', '');
         lastChat = ''; briefKeys = [];
         var bseen = {}; try { JSON.parse(ls('mj_brief_seen', '[]')).forEach(function (k) { bseen[k] = 1; }); } catch (e) {}
-        var add = function (k, text, when, unread, extra) { var t = ts(when); if (!t || t < cut || !String(text || '').trim()) return; out.push({ k: k, text: clip(text, 70), t: t, unread: unread, extra: extra || '' }); };
+        var add = function (k, text, when, unread, extra) { var t = ts(when); if (!t || t > Date.now() + 5000 || t < cut || !String(text || '').trim()) return; out.push({ k: k, text: clip(text, 70), t: t, unread: unread, extra: extra || '' }); };
         (L.chat || []).forEach(function (r) {
             if (r.from !== 'ai' || r.kind === 'act') return;
+            if (r.pre && ts(r.at) > Date.now()) return;   // 미리 받아 둔 알람 말 (아직 안 울림)
             if ((r.at || '') > lastChat) lastChat = r.at;
             add('msg', r.kind === 'call' ? '📞 ' + (r.status === 'missed' ? '부재중 전화' : '전화') : r.stk ? '(이모티콘)' : r.img ? '(사진)' : r.text, r.at, (r.at || '') > chatSeen);
         });
