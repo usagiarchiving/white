@@ -37,19 +37,8 @@
 
     /* ---------------- 위 고르기 바 (스크롤 따라 지금 자리) ---------------- */
     function nav(items, lead) { return '<div class="bk-top"><nav class="bk-nav bk-glass" data-lg="pill" aria-label="바로 가기">' + (lead ? '<small>' + lead + '</small>' : '') + items.map(function (x, i) { return '<button type="button" data-to="' + esc(x[0]) + '"' + (i ? '' : ' class="on"') + '>' + esc(x[1]) + '</button>'; }).join('') + '</nav></div>'; }
-    // 아래로 내리면 위 고르기 바가 스르르 없어지고 올리면 다시 (손으로 움직일 때만 · 바를 눌러 이동할 땐 그대로 · 공부 툴바 ✎ 와 같은 규칙)
-    var hand = 0; ['touchmove', 'wheel', 'keydown'].forEach(function (n) { window.addEventListener(n, function () { hand = Date.now(); }, { passive: true }); });
-    function slip(el) {
-        var top = el.querySelector('.bk-top'), y0 = window.scrollY; if (!top) return;
-        window.addEventListener('scroll', function on() {
-            if (!top.isConnected) return window.removeEventListener('scroll', on);
-            var y = Math.max(0, Math.min(window.scrollY, document.documentElement.scrollHeight - innerHeight)), d = y - y0;   // 끝에서 튕기는 건 빼고
-            if (y < 60 || d < -6) top.classList.remove('off'); else if (d > 6 && Date.now() - hand < 1500) top.classList.add('off');
-            if (Math.abs(d) > 6 || y < 60) y0 = y;
-        }, { passive: true });
-    }
     function spy(el) {
-        slip(el); var bs = Array.prototype.slice.call(el.querySelectorAll('[data-to]')); if (!bs.length) return;
+        var bs = Array.prototype.slice.call(el.querySelectorAll('[data-to]')); if (!bs.length) return;
         var to = bs.map(function (b) { return el.querySelector('[data-at="' + b.dataset.to + '"]'); }), wait = 0, now = -1;
         var see = function () {
             wait = 0; if (!el.isConnected) return window.removeEventListener('scroll', on);
@@ -77,7 +66,6 @@
                     s.groups.map(function (g) { return '<section data-sec="' + esc(nm + (g.name ? ' · ' + g.name : '')) + '">' + (g.name ? '<h3 class="th">' + esc(g.name) + '</h3>' : '') + g.rows.map(rowHtml).join('') + '</section>'; }).join('') + '</div>';
             }).join('') +
             '<div class="bk-bar bk-glass" data-lg="pill"><span class="check" title="외운 개수">' + IC.check + '<b data-c="3">0</b></span><span class="x" title="틀린 개수">' + IC.x + '<b data-c="1">0</b></span><button type="button" data-wrong aria-label="틀린 것만 모아듣기" title="틀린 것만 모아듣기">' + IC.list + '</button></div>';
-        slip(el);
         var all = Object.keys(keys), wb = el.querySelector('[data-wrong]'), of = function (k) { return +k.split(':')[1] === now; };
         var count = function () { [1, 3].forEach(function (n) { el.querySelector('[data-c="' + n + '"]').textContent = all.filter(function (k) { return of(k) && E.get(k) === n; }).length; }); };
         function show(p, keep) {

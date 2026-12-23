@@ -291,20 +291,13 @@
             bt('hl', '모아 보기', '형광펜 · 주석 · 북마크' + (n ? ' ' + n : '')) + (page.closest('.bk') ? bt('view', '보기 설정', '영어 · 한국어 글자 · 간격') : '');
     }
     function live() { return page && page.isConnected && box && box.isConnected; }
-    var scrollY0 = null, touched = 0;
-    function fabScroll() {   // 케덕 백업 fabScroll 그대로: 손으로 아래로 내리면 숨고 위로 올리면 다시
-        if (scrollY0 != null) return;
-        scrollY0 = window.scrollY;
-        ['touchmove', 'wheel', 'keydown'].forEach(function (ev) { window.addEventListener(ev, function () { touched = Date.now(); }, { passive: true }); });
-        window.addEventListener('scroll', function () {
-            var y = window.scrollY;
-            if (!live()) { scrollY0 = y; return; }
-            if (menu && !menu.hidden) menu.hidden = true;
-            var keep = box.classList.contains('cv-popon') || !!sheet || !!styling || noting;
-            if (keep || y < 60 || y < scrollY0 - 6) box.classList.remove('cv-sdown');
-            else if (y > scrollY0 + 6 && Date.now() - touched < 1500) box.classList.add('cv-sdown');
-            if (Math.abs(y - scrollY0) > 6 || y < 60) scrollY0 = y;
-        }, { passive: true });
+    var fabOn = false;
+    function fabScroll() {   // 아래로 내리면 ✎ 숨고 위로 올리면 다시 (언제 숨을지는 bang 공통 엔진 scroll-hide.js · 드래그 바 · 꾸미기 중엔 그대로)
+        if (fabOn) return; fabOn = true;
+        document.addEventListener('sc-hide', function (e) {
+            if (!live()) return; if (menu && !menu.hidden) menu.hidden = true;
+            box.classList.toggle('cv-sdown', e.detail.off && !(box.classList.contains('cv-popon') || !!sheet || !!styling || noting));
+        });
     }
 
     /* ---------------- 모아 보기 (케덕 형광펜 상자 모양 · Log 모음 창 틀) ---------------- */
