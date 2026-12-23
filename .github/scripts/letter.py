@@ -4537,6 +4537,41 @@ CALL_RULE = ("- 민정이 전화하고 싶어 하거나, 목소리 듣고 싶다
              "그럴 땐 메시지 마지막 줄에 /전화 라고만 써. 평소엔 쓰지 마.")
 
 
+CALL_AGAIN_MIN = 60   # 통화를 끊고 이 시간(분) 안에 다시 통화하면 시온이 '방금 통화했다'는 걸 앎
+
+
+def call_before(store, c):
+    """이 통화 바로 전에 끝난 통화 (끊은 지 CALL_AGAIN_MIN 분 안): (몇 분 전, 그 통화) · 없으면 None"""
+    t0 = kst_of(c.get('at')) or now()
+    best = None
+    for x in store.get('calls') or []:
+        if x.get('id') == c.get('id') or x.get('status') != 'done' or not x.get('lines'):
+            continue
+        end = kst_of(x.get('end')) or kst_of((x['lines'][-1] or {}).get('at')) or kst_of(x.get('at'))
+        if not end or end > t0 + timedelta(minutes=1):
+            continue
+        if not best or end > best[0]:
+            best = (end, x)
+    if not best:
+        return None
+    mins = (t0 - best[0]).total_seconds() / 60
+    return (max(0, int(mins)), best[1]) if mins <= CALL_AGAIN_MIN else None
+
+
+def call_before_note(store, c):
+    """다시 건 통화: 방금 전 통화 끝부분 (요약이 있으면 요약)"""
+    pb = call_before(store, c)
+    if not pb:
+        return '', None
+    m, x = pb
+    who = lambda r: '시온' if r.get('from') == 'ai' else '민정'
+    ago = '방금' if m < 1 else f'{m}분 전에'
+    head = f"# 방금 전 통화 ({ago} 끊음 · {'시온이' if x.get('by') == 'ai' else '민정이'} 끊음)\n"
+    sm = str(x.get('sum') or '').strip()
+    body = sm if sm else '\n'.join(f"{who(r)}: {r.get('text', '')}" for r in (x.get('lines') or [])[-12:] if r.get('text'))
+    return head + clip(body, 1200) + '\n\n', ago
+
+
 def make_call(store, cfg, call_id):
     c = next((x for x in store.get('calls') or [] if x.get('id') == call_id), None)
     if not c or c.get('status') != 'live':
@@ -4551,8 +4586,12 @@ def make_call(store, cfg, call_id):
     who = lambda r: '시온' if r['from'] == 'ai' else '민정'
     talk = '\n'.join(f"{who(r)}: {tone_of(r)}{r['text']}" for r in lines[-20:])
     lore_see(r.get('text') for r in lines[-20:])   # 통화에서 나온 말도 로어북 키워드로
+    again, ago = call_before_note(store, c)   # 끊고 금방 다시 건 통화
     if not lines:
         start = '시온이 전화를 걸었고 민정이 방금 받았어. 먼저 말해.' if c.get('dir') == 'in' else '민정이 전화를 걸었고 시온이 방금 받았어. 받으면서 먼저 말해.'
+        if again:
+            start += (f" {ago} 통화하고 끊었는데 {'시온이' if c.get('dir') == 'in' else '민정이'} 다시 건 거야. 처음 통화하는 것처럼 인사하지 말고, "
+                      "방금 통화에 이어지는 전화라는 걸 알고 자연스럽게 받아 (왜 또 걸었는지 궁금해하거나, 끊고 나서 생각난 말처럼).")
     else:
         start = '민정의 마지막 말에 이어서 대답해.'
     prompt = (f"지금은 {date_label(day)} {t.strftime('%H:%M')}. 민정과 전화 통화 중이야. {start}\n\n"
@@ -4561,6 +4600,7 @@ def make_call(store, cfg, call_id):
               f"# 오늘의 알림·다가오는 일정\n{brief_text((store.get('briefs') or {}).get(day) or {})}\n{upcoming(day)}\n\n"
               f"# 오늘 민정의 기록 (참고)\n{REC_RULE}{clip(gather(day, upto=t.strftime('%H:%M')), 1500) or '(아직 없음)'}\n\n"
               f"# 최근 메시지 · 통화 (통화 요약 포함)\n{chat_history(store, feat='call', cfg=cfg) or '(없음)'}\n\n"
+              f"{again}"
               f"# 지금까지 통화\n{talk or '(방금 연결됨)'}\n"
               + ("(민정 말 앞 괄호는 민정 목소리 톤 · 전화로 그렇게 들렸다는 뜻. 톤에 맞게 반응해. 너는 괄호 쓰지 마)\n" if any(r.get('tone') for r in lines[-20:]) else '')
               + "\n"

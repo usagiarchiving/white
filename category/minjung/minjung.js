@@ -5944,8 +5944,21 @@ export function init() {
         return { id: uid('m'), from: c.dir === 'out' ? 'me' : 'ai', kind: 'call', status, call: c.id, text: dur != null ? mmss(dur) : '', at: stamp() };
     }
     // ring: 내가 건 전화는 시온 첫마디가 만들어질 때까지 '연결 중…' (받는 시간 = 첫 응답까지 걸린 시간). 통화 시간은 받은 뒤부터
+    // 통화 소리 길: 이어폰(유선 · 블루투스)이 있으면 이어폰으로 듣고 이어폰 마이크로 말하게
+    //   아이폰은 말하기(받아 적기)를 켜면 전화 모드로 바뀌면서 블루투스 이어폰을 빼고 폰 수화기 · 폰 마이크로 돌려 버림
+    //   → 통화 내내 audioSession 을 'play-and-record' 로 둠 (사파리가 블루투스 · 스피커 허용으로 엶: 이어폰 있으면 이어폰, 없으면 스피커 · 무음 모드여도 들림)
+    //   끝나면 'auto' 로 (창을 넘겨받는 사이엔 다시 켜지니까 조금 기다렸다가)
+    function callAudioOn() {
+        clearTimeout(window.__callAudioT); window.__callAudioT = 0;
+        try { const s = navigator.audioSession; if (s && s.type !== 'play-and-record') s.type = 'play-and-record'; } catch (e) {}
+    }
+    function callAudioOff() {
+        clearTimeout(window.__callAudioT);
+        window.__callAudioT = setTimeout(() => { window.__callAudioT = 0; if (callLive()) return; try { const s = navigator.audioSession; if (s && s.type === 'play-and-record') s.type = 'auto'; } catch (e) {} }, 500);
+    }
     function enterCall(id, ring) {
         openSion('Message');
+        callAudioOn();   // 연결음보다 먼저 (연결음이 'playback' 으로 바꾸지 않게)
         const st = wins.sion.st;
         st.view = 'call'; st.callId = id;
         clearInterval(sion.callTimer);
@@ -6138,6 +6151,7 @@ export function init() {
         } catch (e) {}
     }
     function bgKeepOff() {
+        callAudioOff();
         const a = sion.keepEl; if (a) { try { a.pause(); } catch (e) {} }
         try { if ('mediaSession' in navigator) navigator.mediaSession.metadata = null; } catch (e) {}
     }
@@ -6341,6 +6355,7 @@ export function init() {
             renderWin('sion');
         };
         sion.rec = r;
+        callAudioOn();   // 마이크 켜기 전에 이어폰 길로
         try { r.start(); } catch (e) { sion.rec = null; sion.micOn = false; }
         renderWin('sion');
     }
