@@ -1,7 +1,7 @@
 /* ==========================================================================
    gdrive.js — English(B) 저장소 = 구글 드라이브 (사이트에서 바로 읽고 씀 · 구글 로그인)
    --------------------------------------------------------------------------
-   · 설정: data/site.json english: { client: 'OAuth 클라이언트 ID', folder: 'English 폴더 id' } (English 화면 '드라이브' 카드에서 넣음)
+   · 설정: 클라이언트 = 아래 CLIENT (Google Cloud hasion-english · 웹 · https://hasion.love · 테스트 중) · English 폴더 = 처음 연결 때 이름으로 찾아 이 기기에 기억 (site.json english.client / folder 가 있으면 그걸 먼저)
      클라이언트 ID 는 비밀이 아님 (구글 로그인 창을 여는 이름표) · 비밀번호 · 비밀 키는 어디에도 안 둠
    · 권한: drive.readonly (내가 올린 책 · MP3 · 기록 읽기) + drive.file (사이트가 만든 진도 파일만 쓰기)
    · 토큰: 구글이 주는 1시간짜리 → 이 기기 localStorage en_gtoken (끝나면 다시 연결 · 한 번 허락했으면 창이 잠깐 떴다 닫힘)
@@ -13,7 +13,26 @@
     var TK = 'en_gtoken', API = 'https://www.googleapis.com/drive/v3/', UP = 'https://www.googleapis.com/upload/drive/v3/';
     var gsiLoad = null, client = null, waiting = null;
 
-    function cfg() { var c = window.siteSettings && window.siteSettings.cfg && window.siteSettings.cfg(); return (c && c.english) || {}; }
+    // Google Cloud 프로젝트 hasion-english 의 웹 클라이언트 (https://hasion.love 에서만 · 테스트 사용자만) — 비밀 아님
+    var CLIENT = '82095382445-3da1l87no8fbg1qsjjhmt9mhdr2mu5k2.apps.googleusercontent.com';
+    var FK = 'en_gfolder';
+    function cfg() {
+        var c = window.siteSettings && window.siteSettings.cfg && window.siteSettings.cfg(), e = Object.assign({}, (c && c.english) || {});
+        if (!e.client) e.client = CLIENT;
+        if (!e.folder) try { e.folder = localStorage.getItem(FK) || ''; } catch (er) {}
+        return e;
+    }
+    // English 폴더 찾기 (설정에 없을 때): 이름 'English' 폴더 · 여럿이면 'hasion' 안의 것 → 이 기기에 기억
+    function findFolder() {
+        var q = encodeURIComponent("mimeType = 'application/vnd.google-apps.folder' and name = 'English' and trashed = false");
+        return call(API + 'files?q=' + q + '&fields=files(id,name,parents)&pageSize=20').then(function (r) { return r.json(); }).then(function (j) {
+            var fs = j.files || []; if (!fs.length) throw new Error('드라이브에서 English 폴더를 못 찾았어요');
+            if (fs.length === 1) return fs[0].id;
+            return Promise.all(fs.map(function (f) { return f.parents && f.parents[0] ? call(API + 'files/' + f.parents[0] + '?fields=name').then(function (r) { return r.json(); }).then(function (p) { return p.name; }, function () { return ''; }) : ''; }))
+                .then(function (names) { var i = names.indexOf('hasion'); return fs[i >= 0 ? i : 0].id; });
+        }).then(function (id) { try { localStorage.setItem(FK, id); } catch (e) {} return id; });
+    }
+    function folder() { var f = cfg().folder; return f ? Promise.resolve(f) : findFolder(); }
     function save(next) {
         if (!window.ghdb || !window.ghdb.hasToken()) return Promise.reject(new Error('저장하려면 자물쇠에 GitHub 토큰을 넣어 주세요'));
         var j = { 'data/site.json': { fallback: {}, mutate: function (cur) {
@@ -86,5 +105,5 @@
         var b = '-------en' + Date.now(), body = '--' + b + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(meta) + '\r\n--' + b + '\r\nContent-Type: application/json\r\n\r\n' + JSON.stringify(data) + '\r\n--' + b + '--';
         return call(UP + 'files' + (id ? '/' + encodeURIComponent(id) : '') + '?uploadType=multipart&fields=id,name,modifiedTime', { method: id ? 'PATCH' : 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + b }, body: body }).then(function (r) { return r.json(); });
     }
-    window.GDrive = { cfg: cfg, save: save, folderId: folderId, connect: connect, connected: function () { return !!token(); }, forget: forget, list: list, text: text, json: json, blobUrl: blobUrl, putJSON: putJSON };
+    window.GDrive = { folder: folder, cfg: cfg, save: save, folderId: folderId, connect: connect, connected: function () { return !!token(); }, forget: forget, list: list, text: text, json: json, blobUrl: blobUrl, putJSON: putJSON };
 })();
