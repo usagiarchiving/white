@@ -6,11 +6,11 @@
 html:root[data-mode="b"] { --font-size: 13px; --round: 8px; --sb-gap: 18px; --line-h: 1.7; }
 html:root[data-mode="b"].theme-light, html:root[data-mode="b"]:not(.theme-dark) {
     --color-primary: #0A84FF; --color-icon: #ffffff; --color-select-font: #0A84FF; --color-select-bg: #e3f0ff;
-    --b-glow-1: rgba(10, 132, 255, .16); --b-glow-2: rgba(94, 92, 230, .10); --b-glass: rgba(255, 255, 255, .58); --b-glass-line: rgba(255, 255, 255, .9);
+    --b-glow-1: rgba(10, 132, 255, .16); --b-glow-2: rgba(100, 200, 255, .12); --b-glass: rgba(255, 255, 255, .58); --b-glass-line: rgba(255, 255, 255, .9);
 }
 html:root[data-mode="b"].theme-dark {
     --color-primary: #4BA3FF; --color-icon: #ffffff; --color-select-font: #6CB4FF; --color-select-bg: #17304a;
-    --b-glow-1: rgba(75, 163, 255, .16); --b-glow-2: rgba(120, 110, 255, .10); --b-glass: rgba(40, 40, 40, .55); --b-glass-line: rgba(255, 255, 255, .18);
+    --b-glow-1: rgba(75, 163, 255, .16); --b-glow-2: rgba(110, 200, 255, .10); --b-glass: rgba(40, 40, 40, .55); --b-glass-line: rgba(255, 255, 255, .18);
 }
 
 /* 유리가 휘어 보일 바탕: 사이드바에 옅은 블루 빛 */

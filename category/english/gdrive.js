@@ -6,7 +6,7 @@
    · 권한: drive.readonly (내가 올린 책 · MP3 · 기록 읽기) + drive.file (사이트가 만든 진도 파일만 쓰기) + 구글 문서 · 시트 · Tasks · 캘린더 일정 · 메일 읽기 (documents · spreadsheets · tasks · calendar.events · gmail.readonly)
      → GDrive.api(GDrive.URL.docs|sheets|tasks|calendar + 경로, { method, body }) · 권한 바뀌면 예전 토큰 버리고 다시 허락 창
    · 토큰: 구글이 주는 1시간짜리 → 이 기기 localStorage en_gtoken (끝나면 다시 연결 · 한 번 허락했으면 창이 잠깐 떴다 닫힘)
-   · window.GDrive = { ready, cfg, save(cfg), connect(), connected(), list(folderId), text(id), json(id), blobUrl(id), putJSON(folderId, name, data, id?) }
+   · window.GDrive = { ready, cfg, save(cfg), connect(), connected(), list(folderId), text(id), json(id), exportAs(id, mime), blobUrl(id), putJSON(folderId, name, data, id?) }
    ========================================================================== */
 (function () {
     if (window.GDrive) return;
@@ -102,6 +102,7 @@
     function media(id) { return call(API + 'files/' + encodeURIComponent(id) + '?alt=media&supportsAllDrives=true'); }
     function text(id) { return media(id).then(function (r) { return r.text(); }); }
     function json(id) { return text(id).then(function (t) { return JSON.parse(t); }); }
+    function exportAs(id, mime) { return call(API + 'files/' + encodeURIComponent(id) + '/export?mimeType=' + encodeURIComponent(mime)).then(function (r) { return r.text(); }); }   // 구글 문서 → 글 (책 원문 · book-data.js)
     function blobUrl(id) { return media(id).then(function (r) { return r.blob(); }).then(function (b) { return URL.createObjectURL(b); }); }   // MP3 · 사진 (재생할 때 받음)
     // 진도 같은 JSON 쓰기: id 있으면 고침 · 없으면 folder 안에 새로 (사이트가 만든 파일 = drive.file 로 씀)
     function putJSON(folder, name, data, id) {
@@ -116,5 +117,5 @@
         if (opt.body && typeof opt.body !== 'string') { opt.body = JSON.stringify(opt.body); opt.headers = Object.assign({ 'Content-Type': 'application/json' }, opt.headers || {}); }
         return call(url, opt).then(function (r) { return r.status === 204 ? null : r.json(); });
     }
-    window.GDrive = { api: api, URL: URL_, folder: folder, cfg: cfg, save: save, folderId: folderId, connect: connect, connected: function () { return !!token(); }, forget: forget, list: list, text: text, json: json, blobUrl: blobUrl, putJSON: putJSON };
+    window.GDrive = { api: api, URL: URL_, folder: folder, cfg: cfg, save: save, folderId: folderId, connect: connect, connected: function () { return !!token(); }, forget: forget, list: list, text: text, json: json, exportAs: exportAs, blobUrl: blobUrl, putJSON: putJSON };
 })();

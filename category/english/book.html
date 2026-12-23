@@ -1,5 +1,6 @@
-<!-- 시계토끼 올인원 기본서 (듀얼 모드 B · English 아래) + 세부 카테고리 영어단어 · 포켓북 · 메인 책 (같은 파일 · 주소로 고름) — 아직 빈 칸 (책 본문 · MP3 는 나중에 맞춰 넣음) -->
-<link rel="stylesheet" href="category/english/english.css?v=6">
+<!-- 시계토끼 올인원 기본서 (듀얼 모드 B · English 아래) + 세부 카테고리 영어단어 · 포켓북 · 메인 책 (같은 파일 · 주소로 고름) -->
+<link rel="stylesheet" href="category/english/english.css?v=7">
+<link rel="stylesheet" href="category/english/book.css?v=1">
 <div class="en-page" id="en-page">
     <header class="en-head">
         <h1 class="en-title" id="en-book-title">시계토끼 올인원 기본서</h1>
@@ -25,10 +26,17 @@
             </a>
         </section>
     </div>
-    <section class="en-card" data-part="cb-words" data-sec="words" hidden><p class="en-empty">영어단어가 들어갈 자리예요.</p></section>
-    <section class="en-card" data-part="cb-pocket" data-sec="pocket" hidden><p class="en-empty">포켓북이 들어갈 자리예요.</p></section>
-    <section class="en-card" data-part="cb-main" data-sec="main" hidden><p class="en-empty">메인 책(파트별 본문 · MP3)이 들어갈 자리예요.</p></section>
+    <!-- 화면 가득 · 안은 book-ui.js(포켓북 · 메인 책) · words.js(영어단어) 가 그림 · 원문은 드라이브에서 (book-data.js) -->
+    <div data-part="cb-words" hidden><div data-study></div></div>
+    <div data-part="cb-pocket" hidden><div data-study></div></div>
+    <div data-part="cb-main" hidden><div data-study></div></div>
 </div>
-<script src="category/english/gdrive.js?v=3"></script>
+<script src="category/english/gdrive.js?v=4"></script>
+<script src="category/english/mp3-times.js?v=1"></script>
+<script src="category/english/study-core.js?v=1"></script>
+<script src="category/english/study-audio.js?v=1"></script>
+<script src="category/english/book-data.js?v=1"></script>
+<script src="category/english/book-ui.js?v=1"></script>
+<script src="category/english/words.js?v=1"></script>
 <script src="category/english/studytool.js?v=5"></script>
-<script src="category/english/english.js?v=5"></script>
+<script src="category/english/english.js?v=6"></script>

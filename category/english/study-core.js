@@ -1,0 +1,157 @@
+/* ==========================================================================
+   study-core.js — English(B) 학습 기록 한 곳 (상태 아이콘 X · 화살표 · 체크 / 학습 시간 / 하루 목표) · window.EnStudy
+   --------------------------------------------------------------------------
+   · 저장: 이 기기 localStorage en_prog + 드라이브 English 폴더 english-study.json 의 `prog` 칸 (공부 툴바 studytool.js 와 같은 파일)
+     { v:1, st:{ 자리: [0|1|2|3, 초] }, act:{ 기기:{ 'YYYY-MM-DD':{ words|pocket|main:[초, 푼 수], quiz:[맞힘, 전체] } } }, goal:[n, 초], tm:{ PB01:[…] } }
+     상태 1 = X(틀림) · 2 = 화살표(보류) · 3 = 체크(외움) · 0 = 껐음 / 자리마다 늦게 고친 쪽이 이김 · 시간은 기기마다 따로 적어서 합침 (두 기기가 안 덮음)
+   · 같은 파일을 툴바도 쓰니까 GDrive.putJSON 을 감싸서 누가 쓰든 (드라이브 것 읽기 → prog 합치기 → 쓰기) 한 줄로 · 못 읽었으면 안 씀
+   · 자리 이름: pb:<PART>:<번호> (포켓북 문장 · 단어 = PART 1) · pt:<PART>:<지문> (템플릿 · 패턴) · mp:P1_04 (메인 책 음원) · w:<id> (모르는 단어)
+   · 학습 시간 = 화면 열어 둔 시간 + (화면 꺼져도) MP3 듣는 시간 · 겹치면 한 번만
+   ========================================================================== */
+(function () {
+    if (window.EnStudy) return;
+    var LS = 'en_prog', DIRTY = 'en_prog_dirty', DEV = 'en_dev', FILE = 'english-study.json', FID = 'en_study_fid', TOOL = 'en_study';
+    var CAT = { 'cb-words': 'words', 'cb-pocket': 'pocket', 'cb-main': 'main' };
+    var ls = { get: function (k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+    var json = function (s, d) { try { return JSON.parse(s) || d; } catch (e) { return d; } };
+    var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+    var now = function () { return Math.floor(Date.now() / 1000); };
+    var kst = function () { return new Date(Date.now() + 324e5).toISOString().slice(0, 19) + '+09:00'; };
+    var day = function (t) { return new Date((t ? t * 1000 : Date.now()) + 324e5).toISOString().slice(0, 10); };
+    var hash = function (s) { var h = 5381; s = String(s).toLowerCase().replace(/[^a-z0-9가-힣]/g, ''); for (var i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
+    var dev = ls.get(DEV); if (!dev) { dev = Math.random().toString(36).slice(2, 8); ls.set(DEV, dev); }
+
+    /* ---------------- 기록 ---------------- */
+    var P = norm(json(ls.get(LS), {})), subs = [];
+    function norm(p) { p = p && typeof p === 'object' ? p : {}; return { v: 1, st: p.st || {}, act: p.act || {}, goal: p.goal || [30, 0], tm: p.tm || {} }; }
+    function merge(a, b) {
+        a = norm(a); b = norm(b);
+        var o = { v: 1, st: Object.assign({}, a.st), act: JSON.parse(JSON.stringify(a.act)), goal: b.goal[1] > a.goal[1] ? b.goal : a.goal, tm: Object.assign({}, b.tm, a.tm) };
+        Object.keys(b.st).forEach(function (k) { if (!o.st[k] || b.st[k][1] > o.st[k][1]) o.st[k] = b.st[k]; });
+        Object.keys(b.act).forEach(function (d) { var D = o.act[d] = o.act[d] || {}; Object.keys(b.act[d]).forEach(function (y) { var Y = D[y] = D[y] || {}; Object.keys(b.act[d][y]).forEach(function (c) { var x = b.act[d][y][c], z = Y[c] || [0, 0]; Y[c] = [Math.max(x[0], z[0]), Math.max(x[1], z[1])]; }); }); });
+        return o;
+    }
+    function keep() { ls.set(LS, JSON.stringify(P)); }
+    function touch(ms) { keep(); ls.set(DIRTY, '1'); later(ms == null ? 2500 : ms); }
+    function tell(k) { subs = subs.filter(function (s) { return !s.el || s.el.isConnected; }); subs.forEach(function (s) { s.fn(k); }); }
+    function get(k) { return P.st[k] ? P.st[k][0] : 0; }
+    function set(k, v) {
+        P.st[k] = [v, now()];
+        if (v) act(catOf(), 0, 1);
+        touch(); paint(k); tell(k);
+    }
+    function act(cat, sec, n) {
+        if (!cat) return;
+        var D = P.act[dev] = P.act[dev] || {}, Y = D[day()] = D[day()] || {}, c = Y[cat] = Y[cat] || [0, 0];
+        c[0] += sec; c[1] += n;
+    }
+    function catOf() { return document.querySelector('.en-page') ? CAT[location.hash.replace('#', '').split('/')[0]] || '' : ''; }
+    function sum(d) { var o = {}; Object.keys(P.act).forEach(function (x) { var Y = P.act[x][d || day()] || {}; Object.keys(Y).forEach(function (c) { o[c] = o[c] || [0, 0]; o[c][0] += Y[c][0]; o[c][1] += Y[c][1]; }); }); return o; }
+
+    /* ---------------- 학습 시간 ---------------- */
+    var last = Date.now(), timeDirty = 0;
+    setInterval(function () {
+        var t = Date.now(), dt = (t - last) / 1000; last = t;
+        var on = window.EnAudio && window.EnAudio.playing(), see = document.visibilityState === 'visible', c = catOf();
+        if (!c || !(on || see)) return;
+        act(c, Math.round(Math.min(dt, on ? 90 : 8)), 0); keep(); timeDirty++;
+        if (timeDirty >= 36) { timeDirty = 0; touch(0); }   // 3분에 한 번 드라이브로
+    }, 5000);
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden' ? (timeDirty || ls.get(DIRTY)) : ls.get(DIRTY)) { timeDirty = 0; touch(0); } });
+
+    /* ---------------- 드라이브 (english-study.json · 툴바와 같은 파일) ---------------- */
+    var chain = Promise.resolve(), timer = 0;
+    function hook() {
+        var G = window.GDrive; if (!G || G.__prog) return G;
+        G.__prog = true;
+        var put = G.putJSON;
+        G.putJSON = function (fo, name, data, id) {
+            if (name !== FILE) return put(fo, name, data, id);
+            return (chain = chain.catch(function () {}).then(function () { return write(G, put, fo, data, id); }));
+        };
+        return G;
+    }
+    function find(G, fo, id) {
+        id = id || ls.get(FID); if (id) return Promise.resolve(id);
+        return G.list(fo).then(function (fs) { var f = fs.find(function (x) { return x.name === FILE; }); return f ? f.id : ''; });
+    }
+    function read(G, id) { return id ? G.json(id).catch(function (e) { if (e.status === 404) return null; throw e; }) : Promise.resolve(null); }   // 못 읽으면 쓰지도 않음 (기록 지킴)
+    function write(G, put, fo, data, id) {
+        return find(G, fo, id).then(function (i) {
+            return read(G, i).then(function (r) {
+                if (!r) i = '';
+                P = merge(P, r && r.prog); keep();
+                var base = data;
+                if (!base) { var l = json(ls.get(TOOL), null); base = r && !(l && (l.at || '') > (r.at || '')) ? r : l || r || { v: 1, at: '', hl: [], bm: [], words: [] }; }   // 툴바 것(형광펜 · 북마크 · 단어)은 늦게 고친 쪽 그대로
+                return put(fo, FILE, Object.assign({}, base, { prog: P }), i || null);
+            });
+        }).then(function (r) { if (r && r.id) ls.set(FID, r.id); return r; });
+    }
+    function later(ms) { clearTimeout(timer); timer = setTimeout(push, ms); }
+    function push() {
+        var G = hook(); if (!G || !G.connected()) return Promise.resolve();
+        ls.set(DIRTY, '');
+        return G.folder().then(function (fo) { return G.putJSON(fo, FILE, null, null); }).then(function () { tell(); }, function (e) { ls.set(DIRTY, '1'); console.warn('[study-core] 드라이브', e); });
+    }
+    function sync() {
+        var G = hook(); if (!G || !G.connected()) return Promise.resolve();
+        if (ls.get(DIRTY)) return push();
+        return G.folder().then(function (fo) { return find(G, fo); }).then(function (id) { return read(G, id).then(function (r) {
+            if (!r || !r.prog) return; if (id) ls.set(FID, id);
+            P = merge(P, r.prog); keep(); paintAll(); tell();
+        }); }).catch(function (e) { console.warn('[study-core] sync', e); });
+    }
+
+    /* ---------------- 아이콘 · 상태 버튼 ---------------- */
+    var S = function (d, w) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (w || 2) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; };
+    var IC = {
+        x: S('<path d="M6 6l12 12M18 6L6 18"/>', 2.4), arrow: S('<path d="M4 12h15M13 6l6 6-6 6"/>', 2.4), check: S('<path d="M5 12.5l4.5 4.5L19.5 7"/>', 2.4),
+        vol: S('<path d="M4 9.5v5h3.5L12 18.5v-13L7.500 9.500z"/><path d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/>'),
+        play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.800v14.400a.9.9 0 0 0 1.370.77l11.500-7.200a.9.9 0 0 0 0-1.540L8.370 4.030A.9.9 0 0 0 7 4.800z"/></svg>',
+        stop: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1.300"/><rect x="14" y="5" width="4" height="14" rx="1.300"/></svg>',
+        eye: S('<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/>'),
+        eyeoff: S('<path d="M4 4l16 16M9.500 5.900A9.500 9.500 0 0 1 12 5.500c6 0 9.500 6.500 9.500 6.500a17 17 0 0 1-3 3.700M6.300 7.800A17 17 0 0 0 2.500 12S6 18.500 12 18.500a9.400 9.400 0 0 0 4.400-1.100"/>'),
+        list: S('<path d="M4 6.500h11M4 12h7M4 17.500h7"/><path d="M15 12.200v7l5.500-3.500z" fill="currentColor"/>'),
+        pen: S('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.500 6.500l4 4"/>'), back: S('<path d="M15 5l-7 7 7 7"/>', 2.200), go: S('<path d="M9 5l7 7-7 7"/>'),
+        mic: S('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/>'), search: S('<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/>'),
+        book: S('<path d="M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4z"/><path d="M5 16a4 4 0 0 1 4-4h10"/>'), bm: S('<path d="M7 4h10v16l-5-4-5 4z"/>'), ask: S('<path d="M9 9.200a3 3 0 1 1 4.300 2.700c-.9.450-1.300 1-1.300 2.100"/><path d="M12 17.700v.1"/><circle cx="12" cy="12" r="9"/>'),
+        test: S('<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>'), again: S('<path d="M5 12a7 7 0 1 0 2.300-5.200M5 4v4h4"/>'), mark: S('<path d="M5 18L14 4l5 3-9 14H5z"/><path d="M4 21h16"/>')
+    };
+    var NM = ['', 'x', 'arrow', 'check'], LB = ['', '틀림', '보류', '외움'];
+    function status(k) { var v = get(k); return [1, 2, 3].map(function (n) { return '<button type="button" class="' + NM[n] + (v === n ? ' on' : '') + '" data-st="' + n + '" data-k="' + esc(k) + '" aria-label="' + LB[n] + '" aria-pressed="' + (v === n) + '">' + IC[NM[n]] + '</button>'; }).join(''); }
+    function draw(b) { var on = get(b.dataset.k) === +b.dataset.st; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+    function paint(k) { document.querySelectorAll('[data-st][data-k="' + CSS.escape(k) + '"]').forEach(draw); }
+    function paintAll() { document.querySelectorAll('[data-st][data-k]').forEach(draw); }
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest && e.target.closest('[data-st][data-k]'); if (!b || b.dataset.hold) return;
+        var n = +b.dataset.st; set(b.dataset.k, get(b.dataset.k) === n ? 0 : n);
+    });
+
+    /* ---------------- 모르는 단어 (툴바와 같은 목록 en_study.words) · 알림 ---------------- */
+    function tool() { return window.StudyTool ? window.StudyTool.data() : json(ls.get(TOOL), { v: 1, at: '', hl: [], bm: [], words: [] }); }
+    function toolSave(d) { d.at = kst(); ls.set(TOOL, JSON.stringify(d)); ls.set(DIRTY, '1'); later(1500); tell(); }
+    function words() { return (tool().words || []).filter(function (w) { return !w.done; }); }
+    function addWord(w, mean, ctx) {
+        var d = tool(); d.words = d.words || [];
+        if (d.words.some(function (y) { return y.w.toLowerCase() === w.toLowerCase() && !y.done; })) return toast('이미 모르는 단어에 있어요');
+        d.words.unshift({ id: 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), w: w, ctx: ctx || '', mean: mean || '', done: false, doc: location.hash.replace('#', '').split('/')[0], at: kst() });
+        toolSave(d); toast('모르는 단어 · ' + w);
+    }
+    function meanWord(id, m) { var d = tool(); (d.words || []).forEach(function (w) { if (w.id === id) w.mean = m; }); toolSave(d); }
+    var tT = 0;
+    function toast(t) {
+        var el = document.querySelector('.bk-toast'); if (!el) { el = document.createElement('div'); el.className = 'bk-toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+        el.textContent = t; el.classList.add('on'); clearTimeout(tT); tT = setTimeout(function () { el.classList.remove('on'); }, 2200);
+    }
+
+    hook();
+    window.EnStudy = {
+        get: get, set: set, status: status, IC: IC, esc: esc, hash: hash, day: day, sum: sum, toast: toast, sync: sync, kick: function () { touch(); },
+        on: function (el, fn) { subs.push({ el: el, fn: fn }); },
+        at: function (k) { return P.st[k] ? P.st[k][1] : 0; },
+        quiz: function (ok) { act('quiz', ok ? 1 : 0, 1); touch(); },
+        goal: function (n) { if (n) { P.goal = [n, now()]; touch(); tell(); } return P.goal[0]; },
+        times: function (name, v) { if (v) { P.tm[name] = v; touch(); } return P.tm[name]; },
+        words: words, addWord: addWord, meanWord: meanWord, marks: function () { return tool().bm || []; }, prog: function () { return P; }
+    };
+})();

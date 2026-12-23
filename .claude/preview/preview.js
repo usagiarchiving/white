@@ -6,6 +6,7 @@
 //   --see <셀렉터>       그 요소가 보이게 스크롤 (안쪽 스크롤 칸 · iframe 도)
 //   --fonts              첫 글꼴이 세리프인 글자 요소 목록
 //   --shot               스크린샷 저장 (경로 출력) · 없으면 숫자 검사만
+//   --init <파일>        화면 열기 전에 먼저 돌릴 js (예: localStorage 에 예시 넣기 · 드라이브 흉내)
 //   --pc                 PC 크기 (기본은 iPhone 13)
 // 출력: 가로 넘침(scrollWidth) · 화면 밖으로 나간 요소 · JS 에러 · 가짜 데이터에 없는 json
 // 데이터: vault.json 은 404 (= 잠금 전처럼 열림), json 은 fake.js 의 예시로 대신 (없으면 비어 있음)
@@ -47,7 +48,7 @@ const srv = http.createServer((q, r) => {
     if (fs.existsSync(BANG)) await p.route(/xn--oi3b\.love/, r => { const pn = decodeURIComponent(new URL(r.request().url()).pathname), f = path.join(BANG, pn); if (/\.json$/.test(pn)) return r.fallback(); if (!fs.existsSync(f) || !fs.statSync(f).isFile()) return r.fulfill({ status: 404, body: '' }); r.fulfill({ body: fs.readFileSync(f), contentType: MIME[path.extname(f)] || 'text/plain' }); });
     await p.route(/\.txt(\?|$)/, r => { const pn = new URL(r.request().url()).pathname, k = Object.keys(F).find(k => pn.endsWith('/' + k)); return k ? r.fulfill({ body: F[k], contentType: 'text/plain; charset=utf-8' }) : r.fallback(); });   // 글 본문(.txt)도 fake.js 에서
     await p.route(/api\.github\.com/, r => r.fulfill({ status: 404, body: '' }));
-    p.on('pageerror', e => errs.push(e.message));
+    p.on('pageerror', e => errs.push(e.message)); if (opt('--init')) await p.addInitScript({ path: opt('--init') });
     await p.goto(`http://localhost:${port}/#${hash}`); await p.waitForTimeout(3000);
     for (const s0 of clicks) { await p.evaluate(s0 => { const [m, s, t] = s0[0] === '\u0001' ? ['t', ...s0.slice(1).split('\u0001')] : s0[0] === '\u0002' ? ['k', s0.slice(1)] : ['c', s0]; const q = d => { const e = d.querySelector(s); if (e) return e; for (const f of d.querySelectorAll('iframe')) { try { const x = f.contentDocument && q(f.contentDocument); if (x) return x; } catch (er) {} } return null; }; const e = q(document); if (!e) return console.log('no ' + s); const W = e.ownerDocument.defaultView; if (m === 't') { e.focus(); e.value = t; e.dispatchEvent(new W.Event('input', { bubbles: true })); } else if (m === 'k') e.dispatchEvent(new W.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); else e.click(); }, s0); await p.waitForTimeout(1500); }   // iframe(대화) 안도 찾음
     if (opt('--see')) await p.evaluate(s => { const q = d => { const e = d.querySelector(s); if (e) return e; for (const f of d.querySelectorAll('iframe')) { try { const x = f.contentDocument && q(f.contentDocument); if (x) return x; } catch (er) {} } return null; }; const e = q(document); e && e.scrollIntoView({ block: 'center' }); }, opt('--see')).then(() => p.waitForTimeout(400));   // --see 셀렉터 = 그 요소가 보이게 스크롤

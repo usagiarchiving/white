@@ -12,7 +12,7 @@
     content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;   /* 화면 전체에 (네모 칸 안 생기게) */
     background:
         radial-gradient(70% 40% at 10% 0%, var(--b-glow-1, rgba(10, 132, 255, .14)), transparent 70%),
-        radial-gradient(60% 40% at 95% 40%, var(--b-glow-2, rgba(94, 92, 230, .08)), transparent 70%);
+        radial-gradient(60% 40% at 95% 40%, var(--b-glow-2, rgba(100, 200, 255, .10)), transparent 70%);
 }
 .en-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 4px 2px 14px; }
 .en-title { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -.01em; color: var(--color-font); }

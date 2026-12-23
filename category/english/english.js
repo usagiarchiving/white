@@ -8,10 +8,13 @@
         var parts = page.querySelectorAll('[data-part]'); if (!parts.length) return false;
         var h = location.hash.replace('#', '').split('/')[0]; if (!NAMES[h]) h = 'clockbook';
         parts.forEach(function (p) {
-            var on = p.dataset.part === h; p.hidden = !on;
-            if (p.classList.contains('en-card')) { if (on) p.setAttribute('data-lg', 'card'); else p.removeAttribute('data-lg'); }
+            if (p.dataset.part === h) p.hidden = false; else p.remove();   // 안 쓰는 칸은 뺌 (공부 툴바가 지금 칸 [data-study] 에 붙게)
         });
-        var t = page.querySelector('#en-book-title'); if (t) t.textContent = NAMES[h] || '시계토끼 올인원 기본서';
+        if (NAMES[h]) {   // 책 화면: 머리말 없이 화면 가득 (book-ui.js 가 그리고 툴바도 붙임)
+            var hd = page.querySelector('.en-head'); if (hd) hd.remove();
+            page.classList.add('bk'); window.EnUI.open(page.querySelector('[data-study]'), h); return true;
+        }
+        var t = page.querySelector('#en-book-title'); if (t) t.textContent = '시계토끼 올인원 기본서';
         return true;
     }
     page.addEventListener('click', function (e) {
@@ -40,7 +43,6 @@
     });
     if (page.querySelector('#en-drive')) drive();
 
-    if (window.StudyTool) StudyTool.mount(page);   // B 공부 툴바 (형광펜 · 북마크 · 모르는 단어)
-
     part(); glass();
+    if (window.StudyTool && !page.classList.contains('bk')) StudyTool.mount(page);   // B 공부 툴바 (형광펜 · 북마크 · 모르는 단어)
 })();
