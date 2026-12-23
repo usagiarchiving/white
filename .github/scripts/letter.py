@@ -3295,17 +3295,22 @@ def tone_of(r):
 
 
 def ai_paused(cfg, t=None):
-    """AI 카테고리 → AI 탭 맨 아래 '멈추기': sion.json ai_pause {on, from, until} (ISO · 비면 끝 없음)"""
+    """AI 카테고리 → AI 탭 맨 아래 'AI 멈춤': sion.json ai_pause {plans: [{id, from, until}]} (ISO · from 비면 처음부터 · until 비면 끝 없음)
+    기간 여러 개 중 하나라도 지금이면 멈춤 · 예전 모양 {on, from, until} 도 기간 하나로 읽음 (minjung.js aiPaused 와 같은 규칙)"""
     p = (cfg or {}).get('ai_pause') or {}
-    if not p.get('on'):
-        return False
+    plans = [x for x in (p.get('plans') or []) if isinstance(x, dict)]
+    if p.get('on'):
+        plans.append({'from': p.get('from'), 'until': p.get('until')})
     t = (t or datetime.now(timezone.utc)).astimezone(timezone.utc)
-    try:
-        f = datetime.fromisoformat(str(p['from']).replace('Z', '+00:00')) if p.get('from') else None
-        u = datetime.fromisoformat(str(p['until']).replace('Z', '+00:00')) if p.get('until') else None
-    except ValueError:
-        return True
-    return (not f or f <= t) and (not u or t < u)
+    for x in plans:
+        try:
+            f = datetime.fromisoformat(str(x['from']).replace('Z', '+00:00')) if x.get('from') else None
+            u = datetime.fromisoformat(str(x['until']).replace('Z', '+00:00')) if x.get('until') else None
+        except ValueError:
+            return True
+        if (not f or f <= t) and (not u or t < u):
+            return True
+    return False
 
 
 def pending_reply(store, cfg, t, lo=3, hi=6 * 60):
