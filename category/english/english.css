@@ -1,13 +1,15 @@
+/* 전체 화면: 바깥 .inner_index 여백 · 폭 제한 없앰 (위 메뉴 아이콘 자리는 .en-page 위 여백으로) */
+.inner_index:has(> #content-area > .en-page) { max-width: none; margin: 0; padding: 0; }
 /* English (B) 화면 공통 모양 — 리퀴드글라스 카드 · 탭 · 13px · 블루 (mode-b.css 변수)
    English: 진도 정리 · 진도표 · 타임라인 / 시계토끼 올인원 기본서: 영어단어 · 포켓북 · 메인 책 */
 .en-page {
     --en-fs: 13px;
-    position: relative; isolation: isolate; min-height: calc(100vh - 80px);
-    max-width: 720px; margin: 0 auto; padding: 18px 16px 48px;
+    position: relative; isolation: isolate; min-height: 100vh; min-height: 100dvh; box-sizing: border-box;
+    max-width: 760px; margin: 0 auto; padding: 72px calc(16px + env(safe-area-inset-right, 0px)) 96px calc(16px + env(safe-area-inset-left, 0px));
     font-size: var(--en-fs); line-height: 1.7; color: var(--color-font);
 }
 .en-page::before {   /* 유리가 휘어 보일 옅은 블루 빛 */
-    content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;   /* 화면 전체에 (네모 칸 안 생기게) */
     background:
         radial-gradient(70% 40% at 10% 0%, var(--b-glow-1, rgba(10, 132, 255, .14)), transparent 70%),
         radial-gradient(60% 40% at 95% 40%, var(--b-glow-2, rgba(94, 92, 230, .08)), transparent 70%);
