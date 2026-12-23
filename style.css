@@ -538,6 +538,7 @@ html.theme-dark #page-veil:not(.pink) .bun-row svg .e { fill: #e8e8e8; }
     transition: box-shadow .2s ease, transform .16s var(--bgm-ease);
 }
 .bgm[hidden] { display: none; }
+.bgm:not(.dock) { touch-action: none; } .bgm:not(.dock) .strip { touch-action: pan-x; } .bgm.drag, .bgm.drag * { cursor: grabbing; } .bgm.drag { transform: scale(1.02) !important; box-shadow: 0 0 0 1px rgba(0, 0, 0, .08), 0 10px 30px rgba(0, 0, 0, .16); }   /* 그냥 끌어서 자리 옮기기 */
 .bgm:active:not(.edit) { transform: scale(.985); }
 .bgm.moved { right: auto; bottom: auto; }
 .bgm.morph { animation: bgmMorph .26s var(--bgm-ease); }

@@ -1,6 +1,6 @@
 /* site-bgm.js — 사이트 어디서나 듣는 브금 (다이어리 → YouTube 와 같은 목록: 김민정 Library 의 YouTube)
    - 왼쪽 메뉴 아이콘 줄의 ♪ 로 켜기 · 다시 누르면 최소화 ↔ 펼치기
-   - 떠 있기(끌어서 옮기기) 또는 메뉴 안(프로필과 카테고리 사이)에 붙이기 — 둘 다 소리는 안 끊김 (유튜브는 화면에 안 보이는 칸에서 따로 재생)
+   - 떠 있기(꾹 누를 필요 없이 그냥 끌어서 옮기기) 또는 메뉴 안(프로필과 카테고리 사이)에 붙이기 — 둘 다 소리는 안 끊김 (유튜브는 화면에 안 보이는 칸에서 따로 재생)
    - 꾹 누르면(PC는 오른쪽 클릭도): 링크 · 모양 · 아이콘 한 줄(떠 있기/메뉴 안 · 제자리 · 끄기) · 아래 노래 목록(누르면 재생 · 꾹 눌러 순서) · 완료 (같이 하기 타이머와 같은 방식)
    - 설정은 이 기기에만 (localStorage site_bgm) */
 (function () {
@@ -210,21 +210,30 @@
     function build() {
         card = document.createElement('div'); card.className = 'bgm';
         card.addEventListener('contextmenu', function (e) { e.preventDefault(); editOn(); });
-        var hold = 0;
+        card.addEventListener('dragstart', function (e) { e.preventDefault(); });   // 앨범 그림이 따로 끌려 나오지 않게
+        var hold = 0, dragAt = 0;   // dragAt: 방금 끌어서 옮긴 때 (바로 뒤따라오는 클릭은 무시)
         card.addEventListener('pointerdown', function (e) {
             if (edit) {
                 if (S.mode !== 'float' || e.target.closest('button')) return;
                 var r = card.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
-                var mv = function (ev) { draft = Object.assign(ui(), { x: (ev.clientX - dx) / innerWidth, y: (ev.clientY - dy) / innerHeight }); place(); };
+                var mv = function (ev) { if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) > 4) dragAt = Date.now(); draft = Object.assign(ui(), { x: (ev.clientX - dx) / innerWidth, y: (ev.clientY - dy) / innerHeight }); place(); };
                 var up = function () { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
                 addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up); e.preventDefault(); return;
             }
-            var x0 = e.clientX, y0 = e.clientY; clearTimeout(hold); hold = setTimeout(editOn, 480);
-            var mv2 = function (ev) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 8) cancel(); };
-            var cancel = function () { clearTimeout(hold); removeEventListener('pointermove', mv2); removeEventListener('pointerup', cancel); removeEventListener('pointercancel', cancel); };
+            if (e.button) return;
+            // 꾹 = 설정 · 그냥 끌면 바로 자리 옮기기 (떠 있을 때만 · 큰 창 아래 그림 줄은 옆으로 넘기기)
+            var x0 = e.clientX, y0 = e.clientY, box = card.getBoundingClientRect(), can = !card.classList.contains('dock') && !e.target.closest('.strip'), go = false;
+            clearTimeout(hold); hold = setTimeout(editOn, 480);
+            var mv2 = function (ev) {
+                if (ev.pointerId !== e.pointerId || edit) return;
+                if (!go) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) <= 8) return; if (!can) return cancel(); go = true; clearTimeout(hold); card.classList.add('drag'); try { card.setPointerCapture(e.pointerId); } catch (x) {} }
+                S.x = Math.max(6, Math.min(innerWidth - card.offsetWidth - 6, box.left + ev.clientX - x0)) / innerWidth; S.y = Math.max(6, Math.min(innerHeight - card.offsetHeight - 6, box.top + ev.clientY - y0)) / innerHeight; place();
+            };
+            var cancel = function (ev) { if (ev && ev.pointerId !== e.pointerId) return; clearTimeout(hold); if (go) { go = false; dragAt = Date.now(); card.classList.remove('drag'); save(); } removeEventListener('pointermove', mv2); removeEventListener('pointerup', cancel); removeEventListener('pointercancel', cancel); };
             addEventListener('pointermove', mv2); addEventListener('pointerup', cancel); addEventListener('pointercancel', cancel);
         });
         card.addEventListener('click', function (e) {
+            if (Date.now() - dragAt < 300) { dragAt = 0; swallow = false; return; }
             if (swallow) { swallow = false; return; }
             if (edit) { editOff(); return; }   // 설정 열려 있을 때 브금 창을 누르면 닫힘
             var b = e.target.closest('[data-b]'); if (!b) { cycle(); return; }
@@ -370,9 +379,11 @@
             pick.style.transformOrigin = ox + 'px ' + (-10 - r.height / 2) + 'px';
         }   // 브금 창 한가운데에서 펼쳐지고 접힘
     }
-    function setForm(f) {   // 모양 바꿀 때 살짝 줄었다 펴지게 (자리는 오른쪽 아래 기준 그대로)
+    function setForm(f) {   // 모양 바꿀 때 살짝 줄었다 펴지게 (자리는 오른쪽 아래 기준 그대로 · 옮겨 둔 창은 가까운 구석을 붙들고)
         if (!card || f === S.form) return;
-        S.form = f; save(); draw();
+        var a = card.getBoundingClientRect(); S.form = f; draw();
+        if (S.x != null && !card.classList.contains('dock')) { if (a.left + a.width / 2 > innerWidth / 2) S.x = (a.right - card.offsetWidth) / innerWidth; if (a.top + a.height / 2 > innerHeight / 2) S.y = (a.bottom - card.offsetHeight) / innerHeight; place(); }
+        save();
         card.classList.remove('morph'); void card.offsetWidth; card.classList.add('morph');
     }
     function cycle() { setForm(FORMS[(FORMS.indexOf(S.form) + 1) % FORMS.length]); }
