@@ -24,7 +24,7 @@
     <!-- 디자인 값(글꼴 · 크기 · 색) → theme.css  /  모양 → style.css -->
     <link rel="stylesheet" href="theme.css?v=1" />
     <link rel="stylesheet" href="style.css?v=49" />
-    <link rel="stylesheet" href="mode-b.css?v=2" />   <!-- 듀얼 모드 B 디자인 (리퀴드글라스 · 13px · 블루) -->
+    <link rel="stylesheet" href="mode-b.css?v=3" />   <!-- 듀얼 모드 B 디자인 (리퀴드글라스 · 13px · 블루) -->
     <!-- 깜빡임 방지: 화면을 그리기 전에 테마 · 내가 고른 디자인부터 (script.js보다 먼저) -->
     <script>try { document.documentElement.className = localStorage.getItem('theme') === 'theme-dark' ? 'theme-dark' : 'theme-light'; } catch (e) {}</script>
     <script src="site-design.js?v=4"></script>
@@ -118,7 +118,10 @@
             { hash: 'ai',       name: 'AI',              path: 'category/ai/',           active: true },   // AI 사용량 · 비용 + BANG (캐릭터 · 모델 설정)
             { hash: 'caveduck', name: '케덕 백업',       path: 'category/caveduck/',     active: true },   // 케이브덕 대화 백업 (북마클릿으로 받음)
             { hash: 'english',  name: 'English',         path: 'category/english/',      active: true },   // 듀얼 모드 B: 진도 정리 · 진도표 · 타임라인
-            { hash: 'clockbook', name: '시계토끼 올인원 기본서', path: 'category/english/book.html', active: true, parent: 'english' },   // B · English 아래: 영어단어 · 포켓북 · 메인 책
+            { hash: 'clockbook', name: '시계토끼 올인원 기본서', path: 'category/english/book.html', active: true, parent: 'english' },   // B · English 아래 (세 갈래 모아 보기)
+            { hash: 'cb-words',  name: '영어단어', path: 'category/english/book.html?p=words', active: true, parent: 'clockbook' },   // B · 시계토끼 아래 (같은 book.html · path 는 ?p= 로 달리 해야 메뉴 표시 · 뒤로가기가 따로 됨)
+            { hash: 'cb-pocket', name: '포켓북',   path: 'category/english/book.html?p=pocket', active: true, parent: 'clockbook' },
+            { hash: 'cb-main',   name: '메인 책',  path: 'category/english/book.html?p=main', active: true, parent: 'clockbook' },
             { hash: 'notice',   name: '읽지 않은 문장',   path: 'category/notice.html',   active: false },
             { hash: 'hasion',   name: '이름을 부르는 법',    path: 'category/hasion.html',    active: false },   // 다이어리 메모(탭 2)로 합침
             { hash: 'archive',  name: '빛이 꺾이는 각도',  path: 'category/archive.html',  active: true },
@@ -139,12 +142,12 @@
     <!-- 같이 하기 · 혼자 하기 타이머: 사이트 전체에 하나 (카테고리를 옮겨도 그대로) -->
     <script src="category/minjung/status/sess-bar.js?v=8"></script>
     <script src="site-settings.js?v=12"></script>
-    <script src="site-dual.js?v=3"></script>
+    <script src="site-dual.js?v=4"></script>
     <script src="site-edit.js?v=2"></script>
     <script src="lightbox.js?v=5"></script>
     <script src="site-noti.js?v=2"></script>
     <script src="site-bgm.js?v=16"></script>
-    <script src="script.js?v=45"></script>
+    <script src="script.js?v=46"></script>
     <!-- 되돌리기 · 다시 (bang 공통 엔진 undo.js): 이 사이트에서 한 저장만 · 사이드바 꾸미기 도구 ↔ CATEGORY 사이 작은 버튼 · 위 유리 알림 -->
     <script>setTimeout(function () { if (window.ghdb && ghdb.storeNotice) ghdb.storeNotice(); }, 3000);   // 데이터 저장소 새 번호 공지 (있을 때만)</script>
     <script type="module">import('https://xn--oi3b.love/undo.js?v=2').then(U => U.mount({ after: '#side .sb-tools', cls: 'sb-el', refresh: () => { const c = window.catOf && catOf(decodeURIComponent(location.hash.slice(1)) || 'home'); if (c && window.loadPage) loadPage(c.path); else location.reload(); } })).catch(e => console.warn('[undo]', e));</script>

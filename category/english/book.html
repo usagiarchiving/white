@@ -1,18 +1,34 @@
-<!-- 시계토끼 올인원 기본서 (듀얼 모드 B · English 아래): 영어단어 · 포켓북 · 메인 책 — 아직 빈 칸 (책 본문 · MP3 는 나중에 맞춰 넣음) -->
-<link rel="stylesheet" href="category/english/english.css?v=5">
+<!-- 시계토끼 올인원 기본서 (듀얼 모드 B · English 아래) + 세부 카테고리 영어단어 · 포켓북 · 메인 책 (같은 파일 · 주소로 고름) — 아직 빈 칸 (책 본문 · MP3 는 나중에 맞춰 넣음) -->
+<link rel="stylesheet" href="category/english/english.css?v=6">
 <div class="en-page" id="en-page">
     <header class="en-head">
-        <h1 class="en-title">시계토끼 올인원 기본서</h1>
+        <h1 class="en-title" id="en-book-title">시계토끼 올인원 기본서</h1>
     </header>
-    <div class="en-tabs" role="tablist" data-lg="pill">
-        <button type="button" class="en-tab" role="tab" data-tab="words" aria-selected="true">영어단어</button>
-        <button type="button" class="en-tab" role="tab" data-tab="pocket" aria-selected="false">포켓북</button>
-        <button type="button" class="en-tab" role="tab" data-tab="main" aria-selected="false">메인 책</button>
+    <!-- 주소로 고름 (english.js part): #clockbook = 세 갈래 모아 보기 · #cb-words · #cb-pocket · #cb-main = 그 칸 하나 (메뉴에서도 시계토끼 아래 세부 카테고리) -->
+    <div class="en-grid" data-part="clockbook">
+        <section class="en-card" data-lg="card" data-part-link>
+            <a class="en-link" href="#cb-words" data-go="cb-words">
+                <h2 style="margin:0"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5h9a4 4 0 0 1 4 4v10H9a4 4 0 0 1-4-4z"/><path d="M9 10h5M9 13.5h3"/></svg></span>영어단어</h2>
+                <span class="go">열기 ›</span>
+            </a>
+        </section>
+        <section class="en-card" data-lg="card" data-part-link>
+            <a class="en-link" href="#cb-pocket" data-go="cb-pocket">
+                <h2 style="margin:0"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="3.5" width="12" height="17" rx="2"/><path d="M9 8h6M9 11.5h6M9 15h3"/></svg></span>포켓북</h2>
+                <span class="go">열기 ›</span>
+            </a>
+        </section>
+        <section class="en-card" data-lg="card" data-part-link>
+            <a class="en-link" href="#cb-main" data-go="cb-main">
+                <h2 style="margin:0"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4z"/><path d="M5 16a4 4 0 0 1 4-4h10"/></svg></span>메인 책</h2>
+                <span class="go">열기 ›</span>
+            </a>
+        </section>
     </div>
-    <section class="en-panel en-card" data-panel="words" data-sec="words" data-lg="card"><p class="en-empty">영어단어가 들어갈 자리예요.</p></section>
-    <section class="en-panel en-card" data-panel="pocket" data-sec="pocket" hidden><p class="en-empty">포켓북이 들어갈 자리예요.</p></section>
-    <section class="en-panel en-card" data-panel="main" data-sec="main" hidden><p class="en-empty">메인 책(파트별 본문 · MP3)이 들어갈 자리예요.</p></section>
+    <section class="en-card" data-part="cb-words" data-sec="words" hidden><p class="en-empty">영어단어가 들어갈 자리예요.</p></section>
+    <section class="en-card" data-part="cb-pocket" data-sec="pocket" hidden><p class="en-empty">포켓북이 들어갈 자리예요.</p></section>
+    <section class="en-card" data-part="cb-main" data-sec="main" hidden><p class="en-empty">메인 책(파트별 본문 · MP3)이 들어갈 자리예요.</p></section>
 </div>
 <script src="category/english/gdrive.js?v=3"></script>
 <script src="category/english/studytool.js?v=4"></script>
-<script src="category/english/english.js?v=4"></script>
+<script src="category/english/english.js?v=5"></script>

@@ -124,6 +124,7 @@ function renderMenu() {
             .html('<span class="ci">' + (CAT_ICON[cat.hash] || (cat.board ? (cat.photo ? CAT_ICON.capture : CAT_ICON.memo) : CAT_ICON.dot)) + '</span><span class="cl"></span><span class="cn"></span>');
         a.find('.cl').text(cat.name);
         if (cat.parent) a.addClass('cate-sub');   // 아래 카테고리 (예: English › 시계토끼) 들여 쓰기
+        if (cat.parent && CATEGORIES.some(p => p.hash === cat.parent && p.parent)) a.addClass('cate-sub2');   // 한 단계 더 (시계토끼 › 영어단어)
         if (cat.hash === cur.split('/')[0]) a.addClass('on').attr('aria-current', 'page');
         // 메뉴 클릭 시 페이지 로드와 동시에 주소창의 hash(#)도 함께 변경
         a.on('click', () => { closeSide(); loadPageByHash(cat.hash); return false; });
