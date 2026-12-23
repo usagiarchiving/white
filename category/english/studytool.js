@@ -288,7 +288,7 @@
         var h = bmHere(), n = data().hl.concat(data().notes, data().bm).filter(function (x) { return x.doc === doc && !(x.f || x.fg || x.bg); }).length;
         var bt = function (m, t, d) { return '<button type="button" data-m="' + m + '"><b>' + t + '</b><span>' + esc(d) + '</span></button>'; };
         return bt('style', '꾸미기', '드래그 → 굵게 · 형광 · 색') + bt('note', '주석 넣기', sel ? '고른 글에 메모' : '드래그한 글에 메모') + bt('bm', '페이지 북마크 ' + (h.has ? '빼기' : '넣기'), secTitle(h.se || page)) +
-            bt('hl', '모아 보기', '형광펜 · 주석 · 북마크' + (n ? ' ' + n : '')) + (page.closest('.bk') ? bt('view', '보기 설정', '영어 · 한국어 글자 · 간격') : '');
+            bt('hl', '모아 보기', '형광펜 · 주석 · 북마크' + (n ? ' ' + n : '')) + (page.closest('.bk') || page.querySelector('[data-part]') ? bt('view', '보기 설정', '영어 · 한국어 글자 · 간격') : '');
     }
     function live() { return page && page.isConnected && box && box.isConnected; }
     var fabOn = false;
@@ -436,6 +436,6 @@
             sync().then(function () { if (page === el) paint(); });
         }).catch(function (e) { console.warn('[study] kit', e); });
     }
-    window.StudyTool = { mount: mount, data: data, sync: sync, rec: rec };
+    window.StudyTool = { mount: mount, data: data, sync: sync, rec: rec, view: function () { if (K) viewOpen(); else kit().then(viewOpen); } };
     auto();
 })();

@@ -16,6 +16,8 @@
 }
 .en-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 4px 2px 14px; }
 .en-title { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -.01em; color: var(--color-font); }
+.en-set { appearance: none; border: 0; background: none; padding: 10px; margin: -10px -8px; align-self: center; color: var(--color-font-sub); line-height: 0; cursor: pointer; } .en-set svg { width: 20px; height: 20px; }
+.en-card [data-lg-box] > span { box-shadow: 0 4px 16px rgba(20, 60, 120, .05) !important; }   /* 겹치면 회색 띠 · 네모 모서리가 보여서 옅게 */
 .en-sub { margin: 0; font-size: 11.5px; color: var(--color-font-sub); }
 .en-grid { display: grid; gap: 12px; }
 .en-card {
