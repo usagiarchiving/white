@@ -23,11 +23,12 @@
 
     /* ---------------- 기록 ---------------- */
     var P = norm(json(ls.get(LS), {})), subs = [];
-    function norm(p) { p = p && typeof p === 'object' ? p : {}; return { v: 1, st: p.st || {}, act: p.act || {}, goal: p.goal || [30, 0], tm: tidy(p.tm), ls: p.ls || {} }; }
+    function norm(p) { p = p && typeof p === 'object' ? p : {}; return { v: 1, st: p.st || {}, act: p.act || {}, goal: p.goal || [30, 0], tm: tidy(p.tm), ls: p.ls || {}, rd: p.rd || {} }; }
     function tidy(t) { t = Object.assign({}, t || {}); delete t.PB01; return t; }   // 예전에 못 맞춘 단어 자리는 버림 (PB01v2 로 다시 잼)
     function merge(a, b) {
         a = norm(a); b = norm(b);
-        var o = { v: 1, st: Object.assign({}, a.st), act: JSON.parse(JSON.stringify(a.act)), goal: b.goal[1] > a.goal[1] ? b.goal : a.goal, tm: Object.assign({}, b.tm, a.tm), ls: Object.assign({}, a.ls) };
+        var o = { v: 1, st: Object.assign({}, a.st), act: JSON.parse(JSON.stringify(a.act)), goal: b.goal[1] > a.goal[1] ? b.goal : a.goal, tm: Object.assign({}, b.tm, a.tm), ls: Object.assign({}, a.ls), rd: Object.assign({}, a.rd) };
+        Object.keys(b.rd).forEach(function (k) { if (!o.rd[k] || b.rd[k].at > o.rd[k].at) o.rd[k] = b.rd[k]; });   // 회독 중이던 자리 = 늦게 한 쪽
         Object.keys(b.ls).forEach(function (k) { var x = b.ls[k], y = o.ls[k]; o.ls[k] = y ? [Math.max(x[0], y[0]), Math.max(x[1], y[1]), Math.max(x[2], y[2])] : x; });
         Object.keys(b.st).forEach(function (k) { if (!o.st[k] || b.st[k][1] > o.st[k][1]) o.st[k] = b.st[k]; });
         Object.keys(b.act).forEach(function (d) { var D = o.act[d] = o.act[d] || {}; Object.keys(b.act[d]).forEach(function (y) { var Y = D[y] = D[y] || {}; Object.keys(b.act[d][y]).forEach(function (c) { var x = b.act[d][y][c], z = Y[c] || [0, 0]; Y[c] = [Math.max(x[0], z[0]), Math.max(x[1], z[1])]; }); }); });
@@ -52,6 +53,8 @@
 
     // 레슨 하나 끝 (learn.js) · 연속 학습한 날 (문제를 푼 날만 · 오늘 아직이면 어제까지)
     function lesson(id, pct) { var a = P.ls[id] || [0, 0, 0]; if (pct == null) return P.ls[id] || null; P.ls[id] = [a[0] + 1, Math.max(a[1], pct), now()]; touch(); tell(); }
+    // 회독 중인 자리 (learn.js) : { r 바퀴, q 이번 바퀴 남은 것, w 이번에 틀린 것, n 이번 바퀴 개수, h [[개수, 맞은 수]…], m {열쇠: 틀린 번수} } · 끝나면 빈 자리만
+    function round(id, s) { if (s === undefined) return P.rd[id] && P.rd[id].q ? JSON.parse(JSON.stringify(P.rd[id])) : null; P.rd[id] = Object.assign(s ? JSON.parse(JSON.stringify(s)) : {}, { at: Date.now() }); touch(); }
     function streak() {
         var has = {}, n = 0, t = Math.floor(Date.now() / 1000); Object.keys(P.act).forEach(function (x) { Object.keys(P.act[x]).forEach(function (d) { var Y = P.act[x][d]; if (Object.keys(Y).some(function (c) { return Y[c][1] > 0; })) has[d] = 1; }); });
         if (!has[day(t)]) t -= 86400; while (has[day(t)]) { n++; t -= 86400; } return n;
@@ -162,7 +165,7 @@
         on: function (el, fn) { subs.push({ el: el, fn: fn }); },
         at: function (k) { return P.st[k] ? P.st[k][1] : 0; },
         quiz: function (ok) { act('quiz', ok ? 1 : 0, 1); touch(); },
-        lesson: lesson, streak: streak,
+        lesson: lesson, round: round, streak: streak,
         goal: function (n) { if (n) { P.goal = [n, now()]; touch(); tell(); } return P.goal[0]; },
         times: function (name, v) { if (v) { P.tm[name] = v; touch(); } return P.tm[name]; },
         words: words, addWord: addWord, meanWord: meanWord, marks: function () { return tool().bm || []; }, prog: function () { return P; }

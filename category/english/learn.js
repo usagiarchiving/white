@@ -1,12 +1,14 @@
 /* ==========================================================================
    learn.js — 학습 화면 (#cb-learn · window.EnLearn · book-ui.js 가 부름) · 모양 learn.css
    --------------------------------------------------------------------------
-   · 첫 화면 = PART 별 레슨 길 (동그라미) + 이어서 학습 · 복습 / 레슨 = 화면 가득 (.lx) 한 문제씩 → 결과
+   · 회독 (회독JLPT 앱처럼): 1바퀴 전체 → 2바퀴 틀린 것만 → 3바퀴 거기서 또 틀린 것만 … 하나도 안 남으면 1회독 끝 · 바퀴마다 순서 랜덤 · 한 개에 문제 하나
+       첫 화면 큰 카드 = PART 전체 · 동그라미(레슨) = 몇 개씩 나눠서 · 둘 다 같은 lesson() · 하던 자리는 EnStudy.round(id) 에 문제마다 저장 (기기 · 드라이브) → 언제 나가도 이어서
+       모르겠어요 = 틀림 (답 카드 card()) · 맞았어도 '헷갈려요' 누르면 다음 바퀴에 또
    · 재료 = 포켓북 원문 (EnBook) · 소리 = 진짜 음원 (EnAudio 의 그 줄 구간 · 없으면 기기 음성) · 기록 = EnStudy (X · 화살표 · 체크 = 포켓북 · 영어단어와 같은 자리)
-   · 문제 종류 = STEPS 에 하나씩: learn 익히기 · speak 따라 말하기 · recall 안 보고 말하기 · order 순서 배열 · hear 듣고 배열 · blank 빈칸 · pick 뜻 · pickEn 영어 · catch 듣고 뜻 · match 짝
-       새 종류 = STEPS 에 { q: 안내 글, html(s), on(s, done) } 더하고 plan() 에 넣기 · done(맞았는지, {answer, note})
+   · 문제 종류 = STEPS 에 하나씩: pick 뜻 · pickEn 영어 · catch 듣고 뜻 · blank 빈칸 · order 순서 배열 · hear 듣고 배열 · recall 안 보고 말하기 · speak 따라 말하기 (말하기만)
+       새 종류 = STEPS 에 { q: 안내 글, on(s, done) } 더하고 kind() 에 넣기 · done(맞았는지, {answer, note})
    · 말하기 채점 = 기기 음성 인식 (webkitSpeechRecognition · 들린 단어를 원문과 맞춰 봄 match()) · 안 되는 기기(웹앱 등)는 녹음해서 원어민과 번갈아 듣기
-   · 끝나면: 한 번도 안 틀림 → 한 칸 위 (새 것 = 화살표, 복습에서 또 맞으면 체크) · 틀림 → X / 복습 = X 전부 · 화살표 20시간 뒤 · 체크 7일 뒤
+   · X · 화살표 · 체크: 틀림 → X · 첫 바퀴에 맞음 → 한 칸 위 (새 것 = 화살표, 다음에 또 맞으면 체크) · 뒤 바퀴에서 맞음 → 화살표 / 복습 = X 전부 · 화살표 20시간 뒤 · 체크 7일 뒤
    · 메인 책도 붙일 땐 units() 가 같은 모양 [{ part, title, groups:[{ name, lessons:[{ id, items }] }] }] 을 돌려주면 됨
    ========================================================================== */
 (function () {
@@ -37,7 +39,7 @@
                 if (!l.length) return; U.items = U.items.concat(l);
                 U.groups.push({ name: g.name, lessons: chunk(l, s.kind === 'words' ? 6 : s.kind === 'pat' ? 5 : 4).map(function (it) { return { id: 'l:' + it[0].key, items: it, unit: U }; }) });
             });
-            return U;
+            U.items.forEach(function (x) { x.u = U; }); return U;
         }).filter(function (U) { return U.items.length; });
     }
 
@@ -151,32 +153,26 @@
         host.appendChild(d);
     }
     var noTalk = false;   // '지금은 말하기 어려워요' (새로 열 때까지)
-    function plan(items, mode) {   // 문제 순서: 익히기 → 바로 써 보기 → 섞어서 → 안 보고 말하기
-        var o = [], add = function (t, x) { o.push({ t: t, x: x }); }, can = function (x) { return x.say && !noTalk; }, own = function (x) { return can(x) && x.say === x.en; };   // own: 뜻만 보고 말할 수 있는 것 (템플릿 예문은 뜻이 없어서 따라 말하기만)
-        if (mode === 'talk') { items.forEach(function (x) { if (x.say) { add('speak', x); } }); mix(items).forEach(function (x) { if (x.say === x.en) add('recall', x); }); return o; }
-        if (mode === 'review') { mix(items).forEach(function (x) { add(x.word ? some(['pick', 'pickEn', 'catch']) : some(['blank', 'order', 'hear']), x); }); mix(items).forEach(function (x) { add(own(x) ? 'recall' : x.word ? 'pickEn' : 'order', x); }); return o; }
-        if (items[0].word) {
-            chunk(items, 3).forEach(function (g) { var k = mix(['pick', 'catch', 'pickEn']); g.forEach(function (x) { add('learn', x); }); mix(g).forEach(function (x, i) { add(k[i % 3], x); }); });
-            if (items.length > 3) o.push({ t: 'match', x: items[0], l: mix(items).slice(0, 5) });
-            mix(items).filter(own).slice(0, 3).forEach(function (x, i) { add(i ? 'recall' : 'speak', x); }); mix(items).slice(0, noTalk ? 3 : 1).forEach(function (x) { add('pickEn', x); });
-            return o;
-        }
-        chunk(items, 2).forEach(function (g) {
-            g.forEach(function (x) { add('learn', x); if (can(x)) add('speak', x); });
-            mix(g).forEach(function (x, i) { add(i % 2 ? 'blank' : 'order', x); });
-        });
-        mix(items).slice(0, 2).forEach(function (x) { add('hear', x); });
-        mix(items).forEach(function (x) { add(own(x) ? 'recall' : 'blank', x); });
-        return o;
+    var ROUND = function (r) { return r === 1 ? '전체' : r === 2 ? '틀린 것' : '또 틀린 것'; };
+    function kind(x, S, mode, last) {   // 이번 문제 종류 (앞 바퀴와 다르게) · 뜻만 보고 말하기는 한 번이라도 본 것만
+        var own = x.say && x.say === x.en, l = mode === 'talk' ? (own ? ['speak', 'recall'] : ['speak']) : x.word ? ['pick', 'pickEn', 'catch'] : ['blank', 'order'].concat(HAN.test(x.en) ? [] : 'hear', own && !noTalk && (S.r > 1 || E.get(x.key)) ? 'recall' : []);
+        return some(l.length > 1 ? l.filter(function (t) { return t !== last; }) : l);
+    }
+    // 하던 자리 (없어진 줄은 빼고) · 없으면 전체를 섞어서 1바퀴부터
+    function state(L) {
+        var by = {}, S = L.id && E.round(L.id), ok = function (k) { return by[k]; }; L.items.forEach(function (x) { by[x.key] = x; });
+        if (S) { S.q = S.q.filter(ok); S.w = S.w.filter(ok); if (!S.q.length && !S.w.length) S = null; }
+        return S || { r: 1, q: mix(Object.keys(by)), w: [], n: Object.keys(by).length, h: [], m: {} };
     }
 
-    function lesson(L, after) {   // L { id, items, unit, name, mode }
-        var pool = L.unit ? L.unit.items : L.items, todo = plan(L.items, L.mode).map(function (q) { if (q.t === 'hear' && HAN.test(q.x.en)) q.t = 'order'; return q; }), good = 0, miss = {}, said = 0, tries = 0, right = 0, run = 0, t0 = Date.now(), mic = null, cur = null, phase = 'ask', myUrl = '', timers = [];
+    function lesson(L, after) {   // L { id, items, name, mode } · id 없으면(복습) 자리 저장 안 함
+        var S = state(L), by = {}, last = {}, pool = L.items, did = 0, said = 0, right = 0, run = 0, mic = null, cur = null, phase = 'ask', myUrl = ''; L.items.forEach(function (x) { by[x.key] = x; });
+        var keepS = function () { if (L.id) E.round(L.id, S); };
         var lx = document.createElement('div'); lx.className = 'lx bk'; lx.setAttribute('role', 'dialog'); lx.setAttribute('aria-modal', 'true'); lx.setAttribute('aria-label', '레슨'); lx.tabIndex = -1;
         lx.innerHTML = '<div class="lx-h">' + tap('', 'data-x', 'x', '그만하기') + '<div class="lx-p" role="progressbar" aria-label="진행" aria-valuemin="0" aria-valuemax="100"><i></i></div><span class="lx-c" hidden></span>' + tap('', 'data-set', 'tune', '설정') + '</div><div class="lx-b"></div><div class="lx-f"></div>';
         document.body.appendChild(lx); document.documentElement.classList.add('lx-on'); lx.focus({ preventScroll: true });
-        var $ = function (s) { return lx.querySelector(s); }, body = $('.lx-b'), foot = $('.lx-f'), later = function (f, ms) { timers.push(setTimeout(f, ms)); };
-        var hush = function () { timers.forEach(clearTimeout); timers = []; if (mic) mic.kill(); mic = null; if (A.brief()) A.stop(); };
+        var $ = function (s) { return lx.querySelector(s); }, body = $('.lx-b'), foot = $('.lx-f');
+        var hush = function () { if (mic) mic.kill(); mic = null; if (A.brief()) A.stop(); };
         A.pace(speed);
         function quit() { hush(); A.pace(0); if (myUrl) URL.revokeObjectURL(myUrl); document.removeEventListener('keydown', keys, true); window.removeEventListener('hashchange', quit); document.documentElement.classList.remove('lx-on'); lx.classList.add('out'); setTimeout(function () { lx.remove(); }, 260); }
         // 소리 = 포켓북 줄의 스피커와 똑같은 버튼 (data-au · study-audio.js 가 그 줄만 틀어 줌 · 단어는 영어만 · 여러 문장이면 묻는 문장만) · 음원 없는 템플릿만 기기 음성
@@ -215,8 +211,8 @@
                 foot.innerHTML = '<div class="lx-m">' + (blind ? '<button type="button" class="t" data-help>' + (shown ? '듣기' : '힌트') + '</button>' : '<span></span>') + '<button type="button" class="lx-mic ' + st + '" data-mic aria-label="' + (st === 'on' ? '말하기 끝' : '말하기') + '"><s></s>' + IC[st === 'on' ? 'wave' : 'mic'] + '</button><button type="button" class="t" data-skip>' + (tried ? '넘어가기' : '못 해요') + '</button></div>' + (tried || st === 'on' ? '' : '<button type="button" class="lx-no" data-mute>지금은 말하기 어려워요</button>');
             }
             function finish(r) {
-                tried++; var pct = Math.round(r.score * 100), ok = r.score >= .7; paint(r, true); tries++; if (r.score > (s.best || 0)) s.best = r.score;
-                if (ok || tried > 2) { if (ok) said++; msg(''); say.classList.add('open'); return done(ok || !blind, { say: 1, answer: ok ? '' : t, note: ok ? (pct >= 95 ? '완벽해요' : pct >= 85 ? '아주 좋아요' : '좋아요') + ' · ' + pct + '%' : '괜찮아요, 다음에 또 해 봐요', soft: !ok && !blind }); }
+                tried++; var pct = Math.round(r.score * 100), ok = r.score >= .7; paint(r, true); if (r.score > (s.best || 0)) s.best = r.score;
+                if (ok || tried > 2) { if (ok) said++; msg(''); say.classList.add('open'); return done(ok || !blind, { say: 1, answer: ok ? '' : t, note: ok ? (pct >= 95 ? '완벽해요' : pct >= 85 ? '아주 좋아요' : '좋아요') + ' · ' + pct + '%' : '다음 바퀴에 다시 해 봐요', soft: !ok && !blind }); }
                 msg(r.score ? pct + '% · 빨간 곳을 다시 말해 봐요' : '잘 안 들렸어요 · 다시 말해 주세요'); if (tried > 1 && blind) say.classList.add('open'); pad('');
             }
             function go() {
@@ -242,8 +238,8 @@
                 if (phase !== 'ask') return;
                 if (e.target.closest('[data-mic]')) return mic ? mic.stop() : go();
                 if (e.target.closest('[data-help]')) { if (blind && !shown) { shown = true; s.hint = 1; say.classList.add('hint'); return pad(mic ? 'on' : ''); } if (mic) return; if (blind) { say.classList.add('open'); s.hint = 2; } return A.play(ref(x, 1, p)); }
-                if (e.target.closest('[data-skip]')) { if (mic) mic.kill(); mic = null; say.classList.add('open'); return done(!blind, { answer: t, note: blind ? '' : '넘어갈게요', soft: !blind }); }
-                if (e.target.closest('[data-mute]')) { noTalk = true; E.toast('이번엔 말하기를 빼고 할게요'); todo = todo.map(function (q) { return /speak|recall/.test(q.t) ? q.t === 'speak' ? null : { t: q.x.word ? 'pickEn' : 'order', x: q.x } : q; }).filter(Boolean); hush(); return step(); }
+                if (e.target.closest('[data-skip]')) { if (mic) mic.kill(); mic = null; say.classList.add('open'); return done(!blind, { answer: t, note: blind ? '' : '다음 바퀴에 다시 나와요', soft: !blind }); }
+                if (e.target.closest('[data-mute]')) { noTalk = true; hush(); if (L.mode === 'talk') return leave(); E.toast('이번엔 말하기를 빼고 할게요'); return step(); }
             }
             pad(''); foot.onclick = act;
             return p;
@@ -252,13 +248,9 @@
 
         /* ---------------- 문제 종류 ---------------- */
         var STEPS = {
-            learn: { q: '새로 배워요', on: function (s) {
-                var x = s.x; body.insertAdjacentHTML('beforeend', '<div class="lx-w' + (x.en.length > 26 ? ' s' : '') + '">' + esc(x.en) + x.more.map(function (m) { return '<small>' + esc(m) + '</small>'; }).join('') + '</div>' + ko(x) + (x.tip ? '<p class="lx-tip">' + esc(x.tip) + '</p>' : '') + (x.say && x.say !== x.en ? '<p class="lx-ex"><b>예</b>' + esc(x.say) + '</p>' : '') + ears(x, 'lg', x.say && x.say !== x.en));
-                foot.innerHTML = btn('계속', 'data-next'); phase = 'told'; good++; voice(x, x.say && x.say !== x.en);
-            } },
             pick: { q: '무슨 뜻일까요?', on: function (s, done) { var x = s.x; body.insertAdjacentHTML('beforeend', '<div class="lx-w">' + esc(x.en) + '</div>' + ears(x)); choose(s, mix(others(x, function (y) { return y.ko; }, 3).map(function (y) { return y.ko; }).concat(x.ko)), x.ko, done); voice(x); } },
             pickEn: { q: '영어로 고르세요', on: function (s, done) { var x = s.x; body.insertAdjacentHTML('beforeend', '<div class="lx-w k">' + esc(x.ko) + '</div>'); choose(s, mix(others(x, function (y) { return y.en; }, 3).map(function (y) { return y.en; }).concat(x.en)), x.en, function (ok, d) { voice(x); done(ok, d); }); } },
-            catch: { q: '듣고 뜻을 고르세요', on: function (s, done) { var x = s.x; body.insertAdjacentHTML('beforeend', ears(x, 'xl')); choose(s, mix(others(x, function (y) { return y.ko; }, 3).map(function (y) { return y.ko; }).concat(x.ko)), x.ko, done, x.en + ' — ' + x.ko); voice(x); } },
+            catch: { q: '듣고 뜻을 고르세요', on: function (s, done) { var x = s.x; body.insertAdjacentHTML('beforeend', ears(x, 'xl')); choose(s, mix(others(x, function (y) { return y.ko; }, 3).map(function (y) { return y.ko; }).concat(x.ko)), x.ko, done); voice(x); } },
             blank: { q: '빈칸에 들어갈 말은?', on: function (s, done) {
                 var x = s.x, p = part(x.en), w = words(p.t), ok = w.map(function (v, i) { return i; }).filter(function (i) { var b = bare(w[i]); return /^[A-Za-z][A-Za-z'-]{2,}$/.test(b) && !/^(the|and|for|are|was|has|have|this|that|with|you|they|their|from|can|will|not|its|it's|there|who|your|she|his|her)$/i.test(b); });
                 if (!ok.length) ok = w.map(function (v, i) { return i; }).filter(function (i) { return /[A-Za-z]/.test(w[i]); }); var k = some(ok), a = bare(w[k]), has = {}; words(x.en).forEach(function (v) { has[bare(v).toLowerCase()] = 1; });
@@ -269,70 +261,69 @@
             } },
             order: { q: '영어로 만들어 보세요', on: function (s, done) { var x = s.x, p = part(x.en); body.insertAdjacentHTML('beforeend', '<div class="lx-w k">' + esc(x.ko) + '</div>' + (p.pre || p.post ? '<p class="lx-cx">' + around(p, '<em></em>') + '</p>' : '')); build(s, p, function (ok, d) { if (!HAN.test(x.en)) voice(x, 0, p); done(ok, d); }); } },
             hear: { q: '들은 대로 만들어 보세요', on: function (s, done) { var x = s.x, p = part(x.en); body.insertAdjacentHTML('beforeend', ears(x, '', 0, p) + (p.pre || p.post ? '<p class="lx-cx">' + around(p, '<em></em>') + '</p>' : '')); build(s, p, function (ok, d) { d.sub = ok ? x.ko : ''; done(ok, d); }); voice(x, 0, p); } },
-            match: { q: '짝을 맞춰 보세요', on: function (s, done) {
-                var l = s.l, sel = null, left = l.length, bad = 0, col = function (f, k) { return '<div>' + mix(l.map(function (x, i) { return i; })).map(function (i) { return '<button type="button" data-k="' + k + '" data-i="' + i + '">' + esc(f(l[i])) + '</button>'; }).join('') + '</div>'; };
-                body.insertAdjacentHTML('beforeend', '<div class="lx-x">' + col(function (x) { return x.en; }, 'e') + col(function (x) { return x.ko; }, 'k') + '</div>');
-                $('.lx-x').onclick = function (e) {
-                    var b = e.target.closest('button'); if (!b || b.classList.contains('ok') || phase !== 'ask') return; if (b.dataset.k === 'e') voice(l[+b.dataset.i]);
-                    if (!sel || sel.dataset.k === b.dataset.k) { if (sel) sel.classList.remove('sel'); sel = sel === b ? null : b; if (sel) b.classList.add('sel'); return; }
-                    var a = sel; sel = null; a.classList.remove('sel');
-                    if (a.dataset.i === b.dataset.i) { [a, b].forEach(function (n) { n.classList.add('ok'); }); if (!--left) later(function () { done(true, { note: bad ? '' : '한 번에 다 맞혔어요' }); }, 350); }
-                    else { bad++; miss[l[+a.dataset.i].key] = miss[l[+a.dataset.i].key] || .5; [a, b].forEach(function (n) { n.classList.remove('no'); void n.offsetWidth; n.classList.add('no'); }); later(function () { [a, b].forEach(function (n) { n.classList.remove('no'); }); }, 450); }
-                };
-            } },
             speak: { q: '따라 말해 보세요', on: function (s, done) { body.insertAdjacentHTML('beforeend', chip(s.x)); voice(s.x, 1, talk(s, done, false)); } },
             recall: { q: '영어로 말해 보세요', on: function (s, done) { body.insertAdjacentHTML('beforeend', chip(s.x) + '<div class="lx-w k">' + esc(s.x.ko) + '</div>'); talk(s, done, true); } }
         };
 
         /* ---------------- 진행 ---------------- */
-        function bar() { var all = good + todo.length + (cur && phase === 'ask' ? 1 : 0), v = all ? good / all * 100 : 100; $('.lx-p i').style.width = Math.max(3, v) + '%'; $('.lx-p').setAttribute('aria-valuenow', Math.round(v)); }
+        function bar() { var v = S.n ? (S.n - S.q.length) / S.n * 100 : 100; $('.lx-p i').style.width = Math.max(3, v) + '%'; $('.lx-p').setAttribute('aria-valuenow', Math.round(v)); }
+        function show(t, html) { body.className = 'lx-b'; void body.offsetWidth; body.className = 'lx-b in t-' + t; body.scrollTop = 0; body.innerHTML = html; }
         function step() {
-            hush(); run++; foot.onclick = null; foot.className = 'lx-f'; if (!todo.length) return result();
-            cur = todo.shift(); phase = 'ask'; var me = run, T = STEPS[cur.t];
-            body.className = 'lx-b'; void body.offsetWidth; body.className = 'lx-b in t-' + cur.t; body.scrollTop = 0; foot.innerHTML = '';
-            body.innerHTML = '<h2 class="lx-q">' + (cur.back ? '<small>다시 한번</small>' : '') + T.q + '</h2>' + (cur.t === 'learn' ? chip(cur.x) : '');
+            hush(); run++; foot.onclick = null; foot.className = 'lx-f'; foot.innerHTML = '';
+            if (!S.q.length) return S.w.length ? lap() : result();
+            var x = by[S.q[0]], me = run, t = kind(x, S, L.mode, last[x.key]), T = STEPS[t]; cur = { t: t, x: x }; last[x.key] = t; pool = x.u.items; phase = 'ask';
+            show(t, '<h2 class="lx-q"><small>' + (S.r > 1 ? S.r + '바퀴 · ' : '') + ROUND(S.r) + '<i>' + (S.n - S.q.length + 1) + ' / ' + S.n + '</i></small>' + T.q + '</h2>');
             T.on(cur, function (ok, d) { if (me === run && phase === 'ask') told(ok, d || {}); }); bar();
+            if (!/speak|recall/.test(t)) foot.insertAdjacentHTML('beforeend', '<button type="button" class="lx-no" data-dunno>모르겠어요</button>');
+        }
+        function card(x) {   // 모르겠어요 → 영어 · 뜻 · 예문
+            show('learn', '<h2 class="lx-q">' + $('.lx-q small').outerHTML + '이거예요</h2>' + chip(x) + '<div class="lx-w' + (x.en.length > 26 ? ' s' : '') + '">' + esc(x.en) + x.more.map(function (m) { return '<small>' + esc(m) + '</small>'; }).join('') + '</div>' + ko(x) + (x.tip ? '<p class="lx-tip">' + esc(x.tip) + '</p>' : '') + (x.say && x.say !== x.en ? '<p class="lx-ex"><b>예</b>' + esc(x.say) + '</p>' : '') + ears(x, 'lg', x.say && x.say !== x.en));
+            voice(x, x.say && x.say !== x.en);
         }
         var PRAISE = ['맞았어요', '좋아요', '정확해요', '잘했어요'];
-        function told(ok, d) {   // 채점 → 아래 알림 + 계속
-            phase = 'told'; if (mic) mic.kill(); mic = null; var x = cur.x, multi = cur.t === 'match'; foot.onclick = null;
-            if (!multi) E.quiz(ok);
-            if (ok) { good++; if (!d.soft) right++; var c = $('.lx-c'); if (!d.soft) { if (right > 2) { c.hidden = false; c.innerHTML = FIRE + right; c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop'); } ding('ok'); } }
-            else { right = 0; $('.lx-c').hidden = true; miss[x.key] = 1; if (cur.t === 'recall' && cur.back) good++; else todo.push({ t: cur.t, x: x, l: cur.l, back: 1 }); ding('no'); }   // 말하기는 두 번까지만 다시
-            if (ok && cur.hint === 2) miss[x.key] = miss[x.key] || .5;   // 답을 듣고 말한 건 '다시 볼 것'
+        function wrong(x) { S.w.push(x.key); S.m[x.key] = (S.m[x.key] || 0) + 1; if (E.get(x.key) !== 1) E.set(x.key, 1); }
+        function told(ok, d) {   // 채점 → 자리 저장 → 아래 알림 + 계속
+            phase = 'told'; if (mic) mic.kill(); mic = null; foot.onclick = null; did++;
+            var x = cur.x, s = E.get(x.key), bad = !ok || d.soft || cur.hint === 2, sent = /order|hear|blank/.test(cur.t); E.quiz(!bad); S.q.shift();   // 답을 듣고 말한 것 · 넘어간 것도 다시
+            if (bad) { right = 0; wrong(x); } else { right++; var v = S.r > 1 ? Math.max(2, s) : s < 2 ? 2 : L.mode === 'talk' ? s : 3; if (v !== s) E.set(x.key, v); }
+            keepS(); ding(ok ? 'ok' : 'no'); var c = $('.lx-c'); c.hidden = right < 3; if (right > 2) { c.innerHTML = FIRE + right; c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop'); }
+            var say = !HAN.test(x.en) && !d.dunno ? '<button type="button" class="vol" data-au="' + esc(ref(x)) + '" aria-label="듣기" title="듣기">' + IC.vol + '</button>' : '';
             foot.className = 'lx-f ' + (ok ? 'ok' : 'no');
-            foot.innerHTML = '<div class="lx-t" role="status">' + IC[ok ? 'check' : 'x'] + '<div><b>' + esc(ok ? d.note || some(PRAISE) : '정답') + '</b>' + (!ok ? '<p>' + esc(d.answer) + '</p>' : /order|hear|blank/.test(cur.t) ? '<p>' + esc(d.answer) + '</p>' + (d.sub ? '<p>' + esc(d.sub) + '</p>' : '') : '') + '</div></div>' + btn('계속', 'data-next');
+            foot.innerHTML = '<div class="lx-t" role="status">' + IC[ok ? 'check' : 'x'] + '<div><b>' + esc(d.dunno ? '다음 바퀴에 다시 나와요' : ok ? d.note || some(PRAISE) : sent || d.say ? '정답' : x.en) + '</b>' + (ok && cur.t === 'catch' ? '<p>' + esc(x.en) + '</p>' : d.dunno || ok && !sent ? '' : (sent || d.say ? '<p>' + esc(d.answer) + '</p>' : '') + '<p' + (sent || d.say ? ' class="k"' : '') + '>' + esc(x.ko) + '</p>') + '</div>' + (ok && !sent ? '' : say) + '</div>' + btn('계속', 'data-next') + (bad ? '' : '<button type="button" class="lx-no" data-again1>헷갈려요 · 다음 바퀴에 또</button>');
             bar();
+        }
+        var ring = function (p) { return '<div class="lx-ring" style="--p:' + p + '"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44"/><circle cx="50" cy="50" r="44" pathLength="100"/></svg><b>' + p + '<small>%</small></b></div>'; };
+        var pct = function (h) { return Math.round(h[1] / h[0] * 100); };
+        function lap() {   // 한 바퀴 끝 → 틀린 것만 섞어서 다음 바퀴
+            var h = [S.n, S.n - S.w.length]; S.h.push(h); S.r++; S.q = mix(S.w); S.n = S.q.length; S.w = []; keepS(); phase = 'told'; cur = null; ding('end'); right = 0; $('.lx-c').hidden = true;
+            show('end', ring(pct(h)) + '<h2>' + (S.r - 1) + '바퀴 끝</h2><p class="lx-ko">' + h[0] + '개 중 ' + h[1] + '개 맞았어요</p>'); $('.lx-p i').style.width = '100%';
+            foot.innerHTML = btn('틀린 ' + S.n + '개만 다시', 'data-next') + '<button type="button" class="lx-no" data-x>나중에 이어서</button>';
         }
         lx.addEventListener('click', function (e) {
             if (e.target.closest('[data-next]')) return step();
+            if (e.target.closest('[data-dunno]') && phase === 'ask') { var x = cur.x; run++; hush(); card(x); return told(false, { dunno: 1 }); }
+            if (e.target.closest('[data-again1]') && phase === 'told') { wrong(cur.x); keepS(); return step(); }
             if (mic && e.target.closest('[data-au]')) return e.stopPropagation();   // 말하는 중엔 소리 안 틂
             if (e.target.closest('[data-set]')) return prefs(lx);
             if (e.target.closest('[data-x]')) return leave();
         });
-        function leave() { if (!cur || phase === 'end' || good < 2) { save(true); quit(); return after(); } hush(); foot.onclick = null; phase = 'told'; foot.className = 'lx-f'; foot.innerHTML = '<div class="lx-t"><div><b>그만할까요?</b><p>틀린 것만 기록해 둬요</p></div></div><div class="lx-2">' + btn('나가기', 'data-out', 'g') + btn('계속하기', 'data-stay') + '</div>'; var c = cur; foot.querySelector('[data-stay]').onclick = function () { todo.unshift(c); step(); }; foot.querySelector('[data-out]').onclick = function () { save(true); quit(); after(); }; }
+        function leave() { if (phase !== 'end' && did && L.id) E.toast('여기까지 저장했어요 · 다음에 이어서 해요'); quit(); after(); }   // 문제마다 저장해 둬서 언제든 바로 나감
         function keys(e) {
             if (!lx.isConnected) return; if (e.key === 'Escape') { e.preventDefault(); return leave(); }
             if (e.key === 'Enter' && !e.target.closest('button')) { var b = foot.querySelector('.lx-go:not(.g):not([disabled])') || foot.querySelector('[data-mic]'); if (b) { e.preventDefault(); b.click(); } }
             if (/^[1-4]$/.test(e.key) && phase === 'ask') { var o = body.querySelector('[data-o="' + (e.key - 1) + '"]'); if (o) o.click(); }
+            if (e.key === '0' && phase === 'ask') { var n = foot.querySelector('[data-dunno]'); if (n) n.click(); }
         }
         document.addEventListener('keydown', keys, true); window.addEventListener('hashchange', quit);
 
         /* ---------------- 결과 ---------------- */
-        var saved = false;
-        function save(part) {   // 중간에 나가면 틀린 것만
-            if (saved) return; saved = true;
-            L.items.forEach(function (x) { var s = E.get(x.key), m = miss[x.key], v = m === 1 ? 1 : part ? 0 : m ? Math.max(2, Math.min(s, 2)) : s < 2 ? 2 : L.mode === 'talk' ? s : 3; if (v && (v !== s || !part)) E.set(x.key, v); });
-        }
-        function result() {
-            phase = 'end'; cur = null; save(); var bad = L.items.filter(function (x) { return miss[x.key]; }), pct = Math.round((1 - bad.length / L.items.length) * 100), sec = Math.round((Date.now() - t0) / 1000);
-            if (L.id && L.mode !== 'talk') E.lesson(L.id, pct); ding('end'); var n = E.streak();
+        function result() {   // 하나도 안 남음 = 1회독 끝
+            phase = 'end'; cur = null; S.h.push([S.n, S.n]); var p = pct(S.h[0]), hard = Object.keys(S.m).filter(function (k) { return by[k]; }).sort(function (a, b) { return S.m[b] - S.m[a]; }).slice(0, 10), no = 0;
+            if (L.id) { E.round(L.id, null); E.lesson(L.id, p); no = E.lesson(L.id)[0]; } ding('end');
             $('.lx-p i').style.width = '100%'; $('.lx-c').hidden = true;
-            body.className = 'lx-b in t-end';
-            body.innerHTML = '<div class="lx-ring" style="--p:' + pct + '"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44"/><circle cx="50" cy="50" r="44" pathLength="100"/></svg><b>' + pct + '<small>%</small></b></div><h2>' + (pct === 100 ? '하나도 안 틀렸어요' : pct >= 60 ? '잘했어요' : '한 번 더 하면 외워져요') + '</h2>' +
-                '<div class="lx-n"><span><b>' + Math.floor(sec / 60) + ':' + ('0' + sec % 60).slice(-2) + '</b>시간</span><span><b>' + said + '</b>말한 문장</span><span><b class="f">' + FIRE + n + '일</b>연속</span></div>' +
-                '<div class="lx-l">' + (bad.length ? '<h3>다시 볼 것</h3>' : '') + (bad.length ? bad : L.items).map(function (x) { return window.EnUI.row({ key: x.key, n: x.n, en: [x.en], ko: x.ko, au: HAN.test(x.en) ? '' : ref(x) }); }).join('') + '</div>';
-            foot.className = 'lx-f'; foot.innerHTML = '<div class="lx-2">' + btn('목록', 'data-out', 'g') + btn(L.next ? '다음 레슨' : '한 번 더', 'data-more') + '</div>';
+            show('end', '<h2 class="d">' + (no ? no + '회독 끝!' : '복습 끝!') + '</h2><p class="lx-ko">' + S.h.length + '바퀴 만에 ' + S.h[0][0] + '개 전부 맞았어요</p><div class="lx-hs">' + S.h.map(function (h, i) { return '<div><span>' + (i + 1) + '바퀴<small>' + ROUND(i + 1) + '</small></span><i><b style="width:' + pct(h) + '%"></b></i><em>' + h[1] + ' / ' + h[0] + '</em></div>'; }).join('') + '</div>' +
+                (hard.length ? '<div class="lx-l"><h3>많이 틀린 것</h3>' + hard.map(function (k) { var x = by[k]; return window.EnUI.row({ key: x.key, n: x.n, en: [x.en], ko: x.ko, au: HAN.test(x.en) ? '' : ref(x) }); }).join('') + '</div>' : ''));
+            foot.innerHTML = '<div class="lx-2">' + btn('목록', 'data-out', 'g') + btn(L.next ? L.mode === 'review' ? '더 복습' : '다음 레슨' : no ? (no + 1) + '회독 시작' : '한 번 더', 'data-more') + '</div>';
             foot.querySelector('[data-out]').onclick = function () { quit(); after(); }; foot.querySelector('[data-more]').onclick = function () { quit(); after(L.next || L); };
         }
         step();
@@ -343,7 +334,8 @@
         var U = units(B), parts = [], el = document.createElement('div'), P = 0; U.forEach(function (u) { if (parts.indexOf(u.part) < 0) parts.push(u.part); });
         try { P = +localStorage.getItem(KEY); } catch (e) {} if (parts.indexOf(P) < 0) P = parts[0];
         host.appendChild(el); var open = '';
-        var mine = function () { return U.filter(function (u) { return u.part === P; }); };
+        var mine = function () { return U.filter(function (u) { return u.part === P; }); }, whole = function () { return { id: 'p:' + P, items: mine().reduce(function (a, u) { return a.concat(u.items); }, []) }; };
+        var fin = function (l) { return E.lesson(l.id) || l.items.every(function (x) { return E.get(x.key) > 1; }); }, where = function (S) { return S.r + '바퀴 · ' + ROUND(S.r) + ' ' + (S.n - S.q.length) + ' / ' + S.n; };
         var lessons = function () { var o = []; mine().forEach(function (u) { u.groups.forEach(function (g) { g.lessons.forEach(function (l) { l.name = g.name || u.title; o.push(l); }); }); }); o.forEach(function (l, i) { l.no = i + 1; l.next = o[i + 1]; }); return o; };
         function due() {   // 복습: X 전부 → 화살표(20시간 뒤) → 체크(7일 뒤)
             var t = now(), l = []; mine().forEach(function (u) { u.items.forEach(function (x) { var s = E.get(x.key), a = t - E.at(x.key); if (s === 1 || s === 2 && a > 20 * 3600 || s === 3 && a > 7 * DAY) l.push([s, -a, x, u]); }); });
@@ -351,34 +343,35 @@
         }
         function go(l, mode) {
             var L = Object.assign({}, l, { mode: mode || l.mode || '' });
-            if (mode === 'review') { var d = due().slice(0, 8); L = { items: d.map(function (x) { return x[2]; }), unit: d[0][3], mode: 'review' }; if (due().length > 8) L.next = { again: 1 }; }
-            if (L.mode === 'talk') { noTalk = false; L.next = null; }
-            lesson(L, function (more) { open = ''; draw(); if (!more) return; if (more.again) return go({}, 'review'); go(more, more === l || more.mode === 'review' ? more.mode : ''); });
+            if (mode === 'review') { var d = due().slice(0, 20); L = { items: d.map(function (x) { return x[2]; }), mode: 'review' }; if (due().length > 20) L.next = { again: 1 }; }
+            if (L.mode === 'talk') { noTalk = false; L.next = null; L.id += ':t'; }
+            lesson(L, function (more) { open = ''; draw(); if (!more) return; if (more.again) return go({}, 'review'); if (more.mode === 'review') return due().length && go({}, 'review'); go(more === L ? l : more, more === L ? mode : ''); });
         }
         function draw() {
-            var l = lessons(), done = l.filter(function (x) { return E.lesson(x.id); }).length, cur = l.find(function (x) { return !E.lesson(x.id); }), d = due(), n = E.streak(), T = E.day(), k = 0, today = 0;
+            var l = lessons(), A1 = whole(), S = E.round(A1.id), no = (E.lesson(A1.id) || [0])[0] + 1, cur = l.find(function (x) { return !fin(x); }), d = due(), n = E.streak(), T = E.day(), k = 0, today = 0;
             mine().forEach(function (u) { u.items.forEach(function (x) { if (E.get(x.key) && E.day(E.at(x.key)) === T) today++; }); });
             el.innerHTML = window.EnUI.nav(parts.map(function (p) { return ['p' + p, p]; }), 'PART') + '<div class="bk-h"><h1>학습</h1><span class="lr-s' + (n ? '' : ' z') + '" title="연속 학습한 날">' + FIRE + n + '일</span>' + tap('lr-t', 'data-set', 'tune', '설정') + '</div>' +
-                '<div class="start"><div><h2>' + (cur ? 'PART ' + P + ' · 레슨 ' + cur.no : 'PART ' + P + ' 다 했어요') + '</h2><p>' + esc(cur ? cur.name : '복습으로 굳혀 봐요') + '</p><div class="g"><span>' + done + ' / ' + l.length + ' 레슨 · 오늘 ' + today + '개</span></div><div class="pbar"><i style="width:' + done / l.length * 100 + '%"></i></div></div>' + (cur ? '<button type="button" class="pl" data-go1 aria-label="이어서 학습" title="이어서 학습">' + IC.play + '</button>' : '') + '</div>' +
-                '<div class="menu lr-m"><button type="button" data-rev' + (d.length ? '' : ' disabled') + '>' + IC.again + '복습<span>' + (d.length || '지금은 없어요') + '</span>' + (d.length ? IC.go : '') + '</button></div>' +
+                '<div class="start"><div><h2>PART ' + P + ' · ' + no + '회독</h2><p>' + (S ? S.r + '바퀴 · ' + ROUND(S.r) : '전체 → 틀린 것 → 또 틀린 것') + '</p><div class="g"><span>' + (S ? S.n - S.q.length + ' / ' + S.n : '전체 ' + A1.items.length + '개') + ' · 오늘 ' + today + '개</span></div><div class="pbar"><i style="width:' + (S ? (S.n - S.q.length) / S.n * 100 : 0) + '%"></i></div></div><button type="button" class="pl" data-go1 aria-label="' + (S ? '이어서 하기' : '시작') + '" title="' + (S ? '이어서 하기' : '시작') + '">' + IC.play + '</button></div>' +
+                '<div class="menu lr-m"><button type="button" data-rev' + (d.length ? '' : ' disabled') + '>' + IC.again + '복습<span>' + (d.length || '지금은 없어요') + '</span>' + (d.length ? IC.go : '') + '</button>' + (S ? '<button type="button" data-zero>' + IC.x + '<b>처음부터 다시</b></button>' : '') + '</div>' +
                 mine().map(function (u) { return u.groups.map(function (g, gi) {
-                    var gd = g.lessons.filter(function (x) { return E.lesson(x.id); }).length;
+                    var gd = g.lessons.filter(fin).length;
                     return '<section class="lr-g">' + (gi ? '' : '<h2>' + esc(u.title) + '</h2>') + (g.name ? '<h3>' + esc(g.name) + '<small>' + gd + '/' + g.lessons.length + '</small></h3>' : '') + '<div class="lr-p">' + g.lessons.map(function (x) {
-                        var r = E.lesson(x.id), at = x === cur, o = open === x.id, dx = Math.round(Math.sin(k++ * Math.PI / 4) * 68);
-                        return '<div class="lr-n' + (r ? ' done' : at ? ' at' : '') + '" style="--x:' + dx + 'px"><button type="button" data-l="' + x.no + '" aria-expanded="' + o + '" aria-label="레슨 ' + x.no + (r ? ' · 끝냄' : '') + '">' + (r ? IC.check : at ? IC.play : x.no) + '</button>' + (r && r[1] === 100 ? '<i>100</i>' : '') + '</div>' + (o ? pop(x, r) : '');
+                        var r = fin(x), at = x === cur, o = open === x.id, dx = Math.round(Math.sin(k++ * Math.PI / 4) * 68);
+                        return '<div class="lr-n' + (r ? ' done' : at ? ' at' : '') + '" style="--x:' + dx + 'px"><button type="button" data-l="' + x.no + '" aria-expanded="' + o + '" aria-label="레슨 ' + x.no + (r ? ' · 끝냄' : '') + '">' + (r ? IC.check : at ? IC.play : x.no) + '</button>' + (r && r[0] > 1 ? '<i>' + r[0] + '</i>' : '') + '</div>' + (o ? pop(x) : '');
                     }).join('') + '</div></section>';
                 }).join(''); }).join('');
             el.querySelectorAll('[data-to]').forEach(function (b) { b.classList.toggle('on', b.dataset.to === 'p' + P); });
             if (window.siteDual && siteDual.lg) siteDual.lg().then(function (G) { if (G && G.ok && el.isConnected) G.scan(el); }).catch(function () {});
         }
-        function pop(x, r) {
-            return '<div class="lr-b"><b>레슨 ' + x.no + '</b>' + (r ? '<em>' + r[0] + '번 · 최고 ' + r[1] + '%</em>' : '') + '<ul>' + x.items.map(function (i) { return '<li><span>' + esc(i.en) + '</span>' + (E.get(i.key) ? '<u class="s' + E.get(i.key) + '">' + IC[['', 'x', 'arrow', 'check'][E.get(i.key)]] + '</u>' : '') + '</li>'; }).join('') + '</ul><div>' + (x.items.some(function (i) { return i.say; }) ? '<button type="button" data-talk="' + x.no + '">' + IC.mic + '말하기만</button>' : '') + '<button type="button" class="on" data-start="' + x.no + '">' + IC.play + (r ? '다시 하기' : '시작') + '</button></div></div>';
+        function pop(x) {
+            var r = E.lesson(x.id), S = E.round(x.id); return '<div class="lr-b"><b>레슨 ' + x.no + '</b>' + (r ? '<em>' + r[0] + '회독</em>' : '') + (S ? '<em>' + where(S) + '</em>' : '') + '<ul>' + x.items.map(function (i) { return '<li><span>' + esc(i.en) + '</span>' + (E.get(i.key) ? '<u class="s' + E.get(i.key) + '">' + IC[['', 'x', 'arrow', 'check'][E.get(i.key)]] + '</u>' : '') + '</li>'; }).join('') + '</ul><div>' + (x.items.some(function (i) { return i.say; }) ? '<button type="button" data-talk="' + x.no + '">' + IC.mic + '말하기만</button>' : '') + '<button type="button" class="on" data-start="' + x.no + '">' + IC.play + (S ? '이어서' : r ? (r[0] + 1) + '회독' : '시작') + '</button></div></div>';
         }
         el.addEventListener('click', function (e) {
             var q = function (s) { return e.target.closest(s); }, b, l;
             if ((b = q('[data-to]'))) { P = +b.dataset.to.slice(1); open = ''; try { localStorage.setItem(KEY, P); } catch (er) {} warm(); draw(); return window.scrollTo(0, 0); }
             if (q('[data-set]')) return prefs(document.body);
-            if (q('[data-go1]')) return go(lessons().find(function (x) { return !E.lesson(x.id); }));
+            if (q('[data-go1]')) return go(whole());
+            if ((b = q('[data-zero]'))) { if (!b.dataset.sure) { b.dataset.sure = 1; b.querySelector('b').textContent = '한 번 더 누르면 처음부터 다시'; return; } E.round('p:' + P, null); return draw(); }
             if (q('[data-rev]')) return due().length && go({}, 'review');
             if ((b = q('[data-start], [data-talk]'))) { l = lessons()[+(b.dataset.start || b.dataset.talk) - 1]; return go(l, b.dataset.talk ? 'talk' : ''); }
             if ((b = q('[data-l]'))) { l = lessons()[+b.dataset.l - 1]; open = open === l.id ? '' : l.id; draw(); var n = el.querySelector('.lr-b'); if (n) n.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
@@ -387,5 +380,5 @@
         warm(); draw(); E.on(host, function () { if (!document.documentElement.classList.contains('lx-on')) draw(); });
     };
     window.EnLearn.prefs = prefs;
-    window.EnLearn.test = { match: match, norm: norm, units: units, plan: plan, tiles: tiles, part: part };
+    window.EnLearn.test = { match: match, norm: norm, units: units, kind: kind, state: state, tiles: tiles, part: part };
 })();
