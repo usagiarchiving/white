@@ -155,6 +155,13 @@ ok(r3['ok'] and lab()['wafers'][1]['no'] == '30' and lab()['wafers'][1]['st'] ==
 ok(not send({'op': 'row', 'kind': 'wafers', 'id': r3['id'], 'rev': r3['rev'], 'set': {'no': '12'}})['ok'] and not send({'op': 'row', 'kind': 'tools', 'set': {'name': 'x', 'url': 'javascript:1'}})['ok'] and not send({'op': 'row', 'kind': 'memo', 'set': {'a': 'b'}})['ok'] and not send({'op': 'row', 'kind': 'tools', 'set': {'name': 'x', 'id': 'q'}})['ok'], '번호 겹침 · 이상한 주소 · 모르는 칸 거부')
 r = send({'op': 'rowdel', 'kind': 'tools', 'id': 't1', 'rev': a['lab']['tools'][0]['rev'] if 'lab' in a else ask({'op': 'list'})['lab']['tools'][0]['rev']})
 ok(r['ok'] and lab()['tools'] == [] and V.read_json(P('data/trash.json'))['items'][-1]['key'] == 'tools', '장비 지우기 = 휴지통')
+w = lab()['wafers'][1]; rv = lambda i: ask({'op': 'list'})['lab']['wafers'][i]['rev']
+r = send({'op': 'row', 'kind': 'wafers', 'id': w['id'], 'rev': rv(1), 'set': {'no': '31', 'old': '#30', 'img': [{'u': 'img:a', 'd': '12/24'}]}, 'images': [dict(img[0], name='a')]}); w = lab()['wafers'][1]
+ok(r['ok'] and w['old'] == '#30' and w['img'][0]['d'] == '12/24' and V.is_sealed(open(P(w['img'][0]['u']), 'rb').read()) and b'SECRETCAM' not in V.read_bytes(P(w['img'][0]['u'])), '웨이퍼 사진 · 이전 번호 (잠김 · 메타데이터 없음)')
+a = ask({'op': 'list', 'wafer': '31'}); ok(list(a['images']) == [w['img'][0]['u']] and 'images' not in ask({'op': 'list', 'wafer': '12'}), '웨이퍼 사진 읽기')
+ok(not send({'op': 'row', 'kind': 'wafers', 'id': w['id'], 'rev': rv(1), 'set': {'img': [{'u': 'data/images/aa11.jpg'}]}})['ok'] and not send({'op': 'row', 'kind': 'wafers', 'id': w['id'], 'rev': rv(1), 'set': {'st': 'on'}, 'images': img})['ok'], '남의 사진 · 안 쓴 사진 거부')
+r = send({'op': 'row', 'kind': 'wafers', 'id': w['id'], 'rev': rv(1), 'set': {'st': 'on'}}); ok(r['ok'] and lab()['wafers'][1]['img'] == w['img'], '다른 칸 고쳐도 사진 그대로')
+send({'op': 'rowdel', 'kind': 'wafers', 'id': w['id'], 'rev': rv(1)}); t = V.read_json(P('data/trash.json'))['items'][-1]; ok(t['files'] == [w['img'][0]['u']] and os.path.exists(P(t['files'][0])), '웨이퍼 지우면 사진도 휴지통에 같이')
 ok(not send({'op': 'wipe'})['ok'], '모르는 op 거부')
 # 보내는 쪽 도구: 저장소 안에는 안 풂 · 풀면 키 지움
 os.environ['LAB_KEYS'] = client.KEYS = R + '/keys'; os.makedirs(client.KEYS); me = MC.X25519PrivateKey.generate(); nm = 'ab' * 12

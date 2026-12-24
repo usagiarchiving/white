@@ -2,9 +2,10 @@
 
   python .lab/client.py --list                         → 글 목록 + 웨이퍼 · 장비 읽기
   python .lab/client.py --read 12 13 | all [--images]  → 글 전체 본문 (사진도)
+  python .lab/client.py --wafer 12                     → 웨이퍼 · 장비 + 그 번호 웨이퍼 사진
   python .lab/client.py note.json [이름=사진.jpg …]    → 넣기 · 고치기 · 지우기 (한 파일에 하나)
   python .lab/client.py --ping                         → 다리가 살아 있는지
-     위 넷은 .lab/in/<무작위>.json 을 만들고 그 이름을 찍음 → 커밋해서 main 에 push
+     위 다섯은 .lab/in/<무작위>.json 을 만들고 그 이름을 찍음 → 커밋해서 main 에 push
   python .lab/client.py --open <이름> /저장소밖/폴더    → 읽기 답 풀기 (read.json · 사진 파일)
 """
 import base64
@@ -75,6 +76,8 @@ if __name__ == '__main__':
         note = {'ping': True}
     elif a[0] == '--list':
         note = {'op': 'list'}
+    elif a[0] == '--wafer':
+        note = {'op': 'list', 'wafer': a[1]}
     elif a[0] == '--read':
         ns = [x for x in a[1:] if x != '--images']
         note = {'op': 'read', 'n': 'all' if ns in ([], ['all']) else [int(x) for x in ns], 'images': '--images' in a, 'lab': True}

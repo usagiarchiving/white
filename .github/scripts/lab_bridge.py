@@ -28,6 +28,7 @@ KEY = re.compile(r'^[A-Za-z0-9_-]{4,64}$')
 IMG = re.compile(r'(!\[[^\]\n]*\]\()img:([A-Za-z0-9_-]{1,40})(\))')
 KEEP, MAX_TTL = 72 * 3600, 24 * 3600
 PIC = re.compile(r'!\[[^\]\n]*\]\(([^)\s]+)\)')
+PATHI = re.compile(r'data/images/[A-Za-z0-9_-]+\.[a-z0-9]{2,5}')
 MAX_READ = 12 * 1024 * 1024   # 한 번에 읽을 사진 합
 MAX_BODY, MAX_IMGS, MAX_IMG, MAX_SIDE = 60000, 12, 12 * 1024 * 1024, 2000
 
@@ -182,6 +183,7 @@ def to_trash(kind, title, about, path, key, item, files=None):
     x = {'id': tid, 'del': time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime()), 'kind': kind, 'title': str(title)[:80], 'text': str(about or '')[:4000], 'path': path, 'key': key, 'item': item, 'from': 'lab'}
     if files:
         x['files'] = files
+    if kind == '글':
         x['href'] = '#trash=' + tid
     t.setdefault('items', []).append(x)
     write(TRASH, json.dumps(t, ensure_ascii=False, separators=(',', ':')) + '\n')
@@ -202,7 +204,7 @@ def do_read(o, db):
     if full and o.get('n', 'all') != 'all':
         ns = o['n'] if isinstance(o['n'], list) else [o['n']]
         posts = [find({'n': n}, db) for n in ns]
-    notes, pics, size = [], {}, 0
+    notes, pics, size, want = [], {}, 0, []
     for e in posts:
         body = body_of(e)
         x = {'n': e.get('n'), 'title': e.get('title') or '', 'date': e.get('date') or '', 'summary': e.get('summary') or '', 'tags': e.get('tags') or [], 'public': not e.get('hidden'), 'rev': rev_of(e, body)}
@@ -210,19 +212,24 @@ def do_read(o, db):
             x['key'] = e['br']['k']
         if full:
             x['body'] = body
-            for path in PIC.findall(body) if o.get('images') else []:
-                if re.fullmatch(r'data/images/[A-Za-z0-9_-]+\.[a-z0-9]{2,5}', path) and path not in pics and vault.exists(p(path)):
-                    raw = vault.read_bytes(p(path))
-                    size += len(raw)
-                    if size > MAX_READ:
-                        raise Bad('images: 사진이 너무 많아요 (글을 나눠서 읽어 주세요)')
-                    pics[path] = base64.b64encode(raw).decode()
+            if o.get('images'):
+                want += PIC.findall(body)
         notes.append(x)
     out = {'notes': notes}
-    if pics:
-        out['images'] = pics
     if o.get('lab') or not full:
         out['lab'] = lab_out()
+    if o.get('wafer') is not None:   # 그 번호 웨이퍼 사진까지
+        out['lab'] = lab_out()
+        want += [y.get('u') or '' for w in out['lab']['wafers'] if str(w.get('no')) == str(o['wafer']) for y in w.get('img') or []]
+    for path in want:
+        if PATHI.fullmatch(path) and path not in pics and vault.exists(p(path)):
+            raw = vault.read_bytes(p(path))
+            size += len(raw)
+            if size > MAX_READ:
+                raise Bad('images: 사진이 너무 많아요 (글을 나눠서 읽어 주세요)')
+            pics[path] = base64.b64encode(raw).decode()
+    if pics:
+        out['images'] = pics
     return {'ok': True, 'act': o['op'], '_seal': out}
 
 
@@ -294,8 +301,8 @@ def do_del(o, db):
 TOOL = ('name', 'group', 'model', 'maker', 'loc', 'use', 'spec', 'memo', 'url')
 
 
-def row_set(kind, old, s):
-    if not isinstance(s, dict) or not s or set(s) - set(TOOL if kind == 'tools' else ('no', 'kind', 'st', 'steps', 'memo')):
+def row_set(kind, old, s, new=None):
+    if not isinstance(s, dict) or not s or set(s) - set(TOOL if kind == 'tools' else ('no', 'kind', 'st', 'steps', 'memo', 'old', 'img')):
         raise Bad('set: 바꿀 칸 (모르는 칸 이름이 있어요)')
     x = dict(old)
     for k, v in s.items():
@@ -303,12 +310,25 @@ def row_set(kind, old, s):
             if not isinstance(v, list) or len(v) > 200 or not all(isinstance(t, dict) and set(t) <= {'d', 't'} for t in v):
                 raise Bad('steps: [{"d":"12/24","t":"공정"}] (200개까지)')
             x[k] = [{'d': text(t.get('d'), 'steps.d', 20), 't': text(t.get('t'), 'steps.t', 300, True)} for t in v]
+        elif k == 'img':   # 사진: 있던 것 { u: 'data/images/…' } 그대로 · 새것 { u: 'img:이름' }
+            have, new = {y.get('u') for y in old.get('img') or []}, new or {}
+            if not isinstance(v, list) or len(v) > 60 or not all(isinstance(t, dict) and set(t) <= {'u', 'd'} and isinstance(t.get('u'), str) for t in v):
+                raise Bad('img: [{"u":"img:이름","d":"12/24"}] (60장까지)')
+            x[k] = []
+            for t in v:
+                u = new[t['u'][4:]][0] if t['u'].startswith('img:') and t['u'][4:] in new else t['u']
+                if u not in have and u not in [n[0] for n in new.values()]:
+                    raise Bad('img: images 에 없는 사진 이름이 있어요')
+                x[k].append({'u': u, 'd': text(t.get('d'), 'img.d', 20)})
         else:
             x[k] = text(v, k, 4000 if k in ('memo', 'spec', 'use') else 300, k in ('no', 'name'))
     if kind == 'wafers':
         x['no'] = str(x.get('no') or '').lstrip('#').strip()
         if not x['no'] or x.get('kind', '') not in ('cap', 'rs', '') or x.get('st', '') not in ('on', 'done', 'bad', ''):
             raise Bad('wafers: no 필수 · kind = cap · rs · "" · st = on · done · bad · ""')
+        for k in ('old', 'img'):
+            if not x.get(k):
+                x.pop(k, None)
         for k, v in (('kind', ''), ('st', ''), ('steps', []), ('memo', '')):
             x.setdefault(k, v)
     else:
@@ -325,6 +345,10 @@ def do_row(o, drop):
         raise Bad('kind: wafers · tools')
     d = read_json(LAB, {})
     L = d.setdefault(kind, [])
+    new = images_of(o)
+    s = o.get('set')
+    if new and set(new) != {t['u'][4:] for t in (s.get('img') if isinstance(s, dict) and isinstance(s.get('img'), list) else []) if isinstance(t, dict) and str(t.get('u')).startswith('img:')}:
+        raise Bad('images: set.img 에 안 쓴 사진이 있어요')
     old = next((x for x in L if x.get('id') == rid), None) if rid else None
     if rid and not old:
         if drop and in_trash(lambda x: x.get('path') == LAB and x['item'].get('id') == rid):
@@ -333,13 +357,13 @@ def do_row(o, drop):
     if drop or old:
         if not old:
             raise Bad('id: 지울 줄')
-        x = None if drop else row_set(kind, old, o.get('set'))
+        x = None if drop else row_set(kind, old, s, new)
         if x == old:
             return {'ok': True, 'act': 'same', 'id': rid, 'rev': row_rev(old)}
         if o.get('rev') != row_rev(old):
             raise Bad(STALE)
     else:
-        x = row_set(kind, {}, o.get('set'))
+        x = row_set(kind, {}, s, new)
         x = dict({'id': kind[0] + sha(json.dumps([o.get('exp'), x], sort_keys=True))[:12]}, **x)   # 다시 돌아도 같은 줄
         if any(y.get('id') == x['id'] for y in L):
             return {'ok': True, 'act': 'same', 'id': x['id'], 'rev': row_rev(x)}
@@ -348,11 +372,14 @@ def do_row(o, drop):
         raise Bad('같은 번호 · 이름이 이미 있어요 (그 줄 id 로 고치기)')
     if drop:
         L.remove(old)
-        to_trash('장비' if kind == 'tools' else '웨이퍼', old.get('name') or '#%s' % old.get('no'), old.get('memo'), LAB, kind, old)
+        to_trash('장비' if kind == 'tools' else '웨이퍼', old.get('name') or '#%s' % old.get('no'), old.get('memo'), LAB, kind, old, [y['u'] for y in old.get('img') or []])
     elif old:
         L[L.index(old)] = x
     else:
         L.append(x)
+    for path, img in new.values():
+        if not vault.exists(p(path)):
+            write(path, img)
     write(LAB, json.dumps(d, ensure_ascii=False, separators=(',', ':')) + '\n')
     return {'ok': True, 'act': 'rowdel', 'id': rid} if drop else {'ok': True, 'act': 'row', 'id': x['id'], 'rev': row_rev(x)}
 
