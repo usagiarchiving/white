@@ -189,6 +189,13 @@ def to_trash(kind, title, about, path, key, item, files=None):
     write(TRASH, json.dumps(t, ensure_ascii=False, separators=(',', ':')) + '\n')
 
 
+def split_no(v):
+    """'1 (이전 #20)' → ('1', '#20') (사이트 lab.js splitNo 와 같게)"""
+    v = str(v or '').lstrip('#').strip()
+    m = re.match(r'(.+?)\s*\(\s*이전\s*(.+?)\s*\)$', v)
+    return m.groups() if m else (v, '')
+
+
 def row_rev(x):
     return sha(json.dumps(x, ensure_ascii=False, sort_keys=True))[:16]
 
@@ -220,7 +227,7 @@ def do_read(o, db):
         out['lab'] = lab_out()
     if o.get('wafer') is not None:   # 그 번호 웨이퍼 사진까지
         out['lab'] = lab_out()
-        want += [y.get('u') or '' for w in out['lab']['wafers'] if str(w.get('no')) == str(o['wafer']) for y in w.get('img') or []]
+        want += [y.get('u') or '' for w in out['lab']['wafers'] if split_no(w.get('no'))[0] == split_no(o['wafer'])[0] for y in w.get('img') or []]
     for path in want:
         if PATHI.fullmatch(path) and path not in pics and vault.exists(p(path)):
             raw = vault.read_bytes(p(path))
@@ -324,6 +331,9 @@ def row_set(kind, old, s, new=None):
             x[k] = text(v, k, 4000 if k in ('memo', 'spec', 'use') else 300, k in ('no', 'name'))
     if kind == 'wafers':
         x['no'] = str(x.get('no') or '').lstrip('#').strip()
+        no, was = split_no(x['no'])
+        if was:
+            x['no'], x['old'] = no, x.get('old') or was
         if not x['no'] or x.get('kind', '') not in ('cap', 'rs', '') or x.get('st', '') not in ('on', 'done', 'bad', ''):
             raise Bad('wafers: no 필수 · kind = cap · rs · "" · st = on · done · bad · ""')
         for k in ('old', 'img'):
@@ -368,7 +378,7 @@ def do_row(o, drop):
         if any(y.get('id') == x['id'] for y in L):
             return {'ok': True, 'act': 'same', 'id': x['id'], 'rev': row_rev(x)}
     name = 'no' if kind == 'wafers' else 'name'
-    if not drop and any(y is not old and str(y.get(name)) == str(x[name]) for y in L):
+    if not drop and any(y is not old and (split_no(y.get(name))[0] if name == 'no' else str(y.get(name))) == str(x[name]) for y in L):
         raise Bad('같은 번호 · 이름이 이미 있어요 (그 줄 id 로 고치기)')
     if drop:
         L.remove(old)

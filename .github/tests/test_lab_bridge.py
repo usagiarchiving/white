@@ -162,6 +162,7 @@ a = ask({'op': 'list', 'wafer': '31'}); ok(list(a['images']) == [w['img'][0]['u'
 ok(not send({'op': 'row', 'kind': 'wafers', 'id': w['id'], 'rev': rv(1), 'set': {'img': [{'u': 'data/images/aa11.jpg'}]}})['ok'] and not send({'op': 'row', 'kind': 'wafers', 'id': w['id'], 'rev': rv(1), 'set': {'st': 'on'}, 'images': img})['ok'], '남의 사진 · 안 쓴 사진 거부')
 r = send({'op': 'row', 'kind': 'wafers', 'id': w['id'], 'rev': rv(1), 'set': {'st': 'on'}}); ok(r['ok'] and lab()['wafers'][1]['img'] == w['img'], '다른 칸 고쳐도 사진 그대로')
 send({'op': 'rowdel', 'kind': 'wafers', 'id': w['id'], 'rev': rv(1)}); t = V.read_json(P('data/trash.json'))['items'][-1]; ok(t['files'] == [w['img'][0]['u']] and os.path.exists(P(t['files'][0])), '웨이퍼 지우면 사진도 휴지통에 같이')
+r = send({'op': 'row', 'kind': 'wafers', 'set': {'no': '7 (이전 #11)'}}); w = lab()['wafers'][-1]; ok(r['ok'] and w['no'] == '7' and w['old'] == '#11', '번호 칸에 이전 번호까지 적으면 나눠 넣음')
 ok(not send({'op': 'wipe'})['ok'], '모르는 op 거부')
 # 보내는 쪽 도구: 저장소 안에는 안 풂 · 풀면 키 지움
 os.environ['LAB_KEYS'] = client.KEYS = R + '/keys'; os.makedirs(client.KEYS); me = MC.X25519PrivateKey.generate(); nm = 'ab' * 12
