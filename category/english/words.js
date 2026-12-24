@@ -4,11 +4,12 @@
    · 탭 = 책 단어(포켓북 PART 1 · 자리 pb:1:<번호>) / 모르는 단어(공부 툴바 · 메인 책 길게 누르기로 모은 것 · 자리 w:<id>)
    · 화면: home(시작 카드 · 목록) → sort(분류) · quiz(테스트) · list(모아보기) · marks(북마크) · dict(사전) · talk(발음 연습) · 뒤로 = home
    · 테스트 = X · 화살표 위주 + 체크 가끔(20%) · 맞히면 한 칸 위, 틀리면 X
-     문제 종류는 TYPES 에 한 줄 (지금은 choice = 뜻 4개 중 고르기 · 영어로 직접 쓰기는 write 를 더하고 KINDS 에 넣으면 됨)
+     문제 종류는 TYPES 에 하나씩 (화면 quiz = choice 뜻 4개 중 고르기 · write = 뜻 보고 영어로 쓰기: 글자 칸 · 힌트 한 글자씩(쓰면 표시는 그대로 · 절반 넘게 쓰면 틀림) · 틀리면 '다음' 눌러야 넘어감)
+     write 는 입력 칸을 문제마다 새로 안 만듦 (새로 만들면 아이폰 자판이 닫힘 · 닫힌 뒤엔 코드로 다시 못 엶)
    ========================================================================== */
 (function () {
     if (window.EnWords) return;
-    var E = window.EnStudy, IC = E.IC, esc = E.esc, N = 20, KINDS = ['choice'];
+    var E = window.EnStudy, IC = E.IC, esc = E.esc, N = 20;
     var mix = function (a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), x = a[i]; a[i] = a[j]; a[j] = x; } return a; };
     var pick = function (a, n) { return mix(a).slice(0, n); };
 
@@ -41,7 +42,7 @@
             el.innerHTML = '<div class="bk-top" style="height:20px"></div><div class="bk-h"><h1>영어단어</h1><span class="r sm">' + btn('', 'data-reset', 'reset', '리셋') + '</span></div>' +
                 '<div class="wt" role="tablist"><button type="button" role="tab" data-tab="book" aria-selected="' + !un + '"' + (un ? '' : ' class="on"') + '>책 단어</button><button type="button" role="tab" data-tab="mine" aria-selected="' + un + '"' + (un ? ' class="on"' : '') + '>모르는 단어</button></div>' +
                 '<div class="start' + (un ? ' u' : '') + '"><div><h2>' + (un ? '모르는 단어' : '빈출 단어 ' + l.length) + '</h2><p>외움 ' + by(l, 3).length + ' / ' + l.length + '</p><div class="g"><span data-goal>오늘 ' + t + ' / ' + g + '개</span>' + btn('', 'data-pen', 'pen', '하루 목표 고치기') + '</div><div class="pbar"><i style="width:' + Math.min(100, t / g * 100) + '%"></i></div></div><button type="button" class="pl" data-v="sort" aria-label="학습 시작" title="학습 시작">' + IC.play + '</button></div>' +
-                '<div class="menu">' + (un ? '' : daily()) + li('quiz', 'test', '테스트') + li('list:1', 'x', '틀린 것 모아보기', by(l, 1).length, 'x') + li('list:2', 'arrow', '보류한 것', by(l, 2).length, 'arrow') + li('list:9', 'check', '내가 학습한 단어', l.filter(function (x) { return E.get(x.key); }).length) +
+                '<div class="menu">' + (un ? '' : daily()) + li('quiz', 'test', '뜻 고르기 테스트') + li('write', 'pen', '영어로 쓰기 테스트') + li('list:1', 'x', '틀린 것 모아보기', by(l, 1).length, 'x') + li('list:2', 'arrow', '보류한 것', by(l, 2).length, 'arrow') + li('list:9', 'check', '내가 학습한 단어', l.filter(function (x) { return E.get(x.key); }).length) +
                 '<button type="button" data-log>' + IC.clock + '학습 기록<span></span>' + IC.go + '</button>' + li('marks', 'bm', '북마크 모음', E.marks().length) + li('list:mine', 'ask', '모르는 단어 모음', E.words().length) + '<h3>사전</h3>' + li('dict', 'book', '단어 사전') + '<h3>기타</h3>' + li('talk', 'mic', '발음 연습') + '</div>';
             el.onclick = function (e) {
                 var b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; try { sessionStorage.setItem('en_wtab', tab); } catch (er) {} return VIEWS.home(); }
@@ -104,24 +105,67 @@
                         done(ok);
                     };
                 }
+            },
+            write: {   // 뜻 보고 영어로 쓰기
+                fit: function (x) { return /[A-Za-z]{2}/.test(x.w) && !/[가-힣]/.test(x.w) && x.w.length < 41; },
+                make: function (x, all) {   // 'assemble / assembly' 처럼 짝이면 그중 하나 (뜻도 그 짝)
+                    var w = x.w.split(' / '), k = x.ko.split(' / '), j = w.length === k.length ? Math.floor(Math.random() * w.length) : 0, a = w[j].replace(/\s*~\s*$/, '').trim();
+                    var ko = w.length === k.length ? k[j] : x.ko, twin = all.some(function (y) { return y.ko === x.ko && y.w.toLowerCase() !== x.w.toLowerCase(); });   // 뜻이 똑같은 다른 단어가 있으면 첫 글자는 보여 줌
+                    return { a: a, ko: ko, L: a.replace(/[^A-Za-z0-9]/g, ''), au: w.length > 1 ? 'tts:' + a : window.EnAudio.en(x.au), hint: 0, first: twin ? 1 : 0 };
+                },
+                frame: function () { return '<label class="wr"><span class="wk"></span><span class="ws2" aria-hidden="true"></span><input type="text" inputmode="email" lang="en" enterkeyhint="done" aria-label="영어로 쓰기" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></label><p class="wm" aria-live="polite"></p><div class="wb"></div>'; },
+                on: function (box, x, d, done, next) {
+                    var i = box.querySelector('input'), S = box.querySelector('.ws2'), M = box.querySelector('.wm'), B2 = box.querySelector('.wb'), n = d.L.length, over = 0, low = d.L.toLowerCase(), v = d.L.slice(0, d.first).toLowerCase();
+                    var draw = function () {
+                        var p = 0; S.innerHTML = d.a.split(/(\s+)/).map(function (w) {
+                            return !w.trim() ? ' ' : '<span class="wd">' + w.split('').map(function (c) {
+                                if (!/[A-Za-z0-9]/.test(c)) return '<b>' + esc(c) + '</b>'; var t = v[p] || '', big = c !== c.toLowerCase(), bad = over && t !== low[p], h = '<i class="' + (over ? bad ? 'bad' : 'ok' : p === v.length ? 'nx' : '') + '">' + esc(over ? c : big ? t.toUpperCase() : t) + '</i>'; p++; return h;
+                            }).join('') + '</span>';
+                        }).join('');
+                        B2.innerHTML = over ? btn('', 'data-au="' + esc(d.au) + '"', 'vol', '발음 듣기') + (over < 0 ? '<button type="button" class="go" data-nx>다음</button>' : '') : '<button type="button" data-hint>힌트</button><button type="button" data-idk>모르겠어요</button><button type="button" class="go" data-ok' + (v.length < n ? ' disabled' : '') + '>확인</button>';
+                    };
+                    var fin = function (ok) { over = ok ? 1 : -1; M.innerHTML = ok ? '' : v ? '내가 쓴 답 <b>' + esc(v) + '</b>' : ''; draw(); done(ok, d.hint > 0); };
+                    var check = function () { if (v.length < n) { M.textContent = n - v.length + '글자 더 있어요'; return; } fin(v === low && d.hint * 2 <= n); };
+                    box.querySelector('.wk').textContent = d.ko; M.textContent = ''; i.value = v; draw();
+                    i.oninput = function (e) {
+                        if (over) { i.value = ''; return; }
+                        if (/[ㄱ-ㅎㅏ-ㅣ가-힣]/.test(i.value)) { M.textContent = '영어 자판으로 바꿔 주세요'; if (!e.isComposing) i.value = v; return; }
+                        v = i.value.replace(/[^A-Za-z0-9]/g, '').slice(0, n).toLowerCase(); if (i.value !== v) i.value = v; M.textContent = ''; draw();
+                    };
+                    i.oncompositionend = function () { setTimeout(function () { if (!over && i.value !== v && /[ㄱ-ㅎㅏ-ㅣ가-힣]/.test(i.value)) i.value = v; }, 0); };
+                    i.onkeydown = function (e) { if (e.key !== 'Enter' || e.isComposing) return; e.preventDefault(); if (e.repeat) return; if (over < 0) next(); else if (!over) check(); };
+                    B2.onmousedown = function (e) { e.preventDefault(); };   // 단추를 눌러도 자판이 안 닫히게
+                    B2.onclick = function (e) {
+                        var b = e.target.closest('button'); if (!b) return;
+                        if (b.dataset.nx != null) next(); else if (b.dataset.ok != null) check(); else if (b.dataset.idk != null) fin(false);
+                        else if (b.dataset.hint != null) { var k = 0; while (k < v.length && v[k] === low[k]) k++; if (k >= n) return; v = low.slice(0, k + 1); d.hint++; i.value = v; M.textContent = ''; draw(); }
+                    };
+                    i.focus({ preventScroll: true });
+                }
             }
         };
-        VIEWS.quiz = function () {
-            var l = items().filter(function (x) { return x.ko; }), hot = by(l, 1).concat(by(l, 2)), ok3 = by(l, 3), nc = Math.min(ok3.length, Math.max(Math.round(N * .2), N - hot.length)), q = mix(pick(hot, N - Math.min(nc, Math.round(N * .2))).concat(pick(ok3, hot.length ? Math.min(nc, Math.round(N * .2)) : N)));
-            var all = book.concat(mine()), i = 0, good = 0, up = 0, tm = 0;
-            if (!q.length) { el.innerHTML = head('테스트') + none('분류한 단어가 아직 없어요<br>먼저 학습을 시작해서 X · 화살표 · 체크로 나눠 주세요'); return; }
+        VIEWS.quiz = function () { test('choice'); };
+        VIEWS.write = function () { test('write'); };
+        function test(kind) {
+            var T = TYPES[kind], name = { choice: '뜻 고르기', write: '영어로 쓰기' }[kind], l = items().filter(function (x) { return x.ko && (!T.fit || T.fit(x)); }), hot = by(l, 1).concat(by(l, 2)), ok3 = by(l, 3), nc = Math.min(ok3.length, Math.max(Math.round(N * .2), N - hot.length)), q = mix(pick(hot, N - Math.min(nc, Math.round(N * .2))).concat(pick(ok3, hot.length ? Math.min(nc, Math.round(N * .2)) : N)));
+            var all = book.concat(mine()), i = 0, good = 0, tm = 0, at = view;
+            if (!q.length) { el.innerHTML = head(name) + none('분류한 단어가 아직 없어요<br>먼저 학습을 시작해서 X · 화살표 · 체크로 나눠 주세요'); return; }
             function draw() {
-                if (i >= q.length) { el.innerHTML = head('테스트') + end(Math.round(good / q.length * 100) + '%', q.length + '문제', '<span style="color:var(--blue)">' + IC.check + good + '</span><span style="color:var(--red)">' + IC.x + (q.length - good) + '</span>'); return; }
-                var x = q[i], T = TYPES[pick(KINDS, 1)[0]], d = T.make(x, all);
-                el.innerHTML = head('테스트', (i + 1) + ' / ' + q.length) + line(i, q.length) + '<div class="big" style="min-height:26vh;cursor:default"><div class="w1">' + esc(x.w) + '</div>' + btn('', 'data-au="' + esc(window.EnAudio.en(x.au)) + '"', 'vol', '발음 듣기') + '</div><div data-q>' + T.html(x, d) + '</div>';
-                T.on(el.querySelector('[data-q]'), x, d, function (ok) {
-                    var s = E.get(x.key); E.set(x.key, ok ? Math.min(3, s + 1) : 1); E.quiz(ok); if (ok) good++;
-                    clearTimeout(tm); var my = i; tm = setTimeout(function () { if (view === 'quiz' && i === my && el.isConnected) { i++; draw(); } }, ok ? 750 : 1900);
-                });
+                if (i >= q.length) { el.innerHTML = head(name) + end(Math.round(good / q.length * 100) + '%', q.length + '문제', '<span style="color:var(--blue)">' + IC.check + good + '</span><span style="color:var(--red)">' + IC.x + (q.length - good) + '</span>'); return; }
+                var x = q[i], d = T.make(x, all), no = (i + 1) + ' / ' + q.length;
+                if (!T.frame) el.innerHTML = head(name, no) + line(i, q.length) + '<div class="big" style="min-height:26vh;cursor:default"><div class="w1">' + esc(x.w) + '</div>' + btn('', 'data-au="' + esc(window.EnAudio.en(x.au)) + '"', 'vol', '발음 듣기') + '</div><div data-q>' + T.html(x, d) + '</div>';
+                else if (!el.querySelector('.wr')) el.innerHTML = head(name, no) + line(i, q.length) + '<div data-q>' + T.frame() + '</div>';
+                else { el.querySelector('.vh em').textContent = no; el.querySelector('.line i').style.width = i / q.length * 100 + '%'; }
+                var next = function () { clearTimeout(tm); if (view === at && el.isConnected) { if (window.EnAudio.brief()) window.EnAudio.stop(); i++; draw(); } };
+                T.on(el.querySelector('[data-q]'), x, d, function (ok, soft) {   // soft = 힌트 보고 맞힘 (표시는 그대로)
+                    var s = E.get(x.key); if (!ok) E.set(x.key, 1); else if (!soft && s < 3) E.set(x.key, s + 1); E.quiz(ok); if (ok) good++;
+                    if (T.frame) { clearTimeout(tm); if (ok) tm = setTimeout(next, 1100); return; }
+                    clearTimeout(tm); var my = i; tm = setTimeout(function () { if (i === my) next(); }, ok ? 750 : 1900);
+                }, next);
             }
-            el.onclick = function (e) { if (e.target.closest('[data-more]')) go('quiz'); };
+            el.onclick = function (e) { if (e.target.closest('[data-more]')) go(at); };
             draw();
-        };
+        }
 
         /* ---------------- 모아보기 ---------------- */
         VIEWS.list = function (a) {
