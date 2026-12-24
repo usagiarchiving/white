@@ -35,14 +35,15 @@
 
         VIEWS.home = function () {
             var l = items(), un = tab === 'mine', g = E.goal(), t = today(l), li = function (v, ic, name, n, cls) { return '<button type="button" class="' + (cls || '') + '" data-v="' + v + '">' + IC[ic] + name + '<span>' + (n == null ? '' : n) + '</span>' + IC.go + '</button>'; };
-            el.innerHTML = '<div class="bk-top" style="height:20px"></div><div class="bk-h"><h1>영어단어</h1></div>' +
+            el.innerHTML = '<div class="bk-top" style="height:20px"></div><div class="bk-h"><h1>영어단어</h1><span class="r sm">' + btn('', 'data-reset', 'reset', '리셋') + '</span></div>' +
                 '<div class="wt" role="tablist"><button type="button" role="tab" data-tab="book" aria-selected="' + !un + '"' + (un ? '' : ' class="on"') + '>책 단어</button><button type="button" role="tab" data-tab="mine" aria-selected="' + un + '"' + (un ? ' class="on"' : '') + '>모르는 단어</button></div>' +
                 '<div class="start' + (un ? ' u' : '') + '"><div><h2>' + (un ? '모르는 단어' : '빈출 단어 ' + l.length) + '</h2><p>외움 ' + by(l, 3).length + ' / ' + l.length + '</p><div class="g"><span data-goal>오늘 ' + t + ' / ' + g + '개</span>' + btn('', 'data-pen', 'pen', '하루 목표 고치기') + '</div><div class="pbar"><i style="width:' + Math.min(100, t / g * 100) + '%"></i></div></div><button type="button" class="pl" data-v="sort" aria-label="학습 시작" title="학습 시작">' + IC.play + '</button></div>' +
                 '<div class="menu">' + li('quiz', 'test', '테스트') + li('list:1', 'x', '틀린 것 모아보기', by(l, 1).length, 'x') + li('list:2', 'arrow', '보류한 것', by(l, 2).length, 'arrow') + li('list:9', 'check', '내가 학습한 단어', l.filter(function (x) { return E.get(x.key); }).length) +
-                li('marks', 'bm', '북마크 모음', E.marks().length) + li('list:mine', 'ask', '모르는 단어 모음', E.words().length) + '<h3>사전</h3>' + li('dict', 'book', '단어 사전') + '<h3>기타</h3>' + li('talk', 'mic', '발음 연습') + '</div>';
+                '<button type="button" data-log>' + IC.clock + '학습 기록<span></span>' + IC.go + '</button>' + li('marks', 'bm', '북마크 모음', E.marks().length) + li('list:mine', 'ask', '모르는 단어 모음', E.words().length) + '<h3>사전</h3>' + li('dict', 'book', '단어 사전') + '<h3>기타</h3>' + li('talk', 'mic', '발음 연습') + '</div>';
             el.onclick = function (e) {
                 var b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; try { sessionStorage.setItem('en_wtab', tab); } catch (er) {} return VIEWS.home(); }
-                if (e.target.closest('[data-pen]')) return goal();
+                if (e.target.closest('[data-pen]')) return goal(); if (e.target.closest('[data-log]')) return window.EnLog.open();
+                if (e.target.closest('[data-reset]')) return window.EnLog.reset({ title: un ? '모르는 단어' : '책 단어', warn: un ? '' : '포켓북 · 학습의 PART 1 표시도 같이 바뀌어요', scopes: [{ name: un ? '모르는 단어' : '책 단어', keys: l.map(function (x) { return x.key; }) }], whats: [['전부', [1, 2, 3]], ['X', [1]], ['화살표', [2]], ['체크', [3]]] });
                 b = e.target.closest('[data-v]'); if (!b) return;
                 var v = b.dataset.v.split(':'); go(v[0], v[1]);
             };

@@ -321,7 +321,7 @@
         /* ---------------- 결과 ---------------- */
         function result() {   // 하나도 안 남음 = 1회독 끝
             phase = 'end'; cur = null; S.h.push([S.n, S.n]); var p = pct(S.h[0]), hard = Object.keys(S.m).filter(function (k) { return by[k]; }).sort(function (a, b) { return S.m[b] - S.m[a]; }).slice(0, 10), no = 0;
-            if (L.id) { E.round(L.id, null); E.lesson(L.id, p); no = E.lesson(L.id)[0]; } ding('end');
+            if (L.id) { E.round(L.id, null); E.lesson(L.id, p, { name: L.log || '', laps: S.h.length, cnt: S.h[0][0] }); no = E.lesson(L.id)[0]; } ding('end');
             $('.lx-p i').style.width = '100%'; $('.lx-c').hidden = true;
             show('end', '<h2 class="d">' + (no ? no + '회독 끝!' : '복습 끝!') + '</h2><p class="lx-ko">' + S.h.length + '바퀴 만에 ' + S.h[0][0] + '개 전부 맞았어요</p><div class="lx-hs">' + S.h.map(function (h, i) { return '<div><span>' + (i + 1) + '바퀴<small>' + ROUND(i + 1) + '</small></span><i><b style="width:' + pct(h) + '%"></b></i><em>' + h[1] + ' / ' + h[0] + '</em></div>'; }).join('') + '</div>' +
                 (hard.length ? '<div class="lx-l"><h3>많이 틀린 것</h3>' + hard.map(function (k) { var x = by[k]; return window.EnUI.row({ key: x.key, n: x.n, en: [x.en], ko: x.ko, au: HAN.test(x.en) ? '' : ref(x) }); }).join('') + '</div>' : ''));
@@ -347,6 +347,7 @@
             var L = Object.assign({}, l, { mode: mode || l.mode || '' });
             if (mode === 'review') { var d = due().slice(0, 20); L = { items: d.map(function (x) { return x[2]; }), mode: 'review' }; if (due().length > 20) L.next = { again: 1 }; }
             if (L.mode === 'talk') { noTalk = false; L.next = null; L.id += ':t'; L.items = L.items.filter(function (x) { return x.say; }); }   // 말할 문장이 있는 것만
+            L.log = UNIT + ' ' + P + (/^p:/.test(L.id || '') ? ' 전체' : ' 레슨 ' + L.no) + (L.mode === 'talk' ? ' 말하기' : '');   // 학습 기록에 적을 이름
             var old = L.id && E.round(L.id), S = old && state(L), run = function () { lesson(L, next); };
             if (S && (S.h.length || S.q.length < S.n)) return ask(document.body, { title: '어디서부터 할까요?', sub: '저장한 진도 · ' + where(S), ok: ['go', '저장한 진도부터'], no: ['zero', '처음부터'] }, function (v) { if (v === 'zero') { L.was = old; E.round(L.id, null); } if (v) run(); });
             run();
@@ -355,7 +356,7 @@
         function draw() {
             var l = lessons(), A1 = whole(), S = E.round(A1.id), no = (E.lesson(A1.id) || [0])[0] + 1, cur = l.find(function (x) { return !fin(x); }), d = due(), n = E.streak(), T = E.day(), k = 0, today = 0;
             mine().forEach(function (u) { u.items.forEach(function (x) { if (E.get(x.key) && E.day(E.at(x.key)) === T) today++; }); });
-            el.innerHTML = window.EnUI.nav(parts.map(function (p) { return ['p' + p, p]; }), UNIT) + '<div class="bk-h"><h1>학습</h1><span class="lr-s' + (n ? '' : ' z') + '" title="연속 학습한 날">' + FIRE + n + '일</span>' + tap('lr-t', 'data-set', 'tune', '설정') + '</div>' +
+            el.innerHTML = window.EnUI.nav(parts.map(function (p) { return ['p' + p, p]; }), UNIT) + '<div class="bk-h"><h1>학습</h1><span class="lr-s' + (n ? '' : ' z') + '" title="연속 학습한 날">' + FIRE + n + '일</span>' + tap('lr-t', 'data-log', 'clock', '학습 기록') + tap('lr-t', 'data-reset', 'reset', '리셋') + tap('lr-t', 'data-set', 'tune', '설정') + '</div>' +
                 '<div class="start"><div><h2>' + UNIT + ' ' + P + ' · ' + no + '회독</h2><p>' + (S ? S.r + '바퀴 · ' + ROUND(S.r) : '전체 → 틀린 것 → 또 틀린 것') + '</p><div class="g"><span>' + (S ? S.n - S.q.length + ' / ' + S.n : '전체 ' + A1.items.length + '개') + ' · 오늘 ' + today + '개</span></div><div class="pbar"><i style="width:' + (S ? (S.n - S.q.length) / S.n * 100 : 0) + '%"></i></div></div><button type="button" class="pl" data-go1 aria-label="' + (S ? '이어서 하기' : '시작') + '" title="' + (S ? '이어서 하기' : '시작') + '">' + IC.play + '</button></div>' +
                 '<div class="menu lr-m"><button type="button" data-rev' + (d.length ? '' : ' disabled') + '>' + IC.again + '복습<span>' + (d.length || '지금은 없어요') + '</span>' + (d.length ? IC.go : '') + '</button>' + '</div>' +
                 mine().map(function (u) { return u.groups.map(function (g, gi) {
@@ -375,6 +376,14 @@
             var q = function (s) { return e.target.closest(s); }, b, l;
             if ((b = q('[data-to]'))) { P = +b.dataset.to.slice(1); open = ''; try { localStorage.setItem(KEY, P); } catch (er) {} warm(); draw(); return window.scrollTo(0, 0); }
             if (q('[data-set]')) return prefs(document.body);
+            if (q('[data-log]')) return window.EnLog.open();
+            if (q('[data-reset]')) {
+                var scope = function (name, ps) {
+                    var us = U.filter(function (u) { return ps.indexOf(u.part) >= 0; }), ids = ps.map(function (p) { return 'p:' + p; }); us.forEach(function (u) { u.groups.forEach(function (g) { g.lessons.forEach(function (l) { ids.push(l.id); }); }); });
+                    return { name: name, keys: us.reduce(function (a, u) { return a.concat(u.items.map(function (x) { return x.key; })); }, []), ids: ids.concat(ids.map(function (i) { return i + ':t'; })) };
+                };
+                return window.EnLog.reset({ title: '학습', scopes: [scope(UNIT + ' ' + P, [P]), scope('전체', parts)], whats: [['전부', [1, 2, 3], 1], ['진도만', [], 1], ['표시만', [1, 2, 3]]] });
+            }
             if (q('[data-go1]')) return go(whole());
             if (q('[data-rev]')) return due().length && go({}, 'review');
             if ((b = q('[data-start], [data-talk]'))) { l = lessons()[+(b.dataset.start || b.dataset.talk) - 1]; return go(l, b.dataset.talk ? 'talk' : ''); }
@@ -383,6 +392,6 @@
         function warm() { mine().forEach(function (u) { if (u.mp3) A.warm(u.mp3); }); }
         warm(); draw(); E.on(host, function () { if (!document.documentElement.classList.contains('lx-on')) draw(); });
     };
-    window.EnLearn.prefs = prefs; window.EnLearn.rows = ROWS; window.EnLearn.chunk = chunk; window.EnLearn.HAN = HAN;
+    window.EnLearn.prefs = prefs; window.EnLearn.ask = ask; window.EnLearn.rows = ROWS; window.EnLearn.chunk = chunk; window.EnLearn.HAN = HAN;
     window.EnLearn.test = { match: match, norm: norm, kind: kind, state: state, tiles: tiles, part: part };
 })();
