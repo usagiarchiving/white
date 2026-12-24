@@ -83,6 +83,10 @@ jobs:
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
         run: |
           python .github/scripts/letter.py notify "$RUNNER_TEMP/patch.json"
+      - name: 아이폰 알람 목록   # 켜 둔 알람 시각만 비공개 저장소 white-phone 에 (없으면 안 함) → 아이폰 단축어가 읽음
+        if: always()
+        timeout-minutes: 3
+        run: python .github/scripts/letter.py phone || true
       - name: AI 사용량
         if: always()
         env:

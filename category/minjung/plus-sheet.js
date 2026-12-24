@@ -145,7 +145,7 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
 .ps-sw.on::after { transform: translateX(16px); }
 .ps-card.alarm.off .ps-al > span:not(.ps-ic) { opacity: .45; }
 .ps-al-go { display: block; width: 100%; padding: 9px 14px; border: 0; border-top: 1px solid #f0f0f2; background: none; color: inherit; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.ps-card.mine .ps-al-go { border-color: #333; }
+.ps-card.alarm.mine { background: #fff; color: #1d1d1f; border-color: rgba(0, 0, 0, .05); }   /* 알람은 내가 보낸 것도 흰 카드 */
 .ps-al-go:active { opacity: .5; }
 .sl-cardb .ps-sw, .sl-cardb .ps-al-go { display: none; }   /* Log 는 기록만 */
 /* 알람 입력 · 단축어 안내 */
@@ -158,6 +158,10 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
 .ps-how li::before { content: counter(h); position: absolute; left: 0; top: 1px; width: 18px; height: 18px; border-radius: 50%; background: var(--ps-ink); color: var(--ps-bg); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
 .ps-how small { display: block; color: var(--ps-sub); font-size: 11.5px; }
 .ps-how button { margin-left: 4px; padding: 2px 9px; border: 1px solid var(--ps-line); border-radius: 99px; background: var(--ps-bg); color: var(--ps-ink); font: inherit; font-size: 11px; cursor: pointer; }
+.ps-how a, .ps-howto { color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.ps-bg .ps .ps-how li a { font-size: 12.5px !important; }
+.ps-howbox { max-height: 56vh; max-height: 56dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.ps-howto { display: block; margin: 8px auto 0; padding: 4px 8px; border: 0; background: none; color: var(--ps-sub); font: inherit; font-size: 11.5px; font-weight: 500; cursor: pointer; }
 .ps-send.ghost { background: none; color: var(--ps-ink); border: 1px solid var(--ps-line); margin-top: 7px; }
 /* 카드마다 어울리는 색 (투표는 검정 그대로): 선물 핑크 리본 · 위치 초록 · 일정 파랑 · 노래는 원래대로 */
 .ps-card.gift .ps-card-top .ps-ic, .ps-card.gift.mine .ps-card-top .ps-ic { background: #ff9fb8; color: #fff; }
@@ -319,17 +323,38 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
         let ok = false; try { ok = !!localStorage.getItem(SC_OK); } catch (e) {}
         if (ok) scRun(at); else guide(doc, at);
     }
+    // 만드는 법: ① '시온 알람' (카드 버튼이 실행) ② '시온 알람 받기' (비공개 저장소 white-phone 의 alarm.json 을 읽어 ①로 · 봇 letter.py phone_sync 가 적음)
+    const GH_API = 'https://api.github.com/repos/usagiarchiving/white-phone/contents/alarm.json';
+    const cpy = (t, l) => `<button type="button" data-copy="${esc(t)}">${l || '복사'}</button>`, go2 = (u, l) => `<a href="${esc(u)}" target="_blank" rel="noopener">${l}</a>`;
+    const HOW = [
+        ['카드 버튼으로 넣기', [
+            [`단축어 앱 → <b>+</b> → 이름을 <b>${SC}</b>으로 ${cpy(SC)}`],
+            ['<b>입력에서 날짜 가져오기</b> 추가', "파란 '입력' 칸 → 단축어 입력"],
+            ['<b>알람 찾기</b> 추가', "필터 추가 → 레이블 · 포함 · 단축어 입력 (같은 알람 두 번 안 만들게)"],
+            ['<b>만약</b> 추가', "조건: 알람 · 값이 없음"],
+            ["<b>알람 생성</b>을 '만약' 바로 아래로 끌기", "시간 → 날짜 (2번 결과) · 레이블 → '하시온' 쓰고 한 칸 띄고 단축어 입력"]]],
+        ['자동으로 넣기 (GitHub 연결)', [
+            [`${go2('https://github.com/new?owner=usagiarchiving&name=white-phone&visibility=private', '비공개 저장소 만들기')}`, '이름 white-phone · Private · README 켜기 → Create'],
+            [`${go2('https://github.com/settings/personal-access-tokens/new?name=sion-alarm&contents=read&expires_in=none', '읽기 전용 토큰 만들기')}`, 'Only select repositories → white-phone 하나만 · Contents: Read-only → Generate → 복사 (단축어에만 붙여넣기)'],
+            [`새 단축어 <b>시온 알람 받기</b> ${cpy('시온 알람 받기')}`],
+            [`<b>URL 콘텐츠 가져오기</b> 추가 ${cpy(GH_API, '주소 복사')}`, `더 보기(〉) → 헤더 두 개<br>Authorization ${cpy('Authorization')} → Bearer 한 칸 띄고 토큰<br>Accept ${cpy('Accept')} → application/vnd.github.raw+json ${cpy('application/vnd.github.raw+json')}`],
+            [`<b>사전 값 가져오기</b> 추가`, `키 → alarms ${cpy('alarms')}`],
+            ['<b>각각 반복</b> 추가', "항목 → 사전 값"],
+            [`<b>단축어 실행</b>을 반복 안에 넣기`, `단축어 → ${SC} · 더 보기 → 입력 → 반복 항목`],
+            ['단축어 앱 <b>자동화</b> → + → <b>충전기</b>', "연결됨 · 즉시 실행 → 시온 알람 받기 (매일 밤 '특정 시간'도 하나 더 만들면 든든해요)"]]]];
     function guide(doc, at, far) {
         css(doc); const old = doc.querySelector('.ps-bg'); if (old) old.remove();
-        const bg = doc.createElement('div'); bg.className = 'ps-bg'; const [ap, hm] = hm12(at);
-        bg.innerHTML = `<div class="ps${doc.documentElement.classList.contains('theme-dark') ? ' dark' : ''}" role="dialog" aria-label="아이폰 알람"><div class="ps-view ps-ask"><div class="ps-head" style="margin-left:0;padding-top:4px">${far ? '아직 멀었어요' : '아이폰 알람 연결 (처음 한 번)'}</div>${far
+        const bg = doc.createElement('div'); bg.className = 'ps-bg'; const [ap, hm] = at ? hm12(at) : [];
+        const view = n => `<div class="ps-seg">${HOW.map((h, i) => `<button type="button" data-how="${i}"${i === n ? ' class="on"' : ''}>${i ? '② 자동' : '① 버튼'}</button>`).join('')}</div><p class="ps-hint" style="text-align:left;margin:0 0 10px">${n ? '①을 먼저 만들어야 해요. 다 하면 충전기 꽂을 때 시온이 맞춘 알람이 알아서 들어가요.' : HOW[0][0] + ' · 처음 한 번만 만들어요.'}</p><ol class="ps-how">${HOW[n][1].map(([a, b]) => `<li>${a}${b ? `<small>${b}</small>` : ''}</li>`).join('')}</ol>`;
+        bg.innerHTML = `<div class="ps${doc.documentElement.classList.contains('theme-dark') ? ' dark' : ''}" role="dialog" aria-label="아이폰 알람"><div class="ps-view ps-ask"><div class="ps-head" style="margin-left:0;padding-top:4px">${far ? '아직 멀었어요' : '아이폰 알람 연결'}</div>${far
             ? `<p class="ps-hint" style="text-align:left;margin:0 0 4px">아이폰 알람에는 날짜가 없어서, 지금 넣으면 ${ap} ${hm}이 처음 될 때 울려요. 울리기 하루 전부터 넣을 수 있어요. 토끼굴 알람은 그대로 그날 울려요.</p><button type="button" class="ps-send" data-x>알겠어요</button>`
-            : `<ol class="ps-how"><li>단축어 앱에서 새 단축어를 만들고 이름을 <b>${SC}</b>으로<button type="button" data-copy>이름 복사</button></li><li><b>입력에서 날짜 가져오기</b> 동작 추가<small>파란 '입력' 칸 → '단축어 입력' 고르기</small></li><li><b>알람</b>을 검색해서 알람 만드는 동작 추가<small>시간 칸 → 위에서 나온 '날짜' · 이름(레이블)은 하시온</small></li></ol><button type="button" class="ps-send" data-ok>다 만들었어요 · ${ap} ${hm} 넣기</button><button type="button" class="ps-send ghost" data-new>단축어 앱 열기</button>`}</div></div>`;
+            : `<div class="ps-howbox">${view(0)}</div>${at ? `<button type="button" class="ps-send" data-ok>다 만들었어요 · ${ap} ${hm} 넣기</button>` : ''}<button type="button" class="ps-send ghost" data-new>단축어 앱 열기</button>`}</div></div>`;
         doc.body.appendChild(bg); void bg.offsetWidth; bg.classList.add('on');
         const close = () => { bg.classList.add('out'); bg.classList.remove('on'); setTimeout(() => bg.remove(), 280); };
         bg.addEventListener('click', e => {
-            const cp = e.target.closest('[data-copy]');
-            if (cp) { const nv = (doc.defaultView || window).navigator; (nv.clipboard ? nv.clipboard.writeText(SC) : Promise.reject()).then(() => { cp.textContent = '복사했어요'; }, () => { cp.textContent = SC; }); return; }
+            const cp = e.target.closest('[data-copy]'), hw = e.target.closest('[data-how]');
+            if (hw) { const x = bg.querySelector('.ps-howbox'); x.innerHTML = view(+hw.dataset.how); x.scrollTop = 0; return; }
+            if (cp) { const nv = (doc.defaultView || window).navigator, l = cp.textContent; (nv.clipboard ? nv.clipboard.writeText(cp.dataset.copy) : Promise.reject()).then(() => { cp.textContent = '복사했어요'; setTimeout(() => { cp.textContent = l; }, 1200); }, () => { cp.textContent = cp.dataset.copy; }); return; }
             if (e.target.closest('[data-new]')) return jump('shortcuts://create-shortcut');
             if (e.target.closest('[data-ok]')) { try { localStorage.setItem(SC_OK, '1'); } catch (er) {} close(); return scRun(at); }
             if (e.target === bg || e.target.closest('[data-x]')) close();
@@ -571,7 +596,7 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
                 const k = x[0], money = k === 'money', music = !!SEARCH[k], letter = k === 'letter', txt = k === 'text' || letter, vote = k === 'vote', alarm = k === 'alarm';
                 const opt = i => `<label class="ps-field small"><input class="ps-o" autocomplete="off" maxlength="30" placeholder="항목 ${i + 1}"></label>`;
                 const nx = kst(Date.now() + 3600e3).slice(11, 14) + '00';   // 처음 시각: 다음 정각쯤
-                const field = alarm ? `<div class="ps-seg"><button type="button" class="on" data-seg="">깨워 줘</button><button type="button" data-seg="1">전화해 줘</button></div><label class="ps-field"><input type="time" class="ps-tm" value="${nx}" required></label><label class="ps-field small"><input class="ps-o" enterkeyhint="send" autocomplete="off" maxlength="60" placeholder="${esc(x[3])}"></label><p class="ps-when"></p>`
+                const field = alarm ? `<div class="ps-seg"><button type="button" class="on" data-seg="">깨워 줘</button><button type="button" data-seg="1">전화해 줘</button></div><label class="ps-field"><input type="time" class="ps-tm" value="${nx}" required></label><label class="ps-field small"><input class="ps-o" enterkeyhint="send" autocomplete="off" maxlength="60" placeholder="${esc(x[3])}"></label><p class="ps-when"></p><button type="button" class="ps-howto" data-phone>아이폰 알람 연결하는 법</button>`
                     : letter ? `<label class="ps-field area"><textarea rows="12" maxlength="6000" placeholder="${esc(x[3])}"></textarea></label>`   // 편지: 큰 칸 하나 (글처럼 팝업으로 열림)
                     : txt ? `<label class="ps-field area"><textarea rows="6" maxlength="3000" placeholder="${esc(x[3])}"></textarea></label><label class="ps-field small"><input class="ps-src-in" autocomplete="off" maxlength="40" placeholder="누가 쓴 글? (선택)"></label>`
                     : vote ? `<label class="ps-field"><input autocomplete="off" maxlength="60" placeholder="${esc(x[3])}"></label><div class="ps-olist">${opt(0)}${opt(1)}</div><button type="button" class="ps-addo" data-addo>+ 항목 추가</button>`
@@ -592,7 +617,7 @@ html body .ps-bg .ps, html body .ps-bg .ps :not(svg):not(path):not(circle):not(r
                 if (alarm) {
                     const when = () => { const c = alarmVal(); send.disabled = !c; v.querySelector('.ps-when').textContent = c ? `${dayWord(c.at)} ${hm12(c.at).join(' ')}에 ${c.call ? '시온이 전화해요' : '울려요'}` : '시각을 골라 주세요'; };
                     v.addEventListener('input', when); when();
-                    v.addEventListener('click', e => { const b = e.target.closest('[data-seg]'); if (!b) return; v.querySelectorAll('[data-seg]').forEach(x => x.classList.toggle('on', x === b)); when(); });
+                    v.addEventListener('click', e => { if (e.target.closest('[data-phone]')) return close(() => guide(doc)); const b = e.target.closest('[data-seg]'); if (!b) return; v.querySelectorAll('[data-seg]').forEach(x => x.classList.toggle('on', x === b)); when(); });
                     v.querySelector('.ps-o').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && val()) { e.preventDefault(); go(); } });
                 }
                 inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && !txt && !vote && val()) { e.preventDefault(); if (music) find(true); else go(); } });

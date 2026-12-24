@@ -12,6 +12,7 @@ API 키: 환경변수 GEMINI_API_KEY (저장소 Settings → Secrets and variabl
 캐릭터·모델: minjung/sion.json
 """
 import argparse
+import base64
 import html
 import json
 import os
@@ -3285,6 +3286,51 @@ def alarms_on(store, t):
     return out
 
 
+PHONE_REPO, PHONE_FILE = 'white-phone', 'alarm.json'   # 비공개 저장소 (사용자가 만듦 · 없으면 아무것도 안 함)
+
+
+def phone_list(store, t):
+    """아이폰에 넣을 알람: 하루 안에 울릴 것만 (아이폰 알람은 날짜가 없음) · 시각만, 무엇인지는 안 씀"""
+    return sorted({at.strftime('%Y-%m-%d %H:%M') for at, _, r in alarms_on(store, t) if 60 < (at - t).total_seconds() < 24 * 3600})
+
+
+def phone_sync(load_fn, t):
+    """켜 둔 알람 시각 → 비공개 저장소 alarm.json {"alarms": ["2026-12-25 07:30"]} → 아이폰 단축어 '시온 알람 받기' 가 읽어 감"""
+    tok = os.environ.get('DATA_TOKEN', '').strip()
+    base = f"https://api.github.com/repos/{(os.environ.get('GITHUB_REPOSITORY') or 'usagiarchiving/white').split('/')[0]}/{PHONE_REPO}"
+
+    def api(path='', body=None):
+        req = urllib.request.Request(base + path, data=json.dumps(body).encode() if body else None, method='PUT' if body else 'GET',
+                                     headers={'Authorization': 'Bearer ' + tok, 'Accept': 'application/vnd.github+json', 'User-Agent': 'white-bot'})
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return r.status, json.loads(r.read() or b'{}')
+        except urllib.error.HTTPError as e:
+            return e.code, {}
+    if not tok:
+        return print('[아이폰 알람] DATA_TOKEN 없음')
+    c, repo = api()
+    if c != 200:
+        return print(f'[아이폰 알람] {PHONE_REPO} 저장소가 없거나 DATA_TOKEN 으로 안 보임 ({c}) → 안 함')
+    if not repo.get('private'):
+        return print(f'[아이폰 알람] {PHONE_REPO} 가 공개 저장소라 안 적음 (비공개로 바꿔 주세요)')
+    al = phone_list(load_fn(), t)
+    c, old = api('/contents/' + PHONE_FILE)
+    if c == 200:
+        try:
+            if json.loads(base64.b64decode(old.get('content') or '')).get('alarms') == al:
+                return print('[아이폰 알람] 그대로')
+        except (ValueError, AttributeError):
+            pass
+    elif c != 404:
+        return print(f'[아이폰 알람] 못 읽음 ({c})')
+    body = {'message': '알람', 'content': base64.b64encode(json.dumps({'alarms': al}).encode()).decode()}
+    if old.get('sha'):
+        body['sha'] = old['sha']
+    c, _ = api('/contents/' + PHONE_FILE, body)
+    print(f'[아이폰 알람] {len(al)}개 적음' if c in (200, 201) else f'[아이폰 알람] 못 적음 ({c} · DATA_TOKEN 쓰기 권한?)')
+
+
 def alarm_rows(patch, store, t):
     """시온이 보낸 (알람: …) 말풍선 → 진짜 알람 카드 (시각 계산) · 취소 · 이미 있는 것 · 못 읽는 것은 뺌"""
     have = {(at.strftime('%Y-%m-%dT%H:%M'), bool(r['card'].get('call'))) for at, _, r in alarms_on(store, t)}
@@ -5954,7 +6000,7 @@ def vertex_check(cfg):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('mode', choices=['digest', 'letter', 'message', 'chat', 'reply', 'weather', 'tick', 'remind', 'promise', 'call', 'aftercall', 'receipt', 'status', 'apply', 'notify', 'preview', 'vertexcheck', 'check', 'view', 'msgimg', 'emotag', 'caveep', 'caveclip', 'xlockdev', 'callend', 'cavemerge'])
+    ap.add_argument('mode', choices=['digest', 'letter', 'message', 'chat', 'reply', 'weather', 'tick', 'remind', 'promise', 'call', 'aftercall', 'receipt', 'status', 'apply', 'notify', 'preview', 'vertexcheck', 'check', 'view', 'msgimg', 'emotag', 'caveep', 'caveclip', 'xlockdev', 'callend', 'cavemerge', 'phone'])
     ap.add_argument('patch', nargs='?')
     ap.add_argument('--date')
     ap.add_argument('--slot', choices=list(SLOTS) + [''], default='')
@@ -5982,6 +6028,9 @@ def main():
         print('저장했어요.')
         return
 
+    if a.mode == 'phone':   # AI 안 씀 (멈춤이어도 됨)
+        phone_sync(load_store, now())
+        return
     cfg = load(CONFIG, None)
     if not cfg:
         sys.exit(f'{CONFIG}을 읽지 못했어요.')
