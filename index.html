@@ -120,6 +120,7 @@
             { hash: 'english',  name: 'English',         path: 'category/english/',      active: true },   // 듀얼 모드 B: 진도 정리 · 진도표 · 타임라인
             { hash: 'clockbook', name: '시계토끼 올인원 기본서', path: 'category/english/book.html', active: true, parent: 'english' },   // B · English 아래 (세 갈래 모아 보기)
             { hash: 'cb-learn',  name: '학습', path: 'category/english/book.html?p=learn', active: true, parent: 'clockbook' },   // B · 말하고 듣고 맞히는 레슨 (learn.js)
+            { hash: 'cb-log',    name: '학습 기록', path: 'category/english/book.html?p=log', active: true, parent: 'clockbook' },   // B · 통계 + 날짜별 기록 (study-log.js)
             { hash: 'cb-words',  name: '영어단어', path: 'category/english/book.html?p=words', active: true, parent: 'clockbook' },   // B · 시계토끼 아래 (같은 book.html · path 는 ?p= 로 달리 해야 메뉴 표시 · 뒤로가기가 따로 됨)
             { hash: 'cb-pocket', name: '포켓북',   path: 'category/english/book.html?p=pocket', active: true, parent: 'clockbook' },
             { hash: 'cb-main',   name: '메인 책',  path: 'category/english/book.html?p=main', active: true, parent: 'clockbook' },
@@ -143,7 +144,7 @@
     <!-- 같이 하기 · 혼자 하기 타이머: 사이트 전체에 하나 (카테고리를 옮겨도 그대로) -->
     <script src="category/minjung/status/sess-bar.js?v=8"></script>
     <script src="site-settings.js?v=12"></script>
-    <script src="site-dual.js?v=7"></script>
+    <script src="site-dual.js?v=8"></script>
     <script src="site-edit.js?v=2"></script>
     <script src="lightbox.js?v=5"></script>
     <script src="site-noti.js?v=3"></script>

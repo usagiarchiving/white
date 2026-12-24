@@ -3,7 +3,8 @@
    --------------------------------------------------------------------------
    · 저장: 이 기기 localStorage en_prog + 드라이브 English 폴더 english-study.json 의 `prog` 칸 (공부 툴바 studytool.js 와 같은 파일)
      { v:1, st:{ 자리: [0|1|2|3, 초] }, act:{ 기기:{ 'YYYY-MM-DD':{ words|pocket|main:[초, 푼 수], quiz:[맞힘, 전체] } } }, goal:[n, 초], tm:{ PB01:[…] }, ls:{ 레슨: [끝낸 수, 가장 높은 정확도 %, 초] } }   (ls = 학습 화면 learn.js)
-     log:{ 번호:{ u 고친 때, at, k:'done'|'reset', … } } 학습 기록 한 줄 (회독 끝 · 리셋 · 지우면 { del:1 } 만 남겨 다른 기기에서도 지워짐) · rs:{ 레슨:[고친 때, 회독 수에서 뺄 값, 리셋한 때] }
+     plan:{ 묶음:{ id 시작한 때, u, n 하루 몇 개, sets:[{ k:[자리], d 처음 외운 날, r:[복습한 날…] }], run 지금 하는 것 } } 망각곡선 일정 (계산 · 창은 study-plan.js · off:1 = 리셋함)
+     log:{ 번호:{ u 고친 때, at, k:'done'|'reset'|'day'(망각곡선 하루)|'plan'(하루 개수 정함), … } } 학습 기록 한 줄 (회독 끝 · 리셋 · 지우면 { del:1 } 만 남겨 다른 기기에서도 지워짐) · rs:{ 레슨:[고친 때, 회독 수에서 뺄 값, 리셋한 때] }
      리셋 reset() = 표시(st) · 진도(rd) · 회독 수(rs)만 처음으로, 공부 시간 · 푼 수 · 회독 기록은 그대로 + 리셋 전 표시를 log 에 넣어 둠 (되살리기 back()) / 진짜 지우기 = drop(번호) · dropDay(날짜) (그 날 act = { g: 지운 때 })  화면은 study-log.js
      상태 1 = X(틀림) · 2 = 화살표(보류) · 3 = 체크(외움) · 0 = 껐음 / 자리마다 늦게 고친 쪽이 이김 · 시간은 기기마다 따로 적어서 합침 (두 기기가 안 덮음)
    · 같은 파일을 툴바도 쓰니까 GDrive.putJSON 을 감싸서 누가 쓰든 (드라이브 것 읽기 → prog 합치기 → 쓰기) 한 줄로 · 못 읽었으면 안 씀
@@ -25,11 +26,12 @@
 
     /* ---------------- 기록 ---------------- */
     var P = norm(json(ls.get(LS), {})), subs = [];
-    function norm(p) { p = p && typeof p === 'object' ? p : {}; return { v: 1, st: p.st || {}, act: p.act || {}, goal: p.goal || [30, 0], tm: tidy(p.tm), ls: p.ls || {}, rd: p.rd || {}, log: p.log || {}, rs: p.rs || {} }; }
+    function norm(p) { p = p && typeof p === 'object' ? p : {}; return { v: 1, st: p.st || {}, act: p.act || {}, goal: p.goal || [30, 0], tm: tidy(p.tm), ls: p.ls || {}, rd: p.rd || {}, log: p.log || {}, rs: p.rs || {}, plan: p.plan || {} }; }
     function tidy(t) { t = Object.assign({}, t || {}); delete t.PB01; return t; }   // 예전에 못 맞춘 단어 자리는 버림 (PB01v2 로 다시 잼)
     function merge(a, b) {
         a = norm(a); b = norm(b);
-        var o = { v: 1, st: Object.assign({}, a.st), act: JSON.parse(JSON.stringify(a.act)), goal: b.goal[1] > a.goal[1] ? b.goal : a.goal, tm: Object.assign({}, b.tm, a.tm), ls: Object.assign({}, a.ls), rd: Object.assign({}, a.rd), log: Object.assign({}, a.log), rs: Object.assign({}, a.rs) };
+        var o = { v: 1, st: Object.assign({}, a.st), act: JSON.parse(JSON.stringify(a.act)), goal: b.goal[1] > a.goal[1] ? b.goal : a.goal, tm: Object.assign({}, b.tm, a.tm), ls: Object.assign({}, a.ls), rd: Object.assign({}, a.rd), log: Object.assign({}, a.log), rs: Object.assign({}, a.rs), plan: Object.assign({}, a.plan) };
+        Object.keys(b.plan).forEach(function (k) { o.plan[k] = o.plan[k] ? both(o.plan[k], b.plan[k]) : b.plan[k]; });
         Object.keys(b.log).forEach(function (k) { if (!o.log[k] || b.log[k].u > o.log[k].u) o.log[k] = b.log[k]; }); Object.keys(b.rs).forEach(function (k) { if (!o.rs[k] || b.rs[k][0] > o.rs[k][0]) o.rs[k] = b.rs[k]; });
         Object.keys(b.rd).forEach(function (k) { if (!o.rd[k] || b.rd[k].at > o.rd[k].at) o.rd[k] = b.rd[k]; });   // 회독 중이던 자리 = 늦게 한 쪽
         Object.keys(b.ls).forEach(function (k) { var x = b.ls[k], y = o.ls[k]; o.ls[k] = y ? [Math.max(x[0], y[0]), Math.max(x[1], y[1]), Math.max(x[2], y[2])] : x; });
@@ -41,6 +43,11 @@
         }); });
         return o;
     }
+    function both(a, b) {   // 같은 일정을 두 기기에서: 하루치마다 더 나간 쪽
+        if (a.id !== b.id) return a.id > b.id ? a : b; var x = a.u >= b.u ? a : b, y = x === a ? b : a, n = Object.assign({}, x, { sets: (x.sets || []).slice() }), far = function (s) { return s ? (s.d ? 1 : 0) + s.r.length : -1; };
+        (y.sets || []).forEach(function (s, i) { if (far(s) > Math.max(0, far(n.sets[i])) && i <= n.sets.length) n.sets[i] = s; }); return n;
+    }
+    function plan(k, v) { if (v === undefined) return P.plan[k] && !P.plan[k].off ? JSON.parse(JSON.stringify(P.plan[k])) : null; P.plan[k] = Object.assign({}, v, { u: Date.now() }); touch(); tell(); }
     function keep() { ls.set(LS, JSON.stringify(P)); }
     function touch(ms) { keep(); ls.set(DIRTY, '1'); later(ms == null ? 2500 : ms); }
     function tell(k) { subs = subs.filter(function (s) { return !s.el || s.el.isConnected; }); subs.forEach(function (s) { s.fn(k); }); }
@@ -76,15 +83,16 @@
         return Object.keys(m).sort().reverse().map(function (d) { m[d].log.sort(function (a, b) { return b.at - a.at; }); return m[d]; });
     }
     // o { name, keys 표시 자리, marks [지울 상태], ids 레슨 (진도 · 회독 수) } → 바뀐 게 있으면 기록 번호
-    function count(o) { var c = [0, 0, 0, 0], n = 0; (o.keys || []).forEach(function (k) { var v = get(k); if (v && o.marks.indexOf(v) >= 0) c[v]++; }); (o.ids || []).forEach(function (id) { if ((P.rd[id] && P.rd[id].q) || lesson(id)) n++; }); return { s: c, n: n }; }
+    function count(o) { var c = [0, 0, 0, 0], n = 0; (o.keys || []).forEach(function (k) { var v = get(k); if (v && o.marks.indexOf(v) >= 0) c[v]++; }); (o.ids || []).forEach(function (id) { if ((P.rd[id] && P.rd[id].q) || lesson(id) || plan(id)) n++; }); return { s: c, n: n }; }
     function reset(o) {
-        var c = count(o), t = Date.now(), st = {}, rd = {}, rs = {}; if (!(c.s[1] + c.s[2] + c.s[3] + c.n)) return '';
+        var c = count(o), t = Date.now(), st = {}, rd = {}, rs = {}, pl = {}; if (!(c.s[1] + c.s[2] + c.s[3] + c.n)) return '';
         (o.keys || []).forEach(function (k) { var v = get(k); if (v && o.marks.indexOf(v) >= 0) { st[k] = P.st[k]; P.st[k] = [0, Math.max(now(), P.st[k][1] + 1)]; } });
         (o.ids || []).forEach(function (id) {
             if (P.rd[id] && P.rd[id].q) { rd[id] = P.rd[id]; P.rd[id] = { at: t }; }
+            if (plan(id)) { pl[id] = plan(id); P.plan[id] = { id: t, u: t, off: 1, sets: [] }; }
             if (lesson(id)) { rs[id] = P.rs[id] || [0, 0, 0]; P.rs[id] = [t, P.ls[id][0], t]; }
         });
-        var k = note({ k: 'reset', name: o.name, s: c.s, c: c.n, was: { st: st, rd: rd, rs: rs } });
+        var k = note({ k: 'reset', name: o.name, s: c.s, c: c.n, was: { st: st, rd: rd, rs: rs, pl: pl } });
         Object.keys(P.log).filter(function (x) { return P.log[x].was; }).sort(function (a, b) { return P.log[b].at - P.log[a].at; }).slice(6).forEach(function (x) { delete P.log[x].was; P.log[x].u = t; });   // 되살리기는 최근 6번까지 (파일이 커지지 않게)
         touch(); paintAll(); tell(); return k;
     }
@@ -93,6 +101,7 @@
         Object.keys(w.st).forEach(function (i) { if (!get(i)) P.st[i] = [w.st[i][0], Math.max(now(), (P.st[i] || [0, 0])[1] + 1)]; });
         Object.keys(w.rd).forEach(function (i) { if (!(P.rd[i] && P.rd[i].q)) P.rd[i] = Object.assign({}, w.rd[i], { at: t }); });
         Object.keys(w.rs).forEach(function (i) { if (P.rs[i] && P.rs[i][2] === x.at) P.rs[i] = [t, w.rs[i][1], w.rs[i][2] || 0]; });
+        Object.keys(w.pl || {}).forEach(function (i) { if (!plan(i)) P.plan[i] = Object.assign({}, w.pl[i], { id: t, u: t }); });
         P.log[k] = { u: t, at: x.at, del: 1 }; touch(); paintAll(); tell();
     }
     function drop(k, quiet) {   // 기록 한 줄 지우기 · 회독 기록이면 회독 수도 줄어듦 (리셋 전 것은 이미 빠져 있음)
@@ -177,6 +186,7 @@
         eyeoff: S('<path d="M4 4l16 16M9.500 5.900A9.500 9.500 0 0 1 12 5.500c6 0 9.500 6.500 9.500 6.500a17 17 0 0 1-3 3.700M6.300 7.800A17 17 0 0 0 2.500 12S6 18.500 12 18.500a9.400 9.400 0 0 0 4.400-1.100"/>'),
         list: S('<path d="M4 6.500h11M4 12h7M4 17.500h7"/><path d="M15 12.200v7l5.500-3.500z" fill="currentColor"/>'),
         pen: S('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.500 6.500l4 4"/>'), back: S('<path d="M15 5l-7 7 7 7"/>', 2.200), go: S('<path d="M9 5l7 7-7 7"/>'),
+        plan: S('<rect x="4" y="5.500" width="16" height="14.500" rx="3"/><path d="M4 10h16M8.500 3.500v3.500M15.500 3.500v3.500M8.500 14.800l2.200 2.200 4.300-4.300"/>'),
         clock: S('<path d="M4.500 12a7.500 7.500 0 1 0 2.400-5.500M4.500 4v3.800h3.800"/><path d="M12 8v4.300l3 1.700"/>'), trash: S('<path d="M5 7h14M10 7V4.500h4V7M7 7l.8 12.500h8.400L17 7M10.500 10.500v5.500M13.500 10.500v5.500"/>', 1.800), reset: S('<path d="M19 12a7 7 0 1 1-2.300-5.200M19 4v4h-4"/>'),
         mic: S('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/>'), search: S('<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/>'),
         book: S('<path d="M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4z"/><path d="M5 16a4 4 0 0 1 4-4h10"/>'), bm: S('<path d="M7 4h10v16l-5-4-5 4z"/>'), ask: S('<path d="M9 9.200a3 3 0 1 1 4.300 2.700c-.9.450-1.300 1-1.300 2.100"/><path d="M12 17.700v.1"/><circle cx="12" cy="12" r="9"/>'),
@@ -217,7 +227,7 @@
         on: function (el, fn) { subs.push({ el: el, fn: fn }); },
         at: function (k) { return P.st[k] ? P.st[k][1] : 0; },
         quiz: function (ok) { act('quiz', ok ? 1 : 0, 1); touch(); },
-        days: days, count: count, reset: reset, back: back, drop: drop, dropDay: dropDay, lesson: lesson, round: round, streak: streak,
+        plan: plan, note: function (x) { note(x); touch(); tell(); }, days: days, count: count, reset: reset, back: back, drop: drop, dropDay: dropDay, lesson: lesson, round: round, streak: streak,
         goal: function (n) { if (n) { P.goal = [n, now()]; touch(); tell(); } return P.goal[0]; },
         times: function (name, v) { if (v) { P.tm[name] = v; touch(); } return P.tm[name]; },
         words: words, addWord: addWord, meanWord: meanWord, marks: function () { return tool().bm || []; }, prog: function () { return P; }

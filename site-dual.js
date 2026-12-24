@@ -20,7 +20,7 @@
 
     function cfg() { return (window.siteSettings && window.siteSettings.cfg && window.siteSettings.cfg()) || {}; }
     function dual() { var d = cfg().dual; return d && typeof d === 'object' ? d : {}; }
-    var DEFAULT_B = ['english', 'clockbook', 'cb-learn', 'cb-words', 'cb-pocket', 'cb-main'];   // index.html 의 English 화면들 = 처음부터 B
+    var DEFAULT_B = ['english', 'clockbook', 'cb-learn', 'cb-words', 'cb-pocket', 'cb-main', 'cb-log'];   // index.html 의 English 화면들 = 처음부터 B
     function bList() { var b = Array.isArray(dual().b) ? dual().b : []; return b.concat(DEFAULT_B.filter(function (h) { return b.indexOf(h) < 0; })); }
     function modeOf(hash) { return bList().indexOf(String(hash || '').split('/')[0]) >= 0 ? 'b' : 'a'; }
     function cats() { return typeof CATEGORIES !== 'undefined' ? CATEGORIES : []; }

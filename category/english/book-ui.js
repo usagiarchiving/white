@@ -274,7 +274,7 @@
             var n = document.createElement('div'); n.className = 'bk-in'; n.setAttribute('data-study', '');
             if (window.LiquidGlass) window.LiquidGlass.sweep(root);
             root.replaceWith(n); root = n; fn(n); glass(n);
-            if (window.StudyTool && kind !== 'cb-learn') window.StudyTool.mount(n);   // 학습 화면엔 툴바 없음 (집중)
+            if (window.StudyTool && kind !== 'cb-learn' && kind !== 'cb-log') window.StudyTool.mount(n);   // 학습 화면엔 툴바 없음 (집중)
         }
         function gate(msg) {
             put(function (n) {
@@ -288,7 +288,7 @@
                 if (!B) return gate(err);
                 if (again && EnAudio.playing()) return;   // 듣는 중엔 안 갈아 끼움 (다음에 열 때 새 글)
                 var y = window.scrollY;
-                put(function (n) { ({ 'cb-words': window.EnWords, 'cb-learn': window.EnLearnBook, 'cb-main': main }[kind] || pocket)(n, B); });
+                put(function (n) { ({ 'cb-words': window.EnWords, 'cb-learn': window.EnLearnBook, 'cb-log': window.EnLogPage, 'cb-main': main }[kind] || pocket)(n, B); });
                 if (drawn) window.scrollTo(0, y); drawn = true;
             });
         }

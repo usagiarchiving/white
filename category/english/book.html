@@ -1,7 +1,7 @@
 <!-- 시계토끼 올인원 기본서 (듀얼 모드 B · English 아래) + 세부 카테고리 영어단어 · 포켓북 · 메인 책 (같은 파일 · 주소로 고름) -->
 <link rel="stylesheet" href="category/english/english.css?v=8">
 <link rel="stylesheet" href="category/english/book.css?v=7">
-<link rel="stylesheet" href="category/english/learn.css?v=7">
+<link rel="stylesheet" href="category/english/learn.css?v=8">
 <div class="en-page" id="en-page">
     <header class="en-head">
         <h1 class="en-title" id="en-book-title">시계토끼 올인원 기본서</h1>
@@ -33,26 +33,34 @@
                 <span class="go">열기 ›</span>
             </a>
         </section>
+        <section class="en-card" data-lg="card" data-part-link>
+            <a class="en-link" href="#cb-log" data-go="cb-log">
+                <h2 style="margin:0"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V11M12 20V4M19 20v-6"/></svg></span>학습 기록</h2>
+                <span class="go">열기 ›</span>
+            </a>
+        </section>
     </div>
     <!-- 화면 가득 · 안은 book-ui.js(포켓북 · 메인 책) · words.js(영어단어) 가 그림 · 원문은 드라이브에서 (book-data.js) -->
     <div data-part="cb-learn" hidden><div data-study></div></div>
     <div data-part="cb-words" hidden><div data-study></div></div>
     <div data-part="cb-pocket" hidden><div data-study></div></div>
     <div data-part="cb-main" hidden><div data-study></div></div>
+    <div data-part="cb-log" hidden><div data-study></div></div>
 </div>
 <script>
 /* 새 버전이 올라왔는데 예전 코드가 켜져 있으면 (메뉴로만 옮겨 다니면 예전 코드가 그대로 남음) 한 번 새로 엶 — 아래 ?v= 를 하나라도 올리면 여기 번호도 +1 */
-(function (v) { if (window.EN_BOOK_V ? window.EN_BOOK_V !== v : !!window.EnAudio) return setTimeout(function () { location.reload(); }, 60); window.EN_BOOK_V = v; })(8);   // 아래 코드가 다 불려온 뒤에 (막이 덮여 있는 동안)
+(function (v) { if (window.EN_BOOK_V ? window.EN_BOOK_V !== v : !!window.EnAudio) return setTimeout(function () { location.reload(); }, 60); window.EN_BOOK_V = v; })(9);   // 아래 코드가 다 불려온 뒤에 (막이 덮여 있는 동안)
 </script>
 <script src="category/english/gdrive.js?v=4"></script>
 <script src="category/english/mp3-times.js?v=3"></script>
-<script src="category/english/study-core.js?v=6"></script>
+<script src="category/english/study-core.js?v=7"></script>
 <script src="category/english/study-audio.js?v=10"></script>
 <script src="category/english/book-data.js?v=3"></script>
-<script src="category/english/book-ui.js?v=7"></script>
-<script src="category/english/words.js?v=4"></script>
-<script src="category/english/learn.js?v=7"></script>
-<script src="category/english/study-log.js?v=1"></script>
+<script src="category/english/book-ui.js?v=8"></script>
+<script src="category/english/words.js?v=5"></script>
+<script src="category/english/learn.js?v=8"></script>
+<script src="category/english/study-plan.js?v=1"></script>
+<script src="category/english/study-log.js?v=2"></script>
 <script src="category/english/learn-book.js?v=2"></script>
 <script src="category/english/studytool.js?v=11"></script>
-<script src="category/english/english.js?v=9"></script>
+<script src="category/english/english.js?v=10"></script>
