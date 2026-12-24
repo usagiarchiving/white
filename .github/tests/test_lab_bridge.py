@@ -47,10 +47,10 @@ V.write_json(P('data/posts.json'), db0)
 c = [0]
 
 
-def send(note, raw=None):
+def send(note, raw=None, me=None):
     c[0] += 1
     name = 'test%05d' % c[0]
-    env = raw if raw is not None else client.make(note, MC.public_pem(bot))
+    env = raw if raw is not None else client.make(note, MC.public_pem(bot), me)
     open(P('.lab/in/%s.json' % name), 'w').write(env if isinstance(env, str) else json.dumps(env))
     r = subprocess.run([sys.executable, P('.github/scripts/lab_bridge.py'), 'run'], capture_output=True, text=True)
     if r.returncode:
@@ -106,6 +106,64 @@ env = client.make(dict(note, key='k-bad7', body='x'), MC.public_pem(bot)); env['
 ok(not send(None, raw=env)['ok'], '고친 봉투')
 env = client.make({'ping': True}, MC.public_pem(bot)); env['typ'] = 'cmd'
 ok(not send(None, raw=env)['ok'], '뮤즈 봉투 종류는 안 열림')
+# ---------------- 읽기 · 번호로 고치기 · 지우기 · 웨이퍼/장비
+def ask(o):
+    me = MC.X25519PrivateKey.generate(); r = send(o, me=me)
+    ask.raw = json.dumps(r, ensure_ascii=False)
+    if r['ok']:
+        assert set(r) == {'ok', 'act', 'env', 'at'}, r.keys()
+        try:
+            MC.open_json(r['env'], 'labres', MC.X25519PrivateKey.generate(), bot.public_key()); ask.other = True
+        except Exception:
+            ask.other = False
+        return MC.open_json(r['env'], 'labres', me, bot.public_key())
+    return r
+
+
+V.write_text(P('data/post/lab/site.txt'), '# 손글\n\n![](data/images/aa11.jpg)\n![밖](https://x.y/z.png)\n')
+V.write_bytes(P('data/images/aa11.jpg'), b'PIC'); V.write_text(P('data/post/novel1.txt'), '소설본문\n')
+d = db(); d['boards'][1]['name'] = '노트'
+d['posts'] = [{'id': 'lab/site', 'board': 'lab', 'n': 20, 'title': '사이트글', 'date': '2026-12-20', 'hidden': True, 'file': 'data/post/lab/site.txt', 'au': 'x'}] + d['posts']; d['seq'] = 20
+d['posts'][-1]['file'] = 'data/post/novel1.txt'; V.write_json(P('data/posts.json'), d)
+V.write_json(P('data/lab.json'), {'v': 1, 'memo': '기준', 'wafers': [{'id': 'w1', 'no': '12', 'kind': 'cap', 'st': 'on', 'steps': [{'d': '12/24', 't': 'Ashing'}], 'memo': ''}], 'tools': [{'id': 't1', 'name': 'ICP'}]})
+a = ask({'op': 'list'})
+ok({x['n'] for x in a['notes']} == {10, 20} and 'body' not in a['notes'][0] and a['lab']['wafers'][0]['no'] == '12' and a['lab']['tools'][0]['rev'], '목록 + 웨이퍼 · 장비')
+ok(not ask.other and not any(w in ask.raw + send.log for w in ('사이트글', '손글', 'Ashing')), '답은 보낸 키로만 열림 · 밖엔 내용 없음')
+a = ask({'op': 'read', 'n': [20], 'images': True}); s0 = a['notes'][0]
+ok(s0['body'].startswith('# 손글') and base64.b64decode(a['images']['data/images/aa11.jpg']) == b'PIC' and len(a['images']) == 1 and 'lab' not in a, '사이트에서 쓴 글 본문 + 사진')
+ok(len(ask({'op': 'read'})['notes']) == 2 and '소설본문' not in json.dumps(ask({'op': 'read', 'n': 'all'}), ensure_ascii=False), '전부 읽기 = lab 만')
+ok(not send({'op': 'read', 'n': [4]})['ok'] and not send({'op': 'del', 'n': 4, 'rev': 'x'})['ok'] and not send({'n': 4, 'rev': 'x', 'body': 'x'})['ok'], '다른 카테고리는 읽기 · 지우기 · 고치기 안 됨')
+r = send({'n': 20, 'rev': s0['rev'], 'body': s0['body'] + '\n추가 줄\n![새](img:front)', 'images': img}); e = db()['posts'][0]
+bd = V.read_bytes(P('data/post/lab/site.txt')).decode()
+ok(r['act'] == 'edit' and '추가 줄' in bd and 'https://x.y/z.png' in bd and '](data/images/' in bd.split('[새')[1] and e['title'] == '사이트글' and e['au'] == 'x' and 'br' not in e, '사이트에서 쓴 글 고치기 · 안 보낸 칸 그대로')
+ok('바뀐 글' in send({'n': 20, 'rev': s0['rev'], 'body': '덮기'})['error'] and not send({'n': 20, 'body': '덮기'})['ok'] and '추가 줄' in V.read_bytes(P('data/post/lab/site.txt')).decode(), '예전 rev · rev 없음은 거부')
+r2 = send({'n': 20, 'rev': r['rev'], 'title': '새 제목'}); ok(r2['ok'] and db()['posts'][0]['title'] == '새 제목' and V.read_bytes(P('data/post/lab/site.txt')).decode() == bd, '제목만 고치기 · 본문 그대로')
+ok(not send({'n': 20, 'rev': r['rev'], 'body': bd + '덮기'})['ok'], '사용자가 제목만 바꿔도 예전 rev 거부')
+ok(not send({'n': 20, 'rev': r2['rev'], 'body': '![x](https://evil/x.png)'})['ok'], '새 바깥 사진 거부')
+ok(send({'n': 20, 'rev': r['rev'], 'title': '새 제목', 'body': bd})['act'] == 'same', '다시 돌아도 한 번')
+ok(not send({'op': 'del', 'n': 20, 'rev': r['rev']})['ok'] and len(db()['posts']) == 3, '지우기도 예전 rev 거부')
+r = send({'op': 'del', 'n': 20, 'rev': r2['rev']}); t = V.read_json(P('data/trash.json'))['items'][-1]
+ok(r['act'] == 'del' and len(db()['posts']) == 2 and t['path'] == 'data/posts.json' and t['key'] == 'posts' and t['item']['id'] == 'lab/site' and t['files'] == ['data/post/lab/site.txt'] and os.path.exists(P('data/post/lab/site.txt')) and V.is_sealed(open(P('data/trash.json'), 'rb').read()), '지우기 = 휴지통 (본문 남음 · 잠김)')
+ok(send({'op': 'del', 'n': 20, 'rev': r2['rev']})['ok'] and len(V.read_json(P('data/trash.json'))['items']) == 2, '두 번 지워도 한 번')
+lab = lambda: V.read_json(P('data/lab.json'))
+w = ask({'op': 'list'})['lab']['wafers'][0]
+r = send({'op': 'row', 'kind': 'wafers', 'id': 'w1', 'rev': w['rev'], 'set': {'st': 'done'}})
+ok(r['ok'] and lab()['wafers'][0]['st'] == 'done' and lab()['wafers'][0]['steps'][0]['t'] == 'Ashing' and 'rev' not in lab()['wafers'][0] and lab()['memo'] == '기준', '웨이퍼 고치기')
+ok(not send({'op': 'row', 'kind': 'wafers', 'id': 'w1', 'rev': w['rev'], 'set': {'st': 'bad'}})['ok'], '웨이퍼도 예전 rev 거부')
+r3 = send({'op': 'row', 'kind': 'wafers', 'set': {'no': '#30', 'kind': 'rs', 'steps': [{'d': '12/24', 't': 'PI'}]}})
+ok(r3['ok'] and lab()['wafers'][1]['no'] == '30' and lab()['wafers'][1]['st'] == '' and not send({'op': 'row', 'kind': 'wafers', 'set': {'no': '30', 'memo': 'z'}})['ok'], '웨이퍼 넣기 · 같은 번호 거부')
+ok(not send({'op': 'row', 'kind': 'wafers', 'id': r3['id'], 'rev': r3['rev'], 'set': {'no': '12'}})['ok'] and not send({'op': 'row', 'kind': 'tools', 'set': {'name': 'x', 'url': 'javascript:1'}})['ok'] and not send({'op': 'row', 'kind': 'memo', 'set': {'a': 'b'}})['ok'] and not send({'op': 'row', 'kind': 'tools', 'set': {'name': 'x', 'id': 'q'}})['ok'], '번호 겹침 · 이상한 주소 · 모르는 칸 거부')
+r = send({'op': 'rowdel', 'kind': 'tools', 'id': 't1', 'rev': a['lab']['tools'][0]['rev'] if 'lab' in a else ask({'op': 'list'})['lab']['tools'][0]['rev']})
+ok(r['ok'] and lab()['tools'] == [] and V.read_json(P('data/trash.json'))['items'][-1]['key'] == 'tools', '장비 지우기 = 휴지통')
+ok(not send({'op': 'wipe'})['ok'], '모르는 op 거부')
+# 보내는 쪽 도구: 저장소 안에는 안 풂 · 풀면 키 지움
+os.environ['LAB_KEYS'] = client.KEYS = R + '/keys'; os.makedirs(client.KEYS); me = MC.X25519PrivateKey.generate(); nm = 'ab' * 12
+send({'op': 'read', 'images': True}, me=me); shutil.copy(P('.lab/out/test%05d.json' % c[0]), P('.lab/out/%s.json' % nm)); open(R + '/keys/%s.pem' % nm, 'w').write(MC.private_pem(me)); client.HERE, client.ROOT = P('.lab'), os.path.realpath(P('.lab'))
+try:
+    client.open_reply(nm, P('.lab/x'), MC.public_pem(bot)); ok(False, '저장소 안 거부')
+except SystemExit as er:
+    ok('저장소 밖' in str(er), '저장소 안에는 안 풂')
+z = client.open_reply(nm, R + '/plain', MC.public_pem(bot)); ok(z['notes'] == 1 and not os.listdir(R + '/keys') and json.load(open(z['file']))['notes'][0]['body'], '답 풀기 · 쓴 키는 지움')
 f = P('.lab/out/test00001.json'); j = json.load(open(f)); j['at'] -= 4 * 86400; json.dump(j, open(f, 'w')); send({'ping': True})
 ok(not os.path.exists(f), '사흘 지난 결과 지움')
 shutil.rmtree(R)

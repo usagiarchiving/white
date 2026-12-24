@@ -1,9 +1,10 @@
 """클린룸 노트 다리 (lab-bridge.yml 이 부름) — 다른 채팅의 Claude 가 정리한 노트를 'lab' 카테고리 글로. 형식은 .lab/README.md
 
-  python lab_bridge.py run      # .lab/in/*.json 처리 → 글 · 사진 저장(잠김) · 결과 .lab/out/<같은 이름>.json (평문 · 내용 없음)
+  python lab_bridge.py run      # .lab/in/*.json 처리 → 글 · 사진 저장(잠김) · 결과 .lab/out/<같은 이름>.json (평문엔 내용 없음 · 읽은 것은 env 에 잠김)
 
-할 수 있는 것: lab 카테고리에 글 추가 · 이 다리로 올린 글 고치기. 읽기 · 지우기 · 공개 · 다른 카테고리는 안 됨.
-보낸 사람 확인은 'white main 에 올릴 수 있는 권한' 하나 (봉투는 일회용 키 · 내용이 저장소에 평문으로 안 남게 하는 것).
+할 수 있는 것: lab 카테고리만 — 글 읽기 · 추가 · 고치기 · 지우기(휴지통), data/lab.json 웨이퍼 · 장비 줄도 같게. 공개 · 완전히 지우기 · 다른 카테고리는 안 됨.
+고치기 · 지우기는 읽을 때 받은 rev 가 지금과 같을 때만 (그 사이 사용자가 바꿨으면 거부).
+보낸 사람 확인은 'white main 에 올릴 수 있는 권한' 하나 → 그 권한이 있으면 노트를 읽을 수 있음. 읽은 것은 보낸 쪽 일회용 공개키로 잠가서 돌려줌.
 로그 · 커밋 · 결과에는 글 내용을 남기지 않음.
 """
 import base64
@@ -21,11 +22,13 @@ import muse_crypto as MC  # noqa: E402
 import vault  # noqa: E402
 
 BOARD, IN, OUT = 'lab', '.lab/in', '.lab/out'
-POSTS, TRASH = 'data/posts.json', 'data/trash.json'
+POSTS, TRASH, LAB = 'data/posts.json', 'data/trash.json', 'data/lab.json'
 NAME = re.compile(r'^[A-Za-z0-9_-]{8,64}\.json$')
 KEY = re.compile(r'^[A-Za-z0-9_-]{4,64}$')
 IMG = re.compile(r'(!\[[^\]\n]*\]\()img:([A-Za-z0-9_-]{1,40})(\))')
 KEEP, MAX_TTL = 72 * 3600, 24 * 3600
+PIC = re.compile(r'!\[[^\]\n]*\]\(([^)\s]+)\)')
+MAX_READ = 12 * 1024 * 1024   # 한 번에 읽을 사진 합
 MAX_BODY, MAX_IMGS, MAX_IMG, MAX_SIDE = 60000, 12, 12 * 1024 * 1024, 2000
 
 
@@ -64,6 +67,7 @@ def open_note(env, bot, t0):
     try:
         spk = MC.X25519PublicKey.from_public_bytes(base64.b64decode(env['spk'], validate=True))
         o = MC.open_json(env, 'lab', bot, spk)
+        o['_spk'] = spk
     except Exception:
         raise Bad('봉투를 못 열었어요 (.lab/client.py 로 다시 만들어 주세요)')
     if not isinstance(o, dict) or isinstance(o.get('exp'), bool) or not isinstance(o.get('exp'), (int, float)) or not t0 < o['exp'] <= t0 + MAX_TTL + 300:
@@ -129,6 +133,230 @@ def link(e):
     return 'https://hasion.love/#%s/%d' % (BOARD, e['n'])
 
 
+def meta_of(o):
+    title, date = text(o.get('title'), 'title', 120, True), o.get('date')
+    try:
+        time.strptime(date, '%Y-%m-%d')
+        assert re.fullmatch(r'\d{4}-\d\d-\d\d', date)
+    except Exception:
+        raise Bad('date: YYYY-MM-DD')
+    tags = o.get('tags') or []
+    if not isinstance(tags, list) or len(tags) > 12 or not all(isinstance(t, str) and 0 < len(t.strip()) <= 30 for t in tags):
+        raise Bad('tags: 글자 목록 (12개 · 30자까지)')
+    return title, date, text(o.get('summary'), 'summary', 300), list(dict.fromkeys(t.strip().lstrip('#') for t in tags))
+
+
+def body_of(e):
+    try:
+        return vault.read_bytes(p(e['file'])).decode() if e.get('file') else ''
+    except FileNotFoundError:
+        return ''
+
+
+def rev_of(e, body):
+    """읽은 뒤 바뀌었는지 = 제목 등 지문 . 본문 지문"""
+    return meta_hash(e)[:12] + '.' + sha(body.strip())[:12]
+
+
+def find(o, db):
+    n = o.get('n')
+    if isinstance(n, bool) or not isinstance(n, int):
+        raise Bad('n: 글 번호 (숫자)')
+    e = next((x for x in db.get('posts') or [] if x.get('board') == BOARD and x.get('n') == n), None)
+    if not e:
+        raise Bad('lab 에 그 번호 글이 없어요 (지웠거나 다른 카테고리)')
+    return e
+
+
+STALE = '읽은 뒤에 바뀐 글이라 그대로 뒀어요 (다시 읽고 고쳐 주세요)'
+
+
+def in_trash(test):
+    return any(isinstance(x, dict) and isinstance(x.get('item'), dict) and test(x) for x in read_json(TRASH, {}).get('items') or [])
+
+
+def to_trash(kind, title, about, path, key, item, files=None):
+    """bang trash.js part() 와 같은 모양 · 30일 뒤 사이트가 완전히 지움 (그 전엔 되살리기)"""
+    t = read_json(TRASH, {})
+    tid = 't' + sha(json.dumps([time.time(), title, os.urandom(8).hex()]))[:14]
+    x = {'id': tid, 'del': time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime()), 'kind': kind, 'title': str(title)[:80], 'text': str(about or '')[:4000], 'path': path, 'key': key, 'item': item, 'from': 'lab'}
+    if files:
+        x['files'] = files
+        x['href'] = '#trash=' + tid
+    t.setdefault('items', []).append(x)
+    write(TRASH, json.dumps(t, ensure_ascii=False, separators=(',', ':')) + '\n')
+
+
+def row_rev(x):
+    return sha(json.dumps(x, ensure_ascii=False, sort_keys=True))[:16]
+
+
+def lab_out():
+    d = read_json(LAB, {})
+    return {'memo': d.get('memo') or '', **{k: [dict(x, rev=row_rev(x)) for x in d.get(k) or []] for k in ('wafers', 'tools')}}
+
+
+def do_read(o, db):
+    posts = [x for x in db.get('posts') or [] if x.get('board') == BOARD]
+    full = o.get('op') == 'read'
+    if full and o.get('n', 'all') != 'all':
+        ns = o['n'] if isinstance(o['n'], list) else [o['n']]
+        posts = [find({'n': n}, db) for n in ns]
+    notes, pics, size = [], {}, 0
+    for e in posts:
+        body = body_of(e)
+        x = {'n': e.get('n'), 'title': e.get('title') or '', 'date': e.get('date') or '', 'summary': e.get('summary') or '', 'tags': e.get('tags') or [], 'public': not e.get('hidden'), 'rev': rev_of(e, body)}
+        if (e.get('br') or {}).get('k'):
+            x['key'] = e['br']['k']
+        if full:
+            x['body'] = body
+            for path in PIC.findall(body) if o.get('images') else []:
+                if re.fullmatch(r'data/images/[A-Za-z0-9_-]+\.[a-z0-9]{2,5}', path) and path not in pics and vault.exists(p(path)):
+                    raw = vault.read_bytes(p(path))
+                    size += len(raw)
+                    if size > MAX_READ:
+                        raise Bad('images: 사진이 너무 많아요 (글을 나눠서 읽어 주세요)')
+                    pics[path] = base64.b64encode(raw).decode()
+        notes.append(x)
+    out = {'notes': notes}
+    if pics:
+        out['images'] = pics
+    if o.get('lab') or not full:
+        out['lab'] = lab_out()
+    return {'ok': True, 'act': o['op'], '_seal': out}
+
+
+def do_edit(o, db):
+    """번호로 고치기 (사이트에서 쓴 글도) · 안 보낸 칸은 그대로 · 예전 사진 파일은 안 지움"""
+    e, posts = find(o, db), db['posts']
+    if e.get('cave') or not str(e.get('file') or '').endswith('.txt'):
+        raise Bad('이 글은 다리로 못 고쳐요 (사이트에서)')
+    cur = body_of(e)
+    want = dict(zip(('title', 'date', 'summary', 'tags'), meta_of({k: o[k] if k in o else e.get(k) for k in ('title', 'date', 'summary', 'tags')})))
+    body = text(o['body'], 'body', MAX_BODY, True).replace('\r', '') if 'body' in o else cur.strip()
+    new = images_of(o)
+    names = dict((e.get('br') or {}).get('i') or {})
+    names.update({n: v[0] for n, v in new.items()})
+    # 원래 글에 있던 사진 주소는 그대로 둘 수 있음 · 새로 넣는 건 img:이름 만
+    ok, used = set(PIC.findall(cur)), {}
+    if any(not x.startswith('img:') and x not in ok for x in PIC.findall(body)) or len(PIC.findall(body)) != len(re.findall(r'!\[[^\]\n]*\]\(', body)):
+        raise Bad('body: 새 사진은 ![설명](img:이름) 으로만 (바깥 주소 안 됨)')
+
+    def sub(m):
+        if m.group(2) not in names:
+            raise Bad('body: images 에 없는 사진 이름이 있어요')
+        used[m.group(2)] = names[m.group(2)]
+        return m.group(1) + names[m.group(2)] + m.group(3)
+    body = IMG.sub(sub, body) + '\n'
+    if set(new) - set(used):
+        raise Bad('images: 본문에 안 쓴 사진이 있어요')
+    same_body, same_meta = cur.strip() == body.strip(), meta_hash(e) == meta_hash(want)
+    if same_body and same_meta:
+        return {'ok': True, 'act': 'same', 'n': e['n'], 'url': link(e), 'rev': rev_of(e, cur)}
+    m, _, h = str(o.get('rev') or '').partition('.')
+    # 본문만 먼저 올라간 채 다시 돈 경우(same_body)는 이어서
+    if m != meta_hash(e)[:12] or (h != sha(cur.strip())[:12] and not (h and same_body and 'body' in o)):
+        raise Bad(STALE)
+    for k, v in want.items():
+        e[k] = v
+        if not v:
+            del e[k]
+    if e.get('br'):
+        e['br'].update(h=sha(body.strip()), m=meta_hash(e))
+        i = {n: x for n, x in names.items() if x in PIC.findall(body)}
+        e['br'].pop('i', None)
+        if i:
+            e['br']['i'] = i
+    for path, img in new.values():
+        if not vault.exists(p(path)):
+            write(path, img)
+    if not same_body:
+        write(e['file'], body)
+    write(POSTS, json.dumps(db, ensure_ascii=False, separators=(',', ':')) + '\n')
+    return {'ok': True, 'act': 'edit', 'n': e['n'], 'url': link(e), 'rev': rev_of(e, body)}
+
+
+def do_del(o, db):
+    n = o.get('n')
+    if not isinstance(n, bool) and isinstance(n, int) and not any(x.get('n') == n and x.get('board') == BOARD for x in db.get('posts') or []) \
+            and in_trash(lambda x: x.get('path') == POSTS and x['item'].get('board') == BOARD and x['item'].get('n') == n):
+        return {'ok': True, 'act': 'del', 'n': n}
+    e = find(o, db)
+    if o.get('rev') != rev_of(e, body_of(e)):
+        raise Bad(STALE)
+    db['posts'] = [x for x in db['posts'] if x is not e]
+    name = next((b.get('name') for b in db['boards'] if b.get('id') == BOARD), '') or ''
+    to_trash('글', e.get('title') or '(제목 없음)', ' · '.join(x for x in (name, e.get('date'), e.get('summary')) if x), POSTS, 'posts', e, [e['file']] if e.get('file') else None)
+    write(POSTS, json.dumps(db, ensure_ascii=False, separators=(',', ':')) + '\n')
+    return {'ok': True, 'act': 'del', 'n': e['n']}
+
+
+TOOL = ('name', 'group', 'model', 'maker', 'loc', 'use', 'spec', 'memo', 'url')
+
+
+def row_set(kind, old, s):
+    if not isinstance(s, dict) or not s or set(s) - set(TOOL if kind == 'tools' else ('no', 'kind', 'st', 'steps', 'memo')):
+        raise Bad('set: 바꿀 칸 (모르는 칸 이름이 있어요)')
+    x = dict(old)
+    for k, v in s.items():
+        if k == 'steps':
+            if not isinstance(v, list) or len(v) > 200 or not all(isinstance(t, dict) and set(t) <= {'d', 't'} for t in v):
+                raise Bad('steps: [{"d":"12/24","t":"공정"}] (200개까지)')
+            x[k] = [{'d': text(t.get('d'), 'steps.d', 20), 't': text(t.get('t'), 'steps.t', 300, True)} for t in v]
+        else:
+            x[k] = text(v, k, 4000 if k in ('memo', 'spec', 'use') else 300, k in ('no', 'name'))
+    if kind == 'wafers':
+        x['no'] = str(x.get('no') or '').lstrip('#').strip()
+        if not x['no'] or x.get('kind', '') not in ('cap', 'rs', '') or x.get('st', '') not in ('on', 'done', 'bad', ''):
+            raise Bad('wafers: no 필수 · kind = cap · rs · "" · st = on · done · bad · ""')
+        for k, v in (('kind', ''), ('st', ''), ('steps', []), ('memo', '')):
+            x.setdefault(k, v)
+    else:
+        if not x.get('name') or (x.get('url') and not re.match(r'https?://', x['url'])):
+            raise Bad('tools: name 필수 · url 은 http 로 시작')
+        x = {k: v for k, v in x.items() if v}
+    return x
+
+
+def do_row(o, drop):
+    """웨이퍼 · 장비 한 줄 넣기 · 고치기 · 지우기 (data/lab.json)"""
+    kind, rid = o.get('kind'), o.get('id')
+    if kind not in ('wafers', 'tools'):
+        raise Bad('kind: wafers · tools')
+    d = read_json(LAB, {})
+    L = d.setdefault(kind, [])
+    old = next((x for x in L if x.get('id') == rid), None) if rid else None
+    if rid and not old:
+        if drop and in_trash(lambda x: x.get('path') == LAB and x['item'].get('id') == rid):
+            return {'ok': True, 'act': 'rowdel', 'id': rid}
+        raise Bad('그 id 줄이 없어요')
+    if drop or old:
+        if not old:
+            raise Bad('id: 지울 줄')
+        x = None if drop else row_set(kind, old, o.get('set'))
+        if x == old:
+            return {'ok': True, 'act': 'same', 'id': rid, 'rev': row_rev(old)}
+        if o.get('rev') != row_rev(old):
+            raise Bad(STALE)
+    else:
+        x = row_set(kind, {}, o.get('set'))
+        x = dict({'id': kind[0] + sha(json.dumps([o.get('exp'), x], sort_keys=True))[:12]}, **x)   # 다시 돌아도 같은 줄
+        if any(y.get('id') == x['id'] for y in L):
+            return {'ok': True, 'act': 'same', 'id': x['id'], 'rev': row_rev(x)}
+    name = 'no' if kind == 'wafers' else 'name'
+    if not drop and any(y is not old and str(y.get(name)) == str(x[name]) for y in L):
+        raise Bad('같은 번호 · 이름이 이미 있어요 (그 줄 id 로 고치기)')
+    if drop:
+        L.remove(old)
+        to_trash('장비' if kind == 'tools' else '웨이퍼', old.get('name') or '#%s' % old.get('no'), old.get('memo'), LAB, kind, old)
+    elif old:
+        L[L.index(old)] = x
+    else:
+        L.append(x)
+    write(LAB, json.dumps(d, ensure_ascii=False, separators=(',', ':')) + '\n')
+    return {'ok': True, 'act': 'rowdel', 'id': rid} if drop else {'ok': True, 'act': 'row', 'id': x['id'], 'rev': row_rev(x)}
+
+
 def handle(o):
     db = read_json(POSTS, None)
     ready = bool(db) and any(b.get('id') == BOARD for b in db.get('boards') or [])
@@ -136,20 +364,22 @@ def handle(o):
         return {'ok': True, 'act': 'ping', 'ready': ready}
     if not ready:
         raise Bad('카테고리가 아직 없어요 (토큰 있는 기기에서 사이트를 한 번 열면 생겨요)')
+    op = o.get('op', 'put')
+    if op in ('list', 'read'):
+        return do_read(o, db)
+    if op == 'del':
+        return do_del(o, db)
+    if op in ('row', 'rowdel'):
+        return do_row(o, op == 'rowdel')
+    if op != 'put':
+        raise Bad('op: list · read · put · del · row · rowdel')
+    if o.get('n') is not None:
+        return do_edit(o, db)
     key = o.get('key')
     if not isinstance(key, str) or not KEY.match(key):
         raise Bad('key: 노트마다 하나 (영문 · 숫자 · _ - · 4~64자)')
-    title, date = text(o.get('title'), 'title', 120, True), o.get('date')
-    try:
-        time.strptime(date, '%Y-%m-%d')
-        assert re.fullmatch(r'\d{4}-\d\d-\d\d', date)
-    except Exception:
-        raise Bad('date: YYYY-MM-DD')
-    summary, body = text(o.get('summary'), 'summary', 300), text(o.get('body'), 'body', MAX_BODY, True).replace('\r', '')
-    tags = o.get('tags') or []
-    if not isinstance(tags, list) or len(tags) > 12 or not all(isinstance(t, str) and 0 < len(t.strip()) <= 30 for t in tags):
-        raise Bad('tags: 글자 목록 (12개 · 30자까지)')
-    tags = list(dict.fromkeys(t.strip().lstrip('#') for t in tags))
+    title, date, summary, tags = meta_of(o)
+    body = text(o.get('body'), 'body', MAX_BODY, True).replace('\r', '')
     if re.search(r'!\[[^\]\n]*\]\((?!img:)', body):
         raise Bad('body: 사진은 ![설명](img:이름) 으로만 (바깥 주소 안 됨)')
     posts = db.setdefault('posts', [])
@@ -177,7 +407,7 @@ def handle(o):
         except FileNotFoundError:
             cur = ''
         if sha(cur.strip()) not in (b.get('h'), sha(body.strip())) or meta_hash(old) != b.get('m'):
-            raise Bad('사이트에서 직접 고친 노트라 덮어쓰지 않았어요 (사용자에게 확인)')
+            raise Bad('사이트에서 직접 고친 노트라 덮어쓰지 않았어요 (읽은 뒤 n · rev 로 고치기)')
         if sha(body.strip()) == b['h'] and meta_hash(want) == b['m']:
             return {'ok': True, 'act': 'same', 'n': old['n'], 'url': link(old)}
         e = old
@@ -224,7 +454,10 @@ def cmd_run():
                         env = json.load(fh)
                 except ValueError:
                     raise Bad('JSON 파일이 아니에요')
-                r = handle(open_note(env, bot, t0))
+                o = open_note(env, bot, t0)
+                r = handle(o)
+                if '_seal' in r:   # 읽은 내용 = 보낸 쪽 일회용 키로만 열림
+                    r['env'] = MC.seal_json(r.pop('_seal'), 'labres', bot, o['_spk'])
                 good += 1
             except Bad as er:
                 r = {'ok': False, 'error': str(er)}
