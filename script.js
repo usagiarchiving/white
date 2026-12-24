@@ -135,7 +135,7 @@ function renderMenu() {
 window.renderMenu = renderMenu;
 function markMenu(url) {
     const cat = typeof CATEGORIES !== 'undefined' && CATEGORIES.find(c => c.path === url);
-    if (cat && window.siteDual) window.siteDual.follow(cat.hash);   // 다른 모드 화면이 열리면 메뉴도 그 모드로
+    if (window.siteDual) window.siteDual.follow(cat ? cat.hash : '');   // 다른 모드 화면이 열리면 메뉴도 그 모드로
     $('#dropdown-menu .cate-item').each(function () {
         const on = !!cat && this.dataset.hash === cat.hash;
         this.classList.toggle('on', on);

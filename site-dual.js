@@ -62,6 +62,7 @@
     // 다른 모드 카테고리 화면이 열리면 (주소로 · 뒤로가기 · 링크) 메뉴도 그 모드로
     function follow(hash) {
         var c = hash && cats().find(function (x) { return x.hash === String(hash).split('/')[0]; });
+        root.toggleAttribute('data-lab', !!c && c.hash === 'lab');   // 클린룸 노트 화면 = 옅은 민트 (mode-b.css 맨 아래 · 안쪽 화면은 bang lab.css)
         if (!c || c.hidden) return;
         root.setAttribute('data-mode', modeOf(c.hash));
         if (modeOf(c.hash) !== mode) set(modeOf(c.hash), false);
