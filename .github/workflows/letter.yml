@@ -148,6 +148,10 @@ jobs:
           python .github/scripts/letter.py notify "$RUNNER_TEMP/patch.json"
 
   # 내가 미리 넣은 일정 5분 전 메시지: 30분 확인 때 곧 시작하는 일정이 있으면 떠서, 5분 전까지 기다렸다가 보냄
+      - name: 아이폰 알람 목록   # 켜 둔 알람 시각만 비공개 저장소 white-phone 에 (없으면 안 함) → 아이폰 단축어가 읽음
+        if: always()
+        timeout-minutes: 3
+        run: python .github/scripts/letter.py phone || true
       - name: AI 사용량
         if: always()
         env:
