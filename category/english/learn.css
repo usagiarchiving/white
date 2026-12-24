@@ -1,5 +1,5 @@
 /* ==========================================================================
-   learn.css — 학습 화면 (learn.js) · 첫 화면 lr-* · 레슨 lx-* (화면 가득) · 색 · 유리는 book.css (.bk) 변수 그대로 · B 모드 13px
+   learn.css — 학습 화면 공통 엔진 (learn.js) · 첫 화면 lr-* · 레슨 lx-* (화면 가득) · 색 · 유리는 부르는 화면의 .bk 변수 (white book.css) 그대로 · B 모드 13px
    ========================================================================== */
 .bk-h .lrn { display: flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--blue); } .bk-h .lrn svg { font-size: 15px; }
 
@@ -102,3 +102,6 @@ html.theme-dark .lx { --ok: #4BA3FF; --okbg: #14293f; --nobg: #3b1f1f; backgroun
 .bk .lx-o button:focus-visible { border-radius: 18px; outline-offset: 2px; } .bk .lx-go:focus-visible { border-radius: 99px; outline-offset: 2px; }
 @media (max-height: 600px) { .lx-w, .lx-say { margin-top: 14px; } .lx-line { min-height: 60px; } }
 @media (prefers-reduced-motion: reduce) { .lx, .lx-b.in, .lx-f, .lr-b, .lr-n.at::before, .lx-mic.on s, .lx :is(button, circle) { animation: none !important; } }
+
+/* 물어보는 창 (진도 저장 · 어디서부터) */
+.lx-q2 > div { display: grid; gap: 10px; padding: 24px 18px 18px; text-align: center; } .lx-q2 h2 { font-size: 17px; font-weight: 700; letter-spacing: -.01em; } .lx-q2 p { margin-bottom: 8px; font-size: 13px; color: var(--sub); font-variant-numeric: tabular-nums; }

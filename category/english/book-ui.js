@@ -206,7 +206,7 @@
                 if (!B) return gate(err);
                 if (again && EnAudio.playing()) return;   // 듣는 중엔 안 갈아 끼움 (다음에 열 때 새 글)
                 var y = window.scrollY;
-                put(function (n) { ({ 'cb-words': window.EnWords, 'cb-learn': window.EnLearn, 'cb-main': main }[kind] || pocket)(n, B); });
+                put(function (n) { ({ 'cb-words': window.EnWords, 'cb-learn': window.EnLearnBook, 'cb-main': main }[kind] || pocket)(n, B); });
                 if (drawn) window.scrollTo(0, y); drawn = true;
             });
         }

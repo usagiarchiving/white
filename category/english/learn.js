@@ -1,48 +1,32 @@
 /* ==========================================================================
-   learn.js — 학습 화면 (#cb-learn · window.EnLearn · book-ui.js 가 부름) · 모양 learn.css
+   learn.js — B 모드 학습 화면 공통 엔진 (white 안 · 포켓북 · 메인 책 … 같이 씀 · 말해보카 · 듀오링고처럼 레슨) · window.EnLearn · 모양 learn.css
    --------------------------------------------------------------------------
+   · 책마다 다른 것은 여기 없음 → 부르는 쪽이 재료(단원)만 넘김: EnLearn(host, units, { key: 고른 묶음 기억할 이름, unit: 'PART' })
+       units = [{ part, title, items: [문제], groups: [{ name, lessons: [{ id: 'l:…', items }] }] }]   (여러 레슨으로 나누기 = EnLearn.chunk)
+       문제 = { key(기록 자리), n, word(단어면 1), en, more[], ko, tip, au(소리 이름), say · sayAu(말하기 문장), ask{en,ko}, tag, u(단원) }
+       지금 쓰는 곳: learn-book.js (포켓북 · 다른 책도 거기서 같은 모양만 만들면 됨)
+   · 부르는 화면에 있어야 하는 것: EnStudy(기록 get · set · round · lesson · streak …) · EnAudio(play · stop · en · pace · ready) · EnUI(btn · nav · row) · .bk 색 변수
    · 회독 (회독JLPT 앱처럼): 1바퀴 전체 → 2바퀴 틀린 것만 → 3바퀴 거기서 또 틀린 것만 … 하나도 안 남으면 1회독 끝 · 바퀴마다 순서 랜덤 · 한 개에 문제 하나
-       첫 화면 큰 카드 = PART 전체 · 동그라미(레슨) = 몇 개씩 나눠서 · 둘 다 같은 lesson() · 하던 자리는 EnStudy.round(id) 에 문제마다 저장 (기기 · 드라이브) → 언제 나가도 이어서
-       모르겠어요 = 틀림 (답 카드 card()) · 맞았어도 '헷갈려요' 누르면 다음 바퀴에 또
-   · 재료 = 포켓북 원문 (EnBook) · 소리 = 진짜 음원 (EnAudio 의 그 줄 구간 · 없으면 기기 음성) · 기록 = EnStudy (X · 화살표 · 체크 = 포켓북 · 영어단어와 같은 자리)
+       첫 화면 큰 카드 = 묶음 전체 · 동그라미(레슨) = 몇 개씩 나눠서 · 둘 다 같은 lesson() · 모르겠어요 = 틀림 · 맞았어도 '헷갈려요' 누르면 다음 바퀴에 또
+   · 진도: 문제마다 저절로 저장 (EnStudy.round(id)) → 앱이 꺼져도 남음 · 나갈 때 (X · Esc · 뒤로) '진도를 저장할까요?' — 저장 안 하면 들어오기 전 자리로 되돌림
+       저장한 진도가 있는 걸 다시 열면 '이어서 / 처음부터' 고르기 (go) · X · 화살표 · 체크 표시는 진도와 따로 늘 남음
    · 문제 종류 = STEPS 에 하나씩: pick 뜻 · pickEn 영어 · catch 듣고 뜻 · blank 빈칸 · order 순서 배열 · hear 듣고 배열 · recall 안 보고 말하기 · speak 따라 말하기 (말하기만)
        새 종류 = STEPS 에 { q: 안내 글, on(s, done) } 더하고 kind() 에 넣기 · done(맞았는지, {answer, note})
    · 말하기 채점 = 기기 음성 인식 (webkitSpeechRecognition · 들린 단어를 원문과 맞춰 봄 match()) · 안 되는 기기(웹앱 등)는 녹음해서 원어민과 번갈아 듣기
    · X · 화살표 · 체크: 틀림 → X · 첫 바퀴에 맞음 → 한 칸 위 (새 것 = 화살표, 다음에 또 맞으면 체크) · 뒤 바퀴에서 맞음 → 화살표 / 복습 = X 전부 · 화살표 20시간 뒤 · 체크 7일 뒤
-   · 메인 책도 붙일 땐 units() 가 같은 모양 [{ part, title, groups:[{ name, lessons:[{ id, items }] }] }] 을 돌려주면 됨
+   · 설정 창 prefs() 에 화면마다 다른 줄 더하기 = EnLearn.rows.push({ b: 이름, small, opts: [[값, 글]…], get, set })
    ========================================================================== */
 (function () {
     if (window.EnLearn) return;
-    var E = window.EnStudy, IC = E.IC, esc = E.esc, A = window.EnAudio, DAY = 86400, KEY = 'en_part';
+    var E = window.EnStudy, IC = E.IC, esc = E.esc, A = window.EnAudio, DAY = 86400;
     var now = function () { return Math.floor(Date.now() / 1000); };
     var mix = function (a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), x = a[i]; a[i] = a[j]; a[j] = x; } return a; };
     var some = function (a) { return a[Math.floor(Math.random() * a.length)]; };
     var tap = function (cls, attrs, ic, label) { return window.EnUI.btn(cls, attrs, ic, label); };
     var FIRE = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.600 2.300c.5 3.200-1.100 4.700-2.700 6.500C8.300 10.600 6 12.500 6 15.700A6.100 6.100 0 0 0 12.100 22 6 6 0 0 0 18.200 16c0-3.500-1.800-5.200-2.600-7.300-.9 1-1.300 1.700-1.500 2.800-1.300-2.300.4-5.900-1.500-9.200z"/></svg>';
 
-    /* ---------------- 재료: 포켓북 → 레슨 ---------------- */
     function chunk(a, n) { var k = Math.max(1, Math.round(a.length / n)), o = [], i = 0; for (var j = 0; j < k; j++) { var m = Math.ceil((a.length - i) / (k - j)); o.push(a.slice(i, i + m)); i += m; } return o.filter(function (x) { return x.length; }); }
     var HAN = /[가-힣\[\]~～]|\bp\.p\./;
-    function units(B) {
-        return B.pocket.map(function (s) {
-            var U = { part: s.part, title: s.title, sub: s.sub, kind: s.kind, mp3: s.mp3, items: [], groups: [] };
-            s.groups.forEach(function (g) {
-                var l = [], ask = null, last = null;
-                g.rows.forEach(function (r) {
-                    if (r.head) { ask = { en: r.en[0] || '', ko: r.ko }; return; }
-                    if (r.ex) { if (last && !last.say) { last.say = r.en.join(' '); last.sayAu = 'tts:' + last.say; } return; }   // 템플릿 예문 = 말하기 연습 문장
-                    if (!r.key || !r.en[0]) return;
-                    var tpl = s.kind === 'tpl', en = tpl ? r.en[0] : r.en.join(s.kind === 'words' ? ' / ' : ' '), x = last = { key: r.key, n: r.n, word: s.kind === 'words', en: en, more: tpl ? r.en.slice(1) : [], ko: r.full || r.ko, tip: r.full ? r.ko : '', au: r.au || 'tts:' + en, ask: ask, tag: r.tag || '' };
-                    if (!HAN.test(en) && !/ \/ /.test(en)) { x.say = en; x.sayAu = x.au; }
-                    l.push(x);
-                });
-                if (!l.length) return; U.items = U.items.concat(l);
-                U.groups.push({ name: g.name, lessons: chunk(l, s.kind === 'words' ? 6 : s.kind === 'pat' ? 5 : 4).map(function (it) { return { id: 'l:' + it[0].key, items: it, unit: U }; }) });
-            });
-            U.items.forEach(function (x) { x.u = U; }); return U;
-        }).filter(function (U) { return U.items.length; });
-    }
-
     /* ---------------- 글 다루기 ---------------- */
     var bare = function (w) { if (/^([A-Za-z]\.){2,}$/.test(w)) return w; var x = w.replace(/^["“‘']+|["”’'.,?!:;]+$/g, ''); if (!/[(]/.test(x)) x = x.replace(/[)]["”.,?!]*$/, ''); if (!/[)]/.test(x)) x = x.replace(/^[(]/, ''); return x || w; };
     // 긴 줄은 문장으로 나눠 하나만 (a.m. · Mr. 뒤에서는 안 자름)
@@ -146,13 +130,23 @@
         if (document.documentElement.classList.contains('lx-on')) A.pace(speed);
         document.querySelectorAll('.lx-r [data-rate]').forEach(function (x) { x.setAttribute('aria-pressed', +x.dataset.rate === speed); });
     });
+    var ROWS = [];
+    // 물어보는 창: o { title, sub, ok: [값, 글], no: [값, 글] } → cb(값) · 바깥 누름 · Esc = cb('')
+    function ask(host, o, cb) {
+        var d = document.createElement('div'), end = function (v) { document.removeEventListener('keydown', key, true); d.classList.add('out'); setTimeout(function () { d.remove(); }, 200); cb(v); }; d.className = 'lx-set lx-q2 bk'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', o.title);
+        d.innerHTML = '<div><h2>' + o.title + '</h2><p>' + o.sub + '</p>' + [o.ok, o.no].map(function (b, i) { return '<button type="button" class="lx-go' + (i ? ' g' : '') + '" data-v="' + b[0] + '">' + b[1] + '</button>'; }).join('') + '</div>';
+        d.addEventListener('click', function (e) { e.stopPropagation(); if (d.classList.contains('out')) return; var b = e.target.closest('[data-v]'); if (b) end(b.dataset.v); else if (e.target === d) end(''); });
+        function key(e) { if (!d.isConnected) return document.removeEventListener('keydown', key, true); if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); end(''); } else if (/^[0-4]$/.test(e.key)) e.stopImmediatePropagation(); else if (e.key === 'Enter' && !e.target.closest('.lx-q2')) { e.preventDefault(); e.stopImmediatePropagation(); end(o.ok[0]); } }
+        document.addEventListener('keydown', key, true); host.appendChild(d); d.querySelector('button').focus({ preventScroll: true });
+    }
     function prefs(host) {   // 학습 설정 창: 소리 자동 재생 (기본 꺼짐) · 빠르기
         var d = document.createElement('div'); d.className = 'lx-set bk'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', '학습 설정');
-        d.innerHTML = '<div><button type="button" class="r" role="switch" data-auto aria-checked="' + auto + '"><span><b>소리 자동 재생</b><small>끄면 스피커를 누를 때만 나와요</small></span><i></i></button><div class="r"><b>빠르기</b>' + rates() + '</div>' + (window.StudyTool && StudyTool.view ? '<button type="button" class="r" data-vw><span><b>보기 설정</b><small>책 글자 크기 · 굵기 · 색 · 글꼴 · 간격</small></span><em>›</em></button>' : '') + '</div>';
-        d.addEventListener('click', function (e) { var b = e.target.closest('[data-auto]'); if (e.target.closest('[data-vw]')) { d.remove(); return StudyTool.view(); } if (b) { auto = !auto; b.setAttribute('aria-checked', auto); try { localStorage.setItem('en_lauto', auto ? '1' : ''); } catch (er) {} } else if (e.target === d) { d.classList.add('out'); setTimeout(function () { d.remove(); }, 200); } });
+        d.innerHTML = '<div><button type="button" class="r" role="switch" data-auto aria-checked="' + auto + '"><span><b>소리 자동 재생</b><small>끄면 스피커를 누를 때만 나와요</small></span><i></i></button><div class="r"><b>빠르기</b>' + rates() + '</div>' + ROWS.map(function (r, i) { return '<div class="r"><span><b>' + r.b + '</b>' + (r.small ? '<small>' + r.small + '</small>' : '') + '</span><span class="lx-r" role="group" aria-label="' + r.b + '">' + r.opts.map(function (o) { return '<button type="button" data-row="' + i + '" data-v="' + o[0] + '" aria-pressed="' + (r.get() === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</span></div>'; }).join('') + (window.StudyTool && StudyTool.view ? '<button type="button" class="r" data-vw><span><b>보기 설정</b><small>책 글자 크기 · 굵기 · 색 · 글꼴 · 간격</small></span><em>›</em></button>' : '') + '</div>';
+        d.addEventListener('click', function (e) { var b = e.target.closest('[data-auto]'), w = e.target.closest('[data-row]'); if (w) { ROWS[+w.dataset.row].set(w.dataset.v); w.parentNode.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x === w); }); return; } if (e.target.closest('[data-vw]')) { d.remove(); return StudyTool.view(); } if (b) { auto = !auto; b.setAttribute('aria-checked', auto); try { localStorage.setItem('en_lauto', auto ? '1' : ''); } catch (er) {} } else if (e.target === d) { d.classList.add('out'); setTimeout(function () { d.remove(); }, 200); } });
         host.appendChild(d);
     }
     var noTalk = false;   // '지금은 말하기 어려워요' (새로 열 때까지)
+    var where = function (S) { return S.r + '바퀴 · ' + ROUND(S.r) + ' ' + (S.n - S.q.length) + ' / ' + S.n; };
     var ROUND = function (r) { return r === 1 ? '전체' : r === 2 ? '틀린 것' : '또 틀린 것'; };
     function kind(x, S, mode, last) {   // 이번 문제 종류 (앞 바퀴와 다르게) · 뜻만 보고 말하기는 한 번이라도 본 것만
         var own = x.say && x.say === x.en, l = mode === 'talk' ? (own ? ['speak', 'recall'] : ['speak']) : x.word ? ['pick', 'pickEn', 'catch'] : ['blank', 'order'].concat(HAN.test(x.en) ? [] : 'hear', own && !noTalk && (S.r > 1 || E.get(x.key)) ? 'recall' : []);
@@ -166,7 +160,7 @@
     }
 
     function lesson(L, after) {   // L { id, items, name, mode } · id 없으면(복습) 자리 저장 안 함
-        var S = state(L), by = {}, last = {}, pool = L.items, did = 0, said = 0, right = 0, run = 0, mic = null, cur = null, phase = 'ask', myUrl = ''; L.items.forEach(function (x) { by[x.key] = x; });
+        var was = L.was || (L.id ? E.round(L.id) : null), S = state(L), by = {}, last = {}, pool = L.items, did = 0, said = 0, right = 0, run = 0, mic = null, cur = null, phase = 'ask', myUrl = '', asking = false; L.items.forEach(function (x) { by[x.key] = x; });
         var keepS = function () { if (L.id) E.round(L.id, S); };
         var lx = document.createElement('div'); lx.className = 'lx bk'; lx.setAttribute('role', 'dialog'); lx.setAttribute('aria-modal', 'true'); lx.setAttribute('aria-label', '레슨'); lx.tabIndex = -1;
         lx.innerHTML = '<div class="lx-h">' + tap('', 'data-x', 'x', '그만하기') + '<div class="lx-p" role="progressbar" aria-label="진행" aria-valuemin="0" aria-valuemax="100"><i></i></div><span class="lx-c" hidden></span>' + tap('', 'data-set', 'tune', '설정') + '</div><div class="lx-b"></div><div class="lx-f"></div>';
@@ -174,7 +168,10 @@
         var $ = function (s) { return lx.querySelector(s); }, body = $('.lx-b'), foot = $('.lx-f');
         var hush = function () { if (mic) mic.kill(); mic = null; if (A.brief()) A.stop(); };
         A.pace(speed);
-        function quit() { hush(); A.pace(0); if (myUrl) URL.revokeObjectURL(myUrl); document.removeEventListener('keydown', keys, true); window.removeEventListener('hashchange', quit); document.documentElement.classList.remove('lx-on'); lx.classList.add('out'); setTimeout(function () { lx.remove(); }, 260); }
+        // 뒤로 가기 (밀어서 뒤로 · 브라우저) = X 와 같게: 자리 하나를 더 쌓아 뒀다가 뒤로 오면 다시 쌓고 물어봄
+        var here = location.href, trap = function () { history.pushState(Object.assign({}, history.state, { lx: 1 }), ''); }, back = function () { if (location.href !== here) return; trap(); leave(); };
+        trap(); window.addEventListener('popstate', back);
+        function quit(e) { if (quit.did) return; quit.did = 1; window.removeEventListener('popstate', back); if (!(e && e.type) && history.state && history.state.lx) history.back(); hush(); A.pace(0); if (myUrl) URL.revokeObjectURL(myUrl); document.removeEventListener('keydown', keys, true); window.removeEventListener('hashchange', quit); document.documentElement.classList.remove('lx-on'); lx.classList.add('out'); setTimeout(function () { lx.remove(); }, 260); }
         // 소리 = 포켓북 줄의 스피커와 똑같은 버튼 (data-au · study-audio.js 가 그 줄만 틀어 줌 · 단어는 영어만 · 여러 문장이면 묻는 문장만) · 음원 없는 템플릿만 기기 음성
         // 저절로는 안 나옴 — 설정(prefs)에서 '소리 자동 재생' 켰을 때만 voice() 가 틂
         var ref = function (x, own, p) { var r = own && x.sayAu || x.au; return p && p.of ? /^tts:/.test(r) ? 'tts:' + p.t : A.en(r, p.k, p.of) : A.en(r); };
@@ -273,6 +270,7 @@
             if (!S.q.length) return S.w.length ? lap() : result();
             var x = by[S.q[0]], me = run, t = kind(x, S, L.mode, last[x.key]), T = STEPS[t]; cur = { t: t, x: x }; last[x.key] = t; pool = x.u.items; phase = 'ask';
             show(t, '<h2 class="lx-q"><small>' + (S.r > 1 ? S.r + '바퀴 · ' : '') + ROUND(S.r) + '<i>' + (S.n - S.q.length + 1) + ' / ' + S.n + '</i></small>' + T.q + '</h2>');
+            if (A.ready) A.ready(S.q.slice(0, 5).map(function (k) { return ref(by[k]); }));   // 다음 몇 개 소리 미리
             T.on(cur, function (ok, d) { if (me === run && phase === 'ask') told(ok, d || {}); }); bar();
             if (!/speak|recall/.test(t)) foot.insertAdjacentHTML('beforeend', '<button type="button" class="lx-no" data-dunno>모르겠어요</button>');
         }
@@ -297,7 +295,7 @@
         function lap() {   // 한 바퀴 끝 → 틀린 것만 섞어서 다음 바퀴
             var h = [S.n, S.n - S.w.length]; S.h.push(h); S.r++; S.q = mix(S.w); S.n = S.q.length; S.w = []; keepS(); phase = 'told'; cur = null; ding('end'); right = 0; $('.lx-c').hidden = true;
             show('end', ring(pct(h)) + '<h2>' + (S.r - 1) + '바퀴 끝</h2><p class="lx-ko">' + h[0] + '개 중 ' + h[1] + '개 맞았어요</p>'); $('.lx-p i').style.width = '100%';
-            foot.innerHTML = btn('틀린 ' + S.n + '개만 다시', 'data-next') + '<button type="button" class="lx-no" data-x>나중에 이어서</button>';
+            foot.innerHTML = btn('틀린 ' + S.n + '개만 다시', 'data-next') + '<button type="button" class="lx-no" data-later>저장하고 나가기</button>';
         }
         lx.addEventListener('click', function (e) {
             if (e.target.closest('[data-next]')) return step();
@@ -305,11 +303,16 @@
             if (e.target.closest('[data-again1]') && phase === 'told') { wrong(cur.x); keepS(); return step(); }
             if (mic && e.target.closest('[data-au]')) return e.stopPropagation();   // 말하는 중엔 소리 안 틂
             if (e.target.closest('[data-set]')) return prefs(lx);
+            if (e.target.closest('[data-later]')) return out('yes');
             if (e.target.closest('[data-x]')) return leave();
         });
-        function leave() { if (phase !== 'end' && did && L.id) E.toast('여기까지 저장했어요 · 다음에 이어서 해요'); quit(); after(); }   // 문제마다 저장해 둬서 언제든 바로 나감
+        function out(v) { if (v === 'no') E.round(L.id, was); else if (v) E.toast('저장했어요 · 다음에 이어서 해요'); quit(); after(); }
+        function leave() {   // 문제마다 저장은 이미 돼 있음 → '저장 안 함' 만 되돌리기 · 푼 게 없거나 복습이면 안 물어봄
+            if (asking) return; if (phase === 'end' || !did || !L.id) return out(''); hush(); asking = true;
+            ask(lx, { title: '진도를 저장할까요?', sub: '저장하면 다음에 ' + (S.q.length ? where(S) : (S.r + 1) + '바퀴') + '부터 이어서 해요', ok: ['yes', '저장하고 나가기'], no: ['no', '저장 안 하고 나가기'] }, function (v) { asking = false; if (v) out(v); });
+        }
         function keys(e) {
-            if (!lx.isConnected) return; if (e.key === 'Escape') { e.preventDefault(); return leave(); }
+            if (!lx.isConnected || asking || document.querySelector('.lx-set')) return; if (e.key === 'Escape') { e.preventDefault(); return leave(); }
             if (e.key === 'Enter' && !e.target.closest('button')) { var b = foot.querySelector('.lx-go:not(.g):not([disabled])') || foot.querySelector('[data-mic]'); if (b) { e.preventDefault(); b.click(); } }
             if (/^[1-4]$/.test(e.key) && phase === 'ask') { var o = body.querySelector('[data-o="' + (e.key - 1) + '"]'); if (o) o.click(); }
             if (e.key === '0' && phase === 'ask') { var n = foot.querySelector('[data-dunno]'); if (n) n.click(); }
@@ -330,12 +333,12 @@
     }
 
     /* ========================================================================== 첫 화면 ========================================================================== */
-    window.EnLearn = function (host, B) {
-        var U = units(B), parts = [], el = document.createElement('div'), P = 0; U.forEach(function (u) { if (parts.indexOf(u.part) < 0) parts.push(u.part); });
+    window.EnLearn = function (host, U, opt) {
+        opt = opt || {}; var KEY = opt.key || 'en_part', UNIT = opt.unit || 'PART', parts = [], el = document.createElement('div'), P = 0; U.forEach(function (u) { if (parts.indexOf(u.part) < 0) parts.push(u.part); });
         try { P = +localStorage.getItem(KEY); } catch (e) {} if (parts.indexOf(P) < 0) P = parts[0];
         host.appendChild(el); var open = '';
         var mine = function () { return U.filter(function (u) { return u.part === P; }); }, whole = function () { return { id: 'p:' + P, items: mine().reduce(function (a, u) { return a.concat(u.items); }, []) }; };
-        var fin = function (l) { return E.lesson(l.id) || l.items.every(function (x) { return E.get(x.key) > 1; }); }, where = function (S) { return S.r + '바퀴 · ' + ROUND(S.r) + ' ' + (S.n - S.q.length) + ' / ' + S.n; };
+        var fin = function (l) { return E.lesson(l.id) || l.items.every(function (x) { return E.get(x.key) > 1; }); };
         var lessons = function () { var o = []; mine().forEach(function (u) { u.groups.forEach(function (g) { g.lessons.forEach(function (l) { l.name = g.name || u.title; o.push(l); }); }); }); o.forEach(function (l, i) { l.no = i + 1; l.next = o[i + 1]; }); return o; };
         function due() {   // 복습: X 전부 → 화살표(20시간 뒤) → 체크(7일 뒤)
             var t = now(), l = []; mine().forEach(function (u) { u.items.forEach(function (x) { var s = E.get(x.key), a = t - E.at(x.key); if (s === 1 || s === 2 && a > 20 * 3600 || s === 3 && a > 7 * DAY) l.push([s, -a, x, u]); }); });
@@ -344,15 +347,18 @@
         function go(l, mode) {
             var L = Object.assign({}, l, { mode: mode || l.mode || '' });
             if (mode === 'review') { var d = due().slice(0, 20); L = { items: d.map(function (x) { return x[2]; }), mode: 'review' }; if (due().length > 20) L.next = { again: 1 }; }
-            if (L.mode === 'talk') { noTalk = false; L.next = null; L.id += ':t'; }
-            lesson(L, function (more) { open = ''; draw(); if (!more) return; if (more.again) return go({}, 'review'); if (more.mode === 'review') return due().length && go({}, 'review'); go(more === L ? l : more, more === L ? mode : ''); });
+            if (L.mode === 'talk') { noTalk = false; L.next = null; L.id += ':t'; L.items = L.items.filter(function (x) { return x.say; }); }   // 말할 문장이 있는 것만
+            var old = L.id && E.round(L.id), S = old && state(L), run = function () { lesson(L, next); };
+            if (S && (S.h.length || S.q.length < S.n)) return ask(document.body, { title: '어디서부터 할까요?', sub: '저장한 진도 · ' + where(S), ok: ['go', '저장한 진도부터'], no: ['zero', '처음부터'] }, function (v) { if (v === 'zero') { L.was = old; E.round(L.id, null); } if (v) run(); });
+            run();
+            function next(more) { open = ''; draw(); if (!more) return; if (more.again) return go({}, 'review'); if (more.mode === 'review') return due().length && go({}, 'review'); go(more === L ? l : more, more === L ? mode : ''); }
         }
         function draw() {
             var l = lessons(), A1 = whole(), S = E.round(A1.id), no = (E.lesson(A1.id) || [0])[0] + 1, cur = l.find(function (x) { return !fin(x); }), d = due(), n = E.streak(), T = E.day(), k = 0, today = 0;
             mine().forEach(function (u) { u.items.forEach(function (x) { if (E.get(x.key) && E.day(E.at(x.key)) === T) today++; }); });
-            el.innerHTML = window.EnUI.nav(parts.map(function (p) { return ['p' + p, p]; }), 'PART') + '<div class="bk-h"><h1>학습</h1><span class="lr-s' + (n ? '' : ' z') + '" title="연속 학습한 날">' + FIRE + n + '일</span>' + tap('lr-t', 'data-set', 'tune', '설정') + '</div>' +
-                '<div class="start"><div><h2>PART ' + P + ' · ' + no + '회독</h2><p>' + (S ? S.r + '바퀴 · ' + ROUND(S.r) : '전체 → 틀린 것 → 또 틀린 것') + '</p><div class="g"><span>' + (S ? S.n - S.q.length + ' / ' + S.n : '전체 ' + A1.items.length + '개') + ' · 오늘 ' + today + '개</span></div><div class="pbar"><i style="width:' + (S ? (S.n - S.q.length) / S.n * 100 : 0) + '%"></i></div></div><button type="button" class="pl" data-go1 aria-label="' + (S ? '이어서 하기' : '시작') + '" title="' + (S ? '이어서 하기' : '시작') + '">' + IC.play + '</button></div>' +
-                '<div class="menu lr-m"><button type="button" data-rev' + (d.length ? '' : ' disabled') + '>' + IC.again + '복습<span>' + (d.length || '지금은 없어요') + '</span>' + (d.length ? IC.go : '') + '</button>' + (S ? '<button type="button" data-zero>' + IC.x + '<b>처음부터 다시</b></button>' : '') + '</div>' +
+            el.innerHTML = window.EnUI.nav(parts.map(function (p) { return ['p' + p, p]; }), UNIT) + '<div class="bk-h"><h1>학습</h1><span class="lr-s' + (n ? '' : ' z') + '" title="연속 학습한 날">' + FIRE + n + '일</span>' + tap('lr-t', 'data-set', 'tune', '설정') + '</div>' +
+                '<div class="start"><div><h2>' + UNIT + ' ' + P + ' · ' + no + '회독</h2><p>' + (S ? S.r + '바퀴 · ' + ROUND(S.r) : '전체 → 틀린 것 → 또 틀린 것') + '</p><div class="g"><span>' + (S ? S.n - S.q.length + ' / ' + S.n : '전체 ' + A1.items.length + '개') + ' · 오늘 ' + today + '개</span></div><div class="pbar"><i style="width:' + (S ? (S.n - S.q.length) / S.n * 100 : 0) + '%"></i></div></div><button type="button" class="pl" data-go1 aria-label="' + (S ? '이어서 하기' : '시작') + '" title="' + (S ? '이어서 하기' : '시작') + '">' + IC.play + '</button></div>' +
+                '<div class="menu lr-m"><button type="button" data-rev' + (d.length ? '' : ' disabled') + '>' + IC.again + '복습<span>' + (d.length || '지금은 없어요') + '</span>' + (d.length ? IC.go : '') + '</button>' + '</div>' +
                 mine().map(function (u) { return u.groups.map(function (g, gi) {
                     var gd = g.lessons.filter(fin).length;
                     return '<section class="lr-g">' + (gi ? '' : '<h2>' + esc(u.title) + '</h2>') + (g.name ? '<h3>' + esc(g.name) + '<small>' + gd + '/' + g.lessons.length + '</small></h3>' : '') + '<div class="lr-p">' + g.lessons.map(function (x) {
@@ -371,7 +377,6 @@
             if ((b = q('[data-to]'))) { P = +b.dataset.to.slice(1); open = ''; try { localStorage.setItem(KEY, P); } catch (er) {} warm(); draw(); return window.scrollTo(0, 0); }
             if (q('[data-set]')) return prefs(document.body);
             if (q('[data-go1]')) return go(whole());
-            if ((b = q('[data-zero]'))) { if (!b.dataset.sure) { b.dataset.sure = 1; b.querySelector('b').textContent = '한 번 더 누르면 처음부터 다시'; return; } E.round('p:' + P, null); return draw(); }
             if (q('[data-rev]')) return due().length && go({}, 'review');
             if ((b = q('[data-start], [data-talk]'))) { l = lessons()[+(b.dataset.start || b.dataset.talk) - 1]; return go(l, b.dataset.talk ? 'talk' : ''); }
             if ((b = q('[data-l]'))) { l = lessons()[+b.dataset.l - 1]; open = open === l.id ? '' : l.id; draw(); var n = el.querySelector('.lr-b'); if (n) n.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
@@ -379,6 +384,6 @@
         function warm() { mine().forEach(function (u) { if (u.mp3) A.warm(u.mp3); }); }
         warm(); draw(); E.on(host, function () { if (!document.documentElement.classList.contains('lx-on')) draw(); });
     };
-    window.EnLearn.prefs = prefs;
-    window.EnLearn.test = { match: match, norm: norm, units: units, kind: kind, state: state, tiles: tiles, part: part };
+    window.EnLearn.prefs = prefs; window.EnLearn.rows = ROWS; window.EnLearn.chunk = chunk; window.EnLearn.HAN = HAN;
+    window.EnLearn.test = { match: match, norm: norm, kind: kind, state: state, tiles: tiles, part: part };
 })();
