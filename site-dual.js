@@ -4,7 +4,7 @@
    · 버튼: 사이드바 CATEGORY 줄 오른쪽 알약 [A | B] (index.html #dual-sw)
      누르면 카테고리 목록만 그 모드 것으로 바뀜 (보던 화면 · 색은 그대로 → 목록에서 누르면 그 화면이 열리면서 색도 바뀜) · 고른 모드는 기기마다 (localStorage dual_mode)
    · 이름: 편집 모드(연필)에서 버튼 글자를 바로 고침 → data/content.json dual.a · dual.b (모든 기기 같이 · site-edit.js)
-   · 저장: data/site.json  dual: { b: [B 카테고리 hash …], start: 'B 처음 화면', seeded: 1 }
+   · 저장: data/site.json  dual: { b: [B 카테고리 hash …], start: 'B 처음 화면', seeded: 1, both: [A · B 둘 다 나오는 hash …] }
      A = B 목록에 없는 전부 (원래 카테고리 그대로) · 숨김 줄(카테고리 편집 · 휴지통 · 보기 설정)은 두 모드 같이
    · 카테고리 편집(#cats · bang 엔진): 지금 모드 것만 보임 (frame.html BANG_SITE.pages · other) · B 에서 새로 만든 카테고리 = B
    · 테마: 아직 두 모드 같음 → 나중에 <html data-mode="a|b"> 에 맞춰 CSS · site.json dual.theme 자리 (비워 둠)
@@ -22,7 +22,9 @@
     function dual() { var d = cfg().dual; return d && typeof d === 'object' ? d : {}; }
     var DEFAULT_B = ['english', 'clockbook', 'cb-learn', 'cb-words', 'cb-pocket', 'cb-main', 'cb-log'];   // index.html 의 English 화면들 = 처음부터 B
     function bList() { var b = Array.isArray(dual().b) ? dual().b : []; return b.concat(DEFAULT_B.filter(function (h) { return b.indexOf(h) < 0; })); }
-    function modeOf(hash) { return bList().indexOf(String(hash || '').split('/')[0]) >= 0 ? 'b' : 'a'; }
+    // 두 모드에 다 나오는 카테고리 (site.json dual.both) = 지금 목록 모드 것으로 침 → 색도 보던 모드 그대로
+    function both(hash) { var l = dual().both; return Array.isArray(l) && l.indexOf(String(hash || '').split('/')[0]) >= 0; }
+    function modeOf(hash) { return both(hash) ? mode : bList().indexOf(String(hash || '').split('/')[0]) >= 0 ? 'b' : 'a'; }
     function cats() { return typeof CATEGORIES !== 'undefined' ? CATEGORIES : []; }
     function shows(cat) { return !!cat && (cat.hidden || modeOf(cat.hash) === mode); }
     // 다른 모드 카테고리인지 (카테고리 편집에서 안 보이고 저장해도 그대로)
@@ -96,6 +98,34 @@
             if (c && window.siteSettings && window.siteSettings.use) window.siteSettings.use(c);
         }).catch(function (e) { console.warn('[dual] seed', e); }).then(function () { seeding = false; });
     }
+
+    /* ---------------- 클린룸 노트 카테고리 (한 번만 · dual.lab) ----------------
+       글 카테고리 'lab' (목록 모양 lab = bang 엔진 lab.js) 을 만들고 A · B 둘 다 보이게 · 나중에 지우면 다시 안 만듦 */
+    async function seedLab() {
+        if (!window.ghdb || !window.ghdb.hasToken || !window.ghdb.hasToken()) return;
+        if (window.vault && window.vault.enabled && window.vault.enabled() && !window.vault.unlocked()) return;
+        var repo = window.ghdb.repo(), now = await repo.readJSON('data/site.json', null);
+        if (!now || !Array.isArray(now.categories) || (now.dual && now.dual.lab)) return;   // 메뉴 설정을 못 읽으면 건드리지 않음
+        var j = {};
+        j['data/posts.json'] = { fallback: { boards: [], posts: [] }, mutate: function (db) {
+            db.boards = db.boards || [];
+            if (!db.boards.some(function (b) { return b.id === 'lab'; })) db.boards.push({ id: 'lab', name: '클린룸 노트', style: 'lab' });
+            return db;
+        } };
+        j['data/site.json'] = { fallback: {}, mutate: function (out) {
+            var du = Object.assign({}, out.dual || {});
+            if (du.lab) return out;
+            if (!out.categories.some(function (c) { return c.hash === 'lab'; })) out.categories.push({ hash: 'lab', active: true, board: true, name: '클린룸 노트' });
+            du.both = (du.both || []).filter(function (h) { return h !== 'lab'; }).concat('lab');
+            du.lab = 1; out.dual = du;
+            return out;
+        } };
+        var res = await repo.commit('카테고리: 클린룸 노트', {}, j), c = res && res['data/site.json'];
+        if (c && window.siteSettings && window.siteSettings.use) window.siteSettings.use(c);
+    }
+    window.addEventListener('load', function () {
+        (window.vault ? window.vault.ready : Promise.resolve()).then(function () { setTimeout(function () { seedLab().catch(function (e) { console.warn('[dual] lab', e); }); }, 3000); });
+    });
 
     document.addEventListener('click', function (e) {
         var b = e.target.closest && e.target.closest('#dual-sw [data-m]');

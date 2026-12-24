@@ -32,6 +32,8 @@ module.exports={
  {id:'x2',at:T+'20:00:00+09:00',status:'error',err:'403 You are not permitted to perform this action.',text:'오늘은 정말 긴 하루였다. 아침에 일어나서 커피를 마시고, 산책을 하고, 책을 조금 읽었다. 오늘은 정말 긴 하루였다. 아침에 일어나서 커피를 마시고, 산책을 하고, 책을 조금 읽었다. 오늘은 정말 긴 하루였다. 아침에 일어나서 커피를 마시고, 산책을 하고, 책을 조금 읽었다. 오늘은 정말 긴 하루였다. 아침에 일어나서 커피를 마시고, 산책을 하고, 책을 조금 읽었다. \n\n저녁엔 비가 왔다. https://example.com/rain 창밖 보면서 멍때렸음.'},
  {id:'x1',at:T+'09:00:00+09:00',status:'posted',posted_at:T+'09:01:00+09:00',ids:['1800000000000000001'],use:{post:1},text:'좋은 아침'}]},'minjung/sion.json':{},
 // 글 카테고리 (bang 엔진 · category/board)
-'data/site.json':{version:1,start:'home',categories:[{hash:'novel',board:true,name:'소설',active:true}]},
+'data/site.json':{version:1,start:'home',categories:[{hash:'novel',board:true,name:'소설',active:true},{hash:'lab',board:true,name:'클린룸 노트',active:true}],dual:{both:['lab'],lab:1}},
 'data/post/novel/1.txt':'오늘은 노을이 예뻤다.\n\n민트: "같이 볼래?"\n',
-'data/posts.json':{boards:[{id:'novel',name:'소설',style:'webzine'}],posts:[{id:'novel/1',board:'novel',title:'첫 글',summary:'노을이 예뻤다',date:'2026-12-01',file:'data/post/novel/1.txt'},{id:'novel/2',board:'novel',title:'둘째 글',date:'2026-12-02',file:'data/post/novel/2.txt'}]}};
+'data/posts.json':{boards:[{id:'novel',name:'소설',style:'webzine'},{id:'lab',name:'클린룸 노트',style:'lab'}],posts:[{id:'novel/1',board:'novel',title:'첫 글',summary:'노을이 예뻤다',date:'2026-12-01',file:'data/post/novel/1.txt'},{id:'novel/2',board:'novel',title:'둘째 글',date:'2026-12-02',file:'data/post/novel/2.txt'},{id:'lab/261201',board:'lab',title:'예시 노트',summary:'현상 시간 비교',date:'2026-12-01',file:'data/post/lab/261201.txt'}]},
+'data/post/lab/261201.txt':'## #1\n- 현상 1분\n',
+'data/lab.json':{v:1,memo:'산화막 500Å · 금속 1µm',wafers:[{id:'w1',no:'1',kind:'cap',st:'on',steps:[{d:'12/1',t:'열처리'},{d:'12/2',t:'증착'},{d:'',t:'아주 긴 공정 이름이 줄바꿈 되는지 확인하려고 쓰는 예시 (150°C)'}],memo:'표면이 뿌옇다'},{id:'w2',no:'2',kind:'rs',st:'done',steps:[{d:'12/3',t:'완료'}]},{id:'w3',no:'13',kind:'',st:'bad',steps:[]}],tools:[{id:'t1',name:'예시 식각기',group:'식각',model:'AB-100',loc:'1층',use:'금속 식각',spec:'6인치',url:'https://example.com'}]}};
