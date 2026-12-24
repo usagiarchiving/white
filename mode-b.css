@@ -41,14 +41,16 @@ html[data-list="b"] .dual-sw {
     -webkit-backdrop-filter: blur(10px) saturate(1.5); backdrop-filter: blur(10px) saturate(1.5);
 }
 
-/* 클린룸 노트 화면이 열려 있을 때 (A · B 둘 다 · <html data-lab> = site-dual.js follow): 옅은 민트 — 색은 bang lab.css 와 같게 */
-html:root[data-lab][data-lab][data-lab], html:root[data-lab][data-lab][data-lab] .side {
+/* 옅은 민트 = 클린룸 노트 화면이 열려 있을 때 (A · B 둘 다 · <html data-lab> = site-dual.js follow) + B 사이드바는 늘 (영어 화면에서도 · 본문은 블루) — 색은 bang lab.css 와 같게 */
+html:root[data-lab][data-lab][data-lab], html:root[data-lab][data-lab][data-lab] .side, html:root[data-list="b"] .side {
     --lab-c: #ADDEE3; --lab-ink: #586E6E; --color-primary: #55898E; --color-icon: #586E6E; --color-select-font: #55898E; --color-select-bg: #F1F9FA;
     --b-glow-1: rgba(173, 222, 227, .30); --b-glow-2: rgba(173, 222, 227, .20);
 }
-html:root[data-lab][data-lab][data-lab].theme-dark, html:root[data-lab][data-lab][data-lab].theme-dark .side {
+html:root[data-lab][data-lab][data-lab].theme-dark, html:root[data-lab][data-lab][data-lab].theme-dark .side, html:root[data-list="b"].theme-dark .side {
     --lab-c: #5E8E93; --lab-ink: #D5ECEE; --color-primary: #A5D3D7; --color-icon: #D5ECEE; --color-select-font: #A5D3D7; --color-select-bg: #2D3B3D;
     --b-glow-1: rgba(94, 142, 147, .22); --b-glow-2: rgba(94, 142, 147, .14);
 }
-html[data-lab] .theme-btn::before { background-color: var(--lab-c); }
-html[data-lab] .hd-menu, html[data-lab] .cat-mb, html[data-lab] .cate-item.on .ci, html[data-lab] #dual-sw [data-m].on, html[data-lab] #dual-sw [data-m][aria-pressed=true], html[data-lab] #dual-sw [data-m][aria-checked=true] { background: var(--lab-c) !important; color: var(--lab-ink) !important; }
+html[data-lab] .theme-btn::before, html[data-list="b"] .side .theme-btn::before { background-color: var(--lab-c); }
+html[data-lab] .hd-menu, html[data-lab] .cat-mb, html[data-lab] .cate-item.on .ci, html[data-lab] #dual-sw [data-m].on, html[data-lab] #dual-sw [data-m][aria-pressed=true], html[data-lab] #dual-sw [data-m][aria-checked=true],
+html[data-list="b"] .side .cate-item.on .ci, html[data-list="b"] .side #dual-sw [data-m].on, html[data-list="b"] .side #dual-sw [data-m][aria-pressed=true], html[data-list="b"] .side #dual-sw [data-m][aria-checked=true] { background: var(--lab-c) !important; color: var(--lab-ink) !important; }
+html[data-list="b"] .side .cate-item:focus-visible { outline-color: var(--lab-c); }
