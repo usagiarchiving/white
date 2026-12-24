@@ -2,6 +2,7 @@
    - 왼쪽 메뉴 아이콘 줄의 ♪ 로 켜기 · 다시 누르면 최소화 ↔ 펼치기
    - 떠 있기(꾹 누를 필요 없이 그냥 끌어서 옮기기) 또는 메뉴 안(프로필과 카테고리 사이)에 붙이기 — 둘 다 소리는 안 끊김 (유튜브는 화면에 안 보이는 칸에서 따로 재생)
    - 꾹 누르면(PC는 오른쪽 클릭도): 링크 · 모양 · 아이콘 한 줄(떠 있기/메뉴 안 · 제자리 · 끄기) · 아래 노래 목록(누르면 재생 · 꾹 눌러 순서) · 완료 (같이 하기 타이머와 같은 방식)
+   - 영상 고정 (form 'vid' · 꾹 → 목록의 화면 아이콘으로 켜고 끔): 큰 카드만 한 영상 · 톡 = 재생/멈춤 · 끌기 = 자리 · 꾹 = 목록 · 원으로 줄였다 누르면 다시 영상 (last)
    - 설정은 이 기기에만 (localStorage site_bgm) */
 (function () {
     'use strict';
@@ -9,7 +10,7 @@
     var KEY = 'site_bgm', LOOKS = [['white', '화이트'], ['gray', '그레이'], ['glass', '글라스'], ['clear', '투명']], FORMS = ['big', 'bar', 'dot'];
     var S = (function () { try { return JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { return {}; } })();
     S = Object.assign({ on: false, mode: 'float', look: 'white' }, S);
-    if (FORMS.indexOf(S.form) < 0) S.form = S.min ? 'bar' : 'big';   // 큰 카드 → 줄 → 원 (누를 때마다)
+    if (S.form !== 'vid' && FORMS.indexOf(S.form) < 0) S.form = S.min ? 'bar' : 'big';   // 큰 카드 → 줄 → 원 (누를 때마다)
     var lib = [], lists = [], wasOn = false, list = [], cur = 0, player = null, ready = false, playing = false, wantPlay = false, apiP = null, card = null, pick = null, edit = false, draft = null, swallow = false;
     var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
     var ytId = function (u) { var m = /(?:youtu\.be\/|v=|shorts\/|embed\/|live\/)([\w-]{11})/.exec(u || ''); return m ? m[1] : ''; };
@@ -19,7 +20,7 @@
     var okUrl = function (u) { return !!(ytId(u) || ytPl(u)); };
     var tOf = function (x) { return x ? (ytId(x.url) ? thumb(ytId(x.url)) : x.thumb || '') : ''; };
     var vTitle = '';   // 플레이리스트 재생 중인 지금 영상 제목
-    function save() { try { localStorage.setItem(KEY, JSON.stringify({ on: S.on, mode: S.mode, form: S.form, look: S.look, pl: S.pl, x: S.x, y: S.y, id: S.id })); } catch (e) {} }
+    function save() { try { localStorage.setItem(KEY, JSON.stringify({ on: S.on, mode: S.mode, form: S.form, last: S.last, look: S.look, pl: S.pl, x: S.x, y: S.y, id: S.id })); } catch (e) {} }
     var I = {
         prev: '<svg viewBox="0 0 24 24"><path d="M7 5v14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M19 5.5v13L9 12z" fill="currentColor"/></svg>',
         next: '<svg viewBox="0 0 24 24"><path d="M17 5v14" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M5 5.5v13L15 12z" fill="currentColor"/></svg>',
@@ -36,6 +37,7 @@
         down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 10 5 5 5-5"/></svg>',
         minus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 12h10"/></svg>',
         x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 7l10 10M17 7 7 17"/></svg>',
+        vid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="5.5" width="17" height="13" rx="3"/><path d="M10.3 9.300v5.400l4.500-2.700z" fill="currentColor" stroke="none"/></svg>',
         float: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><rect x="11.5" y="11.5" width="6.5" height="5" rx="1.4" fill="currentColor" stroke="none"/></svg>',
         dock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M9.5 4.5v15"/><path d="M5.8 8.5h1.6M5.8 11.5h1.6" stroke-linecap="round"/></svg>',
         reset: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4.5 4.5v3.7h3.7"/></svg>',
@@ -166,7 +168,7 @@
                 width: 200, height: 200, videoId: x ? ytId(x.url) : '', host: 'https://www.youtube-nocookie.com',
                 playerVars: Object.assign({ autoplay: 0, playsinline: 1, rel: 0, controls: 0, modestbranding: 1, iv_load_policy: 3 }, x && ytPl(x.url) ? { listType: 'playlist', list: ytPl(x.url) } : {}),
                 events: {
-                    onReady: function () { ready = true; if (wantPlay) { try { player.playVideo(); } catch (e) {} } },
+                    onReady: function () { ready = true; screen(); if (wantPlay) { try { player.playVideo(); } catch (e) {} } },
                     onStateChange: function (e) {
                         playing = e.data === 1; if (e.data === 1) wantPlay = false;
                         var q = pick && pick.querySelector('.sg .eq'); if (q) q.classList.toggle('go', playing);
@@ -236,6 +238,7 @@
             if (Date.now() - dragAt < 300) { dragAt = 0; swallow = false; return; }
             if (swallow) { swallow = false; return; }
             if (edit) { editOff(); return; }   // 설정 열려 있을 때 브금 창을 누르면 닫힘
+            if (S.form === 'vid') { toggle(); return; }   // 영상: 톡 = 재생 · 멈춤
             var b = e.target.closest('[data-b]'); if (!b) { cycle(); return; }
             var k = b.dataset.b;
             if (k === 'pp') toggle();
@@ -251,7 +254,7 @@
             '<div class="lkp"><div class="in"><span class="th"></span><span class="mt"><b></b><small></small></span></div></div></form>' +
             '<div class="sw">' + LOOKS.map(function (l) { return '<button type="button" data-p="look" data-v="' + l[0] + '" aria-label="' + l[1] + '" title="' + l[1] + '"><i></i></button>'; }).join('') + '</div>' +
             '<div class="ir"><div class="seg"><button type="button" data-p="float" aria-label="떠 있기" title="떠 있기">' + I.float + '</button><button type="button" data-p="dock" aria-label="메뉴 안" title="메뉴 안">' + I.dock + '</button></div>' +
-            '<button type="button" class="ic" data-p="reset" aria-label="제자리로" title="제자리로">' + I.reset + '</button><button type="button" class="ic warn" data-p="close" aria-label="브금 끄기" title="브금 끄기">' + I.power + '</button></div>' +
+            '<button type="button" class="ic" data-p="vid" aria-pressed="false" aria-label="영상 고정" title="영상 고정">' + I.vid + '</button><button type="button" class="ic" data-p="reset" aria-label="제자리로" title="제자리로">' + I.reset + '</button><button type="button" class="ic warn" data-p="close" aria-label="브금 끄기" title="브금 끄기">' + I.power + '</button></div>' +
             '<div class="sg" role="list" aria-label="노래 목록"></div>';
         pick.addEventListener('click', function (e) {
             var sr = e.target.closest('.sg [data-i]');
@@ -259,7 +262,8 @@
             var b = e.target.closest('button[data-p]'); if (!b) return;
             var a = b.dataset.p;
             if (a === 'look') { draft = Object.assign(ui(), { look: b.dataset.v }); place(); }
-            else if (a === 'float' || a === 'dock') { draft = Object.assign(ui(), { mode: a }); place(); }
+            else if (a === 'vid') setVid(S.form !== 'vid');
+            else if (a === 'float' || a === 'dock') { if (a === 'dock' && S.form === 'vid') setVid(false); draft = Object.assign(ui(), { mode: a }); place(); }
             else if (a === 'reset') { var u = ui(); delete u.x; delete u.y; draft = u; place(); }
             else if (a === 'close') { editOff(); close(); return; }
             else if (a === 'done') { editOff(); return; }
@@ -329,10 +333,11 @@
         draw(); setTimeout(function () { swallow = false; }, 0);
     }
     function drawPick() {
-        var u = ui();
+        var u = ui(), vid = S.form === 'vid';
         pick.querySelectorAll('[data-p="look"]').forEach(function (b) { b.classList.toggle('on', b.dataset.v === u.look); });
-        pick.querySelectorAll('[data-p="float"],[data-p="dock"]').forEach(function (b) { b.classList.toggle('on', b.dataset.p === u.mode); });
-        pick.querySelector('[data-p="reset"]').hidden = u.mode !== 'float';
+        pick.querySelectorAll('[data-p="float"],[data-p="dock"]').forEach(function (b) { b.classList.toggle('on', b.dataset.p === (vid ? 'float' : u.mode)); });
+        var vb = pick.querySelector('[data-p="vid"]'); vb.classList.toggle('on', vid); vb.setAttribute('aria-pressed', vid);
+        pick.querySelector('[data-p="reset"]').hidden = !vid && u.mode !== 'float';
         pick.querySelector('.plb span').textContent = plName(S.pl || 'all');
         pick.querySelector('.pld .in').innerHTML = [{ id: 'all', name: '전체' }].concat(lists).map(function (l) {
             var on = (S.pl || 'all') === l.id;
@@ -353,7 +358,7 @@
         if (!card) return;
         var u = ui();
         card.dataset.look = u.look;
-        var host = u.mode === 'dock' ? slot() : document.body;
+        var host = u.mode === 'dock' && S.form !== 'vid' ? slot() : document.body;
         if (!host) host = document.body;
         card.classList.toggle('dock', host !== document.body);
         if (card.parentNode !== host) host.appendChild(card);
@@ -364,7 +369,18 @@
             card.style.left = Math.max(6, Math.min(innerWidth - w - 6, u.x * innerWidth)) + 'px';
             card.style.top = Math.max(6, Math.min(innerHeight - h - 6, u.y * innerHeight)) + 'px';
         } else { card.classList.remove('moved'); card.style.left = card.style.top = ''; }
-        placePick();
+        screen(); placePick();
+    }
+    // 영상 고정: 유튜브 창(#bgm-yt-host)은 다른 데로 옮기면 처음부터 다시 켜져서, 늘 그 자리에 두고 브금 창 위에 겹쳐 보이게만 함 (누르기 · 끌기 · 꾹은 밑의 브금 창이 받음)
+    function screen() {
+        var h = document.getElementById('bgm-yt-host'); if (!h) return;
+        var on = !!(S.on && S.form === 'vid' && ready && list.length && card && !card.hidden); h.classList.toggle('show', on);
+        h.style.left = on ? card.offsetLeft + 'px' : ''; h.style.top = on ? card.offsetTop + 'px' : ''; h.style.width = on ? card.offsetWidth + 'px' : ''; h.style.height = on ? card.offsetHeight + 'px' : '';
+    }
+    function setVid(on) {   // 설정 창의 영상 고정 켜기 · 끄기 (자리는 가까운 구석을 붙들고)
+        var a = card.getBoundingClientRect(), w = card.offsetWidth, h = card.offsetHeight, u = ui(), was = card.classList.contains('dock'); S.form = S.last = on ? 'vid' : 'big'; force = true; draw(); if (on) ensurePlayer();
+        if (u.x != null && !was && !card.classList.contains('dock')) { if (a.left + w / 2 > innerWidth / 2) u.x += (w - card.offsetWidth) / innerWidth; if (a.top + h / 2 > innerHeight / 2) u.y += (h - card.offsetHeight) / innerHeight; }
+        draft = u; save(); place();
     }
     function placePick() {
         if (!pick || pick.hidden || !card) return;
@@ -386,13 +402,13 @@
         save();
         card.classList.remove('morph'); void card.offsetWidth; card.classList.add('morph');
     }
-    function cycle() { setForm(FORMS[(FORMS.indexOf(S.form) + 1) % FORMS.length]); }
+    function cycle() { setForm(S.form === 'dot' ? S.last || 'big' : FORMS[(FORMS.indexOf(S.form) + 1) % FORMS.length]); }
     function ctl(big) {
         return '<div class="ctl"><button type="button" class="sk" data-b="prev" aria-label="이전">' + I.prev + '</button><button type="button" class="pp" data-b="pp" aria-label="' + (playing ? '멈춤' : '재생') + '">' + (playing ? I.pause : I.play) + '</button><button type="button" class="sk" data-b="next" aria-label="다음">' + I.next + '</button></div>';
     }
     var force = false;   // 설정 열려 있어도 창을 새로 그림 (노래를 넣었을 때)
     function draw() {
-        if (!S.on) { if (card) card.hidden = true; var s0 = document.getElementById('sb-bgm'); if (s0) s0.hidden = true; markBtn(); return; }
+        if (!S.on) { if (card) card.hidden = true; screen(); var s0 = document.getElementById('sb-bgm'); if (s0) s0.hidden = true; markBtn(); return; }
         if (!card) build();
         if (edit && !card.hidden && !force) { card.classList.toggle('playing', playing); markBtn(); media(); return; }
         force = false;   // 설정 열려 있는 동안엔 창 모양 그대로 (설정창이 안 흔들리게) · 닫을 때 다시 그림
@@ -401,8 +417,9 @@
         var tt = esc(x ? (isPl && vTitle) || x.title || 'YouTube' : '목록이 비었어요'), ar = esc(x ? (isPl && vTitle ? x.title : x.creator) || 'YouTube' : '다이어리 → YouTube 에서 추가');
         var src = vid ? thumb(vid) : tOf(x);
         var art = '<span class="art">' + (src ? '<img src="' + esc(src) + '" alt="">' : '') + '</span>';
-        FORMS.forEach(function (k) { card.classList.toggle('f-' + k, k === f); });
-        if (f === 'dot') card.innerHTML = art + '<i class="eq" aria-hidden="true"><b></b><b></b><b></b></i>';
+        FORMS.concat('vid').forEach(function (k) { card.classList.toggle('f-' + k, k === f); });
+        if (f === 'vid') card.innerHTML = art;
+        else if (f === 'dot') card.innerHTML = art + '<i class="eq" aria-hidden="true"><b></b><b></b><b></b></i>';
         else if (f === 'bar') card.innerHTML = '<div class="info"><b class="tt">' + tt + '</b><span class="ar">' + ar + '</span></div>' + ctl();
         else {
             card.innerHTML = '<div class="top">' + art + '<div class="info"><b class="tt">' + tt + '</b><span class="ar">' + ar + '</span>' + ctl() + '</div>' +
@@ -427,7 +444,7 @@
     }
     function drawState() { if (!card) return; card.classList.toggle('playing', playing); try { navigator.mediaSession && (navigator.mediaSession.playbackState = playing ? 'playing' : 'paused'); } catch (e) {} card.querySelectorAll('[data-b="pp"]').forEach(function (b) { b.innerHTML = playing ? I.pause : I.play; }); markBtn(); }
     function markBtn() { document.querySelectorAll('.bgm-btn').forEach(function (b) { b.classList.toggle('on', !!S.on); b.classList.toggle('playing', playing); }); }
-    function open() { S.on = true; S.form = 'big'; save(); if (!list.length) load(); draw(); ensurePlayer(); }
+    function open() { S.on = true; S.form = S.last || 'big'; save(); if (!list.length) load(); draw(); ensurePlayer(); }
     function close() { S.on = false; save(); if (player && ready) { try { player.pauseVideo(); } catch (e) {} } draw(); }
 
     /* ---- 플레이리스트 편집 카드: 목록 만들기 · 이름 · 지우기 / 목록 안 노래 순서 · 빼기 · 라이브러리에서 넣기 ---- */
@@ -594,7 +611,7 @@
     }
 
     window.siteBgm = {
-        button: function () { if (!S.on) open(); else setForm(S.form === 'big' ? 'dot' : 'big'); },
+        button: function () { if (!S.on) open(); else setForm(S.form === 'big' || S.form === 'vid' ? 'dot' : S.last || 'big'); },
         redraw: function () { if (S.on) draw(); else markBtn(); },
         isOn: function () { return !!S.on; }
     };
