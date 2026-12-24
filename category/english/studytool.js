@@ -227,14 +227,14 @@
     }
     var undoBtns = function () { return K.B('act', 'pundo', K.IC_UNDO, '', ' aria-label="되돌리기"') + K.B('act', 'predo', K.IC_REDO, '', ' aria-label="다시하기"'); };
     /* 보기 설정 (kit viewCard) — 책 화면 글자만 · 툴바 · 메뉴는 그대로 */
-    var VDEF = { es: 15, ew: '600', ef: 'sans', ec: '', ks: 13, kw: '400', kf: 'sans', kc: '', lh: 1.6, ls: 0, gap: 1, ta: 'left' };
+    var VDEF = { es: 15, ew: '600', ef: 'sans', ec: '', ks: 13, kw: '400', kf: 'sans', kc: '', lh: 1.6, ls: 0, gap: 1, ta: 'left', ep: 1.7, ww: -.02 };
     var VC = ['#1C1C1E', '#4A4A55', '#8A8A8E', '#0A84FF', '#0E865E', '#B8860B', '#FF3B30', '#D04978'];
     function vNow() {   // 저장한 값 (예전 한 벌짜리 fs · ff 는 영어 · 한국어 둘 다로)
         var v = Object.assign({}, data().view || {}); if (v.fs) { v.es = v.es || Math.round(v.fs / 13 * 30) / 2; v.ks = v.ks || v.fs; } if (v.ff) { v.ef = v.ef || v.ff; v.kf = v.kf || v.ff; } delete v.fs; delete v.ff; return v;
     }
     function viewVars(el, v) {
         if (!el) return; var g = function (k) { return v[k] != null && v[k] !== '' ? v[k] : VDEF[k]; }, set = function (n, x) { if (x == null) el.style.removeProperty(n); else el.style.setProperty(n, x); }, num = function (n, k, d) { set(n, +g(k) === d ? null : (g(k) / d).toFixed(3)); };
-        num('--ez', 'es', 15); num('--kz', 'ks', 13); num('--lz', 'lh', 1.6); num('--gz', 'gap', 1); set('--ls', v.ls ? v.ls + 'em' : null); set('--ta', v.ta || null); el.classList.toggle('v-ls', !!v.ls);
+        num('--ez', 'es', 15); num('--kz', 'ks', 13); num('--lz', 'lh', 1.6); num('--gz', 'gap', 1); num('--px', 'ep', 1.7); set('--ww', v.ww != null && v.ww !== '' ? v.ww + 'em' : null); set('--ls', v.ls ? v.ls + 'em' : null); set('--ta', v.ta || null); el.classList.toggle('v-ls', !!v.ls);
         ['e', 'k'].forEach(function (x) {
             var f = K && K.FONTS[g(x + 'f')] ? g(x + 'f') : 'sans', w = g(x + 'w') !== VDEF[x + 'w']; if (K && f !== 'sans') K.fontLoad(f);
             set('--' + x + 'f', f === 'sans' || !K ? null : K.FONTS[f][1]); set('--' + x + 'w', w ? g(x + 'w') : null); set('--' + x + 'c', g(x + 'c') || null);
@@ -246,8 +246,9 @@
         var fs = Object.keys(K.FONTS).map(function (k) { return [k, K.FONTS[k][0]]; });
         K.viewCard({ title: '보기 설정', sub: '책 화면만 · 저장 눌러야 반영', v: vNow(), def: VDEF, prevCls: 'bk st-prev', apply: viewVars,
             prev: '<div class="row"><div class="en"><span class="no">1</span><span class="t">I usually take the bus to work.</span></div><div class="sub"><span class="ko">나는 보통 버스를 타고 출근해요.</span></div></div>' +
-                '<div class="row"><div class="en"><span class="no">2</span><span class="t">The stop is right in front of my house.</span></div><div class="sub"><span class="ko">집 바로 앞에 정류장이 있어요.</span></div></div>',
+                '<div class="row"><div class="en"><span class="no">2</span><span class="t">The stop is right in front of my house.</span></div><div class="sub"><span class="ko">집 바로 앞에 정류장이 있어요.</span></div></div><div class="enb"><div class="pass">In this part of the test, you will read aloud the text on the screen. You will have 45 seconds to prepare.</div></div>',
             rows: [['h', '영어'], ['rng', 'es', '크기', 12, 22, .5, 'px'], ['seg', 'ew', '굵기', [['400', '보통'], ['600', '조금 굵게'], ['700', '굵게']]], ['sw', 'ec', '색', VC], ['seg', 'ef', '글꼴', fs],
+                ['h', '영어 지문 (네모 칸)'], ['rng', 'ep', '줄 간격', 1.2, 2.4, .05], ['rng', 'ww', '띄어쓰기', -.12, .2, .01, 'em'],
                 ['h', '한국어'], ['rng', 'ks', '크기', 10, 20, .5, 'px'], ['seg', 'kw', '굵기', [['400', '보통'], ['600', '조금 굵게'], ['700', '굵게']]], ['sw', 'kc', '색', VC], ['seg', 'kf', '글꼴', fs],
                 ['h', '줄 · 간격'], ['seg', 'ta', '정렬', [['left', '왼쪽'], ['justify', '양쪽']]], ['rng', 'lh', '행간', 1.2, 2.4, .05], ['rng', 'ls', '자간', -.05, .1, .01, 'em'], ['rng', 'gap', '줄 사이', .4, 2.4, .1, '배']],
             save: function (v) { change('보기 설정', function (d) { d.view = v; }); viewApply(); } });

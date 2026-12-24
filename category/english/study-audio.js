@@ -269,7 +269,7 @@
     }
     ['pointerup', 'pointercancel', 'touchend', 'touchcancel', 'lostpointercapture', 'blur', 'pagehide'].forEach(function (n) { window.addEventListener(n, letGo, true); });
     document.addEventListener('visibilitychange', function (e) { if (document.hidden) letGo(e); });
-    document.addEventListener('pointerdown', function (e) { var tr = e.target.closest && e.target.closest('.en-sk [data-slot=slider-track]'); if (tr) held = { tr: tr, id: e.pointerId, type: e.pointerType }; }, true);
+    document.addEventListener('pointerdown', function (e) { var tr = e.target.closest && e.target.closest('.en-sk [data-slot=slider-track]'); if (tr) { held = { tr: tr, id: e.pointerId, type: e.pointerType }; if (sl && sl.api) { drag = Date.now(); sl.api.set({ motionSmoothing: 30 }); } } }, true);
     function slide(host) {
         if (sl && sl.host === host) return; if (sl) sl.off();
         var me = sl = { host: host, api: null, off: function () { if (me.api) me.api.off(); if (sl === me) sl = null; } };
@@ -283,8 +283,9 @@
     }
     function time() {
         if (!sl || !whole() || el.dataset.u === SILENT || Date.now() - drag < 500) return;
-        var v = Math.floor(el.currentTime), m = Math.floor(el.duration) || 0; sl.host.children[0].textContent = mmss(v); sl.host.children[2].textContent = m ? mmss(m) : '';
-        if (sl.api && m && (sl.at !== v || sl.m !== m)) { sl.at = v; sl.m = m; sl.api.set({ value: v, max: m }); }
+        var v = el.currentTime, m = Math.floor(el.duration) || 0, a = sl.host.children, x = mmss(Math.floor(v)), y = m ? mmss(m) : ''; if (a[0].textContent !== x) a[0].textContent = x; if (a[2].textContent !== y) a[2].textContent = y;
+        // 소수점까지 자주 넣고 따라오는 힘(motionSmoothing)을 낮추면 끊김 없이 흐름 · 멀리 옮길 때 · 손으로 끌 때는 바로
+        if (sl.api && m && (Math.abs(sl.at - v) > .02 || sl.m !== m)) { var far = Math.abs(sl.at - v) > 1.5; sl.at = v; sl.m = m; sl.api.set({ value: Math.min(v, m), max: m, motionSmoothing: far ? 30 : 7 }); }
     }
     function place() {
         if (swap) return;
@@ -399,6 +400,7 @@
         pk.style.left = L + 'px'; pk.style.top = up ? 'auto' : r.bottom + 10 + 'px'; pk.style.bottom = up ? innerHeight - r.top + 10 + 'px' : 'auto'; pk.style.maxHeight = Math.min(up ? r.top - 18 : innerHeight - r.bottom - 18, 480) + 'px'; pk.style.transformOrigin = ox + 'px ' + (up ? 'calc(100% + 30px)' : '-30px');
     }
     setInterval(function () { if (!cur && !fl && !bar) return; mark(); place(); time(); }, 400);
+    setInterval(function () { if (sl && !el.paused && !document.hidden) time(); }, 100);   // 재생 줄이 1초마다 뛰지 않고 흐르게
 
     document.addEventListener('click', function (e) {
         var b = e.target.closest && e.target.closest('[data-au]'); if (!b) return;

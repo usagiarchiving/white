@@ -104,4 +104,5 @@ html.theme-dark .lx { --ok: #4BA3FF; --okbg: #14293f; --nobg: #3b1f1f; backgroun
 @media (prefers-reduced-motion: reduce) { .lx, .lx-b.in, .lx-f, .lr-b, .lr-n.at::before, .lx-mic.on s, .lx :is(button, circle) { animation: none !important; } }
 
 /* 물어보는 창 (진도 저장 · 어디서부터) */
-.lx-q2 > div { display: grid; gap: 10px; padding: 24px 18px 18px; text-align: center; } .lx-q2 h2 { font-size: 17px; font-weight: 700; letter-spacing: -.01em; } .lx-q2 p { margin-bottom: 8px; font-size: 13px; color: var(--sub); font-variant-numeric: tabular-nums; }
+.lx-q2 > div { display: grid; gap: 10px; padding: 24px 18px 18px; text-align: center; } .lx-q2 h2 { font-size: 13px; font-weight: 700; letter-spacing: -.01em; } .lx-q2 p { margin-bottom: 8px; font-size: 12px; color: var(--sub); font-variant-numeric: tabular-nums; }
+.bk .lx-q2 .lx-go { height: 42px; font-size: 13px; }
