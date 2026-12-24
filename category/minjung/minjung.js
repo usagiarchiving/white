@@ -841,7 +841,7 @@ export function init() {
         // 불러오는 동안 까맣게 안 보이게: Status 로딩 화면 색 · 대화로 바로면 대화 테마 색
         let th = null; if (talk === true) try { th = JSON.parse(localStorage.getItem('st-talk-theme') || 'null'); } catch (e) {}
         box.style.background = talk === true ? ((th && th.colors && th.colors.bg) || '#fff') : '';
-        box.innerHTML = '<iframe src="category/minjung/status/index.html?v=re74' + (talk === true ? '#talk' : '') + '" title="Status"></iframe>';   // #talk = 대화창 바로
+        box.innerHTML = '<iframe src="category/minjung/status/index.html?v=re75' + (talk === true ? '#talk' : '') + '" title="Status"></iframe>';   // #talk = 대화창 바로
         document.body.appendChild(box);
         document.documentElement.classList.add('mj-status-open');
         // 대화도 메시지처럼: 키보드가 떠 있으면 Status 칸을 키보드 위 보이는 칸에 딱 맞춤 (입력칸이 키보드 뒤로 안 내려가게)
@@ -3859,12 +3859,6 @@ export function init() {
         if (Date.now() - at < 600000) return;
         try { localStorage.setItem('emo_try_at', String(Date.now())); } catch (e) {}
         emoTag('', true);
-    }
-    async function emoDel(i) {
-        const e = emoList()[+i]; if (!e || sionNeedToken()) return;
-        if (!await mjConfirm(`'${e.name}' 이모티콘을 지울까요?`, '삭제')) return;
-        const used = (sion.data.chat || []).some(r => r.img === e.img);   // 보낸 메시지에 쓰였으면 그림은 남김
-        bangPromptSave({}, used ? {} : { [e.img]: null }, c => { c.emoticons = (c.emoticons || []).filter(x => x.img !== e.img); }).then(() => { if (wins.sion) renderWin('sion'); });
     }
     function emoSend(st, i) {
         const e = emoList()[+i]; if (!e || !sion.data || sionNeedToken()) return;

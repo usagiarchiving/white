@@ -285,7 +285,8 @@ function loadPage(url) {
     const shown = Date.now();   // 처음 열 때는 하얗게 시작해서 천천히 드러남
     const got = $.ajax({ url: url, dataType: 'html', cache: false });
     const calm = CALM_PAGES.test(url), ready = calm ? got.then(data => calmPage(data, shown)) : got;
-    Promise.all([covered, ready]).then(async ([, data]) => {
+    const lib = url.startsWith('category/archive.html') && !window.supabase ? $.ajax({ url: 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2', dataType: 'script', cache: true }) : null;   // Supabase 는 이 화면만 씀
+    Promise.all([covered, ready, lib]).then(async ([, data]) => {
         if (curPage !== url) return;
         window.__pageHold = null; window.__pageReady = null;
         if (window.LiquidGlass) window.LiquidGlass.sweep(contentArea[0]);   // 전 화면 리퀴드글라스 정리

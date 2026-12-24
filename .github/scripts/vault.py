@@ -164,21 +164,30 @@ def _engine():
     f = os.path.join(ROOT, '.github', '_engine', 'store.py')
     os.environ.setdefault('STORE_CODE_DIR', ROOT)
     # bang 이 막 바뀌어서 raw 캐시(최대 5분)가 예전 판(Router 없음)을 주면: 다른 주소 모양으로 · 그래도면 잠깐씩 기다렸다 다시
-    urls = [ENGINE_URL, ENGINE_URL.replace('/main/', '/refs/heads/main/')] + [ENGINE_URL + '?t=%d'] * 10
-    m = None
+    # raw 가 잠깐 막히면(429 · 5xx · 끊김) 죽지 말고 뱅.love 사이트 것 → 기다렸다 다시
+    urls = [ENGINE_URL, ENGINE_URL.replace('/main/', '/refs/heads/main/'), 'https://xn--oi3b.love/store.py'] + [ENGINE_URL + '?t=%d'] * 10
+    m = err = None
     for i, u in enumerate([None] + urls):
         if u is not None or not os.path.exists(f):
             u = u or ENGINE_URL
-            if i > 2:
+            if i > 3:
                 time.sleep(30)
             os.makedirs(os.path.dirname(f), exist_ok=True)
-            with urllib.request.urlopen(u.replace('%d', str(int(time.time()))), timeout=30) as r, open(f, 'wb') as o:
-                o.write(r.read())
+            try:
+                with urllib.request.urlopen(u.replace('%d', str(int(time.time()))), timeout=30) as r:
+                    b = r.read()
+            except OSError as e:   # HTTPError · URLError · 시간 초과
+                err = e
+                continue
+            with open(f, 'wb') as o:
+                o.write(b)
         spec = importlib.util.spec_from_file_location('store_engine', f)
         m = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(m)
         if hasattr(m, 'Router'):
             break
+    if m is None:
+        raise err or RuntimeError('store.py')
     _E[0] = m
     return m
 

@@ -1754,11 +1754,6 @@
   // 메시지(문자)와는 따로 — 시온 AI는 둘 다 같은 기억으로 봄. 같이 있을 때 점심·저녁·밤·새벽 선톡도 여기로 와요.
   let talkDraft = '';
   let talkSel = null;   // 여러 개 골라서 지우기: 고른 대화 id (null = 안 고르는 중)
-  // 대화에서 뜨는 메뉴(⋮ · 두 번 누르기)도 대화창 글꼴·크기로
-  function talkPickFont(box) {
-    if (!box || !SHEETS.talk) return;
-    box.style.fontFamily = talkFont(); box.classList.add('st-talk-pick');
-  }
   const talkFont = () => { const t = SHEETS.talk && (SHEETS.talk.querySelector('textarea') || SHEETS.talk); return t ? getComputedStyle(t).fontFamily : ''; };
   // 대화 전체화면 (메시지 창처럼 화면 가득) · 이 기기에서 기억
 

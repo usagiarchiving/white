@@ -35,7 +35,7 @@ const srv = http.createServer((q, r) => {
     const js = f => r => r.fulfill({ body: fs.readFileSync(path.join(nm, f)), contentType: 'text/javascript' });
     await p.route('**/code.jquery.com/**', js('jquery/dist/jquery.min.js'));
     await p.route('**/cdn.jsdelivr.net/npm/@supabase/**', js('@supabase/supabase-js/dist/umd/supabase.js'));
-    await p.route(/fonts\.googleapis|cdn\.jsdelivr\.net/, r => r.fulfill({ body: '', contentType: 'text/css' }));
+    await p.route(/fonts\.googleapis|cdn\.jsdelivr\.net(?!\/npm\/@supabase)/, r => r.fulfill({ body: '', contentType: 'text/css' }));
     await p.route(/\.json(\?|$)/, r => {
         const u = r.request().url(), pn = new URL(u).pathname;
         if (/vault\.json/.test(pn)) return r.fulfill({ status: 404, body: '' });

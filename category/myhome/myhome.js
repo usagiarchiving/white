@@ -396,7 +396,7 @@ export function init() {
     /* ---------------- 요리 스티커 (조리대와 냉장고 사이, 조리대 쪽): 누르면 요리 기록 ---------------- */
     let cookSprite = null;
     furniture('cook', g => {
-        const tex = new THREE.TextureLoader().load('myhome/assets/chef.png'); tex.colorSpace = THREE.SRGBColorSpace;
+        const tex = new THREE.TextureLoader().load('myhome/assets/chef.webp'); tex.colorSpace = THREE.SRGBColorSpace;
         const h = 0.36, w = h * 351 / 309;
         const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, alphaTest: 0.05, side: THREE.DoubleSide }));
         m.rotation.y = Math.PI / 2;                                       // 왼쪽 벽에 납작하게 붙임 (방 쪽을 봄)
@@ -988,7 +988,6 @@ export function init() {
     const countOf = (id, k) => { const r = rec(id, k); return r ? ((r.items && r.items.length) || r.count || (r.done ? 1 : 0) || (r.meals ? Object.keys(r.meals).length : 0)) : 0; };
     const isDone = (id, k) => countOf(id, k) > 0;
     const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-    const MONTH_EN = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
     const MON_EN = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 
     /* 저장 형식 (myhome/README.md 참고) — 나중에 리포트/통계에서 그대로 불러 쓰기 좋게
@@ -1188,12 +1187,6 @@ export function init() {
             redrawLater = false; if (card) drawCard();
         }, 50);
     });
-    function setRec(id, k, patch) {
-        db.log[id] = db.log[id] || {};
-        const cur = Object.assign({}, db.log[id][k] || {}, patch);
-        if (!cur.done && !cur.memo) delete db.log[id][k]; else db.log[id][k] = cur;
-    }
-
     function drawList() {
         const tday = todayKey();
         document.getElementById('mh-list').innerHTML = ZONES.map(z =>
