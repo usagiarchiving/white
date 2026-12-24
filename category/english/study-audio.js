@@ -91,10 +91,9 @@
     // 틀기 · 같은 걸 다시 누르면 멈춤 · done(끝까지 들었는지)
     function play(ref, done) {
         if (cur && cur.ref === ref && !done) return whole() ? toggle() : stop();
-        swap = true; stop(true); swap = false; clearTimeout(gapT);   // 다른 소리로 갈아타는 동안 떠 있는 창은 그대로
-        var wt = wordOf(ref); if (wt && src === 'dict') return spell(ref, wt, done);
+        swap = true; stop(true); swap = false;   // 다른 소리로 갈아타는 동안 떠 있는 창은 그대로
+        var wt = wordOf(ref); if (wt) return src === 'tts' ? say(ref, wt, done) : book(ref, wt, done);
         if (/^tts:/.test(ref)) return say(ref, ref.slice(4), done);
-        if (wt && !/^tts:/.test(ref)) return book(ref, wt, done);
         var p = parse(ref), my = ++run, T = p.n ? times(p.name) : null, seg = T && (p.k && piece(p) || T[p.n - 1]);
         if (T && !seg) return texts[ref] ? say(ref, texts[ref], done) : done && done(false, true);   // 자리를 못 찾은 단어 = 기기 음성 (누른 그 순간에 불러야 아이폰에서 소리가 남)
         cur = { ref: ref, name: p.name, n: p.n, segs: null, i: 0, done: done, home: p.n || !homeOf(p.name) ? here() : homeOf(p.name), st: 'busy' };
@@ -118,47 +117,18 @@
             });
         }).catch(fail);
     }
-    /* ---------------- 단어 소리: 사전 발음(기본) ↔ 책 음원 (학습 설정 '단어 소리') ----------------
-       사전 = dictionaryapi.dev (위키 낱말사전 사람 녹음 · 미국 먼저) · 누른 단어만 물어봄 · 받은 소리는 기기에 · 없으면 기기 음성 */
-    var WS = 'en_wsrc', DK = 'en_dict', DBOX = 'en-dict', API = 'https://api.dictionaryapi.dev/api/v2/entries/en/', src = 'dict', dict = {}, dm = {}, asked = {}, gapT = 0;
-    try { src = localStorage.getItem(WS) === 'book' ? 'book' : 'dict'; dict = JSON.parse(localStorage.getItem(DK) || '{}'); } catch (e) {}
-    function wordOf(ref) {   // 단어면 그 글 · 아니면 ''
-        if (/^tts:/.test(ref)) { var t = ref.slice(4); return /^[A-Za-z][A-Za-z'’-]*$/.test(t) ? t : ''; }
-        var p = parse(ref); return p.n && (window.EN_WORD || {})[p.name] ? texts[p.name + ':' + p.n] || '' : '';
-    }
-    function bits(t) { var l = t.split('/').map(function (x) { return x.trim().replace(/’/g, "'").toLowerCase(); }); return l.every(function (x) { return /^[a-z][a-z'-]*( [a-z'-]+){0,2}$/.test(x); }) ? l : null; }
-    function fetchW(w) {   // 단어 하나 → 소리 주소 ('' = 사전에 없음)
-        if (dm[w]) return Promise.resolve(dm[w]); if (dict[w] === 0) return Promise.resolve(''); if (asked[w]) return asked[w];
-        var key = '/' + DBOX + '/' + encodeURIComponent(w), box = window.caches ? caches.open(DBOX).catch(function () { return null; }) : Promise.resolve(null);
-        var none = function () { dict[w] = 0; try { localStorage.setItem(DK, JSON.stringify(dict)); } catch (e) {} return ''; };
-        return (asked[w] = box.then(function (c) {
-            return (c ? c.match(key) : Promise.resolve(null)).then(function (r) { return r ? r.blob() : null; }).then(function (b) {
-                if (b) return (dm[w] = URL.createObjectURL(b));
-                var ab = window.AbortController ? new AbortController() : null, t = setTimeout(function () { if (ab) ab.abort(); }, 5000);
-                return fetch(API + encodeURIComponent(w), { signal: ab && ab.signal, referrerPolicy: 'no-referrer' }).then(function (r) { clearTimeout(t); if (r.status === 404) return []; if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (j) {
-                    var l = []; j.forEach(function (x) { if ((x.word || '').toLowerCase() === w) (x.phonetics || []).forEach(function (y) { if (y.audio) l.push(y.audio.replace(/^\/\//, 'https://')); }); });
-                    if (!l.length) return none(); var u = l.filter(function (x) { return /-us\.mp3$/.test(x); })[0] || l[0];
-                    return fetch(u, { referrerPolicy: 'no-referrer' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.blob(); }).then(function (b) { b = new Blob([b], { type: 'audio/mpeg' }); if (c) c.put(key, new Response(b)).catch(function () {}); return (dm[w] = URL.createObjectURL(b)); }, function () { return (dm[w] = u); });
-                });
-            });
-        }).catch(function () { return ''; }).then(function (u) { delete asked[w]; return u; }));
-    }
+    /* ---------------- 단어 소리 (PB01): 책 음원(기본) ↔ 기기 음성 (학습 설정 '단어 소리') ---------------- */
+    var WS = 'en_wsrc', src = 'book';
+    try { src = localStorage.getItem(WS) === 'tts' ? 'tts' : 'book'; } catch (e) {}
+    function wordOf(ref) { var p = parse(ref); return p.n && (window.EN_WORD || {})[p.name] ? texts[p.name + ':' + p.n] || '' : ''; }   // 음원 있는 단어면 그 글
     var unlock = function () { el.dataset.u = SILENT; el.src = SILENT; el.loop = true; el.play().catch(function () {}); if (window.speechSynthesis) { try { speechSynthesis.speak(new SpeechSynthesisUtterance(' ')); } catch (e) {} } };   // 아이폰: 누른 그 순간에 틀어 둬야 받은 뒤에도 소리가 남
-    function spell(ref, t, done) {
-        var l = bits(t); if (!l || l.some(function (w) { return dict[w] === 0; })) return say(ref, t, done);
-        var my = ++run; cur = { ref: ref, name: '', n: 1, segs: null, i: 0, done: done, home: here(), st: 'busy', word: t };
-        var no = function () { if (my !== run) return; quiet(); cur = null; say(ref, t, done); };
-        var go = function (us) { if (my !== run) return; if (!us.every(Boolean)) return no(); cur.next = us.slice(1); return start(us[0], 0).then(function () { if (my === run) state('on'); }); };
-        if (l.every(function (w) { return dm[w]; })) { go(l.map(function (w) { return dm[w]; })).catch(no); return state('busy'); }
-        state('busy'); unlock(); Promise.all(l.map(fetchW)).then(go).catch(no);
-    }
-    var rq = Promise.resolve(), rn = 0;
-    function ready(refs) {   // 곧 나올 단어 소리 미리 (한 번에 하나씩 · 새로 부르면 앞에 것은 그만)
-        if (src !== 'dict') return; var me = ++rn;
-        refs.forEach(function (r) { (wordOf(r) && bits(wordOf(r)) || []).forEach(function (w) { rq = rq.then(function () { return me === rn ? fetchW(w) : ''; }); }); });
-    }
     // 책 음원 (PB01): 들쭉날쭉한 MP3 라 '몇 초로 가' 가 어긋남 (폰이 어림잡음) → 한 번 다 풀어 둔 소리(16kHz · 기기 보관)에서 그 자리만 꺼내 틂 · 원본 파일은 그대로
-    var pm = {}, wav = [];
+    var pm = {}, wav = [], off = {};
+    // 자리가 이 기기에서 푼 소리와 맞는지: 단어 자리엔 소리 · 단어와 뜻 사이엔 조용함 (90% 넘게)
+    function fits(d, rate, name) {
+        var top = function (a, z) { var m = 0; for (var i = Math.floor(a * rate), e = Math.min(d.length, z * rate); i < e; i += 3) { var v = Math.abs(d[i]); if (v > m) m = v; } return m; };
+        var ok = 0, n = 0; EN_WORD[name].forEach(function (w) { if (w[2] - w[1] < .7) return; n++; if (top(w[1] + .22, w[2] - .22) < top(w[0], w[1]) * .25) ok++; }); return !n || ok / n > .9;
+    }
     function exact(name) {
         if (pm[name]) return pm[name];
         var key = '/' + BOX + '/' + name + '.pcm', want = (window.EN_LEN || {})[name], box = window.caches ? caches.open(BOX).catch(function () { return null; }) : Promise.resolve(null);
@@ -166,8 +136,8 @@
             return (c ? c.match(key) : Promise.resolve(null)).then(function (r) { return r ? r.blob().then(function (b) { return { b: b, rate: +r.headers.get('X-Rate') || 16000 }; }) : null; }).then(function (g) {
                 if (g) return g; E.toast('책 음원을 맞추는 중이에요 (처음 한 번)');
                 return file(name).then(function (u) { return pcm(u, 16000); }).then(function (buf) {
-                    if (want && Math.abs(buf.duration - want) > 1.5) throw new Error('이 기기에선 책 음원 자리가 안 맞아 사전 발음으로 읽어요');
-                    var d = buf.getChannelData(0), k = Math.max(1, Math.floor(buf.sampleRate / 16000)), n = Math.floor(d.length / k), out = [], i = 0;
+                    var d = buf.getChannelData(0); if (want && Math.abs(buf.duration - want) > 1.5 || !fits(d, buf.sampleRate, name)) { off[name] = 1; throw new Error('이 기기에선 책 음원 자리가 안 맞아서 기기 음성으로 읽어요'); }
+                    var k = Math.max(1, Math.floor(buf.sampleRate / 16000)), n = Math.floor(d.length / k), out = [], i = 0;
                     return new Promise(function (ok) { (function step() {   // 화면 안 멈추게 조금씩
                         var m = Math.min(n - i, 1e6), a = new Int16Array(m); for (var j = 0; j < m; j++) { var v = 0; for (var q = 0; q < k; q++) v += d[(i + j) * k + q]; v /= k; a[j] = v > 1 ? 32767 : v < -1 ? -32768 : v * 32767; } out.push(a); i += m;
                         if (i < n) setTimeout(step, 0); else ok({ b: new Blob(out), rate: buf.sampleRate / k });
@@ -189,8 +159,9 @@
         };
         var no = function (e) {
             if (my !== run) return; if (e && e.name === 'NotAllowedError') { cur = null; state('stop'); if (done) done(false); return E.toast('다 됐어요 · 한 번 더 눌러 주세요'); }
-            if (!pm[p.name].v) delete pm[p.name]; if (e && e.message) E.toast(e.message); quiet(); cur = null; spell(ref, t, done);
+            if (!pm[p.name].v) delete pm[p.name]; if (e && e.message) E.toast(e.message); quiet(); cur = null; say(ref, t, done);
         };
+        if (off[p.name]) { cur = null; return say(ref, t, done); }
         var g = pm[p.name] && pm[p.name].v; if (g) { try { go(g).catch(no); } catch (e) { return no(e); } return state('busy'); }
         state('busy'); unlock(); exact(p.name).then(go).catch(no);
     }
@@ -202,10 +173,7 @@
         if (!cur.n) follow(t);
     }
     el.addEventListener('timeupdate', tick); setInterval(function () { if (cur && !el.paused) tick(); }, 60);
-    el.addEventListener('ended', function () {
-        if (!cur || cur.tts || el.dataset.u === SILENT) return; if (!cur.next || !cur.next.length) return end();
-        var my = run, u = cur.next.shift(); gapT = setTimeout(function () { if (my === run) start(u, 0).catch(function () { if (my === run) stop(); }); }, 260);   // 'a / b' = 이어서 하나씩
-    });
+    el.addEventListener('ended', function () { if (cur && !cur.tts && el.dataset.u !== SILENT) end(); });
     el.addEventListener('pause', function () { if (cur && cur.st === 'on' && !cur.tts && !el.ended && el.dataset.u !== SILENT) { var r = run; setTimeout(function () { if (r === run && cur && cur.st === 'on' && el.paused && !el.ended) whole() ? state('pause') : stop(); }, 400); } });   // 전화 · 이어폰 빼기
     // 파일 통째로 들을 때: 지금 읽는 줄 표시
     function follow(t) {
@@ -438,8 +406,8 @@
     });
     window.addEventListener('hashchange', function () { if (cur && !q && !whole()) stop(); });   // 한 문장 · 한 단어는 화면을 떠나면 멈춤 (통째 · 모아듣기는 떠 있는 창으로 이어서)
     window.EnAudio = {
-        ready: ready, words: function (v) { if (v) { src = v; try { localStorage.setItem(WS, v); } catch (e) {} if (v === 'book') Object.keys(window.EN_WORD || {}).forEach(function (n) { exact(n).catch(function () { delete pm[n]; }); }); } return src; },   // 단어 소리: dict · book
+        words: function (v) { if (v) { src = v; try { localStorage.setItem(WS, v); } catch (e) {} } return src; },   // 단어 소리: book · tts
         play: play, stop: halt, queue: queue, playing: function () { return !!cur && cur.st === 'on'; }, brief: function () { return !!cur && !q && !whole(); }, queued: function () { return !!q; },
-        home: function () { return cur ? (q || cur).home : ''; }, text: function (ref, t) { texts[ref] = t; }, warm: function (n) { return cached(n); }, prep: prep, file: file, en: en, pace: function (x) { pace = x || 0; rate(); }   // 학습 화면 빠르기 (0 = 창에서 고른 빠르기로)
+        home: function () { return cur ? (q || cur).home : ''; }, text: function (ref, t) { texts[ref] = t; }, warm: function (n) { return cached(n).then(function (u) { if (u && src === 'book' && (window.EN_WORD || {})[n] && !pm[n] && !off[n]) setTimeout(function () { if (!pm[n] && !off[n]) exact(n).catch(function () { delete pm[n]; }); }, 2500); return u; }); }, prep: prep, file: file, en: en, pace: function (x) { pace = x || 0; rate(); }   // 학습 화면 빠르기 (0 = 창에서 고른 빠르기로)
     };
 })();

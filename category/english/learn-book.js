@@ -23,6 +23,6 @@
         }).filter(function (U) { return U.items.length; });
     }
     window.EnLearn.test.units = units;
-    window.EnLearn.rows.push({ b: '단어 소리', small: '사전에 없으면 기기 음성', opts: [['dict', '사전 발음'], ['book', '책 음원']], get: function () { return window.EnAudio.words(); }, set: function (v) { window.EnAudio.words(v); } });
+    window.EnLearn.rows.push({ b: '단어 소리', small: '빈출 단어 300', opts: [['book', '책 음원'], ['tts', '기기 음성']], get: function () { return window.EnAudio.words(); }, set: function (v) { window.EnAudio.words(v); } });
     window.EnLearnBook = function (host, B) { window.EnLearn(host, units(B), { key: 'en_part', unit: 'PART' }); };
 })();

@@ -5,7 +5,7 @@
        units = [{ part, title, items: [문제], groups: [{ name, lessons: [{ id: 'l:…', items }] }] }]   (여러 레슨으로 나누기 = EnLearn.chunk)
        문제 = { key(기록 자리), n, word(단어면 1), en, more[], ko, tip, au(소리 이름), say · sayAu(말하기 문장), ask{en,ko}, tag, u(단원) }
        지금 쓰는 곳: learn-book.js (포켓북 · 다른 책도 거기서 같은 모양만 만들면 됨)
-   · 부르는 화면에 있어야 하는 것: EnStudy(기록 get · set · round · lesson · streak …) · EnAudio(play · stop · en · pace · ready) · EnUI(btn · nav · row) · .bk 색 변수
+   · 부르는 화면에 있어야 하는 것: EnStudy(기록 get · set · round · lesson · streak …) · EnAudio(play · stop · en · pace) · EnUI(btn · nav · row) · .bk 색 변수
    · 회독 (회독JLPT 앱처럼): 1바퀴 전체 → 2바퀴 틀린 것만 → 3바퀴 거기서 또 틀린 것만 … 하나도 안 남으면 1회독 끝 · 바퀴마다 순서 랜덤 · 한 개에 문제 하나
        첫 화면 큰 카드 = 묶음 전체 · 동그라미(레슨) = 몇 개씩 나눠서 · 둘 다 같은 lesson() · 모르겠어요 = 틀림 · 맞았어도 '헷갈려요' 누르면 다음 바퀴에 또
    · 진도: 문제마다 저절로 저장 (EnStudy.round(id)) → 앱이 꺼져도 남음 · 나갈 때 (X · Esc · 뒤로) '진도를 저장할까요?' — 저장 안 하면 들어오기 전 자리로 되돌림
@@ -270,7 +270,6 @@
             if (!S.q.length) return S.w.length ? lap() : result();
             var x = by[S.q[0]], me = run, t = kind(x, S, L.mode, last[x.key]), T = STEPS[t]; cur = { t: t, x: x }; last[x.key] = t; pool = x.u.items; phase = 'ask';
             show(t, '<h2 class="lx-q"><small>' + (S.r > 1 ? S.r + '바퀴 · ' : '') + ROUND(S.r) + '<i>' + (S.n - S.q.length + 1) + ' / ' + S.n + '</i></small>' + T.q + '</h2>');
-            if (A.ready) A.ready(S.q.slice(0, 5).map(function (k) { return ref(by[k]); }));   // 다음 몇 개 소리 미리
             T.on(cur, function (ok, d) { if (me === run && phase === 'ask') told(ok, d || {}); }); bar();
             if (!/speak|recall/.test(t)) foot.insertAdjacentHTML('beforeend', '<button type="button" class="lx-no" data-dunno>모르겠어요</button>');
         }
