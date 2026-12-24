@@ -284,11 +284,13 @@ function loadPage(url) {
     const covered = veil.cover(first);
     const shown = Date.now();   // 처음 열 때는 하얗게 시작해서 천천히 드러남
     const got = $.ajax({ url: url, dataType: 'html', cache: false });
-    Promise.all([covered, got]).then(([, data]) => {
+    const calm = CALM_PAGES.test(url), ready = calm ? got.then(data => calmPage(data, shown)) : got;
+    Promise.all([covered, ready]).then(async ([, data]) => {
         if (curPage !== url) return;
         window.__pageHold = null; window.__pageReady = null;
         if (window.LiquidGlass) window.LiquidGlass.sweep(contentArea[0]);   // 전 화면 리퀴드글라스 정리
-        contentArea.stop(true, true).html(data).css('opacity', '').show();
+        contentArea.stop(true, true).html(calm ? data.html : data).css('opacity', '').show();
+        if (calm) { await runCalm(data.scripts, contentArea[0]); if (curPage !== url) return; }
         if (window.siteEdit) window.siteEdit.apply(contentArea[0]);
         if (!first) window.scrollTo(0, 0);
         // 화면이 '다 그렸어요'(window.__pageReady)를 알릴 때까지 막을 덮어 둠 (메시지 · 대화: 기록 · 테마 · 그림 다 놓인 뒤) · 늦어도 8초
@@ -302,6 +304,24 @@ function loadPage(url) {
         contentArea.css('opacity', '').html('<p style="text-align:center; padding-top:50px; color:var(--sub-color);">내용을 불러오지 못했습니다.</p>').show();
         veil.reveal(0);
     });
+}
+// 코드 파일이 많은 화면 (듀얼 모드 B 의 English · 책): 그냥 넣으면 jQuery 가 파일을 하나씩 멈춰 서서 받느라 토끼가 하나 나오고 얼어붙음
+//   → 토끼가 뛰는 동안 뒤에서 미리 받고(preload), 다 나온 다음(BUN_ALL)에 화면을 넣고 순서대로 실행
+const CALM_PAGES = /category\/english\//, BUN_ALL = 1180;
+function calmPage(data, shown) {
+    const t = document.createElement('template'); t.innerHTML = data;
+    const scripts = [...t.content.querySelectorAll('script')].map(s => { s.remove(); return { src: s.getAttribute('src'), text: s.textContent }; });
+    document.querySelectorAll('link[data-calm]').forEach(l => l.remove());   // 다 받기 전에 다른 화면으로 옮긴 것
+    scripts.forEach(s => { if (!s.src) return; const l = s.pre = document.createElement('link'); l.rel = 'preload'; l.as = 'script'; l.dataset.calm = ''; l.href = s.src; document.head.appendChild(l); });
+    return new Promise(ok => setTimeout(() => ok({ html: t.innerHTML, scripts }), Math.max(0, BUN_ALL - (Date.now() - shown))));
+}
+function runCalm(scripts, box) {   // 적힌 순서대로 하나씩 (사이사이 화면이 움직일 틈)
+    return scripts.reduce((p, s) => p.then(() => new Promise(ok => {
+        if (!box.isConnected) return ok();
+        const e = document.createElement('script');
+        if (s.src) { e.onload = e.onerror = () => { if (s.pre) s.pre.remove(); ok(); }; e.src = s.src; } else e.textContent = s.text;
+        box.appendChild(e); if (!s.src) ok();
+    })), Promise.resolve());
 }
 // 하얀 막 (사이트 바탕색) + 가운데 토끼 줄 (Status 로딩과 같은 그림): 대화 · 김민정 · 마이홈 · Status · 다이어리는 핑크, 나머지는 검정
 //   cover() 덮기 → 끝나면 resolve · reveal(ms) 그만큼 기다렸다가 걷기

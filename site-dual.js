@@ -120,7 +120,9 @@
         if (!lgLoad) lgLoad = new Promise(function (ok, no) { var s = document.createElement('script'); s.src = LG_SRC; s.onload = function () { ok(window.LiquidGlass); }; s.onerror = no; document.head.appendChild(s); });
         return lgLoad;
     }
+    var glassT = 0;
     function glass() {
+        clearTimeout(glassT); if (document.querySelector('#page-veil.on')) { glassT = setTimeout(glass, 250); return; }   // 로딩 막이 덮여 있는 동안엔 안 만듦 (토끼가 멈춤)
         var want = mode === 'b' ? Array.prototype.slice.call(document.querySelectorAll('#dropdown-menu .cate-item.on, #dual-sw')) : [];
         glassed = glassed.filter(function (el) {
             if (want.indexOf(el) >= 0 && el.isConnected) return true;
