@@ -1,11 +1,11 @@
 /* study-plan.js — 망각곡선 일정 (에빙하우스) · window.EnPlan · 학습 화면(learn.js) · 영어단어 · 학습 기록 화면이 같이 씀 · 책 내용 모름
-   · 하루 = 새 것 한 묶음 + 다시 볼 묶음: 1일 1 / 2일 1+2 / 3일 2+3 / 4일 1+3+4 / 5일 2+4+5 … = 외운 날부터 1 · 3 · 7 · 14 · 30일째 다시 (GAP = 바로 앞에 본 날부터 며칠)
+   · 하루 = 새 것 한 묶음 + 다시 볼 묶음: 1일 1 / 2일 1+2 / 3일 2+3 / 4일 1+3+4 / 5일 2+4+5 … = 외운 날부터 1 · 3 · 7 · 15일 뒤 다시 (GAP = 바로 앞에 본 날부터 며칠)
      하루 빠지면: 못 본 것은 다음에 열 때 같이 나오고, 그 다음 날짜는 실제로 본 날부터 다시 셈 · 하루 복습은 5묶음까지 (넘치면 다음 날)
    · 하루치가 다 끝나야(틀린 것까지 다 맞아야) 본 것으로 침 · 중간에 나가면 그 묶음 그대로 이어서 (run)
    · 저장 = EnStudy.plan(id) (드라이브) · 기록 줄 = EnStudy.note ({ k:'plan' 하루 개수 정함 } · { k:'day' 하루 끝 }) */
 (function () {
     if (window.EnPlan) return;
-    var E = window.EnStudy, IC = E.IC, esc = E.esc, GAP = [1, 2, 4, 7, 16], MAX = 5;
+    var E = window.EnStudy, IC = E.IC, esc = E.esc, GAP = [1, 2, 4, 8], MAX = 5;
     var add = function (d, n) { return new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10); };
     var next = function (s) { return !s || !s.d || s.r.length >= GAP.length ? '' : add(s.r[s.r.length - 1] || s.d, GAP[s.r.length]); };   // 다음에 볼 날
     var left = function (p, keys) { var has = {}; p.sets.forEach(function (s) { if (s.d) s.k.forEach(function (k) { has[k] = 1; }); }); return keys.filter(function (k) { return !has[k]; }); };
@@ -45,7 +45,7 @@
         function draw() {
             box.querySelectorAll('[data-n]').forEach(function (b) { b.setAttribute('aria-pressed', !inp.value && +b.dataset.n === n); });
             var q = p || { n: n, sets: [] }, l = ahead(Object.assign({}, q, { n: n }), o.keys, 5, p && p.sets.some(function (s) { return s.d === E.day(); }) ? add(E.day(), 1) : E.day()), rest = left(q, o.keys).length;
-            box.querySelector('[data-v]').innerHTML = '<div class="pl-t">' + l.map(function (t) { return '<p><b>' + (t.neu >= 0 ? t.neu + 1 + '일차' : '복습') + '</b><span>' + label(t) + '</span><small>' + t.cnt + '개</small></p>'; }).join('') + '</div><p class="lg-t">외운 건 1 · 3 · 7 · 14 · 30일째에 다시 나와요<br>' + (rest ? '남은 새 ' + (o.word ? '단어 ' : '문장 ') + rest + '개 · ' + Math.ceil(rest / n) + '일이면 다 봐요' : '새로 할 것은 다 했어요') + '</p>';
+            box.querySelector('[data-v]').innerHTML = '<div class="pl-t">' + l.map(function (t) { return '<p><b>' + (t.neu >= 0 ? t.neu + 1 + '일차' : '복습') + '</b><span>' + label(t) + '</span><small>' + t.cnt + '개</small></p>'; }).join('') + '</div><p class="lg-t">외운 건 1 · 3 · 7 · 15일 뒤에 다시 나와요<br>' + (rest ? '남은 새 ' + (o.word ? '단어 ' : '문장 ') + rest + '개 · ' + Math.ceil(rest / n) + '일이면 다 봐요' : '새로 할 것은 다 했어요') + '</p>';
         }
         inp.addEventListener('input', function () { var v = parseInt(inp.value.replace(/\D/g, ''), 10); inp.value = v || ''; n = Math.min(300, v || p && p.n || opts[1]); draw(); });
         box.addEventListener('click', function (e) {
