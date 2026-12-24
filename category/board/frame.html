@@ -30,6 +30,8 @@
         window.BANG_SITE = {
             owner: 'usagiarchiving', repo: 'white', tokenKey: 'gh_token', imgPre: 'white-img-', pre: 'white_b_', name: '갠홈', embed: true,
             get pages() { return P ? P.CATEGORIES.filter(function (c) { return !P.siteDual || P.siteDual.shows(c); }).map(function (c) { return { hash: c.hash, name: c.name, path: c.path, parent: c.parent || '', active: c.active, board: !!c.board, hidden: !!c.hidden, icon: c.icon || '', app: c.app || '' }; }) : null; },   // 늘 지금 메뉴 (저장 뒤 다시 그려도 새 것)
+            get mode() { try { return parent.document.documentElement.getAttribute('data-mode') === 'b' ? 'b' : 'a'; } catch (e) { return 'a'; } },   // 지금 화면의 모드 → 글 보기 설정 A · B 따로 (bang caveduck.js vRead)
+            get listMode() { return P && P.siteDual ? P.siteDual.mode() : ''; },   // 사이드바 목록 모드 → '보기 설정' 화면이 고치는 쪽
             get start() { return P ? (P.siteDual && P.siteDual.mode() === 'b' ? P.siteDual.start('b') : P.SITE_START || 'home') : ''; },
             other: function (id) { return !!(P && P.siteDual && P.siteDual.other(id)); },   // 듀얼 모드: 다른 모드 카테고리는 카테고리 편집에 안 보이고 저장해도 그대로 (bang 엔진 SP.other)   // 처음 열 화면 (카테고리 편집 맨 위)
             cvLocal: { base: 'minjung/caveduck/', vdef: { ds: 'bold' } },   // 글 보기 설정 · 형광펜 = 케덕 백업과 같은 곳 (보기 설정 하나로)
