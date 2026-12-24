@@ -3,7 +3,7 @@
    --------------------------------------------------------------------------
    · open(root): 주소(#cb-words · #cb-pocket · #cb-main)에 맞는 화면을 [data-study] 안에 그림 → 공부 툴바 다시 붙임 (형광펜이 새 글 위에 칠해지게)
      원문이 아직 없으면 '구글로 연결' · 저장해 둔 게 있으면 바로 그리고 뒤에서 새 글 확인
-   · 메인 책: 위 = PART 고르기 + 찾기 · 그 밑 = 소개 · 전략 · 기초 … (지금 PART 것만) · PART 하나씩 보임 · 소개 위 '목차' · 영어는 네모 칸(.enb) · 표(.tb) · 영상(.yt = 유튜브 바로 보기, 화면 가까이 오면 불러옴)
+   · 메인 책: 위 = PART 고르기 + 찾기 · 그 밑 = 소개 · 전략 · 기초 … (지금 PART 것만) · PART 하나씩 보임 · 소개 위 '목차' · 영어는 네모 칸(.enb) · 표(.tb) · 영상(.yt = book-video.js)
    · finder(el) = 책 안에서 찾기 (메인 책 · 포켓북 공통)
    · rowHtml(r) = 줄 하나 (포켓북 · 단어 공통): 번호 + 영어 / 한국어 + 스피커 · X · 화살표 · 체크
    ========================================================================== */
@@ -42,14 +42,14 @@
     var SEEK = '<button type="button" class="sk" data-find aria-label="찾기" title="찾기">' + IC.search + '</button>';
     function spy(el) {
         var bs = Array.prototype.slice.call(el.querySelectorAll('[data-to]')); if (!bs.length) return;
-        var to = bs.map(function (b) { return el.querySelector('[data-at="' + b.dataset.to + '"]'); }), wait = 0, now = -1;
+        var to = bs.map(function (b) { return el.querySelector('[data-at="' + b.dataset.to + '"]'); }), wait = 0, now = -1, seen = function (x) { return x.offsetParent && !x.closest('[hidden]'); }, pinH = function () { return el.__pinH ? el.__pinH() : 0; };
         var see = function () {
             wait = 0; if (!el.isConnected) return window.removeEventListener('scroll', on);
-            var i = 0; to.forEach(function (x, k) { if (x && x.offsetParent && (x.getBoundingClientRect().top < 130 || !to[i].offsetParent)) i = k; });
+            var i = 0; to.forEach(function (x, k) { if (x && seen(x) && (x.getBoundingClientRect().top < 130 + pinH() || !seen(to[i]))) i = k; });
             if (i !== now) { now = i; bs.forEach(function (b, k) { b.classList.toggle('on', k === i); }); var n = bs[i].parentElement; if (n.scrollWidth > n.clientWidth) n.scrollTo({ left: bs[i].offsetLeft - 60, behavior: 'smooth' }); }
         }, on = function () { if (!wait) wait = requestAnimationFrame(see); };
         window.addEventListener('scroll', on, { passive: true }); el.__spy = function () { now = -1; see(); };
-        el.addEventListener('click', function (e) { var b = e.target.closest('[data-to]'); if (b) { var x = to[bs.indexOf(b)]; if (x) window.scrollTo({ top: Math.max(0, x.getBoundingClientRect().top + window.scrollY - (el.querySelector('.bk-top.two') ? 96 : 52)), behavior: 'smooth' }); } });
+        el.addEventListener('click', function (e) { var b = e.target.closest('[data-to]'); if (b) { var x = to[bs.indexOf(b)]; if (x) window.scrollTo({ top: Math.max(0, x.getBoundingClientRect().top + window.scrollY - (el.querySelector('.bk-top.two') ? 96 : 52) - pinH()), behavior: 'smooth' }); } });
         see();
     }
     var lecture = function (v) { return v ? '<a class="bk-tap" style="position:relative;color:inherit" target="_blank" rel="noopener" href="https://drive.google.com/file/d/' + encodeURIComponent(v.id) + '/view" aria-label="강의 보기 · ' + esc(v.name) + '" title="' + esc(v.name) + '">' + IC.play + '</a>' : ''; };
@@ -141,9 +141,12 @@
     /* ---------------- 메인 책 ---------------- */
     // 글 조각 → 굵게(강조) · 핑크(강세) · / (끊어 읽기) · 화살표(억양)
     function marks(runs, cut) {   // cut = / 를 끊어 읽기로 (지문 · PART 1 예문만 — 다른 데선 '또는')
+        // 화살표 · 끊어 읽기(/)는 앞 낱말에 붙음 (줄이 바뀌어도 혼자 안 떨어짐): 앞 빈칸까지 한 덩어리 .nw
+        var GL = cut ? /^\s*(?:[↗↘→]|\/(?=\s|$))/ : /^\s*[↗↘→]/; runs = runs.map(function (r) { return r.slice(); });
+        for (var k = 1; k < runs.length; k++) { var sp = /\s+$/.exec(runs[k - 1][0]); if (sp && GL.test(runs[k][0])) { runs[k - 1][0] = runs[k - 1][0].slice(0, sp.index); runs[k][0] = sp[0] + runs[k][0]; } }
         return runs.map(function (r) {
-            var h = esc(r[0]).replace(/[↗↘→]/g, function (c) { return '<i class="ar mk">' + c + '</i>'; }).replace(/\[만능(\d-\d+)\]/g, '<i class="rf">만능 $1</i>');
-            if (cut) h = h.replace(/(^|\s)\/(?=\s|$)/g, '$1<i class="sl mk">/</i>');
+            var h = esc(r[0]).replace(/[A-Za-z]+(?:-[A-Za-z]+)+/g, function (x) { return x.length < 17 ? '<span class="nw">' + x + '</span>' : x; }).replace(/(\s*)([↗↘→])/g, '<span class="nw">$1<i class="ar mk">$2</i></span>').replace(/\[만능(\d-\d+)\]/g, '<i class="rf">만능 $1</i>');
+            if (cut) h = h.replace(/(^|\s)\/(?=\s|$)/g, '<span class="nw">$1<i class="sl mk">/</i></span>');
             if (r[2]) h = '<span class="pk">' + h + '</span>';
             return r[1] && r[0].trim() ? '<b>' + h + '</b>' : h;
         }).join('');
@@ -172,24 +175,23 @@
     var word = function (w) { return '<span class="w" data-w="' + esc(w.en) + '" data-m="' + esc(w.ko) + '"><b>' + esc(w.en) + '</b><small>' + esc(w.ko) + '</small></span>'; };
     // 표: 칸 안은 줄마다 영어 + 작은 한국어 · 칸이 많으면 옆으로 밀림
     function table(rows) {
-        var n = rows[0].length, w = /발음기호/.test(rows[0][0].t);
+        var big = rows[0].findIndex(function (c) { return /^더 큰/.test(c.t); }); if (big > 0) rows = rows.map(function (r) { r = r.slice(); r.unshift(r.splice(big, 1)[0]); return r; });   // 큰 범위가 왼쪽
+        if (rows.length === 2 && rows[0].length > 5) rows = [[{ t: '항목', ln: [] }, { t: '내용', ln: [] }]].concat(rows[0].map(function (c, i) { return [{ t: c.t, ln: [{ runs: [[c.t]], ko: '' }] }, rows[1][i]]; }));   // 칸이 많고 한 줄뿐인 표 = 세로로
+        var list = function (c) { return c.ln.length > 2 && c.ln.every(function (l) { return l.ko && str(l.runs).trim().length < 23 && l.ko.length < 14; }); };   // 짧은 낱말만 늘어선 칸 = 두 줄로 나란히
+        var n = rows[0].length, all = function (c) { return c.ln.map(function (l) { return (str(l.runs) + ' ' + (l.ko || '')).trim(); }).join(' '); };
+        if (/발음기호/.test(rows[0][0].t)) return '<div class="pn">' + rows.slice(1).map(function (r) {   // 단어 · 발음기호 표 = 표 말고 한 줄씩 (단어 /발음/ · 밑에 설명)
+            var s = all(r[0]), m = /^(\S.*?)\s*(\/.*\/)$/.exec(s) || [0, s, '']; return '<div class="pr"><p class="q"><span class="w" data-w="' + esc(m[1]) + '" data-m="">' + esc(m[1]) + '</span>' + (m[2] ? ' <i>' + esc(m[2]) + '</i>' : '') + '</p>' + r.slice(1).map(function (c) { var t = all(c); return t ? '<p>' + esc(t) + '</p>' : ''; }).join('') + '</div>';
+        }).join('') + '</div>';
         var cell = function (c, i) {
             return c.ln.map(function (l) {
-                var s = str(l.runs), m = w && !i && /^(\S.*?)\s*(\/.*\/)$/.exec(s.trim());
-                if (m) return '<div class="q"><span class="w" data-w="' + esc(m[1]) + '" data-m="">' + esc(m[1]) + '</span></div><small>' + esc(m[2]) + '</small>';
+                var s = str(l.runs);
                 var d = /^\s*(·|ex )\s*/.exec(s), R = d ? slice(l.runs, d[0].length, s.length) : l.runs, h = /^[^가-힣]*[A-Za-z]/.test(s);
                 return '<div class="' + (h ? 'q' : 'k') + (d ? d[1] === '·' ? ' dt' : ' x' : '') + '">' + marks(trim(R)) + '</div>' + (l.ko ? '<small>' + esc(l.ko) + '</small>' : '');
             }).join('');
         };
-        return '<div class="tbw"><table class="tb n' + n + '"' + (n > 5 ? ' style="min-width:' + n * 88 + 'px"' : '') + '><thead><tr>' + rows[0].map(function (c) { return '<th>' + esc(c.t) + '</th>'; }).join('') + '</tr></thead><tbody>' + rows.slice(1).map(function (r) { return '<tr>' + r.map(function (c, i) { return '<td>' + cell(c, i) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
+        return '<div class="tbw"><table class="tb n' + n + '"' + (n > 5 ? ' style="min-width:' + n * 88 + 'px"' : '') + '><thead><tr>' + rows[0].map(function (c) { return '<th>' + esc(c.t) + '</th>'; }).join('') + '</tr></thead><tbody>' + rows.slice(1).map(function (r) { return '<tr>' + r.map(function (c, i) { return n === 2 && i && list(c) ? '<td><div class="tw">' + c.ln.map(function (l) { return '<div>' + cell({ ln: [l] }, i) + '</div>'; }).join('') + '</div></td>' : '<td>' + cell(c, i) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
     }
-    // 영상: 화면 가까이 오면 유튜브 창을 넣음 (숨은 PART 것은 안 불러옴)
-    var video = function (v) { return '<div class="yt"><div class="yt-t">' + IC.play + '<span>' + esc(v.t || '영상') + '</span><a href="https://youtu.be/' + esc(v.id) + '" target="_blank" rel="noopener">유튜브에서 열기</a></div><div class="yt-f" data-yt="' + esc(v.id) + '" data-t="' + esc(v.t || '영상') + '"></div></div>'; };
-    function videos(el) {
-        var put = function (d) { if (d.firstChild) return; var f = document.createElement('iframe'); f.src = 'https://www.youtube-nocookie.com/embed/' + d.dataset.yt + '?playsinline=1&rel=0'; f.title = d.dataset.t; f.allow = 'accelerometer; encrypted-media; gyroscope; picture-in-picture; fullscreen'; f.allowFullscreen = true; f.referrerPolicy = 'strict-origin-when-cross-origin'; d.appendChild(f); };
-        var io = new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) { io.unobserve(e.target); put(e.target); } }); }, { rootMargin: '400px' });
-        el.querySelectorAll('[data-yt]').forEach(function (d) { io.observe(d); });
-    }
+    var video = window.EnVideo.html;   // 영상 칸 (book-video.js)
     // 이어진 영어(예문 · 지문)는 네모 칸 하나로
     function flow(bs) {
         var h = '', en = '', shut = function () { if (en) h += '<div class="enb">' + en + '</div>'; en = ''; };
@@ -235,7 +237,7 @@
         el.innerHTML = '<div class="bk-top two"><nav class="bk-nav bk-glass" data-lg="pill" aria-label="PART 고르기"><small>PART</small>' + P0.map(function (P) { return '<button type="button" data-p="' + P.part + '">' + P.part + '</button>'; }).join('') + SEEK + '</nav>' +
             '<nav class="bk-nav bk-glass st" data-lg="pill" aria-label="바로 가기">' + P0.map(function (P, i) { return P.steps.map(function (s, j) { return '<button type="button" data-of="' + P.part + '" data-to="s' + i + '_' + j + '">' + esc(short(s.name)) + '</button>'; }).join(''); }).join('') + '</nav></div>' +
             '<div class="bk-h"><h1>메인 책</h1><span class="r">' + lecture(B.vids.main) + '</span></div>' + body;
-        spy(el); hold(el); videos(el);
+        spy(el); hold(el); window.EnVideo.start(el, function (x) { go(el, x); });
         function show(p, keep) {
             var ps = P0.map(function (P) { return P.part; }); p = ps.indexOf(+p) < 0 ? ps[0] : +p; var same = p === now; now = p; try { localStorage.setItem(KEY, p); } catch (e) {}
             el.querySelectorAll('[data-pt]').forEach(function (x) { x.hidden = +x.dataset.pt !== p; });
@@ -250,18 +252,19 @@
             if ((b = e.target.closest('[data-j]'))) return go(el, el.querySelector(b.dataset.j[0] === 's' ? '[data-at="' + b.dataset.j + '"]' : '[data-n="' + b.dataset.j + '"]'));
             if (!e.target.closest('[data-mk]')) return; var pg = el.closest('.bk'), off = pg.classList.toggle('plain'); try { localStorage.setItem('en_plain', off ? '1' : ''); } catch (er) {}
         });
-        show(now, true); reach(el); finder(el, '.mb-sec :is(h3, h4, p, .exl, .pass .s, tr, .ws)');
+        show(now, true); reach(el); finder(el, '.mb-sec :is(h3, h4, p, .exl, .pass .s, tr, .ws, .pr)');
     }
     // 단어 길게 누르기 → 모르는 단어
     function hold(el) {
         var t = 0, x = 0, y = 0, off = function () { clearTimeout(t); el.querySelectorAll('.w.hold').forEach(function (w) { w.classList.remove('hold'); }); };
         el.addEventListener('pointerdown', function (e) {
             var w = e.target.closest('.w'); if (!w) return; x = e.clientX; y = e.clientY; off(); w.classList.add('hold');
-            t = setTimeout(function () { off(); w.classList.add('got'); E.addWord(w.dataset.w, w.dataset.m || (EnBook.local() || { dict: {} }).dict[w.dataset.w.toLowerCase()] || ''); }, 480);
+            t = setTimeout(function () { off(); if (!E.dropWord(w.dataset.w)) E.addWord(w.dataset.w, w.dataset.m || (EnBook.local() || { dict: {} }).dict[w.dataset.w.toLowerCase()] || ''); }, 480);   // 이미 모르는 단어면 뺌
         });
         el.addEventListener('pointermove', function (e) { if (Math.abs(e.clientX - x) + Math.abs(e.clientY - y) > 10) off(); });
         ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { el.addEventListener(n, off); });
         el.addEventListener('contextmenu', function (e) { if (e.target.closest('.w')) e.preventDefault(); });
+        var got = function () { var m = {}; E.words().forEach(function (x) { m[x.w.toLowerCase()] = 1; }); el.querySelectorAll('.w[data-w]').forEach(function (w) { w.classList.toggle('got', !!m[w.dataset.w.toLowerCase()]); }); }; got(); E.on(el, got);   // 모르는 단어 = 파란 칸
     }
 
     /* ---------------- 열기 ---------------- */
@@ -286,7 +289,7 @@
             window.EnBook.load(function (B, again, err) {
                 if (!root.isConnected) return;
                 if (!B) return gate(err);
-                if (again && EnAudio.playing()) return;   // 듣는 중엔 안 갈아 끼움 (다음에 열 때 새 글)
+                if (again && (EnAudio.playing() || window.EnVideo.pinned())) return;   // 듣는 중엔 안 갈아 끼움 (다음에 열 때 새 글)
                 var y = window.scrollY;
                 put(function (n) { ({ 'cb-words': window.EnWords, 'cb-learn': window.EnLearnBook, 'cb-log': window.EnLogPage, 'cb-main': main }[kind] || pocket)(n, B); });
                 if (drawn) window.scrollTo(0, y); drawn = true;

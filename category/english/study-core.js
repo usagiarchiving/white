@@ -214,6 +214,11 @@
         d.words.unshift(x); toolSave(d); toast('모르는 단어 · ' + w);
         if (window.StudyTool && StudyTool.rec) StudyTool.rec('모르는 단어', function () { var t = tool(); t.words = t.words.filter(function (y) { return y.id !== x.id; }); toolSave(t); return Promise.resolve(); }, function () { var t = tool(); t.words.unshift(x); toolSave(t); return Promise.resolve(); }, true);
     }
+    function dropWord(w) {   // 모르는 단어에서 빼기 → 있었으면 true
+        var d = tool(), low = w.toLowerCase(), hit = (d.words || []).filter(function (y) { return !y.done && y.w.toLowerCase() === low; }); if (!hit.length) return false;
+        var out = function () { var t = tool(); t.words = (t.words || []).filter(function (y) { return !hit.some(function (h) { return h.id === y.id; }); }); toolSave(t); return Promise.resolve(); };
+        out(); toast('모르는 단어에서 뺌 · ' + w); if (window.StudyTool && StudyTool.rec) StudyTool.rec('모르는 단어 빼기', function () { var t = tool(); t.words = hit.concat(t.words || []); toolSave(t); return Promise.resolve(); }, out, true); return true;
+    }
     function meanWord(id, m) { var d = tool(); (d.words || []).forEach(function (w) { if (w.id === id) w.mean = m; }); toolSave(d); }
     var tT = 0;
     function toast(t) {
@@ -230,6 +235,6 @@
         plan: plan, note: function (x) { note(x); touch(); tell(); }, days: days, count: count, reset: reset, back: back, drop: drop, dropDay: dropDay, lesson: lesson, round: round, streak: streak,
         goal: function (n) { if (n) { P.goal = [n, now()]; touch(); tell(); } return P.goal[0]; },
         times: function (name, v) { if (v) { P.tm[name] = v; touch(); } return P.tm[name]; },
-        words: words, addWord: addWord, meanWord: meanWord, marks: function () { return tool().bm || []; }, prog: function () { return P; }
+        words: words, addWord: addWord, dropWord: dropWord, meanWord: meanWord, marks: function () { return tool().bm || []; }, prog: function () { return P; }
     };
 })();
