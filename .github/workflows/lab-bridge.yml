@@ -1,0 +1,49 @@
+# 클린룸 노트 다리 — 형식은 .lab/README.md · 코드 .github/scripts/lab_bridge.py
+#   .lab/in/<이름>.json (봇 공개키로 잠근 봉투) → 'lab' 카테고리 글 (잠김) · 결과 .lab/out/<이름>.json · 로그에는 개수만
+name: lab-bridge
+
+on:
+  push:
+    branches: [main]
+    paths: ['.lab/in/**']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lab-bridge
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VAULT_KEY: ${{ secrets.VAULT_KEY }}
+      DATA_TOKEN: ${{ secrets.DATA_TOKEN }}
+      MUSE_BRIDGE_KEY: ${{ secrets.MUSE_BRIDGE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet cryptography pillow
+      - name: 노트 넣기
+        run: |
+          git config user.name 'lab-bridge'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          printf '\n_data/\n.github/_engine/\n' >> .git/info/exclude
+          # 밀리면 최신으로 받아서 처음부터 다시 (같은 key · 같은 내용은 두 번 안 들어감)
+          for i in 1 2 3 4 5; do
+            git fetch -q origin main && git reset -q --hard FETCH_HEAD && git clean -fdq .lab data
+            python .github/scripts/lab_bridge.py run
+            dp=0; python .github/scripts/vault.py data-push '클린룸 다리' || dp=$?
+            [ $dp = 1 ] && { sleep $((i * 3)); continue; }
+            git add -A -- .lab data
+            git diff --cached --name-only --diff-filter=AM -z -- data | xargs -0 -r python .github/scripts/vault.py assert-sealed
+            if git diff --cached --quiet; then exit 0; fi
+            git commit -q -m '클린룸 다리'
+            git push -q origin HEAD:main && exit 0
+            sleep $((i * 3))
+          done
+          exit 1

@@ -27,7 +27,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 SUITE = 'X25519-HKDF-SHA256-AES256GCM-auth'
-TYPES = ('cmd', 'res')
+TYPES = ('cmd', 'res', 'lab')   # lab = 클린룸 노트 다리 (lab_bridge.py) · 종류가 달라서 뮤즈 다리와 서로 안 열림
 
 
 class EnvelopeError(Exception):
