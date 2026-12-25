@@ -180,8 +180,10 @@ function sync() {
     tools.querySelector('[data-t=list] small').textContent = n || '';
     if (!on) { popDone(); closeSheet(); }
 }
+// 다른 저장도 같은 유리 알약으로 (sionlog.js 케덕 장면 · 하루 결산 고치기)
+export const later = job => K && K.later ? K.later(job) : job().catch(e => toast('저장하지 못했어요 · ' + (e.message || e)));
 let toastT = 0;
-function toast(t) {
+export function toast(t) {
     let el = root.querySelector('.slt-toast');
     if (!el) { el = document.createElement('div'); el.className = 'slt-toast'; root.appendChild(el); }
     el.textContent = t; el.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 1800);
@@ -244,7 +246,7 @@ export function mount(o) {
         if (await K.ask('이 형광펜을 지울까요?')) delHl(m.dataset.h);
     }, true);
     document.addEventListener('keydown', e => {
-        if (!O.day() || /input|textarea/i.test((document.activeElement || {}).tagName || '')) return;
+        if (!O.day() || /input|textarea/i.test((document.activeElement || {}).tagName || '') || (document.activeElement || {}).isContentEditable) return;
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); step(e.shiftKey); }
     });
     kit().then(k => {

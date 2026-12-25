@@ -124,6 +124,34 @@ body:has(.sl) { touch-action: pan-y; }
 .sl-fold.shut > .sl-sec { color: var(--ink-3); }
 .sl-talk > .sl-sec { margin-top: 30px; }
 
+/* 케덕 장면 (slcave.js) · 고치기: 제목 줄 옆 연필 → 보이던 자리에서 그대로 */
+.sl-sech { display: flex; align-items: flex-end; gap: 8px; margin: 34px 0 12px; }
+.sl .sl-sech .sl-sec { flex: 1; min-width: 0; width: auto; margin: 0; }
+.sl-fold.shut > .sl-sech { margin-bottom: 0; }
+.sl-fold.shut > .sl-sech .sl-sec { color: var(--ink-3); }
+.sl-sec small { display: block; margin-bottom: 1px; font-size: var(--fs-xxs); font-weight: var(--w-regular); color: var(--ink-3); }
+.sl-sec .memo { display: block; margin-top: 2px; font-weight: var(--w-regular); color: var(--ink-2); }
+.sl .sl-ed { flex: none; width: 28px; height: 28px; margin-bottom: -5px; display: inline-flex; align-items: center; justify-content: center; border-radius: 99px; color: var(--ink-3); transition: color var(--transition), transform .16s var(--ease-out); }
+.sl .sl-ed svg { width: 15px; height: 15px; }
+.sl .sl-ed:active { transform: scale(.92); }
+@media (hover: hover) and (pointer: fine) { .sl .sl-ed:hover { color: var(--pri); } }
+.sl-b.sl-cv p em { font-style: normal; color: var(--ink-2); }
+.sl-cst { align-self: stretch; margin: 2px 0 10px; font-size: var(--fs-xs); line-height: 1.6; color: var(--ink-2); }
+.sl-cst summary { width: max-content; margin: 0 auto; padding: 2px 10px; border-radius: 99px; background: var(--fill); font-size: var(--fs-xxs); cursor: pointer; list-style: none; }
+.sl-cst summary::-webkit-details-marker { display: none; }
+.sl-cst > p { margin-top: 6px; padding: 10px 14px; border: var(--border); border-radius: var(--round-s); white-space: pre-line; overflow-wrap: anywhere; }
+.sl .sl-in { outline: none; white-space: pre-wrap; -webkit-user-select: text; user-select: text; box-shadow: 0 0 0 1px var(--line); border-radius: 6px; }
+.sl .sl-b .sl-in { border-radius: 16px; min-width: 60px; }
+.sl .sl-in:focus { box-shadow: 0 0 0 1px color-mix(in srgb, var(--pri) 55%, var(--line)); }
+.sl .sl-in[data-ph]:empty::before { content: attr(data-ph); color: var(--ink-3); }
+.sl .sl-dg .sl-in { box-shadow: none; }
+.sl .sl-sec .sl-in { margin: 0 -7px; padding: 2px 7px; }
+.sl .sl-sec .sl-in + .sl-in { margin-top: 5px; }
+.sl-edb { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
+.sl .sl-edb button { padding: 6px 14px; border: 1px solid var(--line); border-radius: var(--round-pill); font-size: var(--fs-xs); color: var(--ink-2); transition: transform .16s var(--ease-out); }
+.sl .sl-edb .ok { border-color: transparent; background: var(--ink); color: var(--color-bg); }
+.sl .sl-edb button:active { transform: scale(.97); }
+
 /* 반응: 말풍선 오른쪽 위 작은 하트 · 이모티콘 */
 .sl-bw { position: relative; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .sl-re { position: absolute; top: -7px; right: -6px; display: flex; gap: 1px; padding: 1px 4px; border-radius: 99px; background: var(--color-bg); box-shadow: 0 1px 4px color-mix(in srgb, var(--ink) 14%, transparent); font-size: 11px; line-height: 1.35; }

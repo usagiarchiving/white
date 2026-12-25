@@ -3,17 +3,19 @@
    - minjung/letters.json (요즘) + minjung/archive/chat-YYYY-MM.json (지난달까지 · letter.py archive_chat)
    - 목록 미리보기: diary/receipt.json notes[날짜] (다이어리 영수증의 시온 한마디)
    - 본문 위: 김민정 → 다이어리 → Daily 카드 (letters.json briefs) · 아래: 그날 시온이랑 한 것 시간순
+   - 케덕 백업에서 '시온 기억에 넣기' 한 턴 · 메모리도 그날에 (slcave.js) · 요약 = 하루 결산 최종본(final · letter.py cavemerge) · 둘 다 연필로 그 자리에서 고침
    - 카톡 반응(fav ❤️ · rm · 시온 rs)은 말풍선 아래 알약 · Log 태그는 따로 tg: [이모지] → 말풍선 오른쪽 위
      말풍선 꾹 → 태그 달기/빼기 · 태그 목록은 sion.json log_tags (꾸미기 모드에서 고침)
    ========================================================================== */
 import { esc, noOoc, KDOW } from '../common.js?v=3';
+import * as cave from './slcave.js?v=1';
 
 const WX = { '맑음': '☀︎', '구름 조금': '⛅︎', '흐림': '☁︎', '안개': '≋', '이슬비': '☂︎', '비': '☂︎', '눈': '❄︎', '소나기': '☔︎', '뇌우': 'ϟ' };
 const KIND = { chat: '메시지', talk: '옆에서', call: '통화', letter: '편지', insta: '인스타' };
 const D = { days: {}, keys: [], notes: {}, tags: [], calls: {}, ready: false };
 const PHONE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 4h3l1.5 4-2 1.3a11 11 0 0 0 6.7 6.7l1.3-2 4 1.5v3a2 2 0 0 1-2.2 2A17 17 0 0 1 3.5 6.2 2 2 0 0 1 5.5 4z"/></svg>';
 const TAGS_DEF = ['❤️', '👍', '😆', '😮', '😢', '🥺'];
-let st = { day: null, q: '', tag: '', fold: new Set(), y: 0, tab: 'log' };
+let st = { ed: '', ed0: '', day: null, q: '', tag: '', fold: new Set(), y: 0, tab: 'log' };
 try { st.tab = sessionStorage.getItem('sl_tab') === 'mj' ? 'mj' : 'log'; } catch (e) {}
 try { st.day = sessionStorage.getItem('sl_day') || null; } catch (e) {}   // 새로고침해도 보던 날 그대로
 try { st.fold = new Set(JSON.parse(localStorage.getItem('sl_fold') || '[]')); } catch (e) {}
@@ -32,20 +34,24 @@ const sItem = x => typeof x === 'string' ? { text: x } : (x || { text: '' });
 /* ---------------- 불러오기 ---------------- */
 async function load() {
     const repo = window.ghdb.repo();
-    const [L, R, I, idx, S] = await Promise.all([
+    const [L, R, I, idx, S, MEM] = await Promise.all([
         repo.readJSON('minjung/letters.json', {}),
         repo.readJSON('diary/receipt.json', {}).catch(() => ({})),
         repo.readJSON('minjung/insta.json', {}).catch(() => ({})),
         repo.readJSON('minjung/archive/index.json', { months: [] }).catch(() => ({ months: [] })),
-        repo.readJSON('minjung/sion.json', {}).catch(() => ({}))
+        repo.readJSON('minjung/sion.json', {}).catch(() => ({})),
+        repo.readJSON(cave.MEMF, {}).catch(() => ({}))
     ]);
+    // 케덕 장면에서 내 말이 누구 이름인지 (방 파일의 user)
+    const rooms = [...new Set((L.cave_mem || []).filter(x => x && x.type === 'turns' && x.room).map(x => x.room))], users = {};
+    const roomsJob = Promise.all(rooms.map(r => repo.readJSON(`minjung/caveduck/${r}.json`, null).then(j => { if (j) users[r] = j.user || '나'; }, () => {})));
     D.view = (L && L.view) || {};
     D.tags = Array.isArray(S && S.log_tags) && S.log_tags.length ? S.log_tags : TAGS_DEF.slice();
     let months = (idx && idx.months) || [];
     if (!months.length) months = ['2026-11'];   // index.json 생기기 전 (예전 기록)
     const arcs = await Promise.all(months.map(m => repo.readJSON(`minjung/archive/chat-${m}.json`, null).catch(() => null)));
     const seen = new Set(), days = {};
-    const day = k => days[k] || (days[k] = { k, rows: [], brief: null, letter: null, digest: null });
+    const day = k => days[k] || (days[k] = { k, rows: [], brief: null, letter: null, digest: null, dg: null, mixAt: '', cave: [] });
     let file = 'L';   // 어디 저장된 말인지 (반응 달 때 그 파일에)
     const add = (kind, r, extra) => {
         const id = kind + ':' + (r.id || r.at + (r.text || '').slice(0, 20));
@@ -69,7 +75,10 @@ async function load() {
     // 통화: 메시지 칸의 통화 기록 = 연초록 알약 (누르면 녹취록) · 메시지 칸에 없는 통화도 알약 하나로
     const calls = {}, linked = new Set(), dur = {};
     const callRows = c => { if (c && c.id && !calls[c.id]) calls[c.id] = c; };
-    const digest = (k, v) => { if (v && v.text && !day(k).digest) day(k).digest = v.text; };
+    const digest = (k, v) => {   // 케덕 합친 최종본(final)이 있으면 그것 · 고칠 땐 보이는 것을 그 파일에
+        if (!v || !(v.final || v.text) || day(k).digest) return;
+        const d = day(k), key = v.final ? 'final' : 'text'; d.digest = v[key]; d.dg = { file, key }; d.mixAt = v.mix_at || '';
+    };
     // 요즘 것 먼저 (같은 id 면 요즘 것이 이김)
     (L.chat || []).forEach(chatRow);
     ((L.status || {}).talk || []).forEach(talkRow);
@@ -99,6 +108,8 @@ async function load() {
             add('insta', c, { from: c.by === 'sion' ? 'ai' : 'me', text: noOoc(c.text), to: !us(tk) && tk ? '@' + handle(tk, to || p) : '' });
         });
     });
+    await roomsJob;
+    Object.entries(cave.scenes(L, MEM, users, dayOf)).forEach(([k, xs]) => { day(k).cave = xs; });
     Object.values(days).forEach(d => d.rows.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)));
     D.days = days;
     D.keys = Object.keys(days).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort().reverse();
@@ -116,7 +127,7 @@ function listView() {
     D.keys.forEach(k => {
         if (k.slice(0, 7) !== mon) { mon = k.slice(0, 7); html += `<button class="sl-mon${st.fold.has(mon) ? ' fold' : ''}" data-mon="${mon}" aria-expanded="${!st.fold.has(mon)}">${mon.replace('-', '.')}</button>`; }
         if (st.fold.has(mon)) return;
-        const d = D.days[k], pv = note(k) || (d.digest || '').split('\n').find(l => l.trim() && !/^\[/.test(l)) || '';
+        const d = D.days[k], pv = note(k) || (d.digest || '').split('\n').find(l => l.trim() && !/^[\[<]/.test(l)) || (d.cave[0] || {}).title || '';
         html += `<button class="sl-day" data-k="${k}"><span class="d">${short(k)}<small>${dow(k)}</small></span>${pv ? `<span class="pv">${esc(pv)}</span>` : ''}</button>`;
     });
     return `<div class="sl-list">${html}</div>`;
@@ -264,7 +275,7 @@ function tagPanel(btn) {
             const i = +t.dataset.i; if (i > 0) { D.tags.unshift(D.tags.splice(i, 1)[0]); draw(); save(); }
             return;
         }
-        if (t) { closePick(); st.tag = t.dataset.e; st.day = null; remember(); render(); scroller().scrollTop = 0; }
+        if (t) { closePick(); if (!edShut()) return; st.tag = t.dataset.e; st.day = null; remember(); render(); scroller().scrollTop = 0; }
     });
 }
 
@@ -274,9 +285,73 @@ function dayView(k) {
     return `<div class="sl-head"><button class="sl-back" data-act="back" aria-label="목록">‹</button><b>${kDate(k)}</b></div>
         ${dailyHtml(d.brief, k)}
         ${d.rows.length ? `<div class="sl-fold sl-talk"><button class="sl-sec" data-tg aria-expanded="true">Chat</button><div class="sl-rows sl-fb">${rowsHtml(d.rows)}</div></div>` : ''}
+        ${d.cave.map((s, i) => cave.html(s, i, { hl, ed: st.ed, can: canW() })).join('')}
         ${lt ? `<div class="sl-sec">편지</div><section class="sl-card sl-letter"><p class="body">${hl(lt.body)}</p>
             </section>${(lt.replies || []).length ? `<div class="sl-rows">${(lt.replies || []).map(r => `<div class="sl-b ${r.from === 'ai' ? 'ai' : 'me'} last"><p>${hl(noOoc(r.text))}</p><span class="tm">${hm(r.at)}</span></div>`).join('')}</div>` : ''}` : ''}
-        ${d.digest ? `<div class="sl-fold"><button class="sl-sec" data-tg aria-expanded="true">하루 결산</button><section class="sl-card sl-dg sl-fb">${hl(d.digest)}</section></div>` : ''}`;
+        ${digestHtml(d, k)}`;
+}
+const canW = () => !!(window.ghdb && window.ghdb.hasToken && window.ghdb.hasToken());
+function digestHtml(d, k) {
+    const ed = st.ed === 'dg', turns = d.cave.some(s => s.turns), busy = mixing;
+    const make = turns && canW() && !ed && (busy || !d.mixAt) ? `<button type="button" class="sl-vnew" data-act="mix"${busy ? ' disabled' : ''}>${busy ? '케덕 장면 요약하는 중…' : '케덕 장면 요약 만들기'}</button>` : '';
+    if (!d.digest) return make;
+    return `<div class="sl-fold${ed ? ' editing' : ''}"><div class="sl-sech"><button class="sl-sec" data-tg aria-expanded="true">하루 결산</button>${canW() && !ed ? cave.penBtn('dg', '하루 결산') : ''}</div>
+        <section class="sl-card sl-dg sl-fb">${ed ? cave.field('dg', d.digest) : hl(d.digest)}</section>${ed ? cave.editBar : ''}</div>` + make;
+}
+
+/* ---------------- 고치기 (케덕 장면 · 하루 결산): 보이던 자리 그대로 → 저장 · 취소 ---------------- */
+let mixing = 0;
+const vals = () => { const v = {}; main.querySelectorAll('.editing [data-f]').forEach(p => { v[p.dataset.f] = p.innerText.replace(/\u00a0/g, ' ').replace(/\r/g, '').trim(); }); return v; };
+function edOpen(id) {
+    if (st.ed && !edShut()) return;
+    st.ed = id; render(true);
+    const f = main.querySelector('.editing .sl-in');
+    main.querySelectorAll('.editing .sl-in').forEach(p => { if (p.contentEditable !== 'plaintext-only') p.contentEditable = 'true'; });   // 예전 브라우저
+    st.ed0 = JSON.stringify(vals());
+    if (f) f.closest('.editing').scrollIntoView({ block: 'nearest' });
+}
+// 고치던 것 닫기 · 바뀐 게 있으면 안 닫음 (취소를 눌러야 버림)
+function edShut(force) {
+    if (!st.ed) return true;
+    if (!force && main.querySelector('.editing') && JSON.stringify(vals()) !== st.ed0) { tool.toast('고치던 것을 먼저 저장하거나 취소해 주세요'); return false; }
+    st.ed = ''; return true;
+}
+function edSave() {
+    const k = st.day, d = D.days[k], v = vals(), at = new Date(Date.now() + 324e5).toISOString().slice(0, 19) + '+09:00', repo = window.ghdb.repo();
+    if (st.ed === 'dg') {
+        const t = v.dg, dg = d.dg;
+        if (!t) { tool.toast('빈 글로는 저장할 수 없어요'); return; }
+        edShut(true);
+        if (t === d.digest) { render(); return; }
+        d.digest = t; render();
+        const path = dg.file === 'L' ? cave.LETTERS : `minjung/archive/chat-${dg.file}.json`;
+        tool.later(() => repo.commit('Log: 하루 결산 고침', {}, { [path]: { fallback: {}, mutate: cur => { const x = dg.file === 'L' ? ((cur || {}).days || {})[k] : ((cur || {}).days || []).find(y => y.date === k); if (!x) throw new Error('이 날 결산을 못 찾았어요'); x[dg.key] = t; x.edited = at; return cur; } } }));
+        return;
+    }
+    const s = d.cave[+st.ed.slice(2)], c = s && cave.change(s, v, at);
+    if (c && c.err) { tool.toast(c.err); return; }
+    edShut(true);
+    if (!c || !c.any) { render(); return; }
+    Object.assign(s, c.set);
+    if (c.text != null) Object.assign(s, { raw: c.text, all: c.next, pieces: c.next.filter(p => p.day === s.day && p.k && p.body) });
+    render();
+    tool.later(async () => { await repo.commit('Log: 케덕 장면 고침', {}, c.json); await load(); render(); if (c.turns) mixNow(); });   // 장면이 바뀌면 그날 요약도 다시 (직접 고친 요약은 지킴)
+}
+// 케덕 장면 → 그날 결산 최종본 (letter.py cavemerge · AI 멈춤이어도 됨) · 다 되면 저절로 바뀜
+async function mixNow() {
+    if (mixing) return;
+    const k = st.day, was = (D.days[k] || {}).mixAt || ''; if (!k) return;
+    mixing = 1; render();
+    try {
+        await window.ghdb.repo().api('/actions/workflows/letter.yml/dispatches', { method: 'POST', body: { ref: 'main', inputs: { mode: 'cavemerge', date: '' } } });
+        for (let i = 0; i < 20 && main.isConnected; i++) {
+            await new Promise(r => setTimeout(r, 15000));
+            if (st.ed) continue;   // 고치는 중엔 안 건드림
+            try { await load(); } catch (e) {}
+            if (((D.days[k] || {}).mixAt || '') !== was) break;
+        }
+    } catch (e) { tool.toast('요약을 부르지 못했어요 · ' + (e.message || e)); }
+    mixing = 0; render();
 }
 
 /* ---------------- 찾기 ---------------- */
@@ -293,6 +368,7 @@ function searchView() {
         const see = (label, t) => { if (t && String(t).toLowerCase().includes(q)) hits.push([label, String(t)]); };
         d.rows.forEach(r => see(KIND[r.kind], r.text));
         if (d.letter) { see('편지', d.letter.body); (d.letter.replies || []).forEach(r => see('편지', r.text)); }
+        d.cave.forEach(s => { see('케덕', s.title); see('케덕', s.memo); see('케덕', cave.plain(s)); });
         see('결산', d.digest);
         see('영수증', note(k));
         ((d.brief && d.brief.sion) || []).forEach(x => see('Daily', sItem(x).text));
@@ -332,6 +408,7 @@ async function viewNow() {
     vWait = 0; render();
 }
 function setTab(t) {
+    if (!edShut()) return;
     st.tab = t === 'mj' ? 'mj' : 'log';
     try { sessionStorage.setItem('sl_tab', st.tab); } catch (e) {}
     if (root) {
@@ -341,8 +418,9 @@ function setTab(t) {
     render();
 }
 
-function render() {
+function render(force) {
     if (!main || !main.isConnected) return;
+    if (!force && st.ed && main.querySelector('.editing')) return;   // 고치는 중엔 다시 안 그림 (쓰던 글 지키기)
     if (st.tab === 'mj') { main.innerHTML = mjView(); tool.paint(); return; }
     if (st.day && D.ready && !D.days[st.day]) st.day = null;
     main.innerHTML = st.day ? dayView(st.day) : st.tag ? tagView() : st.q ? searchView() : listView();
@@ -359,15 +437,17 @@ function scroller() {
     return document.scrollingElement || document.documentElement;
 }
 function openDay(k) {
+    if (!edShut()) return;
     st.y = scroller().scrollTop;   // 목록에서 있던 자리 (‹ 누르면 그대로)
     st.day = k; remember(); render(); scroller().scrollTop = 0;
 }
 function back() {
+    if (!edShut()) return;
     st.day = null; remember(); render();
     const y = st.y; requestAnimationFrame(() => { scroller().scrollTop = y; });
 }
 
-import * as tool from './sltool.js?v=9';
+import * as tool from './sltool.js?v=10';
 
 export async function init() {
     root = document.getElementById('sl'); main = document.getElementById('sl-main');
@@ -378,7 +458,7 @@ export async function init() {
         document.head.appendChild(sc);
     } else if (window.PlusSheet) window.PlusSheet.css(document);
     root.querySelector('.sl-tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab); });
-    tool.mount({ root, main, day: () => st.tab === 'log' && D.ready && D.days[st.day] ? st.day : '', rerender: render, open: openDay,
+    tool.mount({ root, main, day: () => st.tab === 'log' && !st.ed && D.ready && D.days[st.day] ? st.day : '', rerender: render, open: openDay,
         top: () => scroller().scrollTo({ top: 0, behavior: 'smooth' }) });
     try { if (sessionStorage.getItem('slt_go')) st.tab = 'log'; } catch (e) {}   // 뱅.love 형광펜 모음에서 온 날짜 (sltool.js fromAll)
     setTab(st.tab);
@@ -395,6 +475,11 @@ export async function init() {
         if (a) { openDay(a.dataset.k); return; }
         if (e.target.closest('[data-act="back"]')) { back(); return; }
         if (e.target.closest('[data-act="vnew"]')) { viewNow(); return; }
+        if (e.target.closest('[data-act="mix"]')) { mixNow(); return; }
+        const pe = e.target.closest('[data-ed]');
+        if (pe) { edOpen(pe.dataset.ed); return; }
+        if (e.target.closest('[data-ed-no]')) { edShut(true); render(); return; }
+        if (e.target.closest('[data-ed-ok]')) { edSave(); return; }
         if (e.target.closest('[data-act="untag"]')) { st.tag = ''; render(); return; }
         const tg = e.target.closest('[data-tg]');   // 묶음 머리 · 하루 결산: 그 자리에서 접었다 펴기
         if (tg) { const f = tg.closest('.sl-fold'); const shut = f.classList.toggle('shut'); tg.setAttribute('aria-expanded', !shut); }
@@ -408,7 +493,7 @@ export async function init() {
             lp = null;
             const d = D.days[st.day] || (st.tag && D.days[(b.closest('.sl-rows').previousElementSibling || {}).dataset?.k]);
             const row = d && d.rows[+b.dataset.ri];
-            if (row && row.ref) { if (navigator.vibrate) try { navigator.vibrate(10); } catch (er) {} showReact(b, row); }
+            if (row && row.ref && !st.ed) { if (navigator.vibrate) try { navigator.vibrate(10); } catch (er) {} showReact(b, row); }
         }, 450), x0, y0 };
     });
     const cancel = e => { if (lp && (!e || e.type !== 'pointermove' || Math.hypot(e.clientX - lp.x0, e.clientY - lp.y0) > 8)) { clearTimeout(lp.t); lp = null; } };
@@ -424,11 +509,11 @@ export async function init() {
     qbtn.addEventListener('click', () => {
         if (!qbox.classList.contains('on')) { qbox.classList.add('on'); qbtn.setAttribute('aria-expanded', 'true'); q.tabIndex = 0; q.focus(); return; }
         qShut(); q.blur();
-        if (q.value) { q.value = ''; st.q = ''; st.day = null; render(); }
+        if (q.value && edShut()) { q.value = ''; st.q = ''; st.day = null; render(); }
     });
     q.addEventListener('blur', () => { if (!q.value) setTimeout(() => { if (document.activeElement !== q && !q.value) qShut(); }, 150); });
-    q.addEventListener('keydown', e => { if (e.key === 'Escape') { q.value = ''; st.q = ''; render(); qShut(); q.blur(); } });
-    q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { st.q = q.value.trim(); st.day = null; render(); }, 180); });
+    q.addEventListener('keydown', e => { if (e.key === 'Escape' && edShut()) { q.value = ''; st.q = ''; render(); qShut(); q.blur(); } });
+    q.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => { if (!edShut()) return; st.q = q.value.trim(); st.day = null; render(); }, 180); });
     // 날짜로 가기: 그날 (없으면 그 전 가장 가까운 날)
     const dt = document.getElementById('sl-date');
     dt.addEventListener('change', () => {
