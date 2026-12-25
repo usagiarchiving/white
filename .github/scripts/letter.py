@@ -2276,12 +2276,13 @@ def cave_load(path):
 
 
 def cave_au(x):
-    """AU 방에서 온 기억 · 글이면 AU 이름 (현대물AU) · 본편이면 '' — 지금 이름은 색인 groups 에서, 방이 없어졌으면 넣을 때 적어 둔 au"""
+    """AU 방에서 온 기억 · 글이면 AU 이름 (현대물AU) · 본편이면 '' — 지금 이름은 색인 groups 에서, 방이 없어졌으면 넣을 때 적어 둔 au
+    mg = 턴만 골라 카테고리를 옮긴 것 (방은 메인이어도 그 AU 이야기 · '_' = 본편으로 옮김)"""
     idx = cave_load(f'{CAVE_DIR}/index.json')
     r = (idx.get('rooms') or {}).get(x.get('room'))
     if isinstance(r, dict):
-        g = r.get('g')
-        if not g:
+        g = x.get('mg') or r.get('g')
+        if not g or g == '_':
             return ''
         nm = next((y.get('name') for y in idx.get('groups') or [] if isinstance(y, dict) and y.get('id') == g), '')
         return str(nm or x.get('au') or {'modern': '현대물AU'}.get(g) or 'AU').strip()

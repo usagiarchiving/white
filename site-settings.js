@@ -31,7 +31,7 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
     var aus = null; try { aus = JSON.parse(localStorage.getItem(AU_LS) || 'null'); } catch (e) {}
     if (!Array.isArray(aus)) aus = [];
     var isAu = function (h) { return /^au-/.test(h || ''); };
-    function auMod() { return AUM || (AUM = import('https://xn--oi3b.love/caveduck/groups.js?v=3').catch(function (e) { AUM = null; throw e; })); }
+    function auMod() { return AUM || (AUM = import('https://xn--oi3b.love/caveduck/groups.js?v=4').catch(function (e) { AUM = null; throw e; })); }
     function auRows(list) {
         var at = list.findIndex(function (x) { return x.hash === 'au'; }); if (at < 0) return;
         var seen = cfg ? cfg.categories : [], pos = function (h) { var i = seen.findIndex(function (x) { return x.hash === h; }); return i < 0 ? 1e6 : i; };
