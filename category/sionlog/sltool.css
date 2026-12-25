@@ -18,7 +18,7 @@
     background: color-mix(in srgb, var(--color-bg) 82%, transparent); border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
     -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); box-shadow: 0 8px 24px color-mix(in srgb, var(--ink) 10%, transparent);
     transition: bottom 220ms cubic-bezier(.22, 1, .36, 1); }
-.slt-root.slt-popon .slt { bottom: calc(var(--cv-pbh, 50px) + 12px); }   /* 드래그 바 위로 */
+.slt-root.slt-popon .slt { bottom: calc(var(--cv-pbh, 30px) + 20px + env(safe-area-inset-bottom)); }   /* 드래그 바 위로 */
 .slt[hidden] { display: none; }
 .slt button { position: relative; width: 36px; height: 36px; border-radius: 99px; display: inline-flex; align-items: center; justify-content: center; color: var(--ink-2); background: transparent; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: color 160ms, background-color 160ms, transform 120ms; }
 .slt button svg { width: 18px; height: 18px; }

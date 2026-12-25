@@ -26,8 +26,8 @@
         if (tag === 'link') { e.rel = 'stylesheet'; e.href = BASE + url; } else { e.src = BASE + url; }
         document.head.appendChild(e);
     }
-    need('link', 'href', 'studytool.css?v=5');
-    need('link', 'href', '../sionlog/sltool.css?v=3');   // 모음 창 틀 · 알림 (Log 툴바와 같은 모양)
+    need('link', 'href', 'studytool.css?v=6');
+    need('link', 'href', '../sionlog/sltool.css?v=4');   // 모음 창 틀 · 알림 (Log 툴바와 같은 모양)
     if (!window.GDrive) need('script', 'src', 'gdrive.js?v=4');
     function inB() { return document.documentElement.getAttribute('data-mode') === 'b'; }   // B 모드에서만
     function auto() {
@@ -68,7 +68,7 @@
         if (kitP) return kitP;
         var day = Math.floor(Date.now() / 864e5);   // 하루 한 번 새로 (bang 고친 게 넘어오게)
         ['base.css', 'caveduck.css'].forEach(function (f) { if (!document.querySelector('link[data-cvk="' + f + '"]')) { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = ENG + f + '?d=' + day; l.dataset.cvk = f; document.head.appendChild(l); } });
-        kitP = import(ENG + 'kit.js?v=10&d=' + day).then(function (k) {
+        kitP = import(ENG + 'kit.js?v=11&d=' + day).then(function (k) {
             K = k;
             HIST = k.makeHist({ note: function (t) { if (/없어요/.test(t)) toast(t); }, toast: function (l) { if (box && box.isConnected) k.undoBar(box, HIST, l); } });
             recQ.splice(0).forEach(function (x) { HIST.rec.apply(HIST, x); });
@@ -219,11 +219,10 @@
     function barDraw() {   // 꾸미기 줄 · '주석 달 글을 드래그해요' 줄
         if (!bar) return;
         bar.hidden = !(styling || noting); if (bar.hidden) return;
-        bar.innerHTML = styling ? '<div class="cv-sbr">' + undoBtns() + (sel ? '<i></i>' + fmtBtns() +
-            '<i></i>' + K.B('act', 'hlb', IC.hlb, 'bl', ' aria-label="블루 형광"') + K.B('act', 'hly', IC.hly, 'yl', ' aria-label="노랑 형광"') +
-            '<label class="cv-col" aria-label="글자색"><span class="a" style="color:#0A84FF">A</span><input type="color" data-col="fg" value="#0a84ff"></label><label class="cv-col" aria-label="배경색"><span class="bgc" style="background:linear-gradient(135deg,#cfe6ff,#ffe9a8)"></span><input type="color" data-col="bg" value="#cfe6ff"></label><i></i>' +
-            K.B('act', 'erase', IC.erase, '', ' aria-label="지우개"') : '<span>글을 드래그하면 꾸밀 수 있어요</span>') + '</div>'
-            : '<div class="cv-sbr"><span>주석 달 글을 드래그해요</span>' + K.B('act', 'note-x', '취소', 'tx') + '</div>';
+        bar.innerHTML = '<div class="cv-sbr">' + (styling ? K.G(undoBtns()) + (sel ? K.G(fmtBtns()) + K.G(K.B('act', 'erase', IC.erase, '', ' aria-label="지우개"')) + '<b class="cv-br"></b>' +
+            K.G(K.B('act', 'hlb', IC.hlb, 'bl', ' aria-label="블루 형광"') + K.B('act', 'hly', IC.hly, 'yl', ' aria-label="노랑 형광"') +
+            '<label class="cv-col" aria-label="글자색"><span class="a" style="color:#0A84FF">A</span><input type="color" data-col="fg" value="#0a84ff"></label><label class="cv-col" aria-label="배경색"><span class="bgc" style="background:linear-gradient(135deg,#cfe6ff,#ffe9a8)"></span><input type="color" data-col="bg" value="#cfe6ff"></label>') : K.G('<span>글을 드래그하면 꾸밀 수 있어요</span>'))
+            : K.G('<span>주석 달 글을 드래그해요</span>' + K.B('act', 'note-x', '취소', 'tx bl'))) + '</div>';
     }
     var fmtBtns = function () { return [['b', '<b>B</b>', '굵게'], ['i', '<em>I</em>', '기울임'], ['u', '<u>U</u>', '밑줄'], ['s', '<s>S</s>', '취소선']].map(function (x) { return K.B('act', 'f' + x[0], x[1], '', ' aria-label="' + x[2] + '"'); }).join(''); };
     var undoBtns = function () { return K.B('act', 'pundo', K.IC_UNDO, '', ' aria-label="되돌리기"') + K.B('act', 'predo', K.IC_REDO, '', ' aria-label="다시하기"'); };
@@ -392,10 +391,10 @@
             '<button class="cv-fabx" type="button" aria-label="꾸미기 취소" hidden>' + XS + '</button>' +
             '<button class="cv-fab" type="button" aria-label="공부 도구">' + PEN.replace('<svg', '<svg class="pen"') + '<svg class="ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>' +
             '<div class="cv-sb st-bar" hidden></div>' +
-            '<div class="cv-sb cv-pop" hidden><div class="cv-sbr">' + undoBtns() + '<i></i>' + fmtBtns() + '<i></i>' +
-            k.B('act', 'hlb', IC.hlb, 'bl', ' aria-label="블루 형광"') + k.B('act', 'hly', IC.hly, 'yl', ' aria-label="노랑 형광"') + k.B('act', 'erase', IC.erase, '', ' aria-label="지우개"') + '<i></i>' + k.B('act', 'note', IC.note, '', ' aria-label="주석"') + k.B('act', 'word', IC.word, '', ' aria-label="모르는 단어"') + k.B('act', 'copy', k.KSVG.copy, '', ' aria-label="복사"') + '</div></div>';
+            '<div class="cv-sb cv-pop" hidden><div class="cv-sbr">' + k.G(undoBtns()) + k.G(fmtBtns()) + k.G(k.B('act', 'erase', IC.erase, '', ' aria-label="지우개"')) + '<b class="cv-br"></b>' +
+            k.G(k.B('act', 'hlb', IC.hlb, 'bl', ' aria-label="블루 형광"') + k.B('act', 'hly', IC.hly, 'yl', ' aria-label="노랑 형광"')) + k.G(k.B('act', 'note', IC.note, '', ' aria-label="주석"') + k.B('act', 'word', IC.word, '', ' aria-label="모르는 단어"') + k.B('act', 'copy', k.KSVG.copy, '', ' aria-label="복사"')) + '</div></div>';
         page.appendChild(box);
-        fab = box.querySelector('.cv-fab'); fabx = box.querySelector('.cv-fabx'); menu = box.querySelector('.cv-menu'); pop = box.querySelector('.cv-pop'); bar = box.querySelector('.st-bar');
+        fab = box.querySelector('.cv-fab'); fabx = box.querySelector('.cv-fabx'); menu = box.querySelector('.cv-menu'); pop = box.querySelector('.cv-pop'); bar = box.querySelector('.st-bar'); k.glassBar(pop); k.glassBar(bar);
         if (window.ResizeObserver) { var b0 = box, r0 = bar; new ResizeObserver(function () { b0.style.setProperty('--cv-sbh', (r0.hidden ? 0 : r0.offsetHeight) + 'px'); }).observe(bar); }
         box.addEventListener('pointerdown', function (e) { if (e.target.closest('.cv-sb button, .cv-fab, .cv-menu')) e.preventDefault(); });   // 고른 글자 안 풀리게
         box.addEventListener('mousedown', function (e) { if (e.target.closest('.cv-sb button, .cv-fab, .cv-menu')) e.preventDefault(); });

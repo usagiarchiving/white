@@ -28,7 +28,7 @@ async function kit() {
     if (K) return K;
     const day = Math.floor(Date.now() / 864e5);   // 하루 한 번 새로 (bang 고친 게 넘어오게)
     ['base.css', 'caveduck.css'].forEach(f => { if (!document.querySelector(`link[data-cvk="${f}"]`)) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = ENG + f + '?v=41&d=' + day; l.dataset.cvk = f; document.head.appendChild(l); } });
-    K = await import(ENG + 'kit.js?v=10&d=' + day);
+    K = await import(ENG + 'kit.js?v=11&d=' + day);
     HIST = K.makeHist({ note: t => { if (/없어요/.test(t)) toast(t); }, toast: l => { K.undoBar(kitEl, HIST, l); sync(); } });
     return K;
 }
@@ -198,7 +198,7 @@ function fromAll() {
 export function mount(o) {
     O = o; root = o.root; main = o.main;
     root.classList.add('slt-root');   // 공통 모양 sltool.css (Log · 편지 팝업 같이)
-    if (!document.querySelector('link[data-slt-css]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('./sltool.css?v=3', import.meta.url).href; l.dataset.sltCss = '1'; document.head.appendChild(l); }
+    if (!document.querySelector('link[data-slt-css]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('./sltool.css?v=4', import.meta.url).href; l.dataset.sltCss = '1'; document.head.appendChild(l); }
     tools = document.createElement('div'); tools.className = 'slt'; tools.hidden = true;
     tools.innerHTML = `<button type="button" data-t="pen" aria-label="펜 모드 (말풍선 글자도 고르기)">${svg('pen')}</button>
         <button type="button" data-t="list" aria-label="형광펜 모음">${svg('list')}<small></small></button>
@@ -248,8 +248,8 @@ export function mount(o) {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); step(e.shiftKey); }
     });
     kit().then(k => {
-        kitEl.innerHTML = `<div class="cv-sb cv-pop" hidden><div class="cv-sbr">${k.B('act', 'pundo', k.IC_UNDO, '', ' aria-label="되돌리기"')}${k.B('act', 'predo', k.IC_REDO, '', ' aria-label="다시하기"')}<i></i>${k.fmtBtns()}<i></i>${k.B('act', 'hlm', '민트 형광', 'mi', ' data-col="hm"')}${k.B('act', 'hlp', '핑크 형광', 'pk', ' data-col="hp"')}<i></i>${k.eraseBtn()}</div></div>`;
-        pop = kitEl.querySelector('.cv-pop');
+        kitEl.innerHTML = `<div class="cv-sb cv-pop" hidden><div class="cv-sbr">${k.G(k.B('act', 'pundo', k.IC_UNDO, '', ' aria-label="되돌리기"') + k.B('act', 'predo', k.IC_REDO, '', ' aria-label="다시하기"'))}${k.G(k.fmtBtns())}${k.G(k.hlBtn('act', 'hlm', '민트', 'mi', 'hm') + k.hlBtn('act', 'hlp', '핑크', 'pk', 'hp') + k.eraseBtn())}</div></div>`;
+        pop = kitEl.querySelector('.cv-pop'); k.glassBar(pop);
         if (window.ResizeObserver) new ResizeObserver(() => { if (!pop.hidden) root.style.setProperty('--cv-pbh', pop.offsetHeight + 'px'); }).observe(pop);
         return window.ghdb.repo().readJSON(PATH, {});
     }).then(j => { H = Array.isArray(j && j.hl) ? j.hl : []; O.rerender(); if (root.id === 'sl') fromAll(); }).catch(() => { O.rerender(); });

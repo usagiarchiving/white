@@ -367,7 +367,7 @@ function back() {
     const y = st.y; requestAnimationFrame(() => { scroller().scrollTop = y; });
 }
 
-import * as tool from './sltool.js?v=7';
+import * as tool from './sltool.js?v=8';
 
 export async function init() {
     root = document.getElementById('sl'); main = document.getElementById('sl-main');
