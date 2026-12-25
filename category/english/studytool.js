@@ -68,7 +68,7 @@
         if (kitP) return kitP;
         var day = Math.floor(Date.now() / 864e5);   // 하루 한 번 새로 (bang 고친 게 넘어오게)
         ['base.css', 'caveduck.css'].forEach(function (f) { if (!document.querySelector('link[data-cvk="' + f + '"]')) { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = ENG + f + '?d=' + day; l.dataset.cvk = f; document.head.appendChild(l); } });
-        kitP = import(ENG + 'kit.js?v=9&d=' + day).then(function (k) {
+        kitP = import(ENG + 'kit.js?v=10&d=' + day).then(function (k) {
             K = k;
             HIST = k.makeHist({ note: function (t) { if (/없어요/.test(t)) toast(t); }, toast: function (l) { if (box && box.isConnected) k.undoBar(box, HIST, l); } });
             recQ.splice(0).forEach(function (x) { HIST.rec.apply(HIST, x); });

@@ -180,6 +180,8 @@ function setCatUrl(hash) {
 }
 
 function initPageLoad() {
+    const lg = /[?&]log=([^&#]+)/.exec(location.search);   // 뱅.love 형광펜 모음 → Log 그 자리 (?log=날짜~형광펜 id#sionlog · sltool.js 가 이어받음)
+    if (lg) { try { sessionStorage.setItem('slt_go', decodeURIComponent(lg[1])); } catch (e) {} history.replaceState(history.state, '', location.pathname + location.hash); }
     const qc = /[?&]c=([^&#]+)/.exec(location.search);
     const currentHash = window.location.hash.replace('#', '') || (qc ? decodeURIComponent(qc[1]) : '');
     let targetPage = 'category/home.html'; // 기본값 (홈, 설정의 '처음 열 화면')

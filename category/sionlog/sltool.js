@@ -28,7 +28,7 @@ async function kit() {
     if (K) return K;
     const day = Math.floor(Date.now() / 864e5);   // 하루 한 번 새로 (bang 고친 게 넘어오게)
     ['base.css', 'caveduck.css'].forEach(f => { if (!document.querySelector(`link[data-cvk="${f}"]`)) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = ENG + f + '?v=41&d=' + day; l.dataset.cvk = f; document.head.appendChild(l); } });
-    K = await import(ENG + 'kit.js?v=9&d=' + day);
+    K = await import(ENG + 'kit.js?v=10&d=' + day);
     HIST = K.makeHist({ note: t => { if (/없어요/.test(t)) toast(t); }, toast: l => { K.undoBar(kitEl, HIST, l); sync(); } });
     return K;
 }
@@ -189,6 +189,12 @@ function toast(t) {
 const step = dir => HIST && HIST.step(dir).catch(() => {});
 export const penOn = () => pen && !!O && !!O.day();
 
+// 뱅.love 형광펜 모음에서 옴 (script.js 가 적어 둔 '날짜~형광펜 id') → 그 날이 준비되면 그 자리로
+function fromAll() {
+    let g = ''; try { g = sessionStorage.getItem('slt_go') || ''; sessionStorage.removeItem('slt_go'); } catch (e) {}
+    const i = g.indexOf('~'), tid = g.slice(0, i), h = H.find(x => x.id === g.slice(i + 1) && x.tid === tid), t0 = Date.now(); if (i < 1) return;
+    (function go() { if (!root.isConnected) return; O.open(tid); if (O.day() === tid) return h ? goTo(h) : 0; if (Date.now() - t0 < 9000) setTimeout(go, 250); })();
+}
 export function mount(o) {
     O = o; root = o.root; main = o.main;
     root.classList.add('slt-root');   // 공통 모양 sltool.css (Log · 편지 팝업 같이)
@@ -246,5 +252,5 @@ export function mount(o) {
         pop = kitEl.querySelector('.cv-pop');
         if (window.ResizeObserver) new ResizeObserver(() => { if (!pop.hidden) root.style.setProperty('--cv-pbh', pop.offsetHeight + 'px'); }).observe(pop);
         return window.ghdb.repo().readJSON(PATH, {});
-    }).then(j => { H = Array.isArray(j && j.hl) ? j.hl : []; O.rerender(); }).catch(() => { O.rerender(); });
+    }).then(j => { H = Array.isArray(j && j.hl) ? j.hl : []; O.rerender(); if (root.id === 'sl') fromAll(); }).catch(() => { O.rerender(); });
 }

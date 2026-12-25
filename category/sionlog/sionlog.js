@@ -367,7 +367,7 @@ function back() {
     const y = st.y; requestAnimationFrame(() => { scroller().scrollTop = y; });
 }
 
-import * as tool from './sltool.js?v=6';
+import * as tool from './sltool.js?v=7';
 
 export async function init() {
     root = document.getElementById('sl'); main = document.getElementById('sl-main');
@@ -380,6 +380,7 @@ export async function init() {
     root.querySelector('.sl-tabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) setTab(b.dataset.tab); });
     tool.mount({ root, main, day: () => st.tab === 'log' && D.ready && D.days[st.day] ? st.day : '', rerender: render, open: openDay,
         top: () => scroller().scrollTo({ top: 0, behavior: 'smooth' }) });
+    try { if (sessionStorage.getItem('slt_go')) st.tab = 'log'; } catch (e) {}   // 뱅.love 형광펜 모음에서 온 날짜 (sltool.js fromAll)
     setTab(st.tab);
     main.addEventListener('click', e => {
         const m = e.target.closest('[data-mon]');

@@ -125,7 +125,7 @@ function go(k) { card = null; cur = k; draw(); if (main) main.scrollTop = 0; }
 async function mountTool() {
     if (mounted) return; mounted = true;
     try {
-        tool = await import('../sionlog/sltool.js?v=6&at=letter');
+        tool = await import('../sionlog/sltool.js?v=7&at=letter');
         tool.mount({ root: host, main, day: toolDay, rerender: draw, open: k => go(k),
             top: () => main.scrollTo({ top: 0, behavior: 'smooth' }) });
     } catch (e) { console.warn('letter toolbar', e); tool = null; mounted = false; }
