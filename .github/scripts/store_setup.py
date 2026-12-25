@@ -108,11 +108,11 @@ ROUTES = {   # 옛 경로 → 목적 · 데이터 저장소 안 이름 (설계�
 
 
 LIVE = [('https://xn--oi3b.love/store.js?v=7', 'HASHN'),
-        ('https://hasion.love/ghdb.js?v=32', 'rawUrlOf'),
-        ('https://hasion.love/vault.js?v=11', 'rawUrlOf'),
-        ('https://hasion.love/', 'vault.js?v=11'),
-        ('https://hasion.love/', 'ghdb.js?v=32'),
-        ('https://xn--oi3b.love/ghdb.js?v=17', 'store.js?v=7'),   # 케덕 백업 화면은 bang 엔진 ghdb
+        ('https://xn--oi3b.love/ghdb.js', 'rawUrlOf'),
+        ('https://xn--oi3b.love/vault.js', 'rawUrlOf'),
+        ('https://hasion.love/', 'xn--oi3b.love/vault.js'),
+        ('https://hasion.love/', 'xn--oi3b.love/ghdb.js'),
+        ('https://xn--oi3b.love/ghdb.js', 'store.js?v='),   # 케덕 백업 화면은 bang 엔진 ghdb
         ('https://xn--oi3b.love/shell.js', 'ghdb: 17')]
 SPLITS = {   # 나눠 저장 (store.js splitDoc): 칸 → list(기록 배열 · at 달) / dates(날짜 칸 사전)
     'letters': {'chat': 'list', 'calls': 'list', 'status.talk': 'list', 'memory_log': 'list', 'days': 'dates', 'briefs': 'dates', 'letters': 'dates'},

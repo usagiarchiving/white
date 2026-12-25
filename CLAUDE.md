@@ -3,11 +3,12 @@
 GitHub Pages 정적 사이트. 빌드·테스트 없음. 데이터는 화면에서 GitHub API로 직접 커밋됨 (`ghdb.js`).
 
 ## 지도
-- `index.html` + 루트 `script.js` `style.css` `theme.css` `ghdb.js` `vault*.js` `site-*.js` — 메인 화면
+- `index.html` + 루트 `script.js` `style.css` `theme.css` `engine.js` `ghdb.js` `vault-look.js` `site-*.js` — 메인 화면
 - `category/<메뉴>/` — 메뉴별 페이지 (`index.html` + 같은 이름 `.js` `.css`)
   - `category/minjung/minjung.js` (380KB) · `category/minjung/status/` (index.html 320KB) · `category/diary/diary.js` (210KB) — **매우 큼**
 - `editor/` 에디터·스킨 · `apt-sim/` 별도 앱 · `.github/workflows/` 봇(insta·letter·ohaasa·calendar·vault·x)
 - **규칙: white · bang 두 곳에 같은 기능을 넣거나 고칠 땐 묻지 말고 공통 엔진(bang 저장소 파일 하나)으로 만들고 양쪽에서 불러 씀** (복사본 금지 · 예: 휴지통 `trash.js` · 케덕 `caveduck/kit.js`)
+- **저장 · 잠금 = bang 공통 엔진** `vault-core.js` · `vault.js` · `ghdb.js` · `sw-open.js` (뱅.love 에서 불러옴 · 고칠 땐 bang 에서만): 여기 있는 것 = `engine.js`(이 사이트 설정 · 화면과 sw.js 가 맨 먼저 부름 · 이름들 바꾸지 말 것) · `vault-look.js`(토끼 잠금 화면 모양) · `ghdb.js`(white 에만 있는 것: 예전 표 문법 createClient · live 실시간 · 토큰 QR · trash · sionRecord) · `vault.js` = 예전 화면이 남은 기기를 새로 여는 다리 (지우지 말 것) · bang 을 먼저 올리고 배포된 걸 확인한 뒤 white 를 올릴 것
 - **코드 빨리 열기 · 저장 아끼기** = bang CLAUDE.md 의 `sw-code.js` · ghdb.js 줄과 같음 (sw.js 가 부름 · 같은 파일 같이 읽으면 한 번만 · 그대로면 커밋 없음)
 - **되돌리기 · 다시 = bang 공통 엔진 `undo.js`** (index.html 맨 아래에서 부름 · 사이드바 꾸미기 도구(.sb-tools) ↔ CATEGORY 사이 작은 줄 (화면에 띄우지 않음) · 위 유리 알림 `glass-toast.js`): ghdb.js 커밋이 끝나면 'ghdb-commit' 이벤트 → 자동 기록 · 누르면 화면 먼저 바뀌고 저장은 뒤에서 ('ghdb-undo' → `ghdb.live.poke`) (이 사이트 것만 · bang 과 안 섞임) · **새 기능에 되돌리기가 필요하면 따로 만들지 말고 저장을 ghdb.commit 으로 하면 끝** (기록 빼기 `skip(/메시지/)` · 알림은 `toast()`) · 알림에 나오는 이름 = 커밋 메시지
 - **스크롤 내리면 네 모서리 메뉴 숨김 = bang 공통 엔진 `scroll-hide.js`** (index.html 에서 부름 · 어느 화면이든 `html.sc-off` · 새 모서리 메뉴는 그 파일 TOP / BOTTOM 에 셀렉터만 더함 · 따로 만들지 말 것)
