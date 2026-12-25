@@ -38,7 +38,7 @@ People select tools based on the overall experience, not just functionality. Goo
 
 ## Review Format (Required)
 
-When reviewing UI code, you MUST use a markdown table with Before/After columns. Do NOT use a list with "Before:" and "After:" on separate lines. Always output an actual markdown table like this:
+When reviewing UI code, give the findings as one markdown table with Before, After and Why columns, one row per issue, so each change can be compared side by side:
 
 | Before | After | Why |
 | --- | --- | --- |
