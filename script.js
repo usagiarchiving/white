@@ -119,6 +119,7 @@ function renderMenu() {
     if (window.siteDual) window.siteDual.draw();
     CATEGORIES.forEach(cat => {
         if (!cat.active || cat.hidden) return;
+        if (cat.can && CATEGORIES.some(p => p.hash === cat.parent && !p.active)) return;   // AU 를 숨기면 그 아래도
         if (window.siteDual && !window.siteDual.shows(cat)) return;   // 듀얼 모드: 지금 모드(A · B) 카테고리만
         const a = $('<a class="cate-item">').attr('href', '#' + cat.hash).attr('data-hash', cat.hash)
             .html('<span class="ci">' + (CAT_ICON[cat.hash] || (cat.board ? (cat.photo ? CAT_ICON.capture : CAT_ICON.memo) : CAT_ICON.dot)) + '</span><span class="cl"></span><span class="cn"></span>');

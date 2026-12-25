@@ -2196,22 +2196,24 @@ def memory(store):
     # 케덕(다른 곳에서 한 이야기)에서 민정이 골라 넣은 기억 · 갠홈 케덕 백업 화면 → letters.json cave_mem (글 그대로)
     #   케덕 메모리 칸 · 고른 부분(type ltm): 늘 붙임
     #   고른 턴(type turns): 제목 한 줄만 늘 붙이고, 대화에 떠올릴 단어 · 그 날짜가 나오면 원문(minjung/caveduck/mem.json)을 읽음
+    #   AU 방에서 넣은 것은 [현대물AU] 처럼 이름을 붙이고, 머리에 '다른 설정 이야기' 한 줄 (cave_au · au_head)
     cm = [x for x in store.get('cave_mem') or [] if isinstance(x, dict)]
+    au = lambda x: cave_au(x)
     ltm = [x for x in cm if x.get('type') != 'turns' and str(x.get('text') or '').strip()]
     turns = [x for x in cm if x.get('type') == 'turns' and x.get('title')]
     if ltm:
         out, left = [], 6000
         for x in sorted(ltm, key=lambda x: x.get('d') or '9999', reverse=True):   # 최근 것부터 담고 날짜순으로
-            t = (f"[{x.get('title')}]\n" if not x.get('d') else f"[{x['d']}]\n") + str(x['text']).strip()
+            t = f"[{x.get('d') or x.get('title')}{' · ' + au(x) if au(x) else ''}]\n" + str(x['text']).strip()
             if len(t) > left:
                 continue
             out.append(t)
             left -= len(t)
         if out:
-            parts.append('# 케덕에서 있었던 일 (민정이 골라 넣은 기억)\n' + '\n'.join(reversed(out)))
+            parts.append('# 케덕에서 있었던 일 (민정이 골라 넣은 기억)' + au_head(ltm) + '\n' + '\n'.join(reversed(out)))
     if turns:
-        line = lambda x: f"- {dl(x.get('d') or '')}{'~' + dl(x['d2']) if x.get('d2') and x.get('d2') != x.get('d') else ''} {x['title']}" + (f" ({x['memo']})" if x.get('memo') else '')
-        parts.append('# 케덕에서 있었던 장면 (민정이 골라 둔 것 · 얘기가 나오면 원문이 아래 붙음)\n' + '\n'.join(line(x) for x in sorted(turns, key=lambda x: x.get('d') or '')[-80:]))
+        line = lambda x: f"- {dl(x.get('d') or '')}{'~' + dl(x['d2']) if x.get('d2') and x.get('d2') != x.get('d') else ''} {'[' + au(x) + '] ' if au(x) else ''}{x['title']}" + (f" ({x['memo']})" if x.get('memo') else '')
+        parts.append('# 케덕에서 있었던 장면 (민정이 골라 둔 것 · 얘기가 나오면 원문이 아래 붙음)' + au_head(turns) + '\n' + '\n'.join(line(x) for x in sorted(turns, key=lambda x: x.get('d') or '')[-80:]))
         rt = cave_recall(turns)
         if rt:
             parts.append('# 떠오른 케덕 장면 (원문 그대로)\n' + rt)
@@ -2273,6 +2275,25 @@ def cave_load(path):
     return _CAVE_CACHE[path]
 
 
+def cave_au(x):
+    """AU 방에서 온 기억 · 글이면 AU 이름 (현대물AU) · 본편이면 '' — 지금 이름은 색인 groups 에서, 방이 없어졌으면 넣을 때 적어 둔 au"""
+    idx = cave_load(f'{CAVE_DIR}/index.json')
+    r = (idx.get('rooms') or {}).get(x.get('room'))
+    if isinstance(r, dict):
+        g = r.get('g')
+        if not g:
+            return ''
+        nm = next((y.get('name') for y in idx.get('groups') or [] if isinstance(y, dict) and y.get('id') == g), '')
+        return str(nm or x.get('au') or {'modern': '현대물AU'}.get(g) or 'AU').strip()
+    return str(x.get('au') or '').strip()
+
+
+def au_head(xs):
+    """AU 기억이 섞여 있으면 머리에 읽는 법 한 줄"""
+    ns = sorted({cave_au(x) for x in xs} - {''})
+    return f" ({' · '.join(ns)} 표시 = 본편이 아니라 그 이름의 다른 설정(AU)에서 있었던 이야기: 본편 일과 섞지 말고, 꺼낼 땐 그 AU 이야기로)" if ns else ''
+
+
 def cave_clips(ltm_texts=()):
     """케덕 백업 '모은 글 상자' (민정이 드래그해서 넣은 글 · 원문 그대로): 기억 / 대사 예시
     기억 칸 글이 이미 케덕 메모리 · 고른 부분(ltm)에 들어 있으면 또 안 붙임"""
@@ -2294,11 +2315,12 @@ def cave_clips(ltm_texts=()):
             left -= len(t)
         return '\n'.join(reversed(out))
     kind = lambda x: x.get('kind') or x.get('want') or 'mem'
-    mem = pack([x for x in items if kind(x) != 'ex'], 3000, lambda x: f"- {dl(x.get('d') or '')} {str(x['text']).strip()}".replace('-  ', '- '))
-    ex = pack([x for x in items if kind(x) == 'ex'], 2500, lambda x: (f"[{x['tag']}] " if x.get('tag') else '') + str(x['text']).strip())
+    tag = lambda *a: f"[{' · '.join(str(v) for v in a if v)}] " if any(a) else ''
+    mem = pack([x for x in items if kind(x) != 'ex'], 3000, lambda x: f"- {dl(x.get('d') or '')} {tag(cave_au(x))}{str(x['text']).strip()}".replace('-  ', '- '))
+    ex = pack([x for x in items if kind(x) == 'ex'], 2500, lambda x: tag(cave_au(x), x.get('tag')) + str(x['text']).strip())
     parts = []
     if mem:
-        parts.append('# 케덕에서 민정이 골라 둔 순간 (원문 그대로)\n' + mem)
+        parts.append('# 케덕에서 민정이 골라 둔 순간 (원문 그대로)' + au_head([x for x in items if kind(x) != 'ex']) + '\n' + mem)
     if ex:
         parts.append('# 시온이 케덕에서 한 말 (말투 참고 · 그대로 따라 하진 말 것)\n' + ex)
     return '\n\n'.join(parts)
@@ -2328,7 +2350,7 @@ def cave_recall(turns):
     for x in top:
         t = clip(str((texts.get(f"{x.get('room')}|{x.get('key')}") or {}).get('text') or ''), 3000)
         if t and len(t) + 20 <= left:
-            out.append(f"[{x['title']}]\n{t}")
+            out.append(f"[{cave_au(x) + ' · ' if cave_au(x) else ''}{x['title']}]\n{t}")
             left -= len(t) + 20
     if out:
         print('[케덕 떠올림] ' + ', '.join(str(x['title']) for x in top))
@@ -2620,20 +2642,23 @@ def cave_day_scenes(store, day):
 
 def mix_sig(v, scenes):
     import hashlib
-    s = str((v or {}).get('text') or '') + ''.join(f"\n{x.get('key')}|{x.get('title')}|{x.get('note') or ''}|{t}" for x, t in scenes)
+    s = str((v or {}).get('text') or '') + ''.join(f"\n{x.get('key')}|{x.get('title')}|{x.get('note') or ''}|{t}" + (f'|{cave_au(x)}' if cave_au(x) else '') for x, t in scenes)
     return hashlib.md5(s.encode()).hexdigest()[:10]
 
 
 def mix_text(cfg, day, base, scenes):
     """원본 결산 + 케덕 장면 → 최종본 (DIGEST_RULE 형식) · 지시사항은 글자 그대로 <...>"""
     notes = {i + 1: str(x.get('note') or '').strip() if day == (x.get('d') or day) else '' for i, (x, _) in enumerate(scenes)}   # 여러 날에 걸친 턴은 첫날에만
-    sc = '\n\n'.join(f"## 장면 {i + 1} · {x.get('title') or ''}" + (f" ({x['memo']})" if x.get('memo') else '')
+    sc = '\n\n'.join(f"## 장면 {i + 1} · {'[' + cave_au(x) + '] ' if cave_au(x) else ''}{x.get('title') or ''}" + (f" ({x['memo']})" if x.get('memo') else '')
                      + (f"\n(이 장면 시작 줄 바로 앞에 {{{{지시{i + 1}}}}} 을 한 줄로)" if notes[i + 1] else '')
                      + f"\n{clip(t, 6000) or '(원문 없음 · 이 날 있었던 일로만)'}" for i, (x, t) in enumerate(scenes))
+    aus = sorted({cave_au(x) for x, _ in scenes} - {''})
+    au_rule = (f"- 제목 앞에 [{'] · ['.join(aus)}] 표시가 붙은 장면은 위 규칙과 달리 본편이 아니라 다른 설정(AU)의 이야기야. 이 날 실제로 있었던 일로 섞거나 결산 원본을 그걸로 고치지 말고, 본편을 다 적은 뒤 맨 끝에 그 표시를 줄 앞에 그대로 붙여 따로 적어.\n" if aus else '')
     prompt = (f"아래는 {date_label(day)} 하루 결산(갠홈에서 민정과 하시온이 주고받은 일)과, 같은 날 케덕(다른 곳)에서 둘이 나눈 장면 원문이야 (민정이 골라 넣음). "
               "둘을 합쳐 이 날 하루 결산 최종본을 만들어.\n"
               "- 케덕 장면도 이 날 실제로 있었던 일. 시간 흐름에 맞게 끼워 넣어 (시각을 모르면 앞뒤 흐름으로 자리를 정함).\n"
               "- 둘이 겹치거나 어긋나면 케덕 장면을 따르고, 하루 결산 원본의 나머지는 빠뜨리지 마.\n"
+              + au_rule +
               "- {{지시N}} 표시는 고치지 말고 그대로 한 줄로 둬.\n\n"
               f"# 형식 (그대로 지킬 것)\n{DIGEST_RULE}\n\n"
               f"# 하루 결산 원본\n{clip(base, 8000) or '(이 날은 갠홈 기록 없음 · 케덕 장면만으로)'}\n\n# 케덕 장면\n{sc}\n\n"

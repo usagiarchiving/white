@@ -23,8 +23,9 @@
     var DEFAULT_B = ['english', 'clockbook', 'cb-learn', 'cb-words', 'cb-pocket', 'cb-main', 'cb-log'];   // index.html 의 English 화면들 = 처음부터 B
     function bList() { var b = Array.isArray(dual().b) ? dual().b : []; return b.concat(DEFAULT_B.filter(function (h) { return b.indexOf(h) < 0; })); }
     // 두 모드에 다 나오는 카테고리 (site.json dual.both) = 지금 목록 모드 것으로 침 → 색도 보던 모드 그대로
-    function both(hash) { var l = dual().both; return Array.isArray(l) && l.indexOf(String(hash || '').split('/')[0]) >= 0; }
-    function modeOf(hash) { return both(hash) ? mode : bList().indexOf(String(hash || '').split('/')[0]) >= 0 ? 'b' : 'a'; }
+    function base(hash) { var h = String(hash || '').split('/')[0]; return /^au(-|$)/.test(h) ? 'caveduck' : h; }   // 케덕 AU 는 케덕 백업과 같은 모드에
+    function both(hash) { var l = dual().both; return Array.isArray(l) && l.indexOf(base(hash)) >= 0; }
+    function modeOf(hash) { return both(hash) ? mode : bList().indexOf(base(hash)) >= 0 ? 'b' : 'a'; }
     function cats() { return typeof CATEGORIES !== 'undefined' ? CATEGORIES : []; }
     function shows(cat) { return !!cat && (cat.hidden || modeOf(cat.hash) === mode); }
     // 다른 모드 카테고리인지 (카테고리 편집에서 안 보이고 저장해도 그대로)
