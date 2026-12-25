@@ -421,7 +421,8 @@ Prompt 탭에는 `prompt.msgex` '시간대·상황별 대사 예시 (메시지·
 
 ## 브금 플레이리스트
 
-`bgm.lists` — 사이트 브금 창(bang 공통 엔진 `bgm.js`)에서 만든 플레이리스트. `[{ "id": "pl…", "name": "이름", "ids": ["library 의 id", …] }]` (순서 = 재생 순서). '전체'는 저장하지 않고 `library` 의 YouTube 전부(다이어리와 연동).
+`bgm.lists` — 사이트 브금 창(bang 공통 엔진 `bgm.js`)에서 만든 플레이리스트. `[{ "id": "pl…", "name": "이름", "ids": ["library 의 id", …] }]` (순서 = 재생 순서). '전체'는 저장하지 않고 `library` 의 YouTube 전부(다이어리와 연동) + `bgm.files`.
+`bgm.files` — 올린 파일(MP3 · 영상) 줄 = `{ id:'bf…', type:'file', kind:'audio'|'video', title, creator, date, time, at, mime, sz, du(초), f:{ o 계정, r 저장소, d 폴더, n 조각 수, k 열쇠, t 표지 } }` · 파일은 `white-img-N` 에 잠긴 조각으로 · 다이어리엔 안 나옴. bang 과 같이 쓰는 공유 목록은 `data/bgm-share.json` (형식 bang data/README.md).
 
 유튜브 플레이리스트 링크(`playlist?list=…`)를 넣으면: 새 플레이리스트(이름 = 유튜브 목록 이름)가 생기고 안의 노래가 하나하나 library 에 들어감 (이미 있는 곡은 그대로 씀 · 최대 200곡). 예전에 한 칸으로 들어간 `playlist: true` 는 그대로 재생됨
 
