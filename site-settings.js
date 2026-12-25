@@ -31,7 +31,7 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
     var aus = null; try { aus = JSON.parse(localStorage.getItem(AU_LS) || 'null'); } catch (e) {}
     if (!Array.isArray(aus)) aus = [];
     var isAu = function (h) { return /^au-/.test(h || ''); };
-    function auMod() { return AUM || (AUM = import('https://xn--oi3b.love/caveduck/groups.js?v=2').catch(function (e) { AUM = null; throw e; })); }
+    function auMod() { return AUM || (AUM = import('https://xn--oi3b.love/caveduck/groups.js?v=3').catch(function (e) { AUM = null; throw e; })); }
     function auRows(list) {
         var at = list.findIndex(function (x) { return x.hash === 'au'; }); if (at < 0) return;
         var seen = cfg ? cfg.categories : [], pos = function (h) { var i = seen.findIndex(function (x) { return x.hash === h; }); return i < 0 ? 1e6 : i; };
@@ -362,12 +362,8 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
         var ch = rows.filter(function (r) { return isAu(r.hash) && (r.fresh || r.name !== r.was); });
         if (!ch.length && !gone.length) return Promise.resolve(null);
         return Promise.all([auMod(), window.ghdb.repo().readJSON(CAVE_IDX, null)]).then(function (a) {
-            var M = a[0], list = M.merge(M.merge(M.SEED, aus), a[1] && a[1].groups), by = {};
-            var add = function (x) { var e = M.edit(list, x); by[e.id] = e; return e; };
-            gone.forEach(function (h) { add({ id: h.slice(3), del: 1 }); });
-            ch.forEach(function (r) { r.hash = 'au-' + add({ id: r.hash.slice(3), name: r.name, fresh: r.fresh }).id; });   // 지웠던 이름으로 다시 만들면 그 AU 를 되살림
-            var edits = Object.keys(by).map(function (k) { return by[k]; });
-            return { list: list, merge: M.merge, edits: edits, gone: edits.filter(function (e) { return e.del; }).map(function (e) { return 'au-' + e.id; }) };
+            var M = a[0], list = M.merge(M.merge(M.SEED, aus), a[1] && a[1].groups), p = M.plan(list, ch, gone, 'au-');   // 지웠던 이름으로 다시 만들면 그 AU 를 되살림
+            return { list: list, merge: M.merge, edits: p.edits, gone: p.gone };
         });
     }
     // 카테고리 편집(#cats · bang 엔진과 같은 화면)에서 저장: 순서 · 이름 · 보임 + 글 · 갤러리 카테고리 + 홈 화면(웹앱) 사진 · 이름
