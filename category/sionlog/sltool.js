@@ -1,10 +1,10 @@
 var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); return isNaN(d) ? '' : new Date(d.getTime() + 324e5).toISOString().slice(0, 23) + '+09:00'; };   // 저장 시각은 한국 시간 (세계 표준시 'Z' 쓰지 않음)
 /* Log 툴바 (편지 팝업도 같은 것 · 김민정 letter-pop.js 가 따로 mount) — 떠 있는 버튼(펜 모드 · 형광펜 모음 · 되돌리기 · 다시 · 위로)은 Log 모양 그대로
    안쪽 기능 · 모양은 bang 케덕 엔진 공통 조각 그대로 (뱅.love/caveduck/kit.js · caveduck.css — 케덕 백업이랑 같이 바뀜)
-   - 글 드래그 → 아래 드래그 바 [되돌리기 · 다시] [민트 형광] [핑크 형광] · 칠한 곳 누르면 '지울까요?'
+   - 글 드래그 → 아래 드래그 바 [되돌리기 · 다시] [B I U S] [민트 형광] [핑크 형광] [지우개] (버튼은 kit.js fmtBtns · eraseBtn 공통) · 칠한 곳 누르면 '지울까요?'
    - 되돌리기/다시 = 바로 저장한 걸 반대로 한 번 더 저장 (아래 검은 줄 · 툴바 버튼)
    - 형광펜 모음 = 케덕 백업 형광펜 상자 (전체 · 민트 · 핑크 · 줄 누르면 [그 날로] [색 바꾸기] [삭제])
-   데이터 minjung/loghl.json (잠김): { hl:[{ id, room:'log', tid:'YYYY-MM-DD', d, text, vis, pre, suf, c:'m'|'p', at }] } · 자리 = 글 + 앞뒤 24자 */
+   데이터 minjung/loghl.json (잠김): { hl:[{ id, room:'log', tid:'YYYY-MM-DD', d, text, vis, pre, suf, c:'m'|'p' (형광) | 'b'|'i'|'u'|'s' (굵게 · 기울임 · 밑줄 · 취소선), at }] } · 자리 = 글 + 앞뒤 24자 */
 const ENG = 'https://xn--oi3b.love/caveduck/';
 const PATH = 'minjung/loghl.json';
 const IC = {
@@ -27,8 +27,8 @@ try { pen = localStorage.getItem('slt_pen') === '1'; } catch (e) {}
 async function kit() {
     if (K) return K;
     const day = Math.floor(Date.now() / 864e5);   // 하루 한 번 새로 (bang 고친 게 넘어오게)
-    ['base.css', 'caveduck.css'].forEach(f => { if (!document.querySelector(`link[data-cvk="${f}"]`)) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = ENG + f + '?d=' + day; l.dataset.cvk = f; document.head.appendChild(l); } });
-    K = await import(ENG + 'kit.js?d=' + day);
+    ['base.css', 'caveduck.css'].forEach(f => { if (!document.querySelector(`link[data-cvk="${f}"]`)) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = ENG + f + '?v=41&d=' + day; l.dataset.cvk = f; document.head.appendChild(l); } });
+    K = await import(ENG + 'kit.js?v=8&d=' + day);
     HIST = K.makeHist({ note: t => { if (/없어요/.test(t)) toast(t); }, toast: l => { K.undoBar(kitEl, HIST, l); sync(); } });
     return K;
 }
@@ -40,8 +40,9 @@ async function save(msg, fn) {
     const out = await window.ghdb.repo().commit(msg, {}, { [PATH]: { fallback: {}, mutate: cur => { cur = cur && typeof cur === 'object' ? cur : {}; cur.hl = fn(Array.isArray(cur.hl) ? cur.hl : []); return cur; } } });
     return out && out[PATH] && out[PATH].hl;
 }
-const addHls = hs => save('Log 형광펜 ' + (hs[0].c === 'p' ? '핑크' : '민트'), l => l.filter(y => !hs.some(h => h.id === y.id)).concat(hs));
-const delHls = ids => save('Log 형광펜 지움', l => l.filter(y => !ids.includes(y.id)));
+const NM = { m: '민트 형광', p: '핑크 형광', b: '굵게', i: '기울임', u: '밑줄', s: '취소선' }, isPen = h => h.c === 'm' || h.c === 'p' || !NM[h.c];
+const addHls = hs => save('Log ' + (NM[hs[0].c] || '형광펜'), l => l.filter(y => !hs.some(h => h.id === y.id)).concat(hs));
+const delHls = ids => save('Log 서식 지움', l => l.filter(y => !ids.includes(y.id)));
 const setC = (id, c) => save('Log 형광펜 색', l => l.map(y => y.id === id ? Object.assign({}, y, { c }) : y));
 // 화면 먼저 · 저장은 뒤에서 차례로 (kit later: 위 유리 알약 '저장 중…' → ✓ · 못 하면 '다시')
 let chain = Promise.resolve(), waits = 0;
@@ -51,14 +52,27 @@ function work(local, remote) {
     if (K.later) K.later(job); else job().catch(e => toast('저장하지 못했어요 · ' + (e.message || e)));
 }
 const put = (a, b) => () => { work(...a); return Promise.resolve(); };
+function delMany(hs, label) {
+    const ids = hs.map(h => h.id), on = [() => { H = H.filter(y => !ids.includes(y.id)).concat(hs); }, () => addHls(hs)], off = [() => { H = H.filter(y => !ids.includes(y.id)); }, () => delHls(ids)];
+    work(...off); HIST.rec(label, put(on), put(off));
+}
+const hits = f => { const { text } = flat(); return H.filter(x => x.tid === O.day() && x.text).filter(x => { const r = locate(text, x); return r && f(r[0], r[1], x); }); };
+function erase() {   // 고른 곳에 걸친 형광 · 서식 전부
+    if (!sel) return;
+    if (!can()) return toast('GitHub 토큰이 있어야 저장돼요');
+    const s = sel, hs = hits((a, b) => a < s.b && b > s.a); popDone();
+    if (hs.length) delMany(hs, '지우개'); else toast('지울 서식이 없어요');
+}
 function addHl(c) {
     if (!sel) return;
     if (!can()) return toast('GitHub 토큰이 있어야 저장돼요');
+    const s = sel, old = 'bius'.includes(c) ? hits((a, b, x) => x.c === c && a <= s.a && b >= s.b) : [];
+    if (old.length) { popDone(); return delMany(old, NM[c] + ' 풀기'); }   // 같은 서식을 또 누르면 풀림
     const { text } = flat(), now = Date.now();
     const h = { id: 'h' + now.toString(36), room: 'log', tid: O.day(), d: O.day(), text: sel.q, vis: sel.q, pre: text.slice(Math.max(0, sel.a - 24), sel.a), suf: text.slice(sel.b, sel.b + 24), c, at: __kstAt() };
     popDone();
     const on = [() => { H = H.filter(y => y.id !== h.id).concat(h); }, () => addHls([h])], off = [() => { H = H.filter(y => y.id !== h.id); }, () => delHls([h.id])];
-    work(...on); HIST.rec(c === 'p' ? '핑크 형광' : '민트 형광', put(off), put(on));
+    work(...on); HIST.rec(NM[c], put(off), put(on));
 }
 function delHl(id) {
     const h = H.find(y => y.id === id); if (!h) return;
@@ -94,7 +108,7 @@ function wrap(nodes, s, e, x) {
         const a = Math.max(s, off) - off, b = Math.min(e, off + n.data.length) - off;
         if (a >= b || !n.data.slice(a, b).trim() || n.parentNode.closest('button.sl-back')) return;
         let t = n; if (b < t.data.length) t.splitText(b); if (a > 0) t = t.splitText(a);
-        const m = document.createElement('mark'); m.className = 'cv-hlx ' + (x.c === 'p' ? 'hp' : 'hm'); m.dataset.h = x.id;
+        const m = document.createElement('mark'); m.className = isPen(x) ? 'cv-hlx ' + (x.c === 'p' ? 'hp' : 'hm') : 'slt-f f' + x.c; m.dataset.h = x.id;
         t.parentNode.replaceChild(m, t); m.appendChild(t);
     });
 }
@@ -140,7 +154,7 @@ function closeSheet() { if (sheet) { sheet.remove(); sheet = null; } }
 function drawSheet() {
     if (!sheet || !K) return;
     const box = sheet.querySelector('.slt-cv');
-    box.innerHTML = K.hlBox({ all: H, f: hlF, open: true, rowOpen, go: '그 날로', hint: 'Log 글을 드래그해서 칠한 부분', empty: '하루 화면에서 글을 드래그 → 민트/핑크 형광',
+    box.innerHTML = K.hlBox({ all: H.filter(isPen), f: hlF, open: true, rowOpen, go: '그 날로', hint: 'Log 글을 드래그해서 칠한 부분', empty: '하루 화면에서 글을 드래그 → 민트/핑크 형광',
         sub: h => esc(String(h.d || '').replace(/^(\d{4})-0?(\d+)-0?(\d+)$/, '$1. $2. $3')) });
 }
 function goTo(x) {
@@ -162,7 +176,7 @@ function sync() {
     tools.querySelector('[data-t=pen]').setAttribute('aria-pressed', pen);
     tools.querySelector('[data-t=undo]').disabled = !HIST || !HIST.back.length;
     tools.querySelector('[data-t=redo]').disabled = !HIST || !HIST.fwd.length;
-    const n = on ? H.filter(x => x.tid === O.day()).length : 0;
+    const n = on ? H.filter(x => x.tid === O.day() && isPen(x)).length : 0;
     tools.querySelector('[data-t=list] small').textContent = n || '';
     if (!on) { popDone(); closeSheet(); }
 }
@@ -178,7 +192,7 @@ export const penOn = () => pen && !!O && !!O.day();
 export function mount(o) {
     O = o; root = o.root; main = o.main;
     root.classList.add('slt-root');   // 공통 모양 sltool.css (Log · 편지 팝업 같이)
-    if (!document.querySelector('link[data-slt-css]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('./sltool.css?v=2', import.meta.url).href; l.dataset.sltCss = '1'; document.head.appendChild(l); }
+    if (!document.querySelector('link[data-slt-css]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = new URL('./sltool.css?v=3', import.meta.url).href; l.dataset.sltCss = '1'; document.head.appendChild(l); }
     tools = document.createElement('div'); tools.className = 'slt'; tools.hidden = true;
     tools.innerHTML = `<button type="button" data-t="pen" aria-label="펜 모드 (말풍선 글자도 고르기)">${svg('pen')}</button>
         <button type="button" data-t="list" aria-label="형광펜 모음">${svg('list')}<small></small></button>
@@ -204,6 +218,8 @@ export function mount(o) {
         if (a === 'undo-x') { b.closest('#cv-undo').hidden = true; return; }
         if (a === 'pundo' || a === 'predo') return step(a === 'predo');
         if (a === 'hlm' || a === 'hlp') return addHl(a === 'hlm' ? 'm' : 'p');
+        if (/^f[bius]$/.test(a)) return addHl(a[1]);
+        if (a === 'erase') return erase();
     });
     // 글자 고르면 드래그 바
     let st = 0;
@@ -226,8 +242,9 @@ export function mount(o) {
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); step(e.shiftKey); }
     });
     kit().then(k => {
-        kitEl.innerHTML = `<div class="cv-sb cv-pop" hidden><div class="cv-sbr">${k.B('act', 'pundo', k.IC_UNDO, '', ' aria-label="되돌리기"')}${k.B('act', 'predo', k.IC_REDO, '', ' aria-label="다시하기"')}<i></i>${k.B('act', 'hlm', '민트 형광', 'mi', ' data-col="hm"')}${k.B('act', 'hlp', '핑크 형광', 'pk', ' data-col="hp"')}</div></div>`;
+        kitEl.innerHTML = `<div class="cv-sb cv-pop" hidden><div class="cv-sbr">${k.B('act', 'pundo', k.IC_UNDO, '', ' aria-label="되돌리기"')}${k.B('act', 'predo', k.IC_REDO, '', ' aria-label="다시하기"')}<i></i>${k.fmtBtns()}<i></i>${k.B('act', 'hlm', '민트 형광', 'mi', ' data-col="hm"')}${k.B('act', 'hlp', '핑크 형광', 'pk', ' data-col="hp"')}<i></i>${k.eraseBtn()}</div></div>`;
         pop = kitEl.querySelector('.cv-pop');
+        if (window.ResizeObserver) new ResizeObserver(() => { if (!pop.hidden) root.style.setProperty('--cv-pbh', pop.offsetHeight + 'px'); }).observe(pop);
         return window.ghdb.repo().readJSON(PATH, {});
     }).then(j => { H = Array.isArray(j && j.hl) ? j.hl : []; O.rerender(); }).catch(() => { O.rerender(); });
 }
