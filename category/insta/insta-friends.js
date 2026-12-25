@@ -170,6 +170,17 @@
                 if (o.bytes) { var ob = await o.bytes(src); if (ob) return ob; }
                 var r = await fetch(src); if (!r.ok) throw new Error('img'); return new Uint8Array(await r.arrayBuffer());
             }
+            // 친구한테 보낼 사본: 큰 사진(500KB 넘는 것)은 긴 변 1080px JPEG 로 (원본은 그대로 · 한 장 2MB 넘게 올라가던 것)
+            async function small(b) {
+                if (!b || b.length < 5e5 || (b[0] === 0x47 && b[1] === 0x49)) return b;   // GIF 는 그대로
+                try {
+                    var im = await createImageBitmap(new Blob([b])), k = Math.min(1, 1080 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+                    c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+                    var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+                    var o2 = await new Promise(function (r) { c.toBlob(r, 'image/jpeg', 0.86); });
+                    return o2 && o2.size < b.length ? new Uint8Array(await o2.arrayBuffer()) : b;
+                } catch (e) { return b; }
+            }
             async function sync() {
                 var s = F().share; if (!s.on || !s.key || !token()) return;
                 if (shareBusy) { shareAgain = true; return; }
@@ -180,7 +191,7 @@
                         if (!src) return '';
                         var name = (s.n || 0) + '-' + hash(src) + '.enc', p = IMGDIR + '/' + name;
                         if (!have) have = new Set(await listDir(IMGDIR));
-                        if (!have.has(name)) { try { await putFile(p, await seal(s.key, await bytesOf(src))); have.add(name); } catch (e) { return ''; } }
+                        if (!have.has(name)) { try { await putFile(p, await seal(s.key, await small(await bytesOf(src)))); have.add(name); } catch (e) { return ''; } }
                         return p;
                     };
                     var accounts = {};

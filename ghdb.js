@@ -421,7 +421,7 @@
     /* ---------------- 데이터 저장소 길 바꾸기 (bang 공통 엔진 store.js) ----------------
        data/stores.json 의 paths 에 있는 옛 경로(minjung/letters.json …)는 목적별 데이터 저장소에서 읽고 씀.
        화면 코드는 옛 경로 그대로 · stores.json 이 없거나 paths 가 없으면 예전과 똑같음 */
-    var STORES = 'data/stores.json', STORE_JS = 'https://xn--oi3b.love/store.js?v=7', storeP = null, fmt = null, smod = null;
+    var STORES = 'data/stores.json', STORE_JS = 'https://xn--oi3b.love/store.js?v=9', storeP = null, fmt = null, smod = null;
     var ON_WRITE = { 'minjung/letters.json': 'reply.yml' };   // 옮긴 파일 → 저장하면 부를 워크플로 (예전엔 white push 로 저절로 돌던 것)
     var DATA_RE = /^white-(minjung|hasion|caveduck)-\d+$/;   // 목적별 데이터 저장소 (공개) → 안의 파일은 늘 잠금
     function store() {
@@ -509,7 +509,7 @@
         for (var attempt = 0; ; attempt++) {
             var res = await nfetch(this.base + path, {
                 method: opts.method || 'GET',
-                headers: headers(opts.body ? { 'Content-Type': 'application/json' } : {}),
+                headers: headers(opts.body ? { 'Content-Type': 'application/json' } : opts.raw ? { 'Accept': 'application/vnd.github.raw' } : {}),
                 body: opts.body ? JSON.stringify(opts.body) : undefined,
                 keepalive: !!opts.keepalive   // 페이지가 닫히는 순간에도 끝까지 보냄 (작은 요청만)
             });
@@ -525,12 +525,17 @@
             }
             if (opts.allow404 && res.status === 404) return null;
             if (!res.ok) throw await apiError(res, this.name + path);
+            if (opts.raw) return new Uint8Array(await res.arrayBuffer());
             return res.status === 204 ? null : res.json();
         }
     };
     // JSON 읽기 (토큰 있으면 API 최신본, 없으면 사이트 배포본)
     //  같은 파일을 여러 화면 조각이 동시에 읽으면(실시간 알림이 한꺼번에 올 때) 한 번만 받아서 나눠 줌
     var reading = {};
+    function topWin() { try { if (window.top.location.origin === location.origin) return window.top; } catch (e) {} return window; }
+    function mark() { var w = topWin(); w.__ghSaved = (w.__ghSaved || 0) + 1; }
+    function saved() { mark(); try { TABS.postMessage(1); } catch (e) {} }
+    var TABS = null; try { TABS = new BroadcastChannel('gh-saved'); TABS.onmessage = mark; } catch (e) {}   // 다른 탭에서 저장해도 바로 새로 받음
     // 저장이 끝나기 전에 먼저 보여 줄 값 (되돌리기 undo.js · 케덕 엔진): 맨 위 창에 모아 둠 → 같은 사이트 iframe 도 같이 봄 · 커밋할 때 읽는 건(atRef) 진짜 파일
     function holdBox() { var w = window; try { if (window.top.location.origin === location.origin) w = window.top; } catch (e) {} return w.__ghHold || (w.__ghHold = {}); }
     function held(base, path) { var h = holdBox()[base + '|' + path]; return h ? { v: h.v == null ? null : JSON.parse(JSON.stringify(h.v)) } : null; }
@@ -547,29 +552,22 @@
         return routed(path).then(function (rt) { return rt ? readRouted(rt, path, fallback) : self.readJSON0(path, fallback, atRef); });
     };
     Repo.prototype.readJSON0 = function (path, fallback, atRef) {
-        var key = this.name + '|' + path + '|' + (atRef || '') + '|' + (getToken() ? 1 : 0);
-        if (!reading[key]) {
-            var self = this, NONE = {};
-            reading[key] = this._readJSON(path, NONE, atRef).finally(function () { delete reading[key]; });
-            reading[key].NONE = NONE;
+        // 받은 건 1.5초 동안 나눠 씀 · 누가 저장하면(saved) 바로 새로 받음 (맨 위 창에 세서 iframe 안팎도 같이)
+        var key = this.name + '|' + path + '|' + (atRef || '') + '|' + (getToken() ? 1 : 0), n = topWin().__ghSaved || 0;
+        if (!reading[key] || reading[key].n !== n) {
+            var NONE = {}, c = reading[key] = this._readJSON(path, NONE, atRef), drop = function () { if (reading[key] === c) delete reading[key]; };
+            c.NONE = NONE; c.n = n;
+            c.then(function () { setTimeout(drop, 1500); }, drop);
         }
         var p = reading[key], none = p.NONE;
         return p.then(function (v) { return v === none ? fallback : JSON.parse(JSON.stringify(v)); });
     };
     Repo.prototype._readJSON = async function (path, fallback, atRef) {
         if (getToken()) {
-            var refQ = '?ref=' + (atRef || BRANCH) + '&t=' + Date.now();
-            var meta = await this.api('/contents/' + path + refQ, { allow404: true });
-            if (!meta) return fallback;
-            var text;
-            if (meta.encoding === 'base64' && meta.content) {
-                text = await openText(b64ToBytes(meta.content));
-            } else {
-                var r = await nfetch(this.base + '/contents/' + path + refQ, { headers: headers({ 'Accept': 'application/vnd.github.raw' }) });
-                if (!r.ok) throw await apiError(r, path + ' 읽기');
-                text = await openText(new Uint8Array(await r.arrayBuffer()));
-            }
-            return JSON.parse(text);
+            // 파일 그대로 한 번에 (예전엔 1MB 넘으면 두 번 받고, 작아도 base64 라 1.3배 컸음)
+            var raw = await this.api('/contents/' + path.split('/').map(encodeURIComponent).join('/') + '?ref=' + (atRef || BRANCH) + '&t=' + Date.now(), { allow404: true, raw: true });
+            if (!raw) return fallback;
+            return JSON.parse(await openText(raw));
         }
         var res = await nfetch(this.site + path + '?t=' + Date.now());
         if (!res.ok) res = await nfetch(this.raw + path + '?t=' + Date.now());   // Pages를 안 켰으면 원본 주소로
@@ -636,10 +634,10 @@
                     var newTree = await self.api('/git/trees', { method: 'POST', body: { base_tree: baseTree, tree: tree }, onWait: onWait });
                     newCommit = await self.api('/git/commits', { method: 'POST', body: { message: safeMsg(message), tree: newTree.sha, parents: [head] }, onWait: onWait });
                     await self.api('/git/refs/heads/' + BRANCH, { method: 'PATCH', body: { sha: newCommit.sha, force: false }, onWait: onWait });
-                    self.last = null;
+                    self.last = null; saved();
                     return files;
                 } catch (e) {
-                    if (await landed(self, newCommit)) { self.last = null; return files; }   // 답만 못 받았고 저장은 됐으면 성공
+                    if (await landed(self, newCommit)) { self.last = null; saved(); return files; }   // 답만 못 받았고 저장은 됐으면 성공
                     if ((e.status === 422 || e.status === 409 || !e.status || e.status >= 500) && attempt < 4) { await nap(attempt); continue; }   // 다른 커밋과 겹침 · 잠깐 끊김 → 조금 쉬고 최신 기준으로 다시
                     throw e;
                 }
@@ -672,18 +670,22 @@
             for (var p in files) tree.push({ path: p, mode: '100644', type: 'blob', sha: files[p] });
             var results = {}, bef = {};
             for (var jp in json) {
-                var cur = last && last.json[jp] !== undefined ? last.json[jp] : await this.readJSON(jp, json[jp].fallback, head);
+                var cur = last && last.json[jp] !== undefined ? last.json[jp] : await this.readJSON(jp, NONE, head), had = cur !== NONE;
+                if (!had) cur = json[jp].fallback;
                 bef[jp] = cur;
                 var next = json[jp].mutate(JSON.parse(JSON.stringify(cur)));
                 results[jp] = next;
+                if (had && JSON.stringify(cur) === JSON.stringify(next)) continue;   // 그대로면 다시 안 씀 (잠근 파일은 같은 내용도 다시 쓰면 저장소가 커짐)
                 tree.push({ path: jp, mode: '100644', type: 'blob', content: await this.sealFor(jp, json[jp].text ? json[jp].text(next) : this.isData && fmt ? fmt(next) : JSON.stringify(next, null, 1) + '\n') });
             }
+            if (!tree.length) { if (last) { this.last = null; continue; } return results; }   // 바뀐 게 없으면 커밋도 안 함 (기억해 둔 값으로 본 거면 최신으로 한 번 더 확인)
             var newCommit = null;
             try {
                 var newTree = await this.api('/git/trees', { method: 'POST', body: { base_tree: baseTree, tree: tree }, onWait: onWait });
                 newCommit = await this.api('/git/commits', { method: 'POST', body: { message: safeMsg(message), tree: newTree.sha, parents: [head] }, onWait: onWait });
                 try { await this.api('/git/refs/heads/' + BRANCH, { method: 'PATCH', body: { sha: newCommit.sha, force: false }, onWait: onWait }); }
                 catch (e2) { if (!(await landed(this, newCommit))) throw e2; }   // 답만 못 받았고 저장은 됐으면 그대로 성공
+                saved();
                 if (this.name === REPO) liveOwn({ sha: newCommit.sha, parents: [{ sha: head }] }, Object.keys(files).concat(Object.keys(json)));
                 var keep = last ? Object.assign({}, last.json) : {};
                 for (var k in results) keep[k] = results[k];
@@ -747,6 +749,7 @@
         var FAST = 4000, SLOW = 30000;
         function match(s, f) { return s.paths.some(function (p) { return p.slice(-1) === '/' ? f.indexOf(p) === 0 : f === p; }); }
         function emit(files, from) {
+            saved();   // 바뀐 파일은 꼭 새로 받게
             subs.slice().forEach(function (s) {
                 if (s.el && !s.el.isConnected) return off(s);
                 var hit = files.filter(function (f) { return match(s, f); });
@@ -871,7 +874,7 @@
             head: function () { return head; }
         };
     })();
-    function liveOwn(commit, files) { try { live.own(commit, files); } catch (e) {} }
+    function liveOwn(commit, files) { saved(); try { live.own(commit, files); } catch (e) {} }
 
     window.ghdb = {
         createClient: function (url) { return new Client(url); },
@@ -884,7 +887,7 @@
         oldPath: async function (name, file) { if (name === REPO) return file; var s = await store(); if (!s) return file; var d = s.liveRepos().find(function (x) { return x.name === name; }); return (d && s.unroute(d.kind, file)) || file; },
         // 공통 휴지통 (bang 엔진 trash.js · data/trash.json · 사이드 도구 휴지통에서 30일 동안 되살리기)
         // list = [{ kind: '메시지' · '메모' · '장보기', title, text, path(되살릴 파일), key(배열 'chat' · 'a.b'), item(지운 줄 그대로) }]
-        trash: function (list) { return import('https://xn--oi3b.love/trash.js?v=1').then(function (T) { return T.keep(list); }).catch(function (e) { console.warn('[trash]', e); }); },
+        trash: function (list) { return import('https://xn--oi3b.love/trash.js?v=2').then(function (T) { return T.keep(list); }).catch(function (e) { console.warn('[trash]', e); }); },
         setToken: function (t) { setToken(t); updateKeyIcon(); },
         // 데이터 저장소 공지 (새 저장소가 생기면 토큰에 추가해 달라는 알림 · 브라우저마다 한 번)
         rawUrlOf: rawUrlOf,   // vault.js 사진: 옮긴 사진은 데이터 저장소에서

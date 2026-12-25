@@ -122,19 +122,6 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
         if (window.siteDesign) window.siteDesign.cancel();   // 저장 안 한 디자인은 되돌림
         var bg = document.getElementById('ss-bg'); if (bg) bg.remove(); st = null;
     }
-    function rowHtml(r, i, n) {
-        var src = r.preview || iconUrl(r.icon) || DEFAULT_ICON;
-        var home = r.hash === 'home';
-        return '<div class="ss-row' + (r.active ? '' : ' off') + '" data-i="' + i + '">' +
-            '<button class="ss-icon" data-act="icon" title="홈 화면 사진"><img src="' + esc(src) + '" alt=""></button>' +
-            '<div class="ss-fields">' +
-                '<input data-f="name" value="' + esc(r.name) + '" placeholder="' + esc(r.def) + '">' +
-                '<input data-f="app" value="' + esc(r.app) + '" placeholder="홈 화면 이름 · ' + esc(home ? '토끼굴' : (r.name || r.def)) + '">' +
-            '</div>' +
-            '<div class="ss-move"><button data-act="up" ' + (i ? '' : 'disabled') + '>▲</button><button data-act="down" ' + (i < n - 1 ? '' : 'disabled') + '>▼</button></div>' +
-            '<label class="ss-switch' + (home ? ' lock' : '') + '" title="' + (home ? '메인은 항상 보여요' : '메뉴에 보이기') + '"><input type="checkbox" data-f="active" ' + (r.active ? 'checked' : '') + (home ? ' disabled' : '') + '><i></i></label>' +
-            '</div>';
-    }
     function render() {
         var bg = document.getElementById('ss-bg');
         if (!bg) {
@@ -156,7 +143,7 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
         bg.querySelectorAll('.ss-tabs button').forEach(function (b) { var on = b.dataset.v === st.tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
         bg.querySelectorAll('.ss-pane').forEach(function (p) { p.hidden = p.dataset.pane !== st.tab; });
         bg.querySelectorAll('.dz-only').forEach(function (b) { b.hidden = st.tab !== 'design'; });
-        var pane = bg.querySelector('[data-pane=cate]'), list = pane.querySelector('.ss-list'), top = list ? list.scrollTop : 0;
+        var pane = bg.querySelector('[data-pane=cate]');
         var actives = st.rows.filter(function (r) { return r.active; });
         pane.innerHTML =   // 카테고리(순서 · 이름 · 숨김 · 홈 화면 사진/이름 · 새 글/갤러리 카테고리)는 bang 과 같은 편집 화면 하나로 (bang 엔진 #cats)
                 '<div class="ss-sec">카테고리</div>' +

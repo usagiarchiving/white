@@ -206,10 +206,6 @@ def routed(p):
     return _router().routed(p) if _stores() else None
 
 
-def _spec(p):
-    return _router().spec(p) if _stores() else None
-
-
 def _read_file_json(f):
     with open(f, 'rb') as fh:
         return json.loads(open_bytes(fh.read()).decode('utf-8'))

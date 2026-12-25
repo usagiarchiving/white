@@ -1,7 +1,7 @@
 """클린룸 노트 다리 — 보내는 쪽 (pip install cryptography · 미리 받을 비밀키 없음) · 쓰는 순서는 README.md
 
   python .lab/client.py --list                         → 글 목록 + 웨이퍼 · 장비 읽기
-  python .lab/client.py --read 12 13 | all [--images]  → 글 전체 본문 (사진도)
+  python .lab/client.py --read 12 13 | all [--images [--orig]]  → 글 전체 본문 (사진도)
   python .lab/client.py --wafer 12                     → 웨이퍼 · 장비 + 그 번호 웨이퍼 사진
   python .lab/client.py note.json [이름=사진.jpg …]    → 넣기 · 고치기 · 지우기 (한 파일에 하나)
   python .lab/client.py --ping                         → 다리가 살아 있는지
@@ -55,8 +55,11 @@ def open_reply(name, d, bot_pem=None):
     with open(kf) as f:
         o = MC.open_json(r['env'], 'labres', MC.load_private(f.read()), bot_key(bot_pem))
     for path, data in (o.pop('images', None) or {}).items():
-        with open(os.path.join(d, os.path.basename(path)), 'wb') as f:
-            f.write(base64.b64decode(data))
+        b, n = base64.b64decode(data), os.path.basename(path)
+        if b[:2] == b'\xff\xd8':   # 보기용으로 줄인 사본은 JPEG (본문의 x.png → x.jpg)
+            n = os.path.splitext(n)[0] + '.jpg'
+        with open(os.path.join(d, n), 'wb') as f:
+            f.write(b)
     with open(os.path.join(d, 'read.json'), 'w', encoding='utf-8') as f:
         json.dump(o, f, ensure_ascii=False, indent=1)
     os.remove(kf)
@@ -79,8 +82,10 @@ if __name__ == '__main__':
     elif a[0] == '--wafer':
         note = {'op': 'list', 'wafer': a[1]}
     elif a[0] == '--read':
-        ns = [x for x in a[1:] if x != '--images']
+        ns = [x for x in a[1:] if x not in ('--images', '--orig')]
         note = {'op': 'read', 'n': 'all' if ns in ([], ['all']) else [int(x) for x in ns], 'images': '--images' in a, 'lab': True}
+        if '--orig' in a:
+            note['orig'] = True
     else:
         note = json.load(open(a[0], encoding='utf-8'))
         for x in a[1:]:

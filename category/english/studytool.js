@@ -28,7 +28,7 @@
     }
     need('link', 'href', 'studytool.css?v=5');
     need('link', 'href', '../sionlog/sltool.css?v=3');   // 모음 창 틀 · 알림 (Log 툴바와 같은 모양)
-    if (!window.GDrive) need('script', 'src', 'gdrive.js?v=3');
+    if (!window.GDrive) need('script', 'src', 'gdrive.js?v=4');
     function inB() { return document.documentElement.getAttribute('data-mode') === 'b'; }   // B 모드에서만
     function auto() {
         setTimeout(function () {
@@ -68,11 +68,11 @@
         if (kitP) return kitP;
         var day = Math.floor(Date.now() / 864e5);   // 하루 한 번 새로 (bang 고친 게 넘어오게)
         ['base.css', 'caveduck.css'].forEach(function (f) { if (!document.querySelector('link[data-cvk="' + f + '"]')) { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = ENG + f + '?d=' + day; l.dataset.cvk = f; document.head.appendChild(l); } });
-        kitP = import(ENG + 'kit.js?v=5&d=' + day).then(function (k) {
+        kitP = import(ENG + 'kit.js?v=9&d=' + day).then(function (k) {
             K = k;
             HIST = k.makeHist({ note: function (t) { if (/없어요/.test(t)) toast(t); }, toast: function (l) { if (box && box.isConnected) k.undoBar(box, HIST, l); } });
             recQ.splice(0).forEach(function (x) { HIST.rec.apply(HIST, x); });
-            import(ENG.replace('caveduck/', 'undo.js?v=3')).then(function (U) { if (U.attach) U.attach(HIST); }).catch(function (e) { console.warn('[study] undo', e); });   // 사이드바 되돌리기 버튼도 같은 기록
+            import(ENG.replace('caveduck/', 'undo.js?v=4')).then(function (U) { if (U.attach) U.attach(HIST); }).catch(function (e) { console.warn('[study] undo', e); });   // 사이드바 되돌리기 버튼도 같은 기록
             return k;
         });
         return kitP;

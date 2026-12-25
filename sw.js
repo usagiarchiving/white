@@ -1,8 +1,9 @@
 /* 웹앱 알림 (하시온 메시지·편지) — GitHub Actions(.github/workflows/letter.yml)가 보내는 알림을 받아 띄움
    + 잠긴 파일 풀기: 저장소의 데이터·사진은 암호화돼 있어서, 이 기기에 기억한 키로 풀어서 화면에 넘겨 줌
      (키가 없으면 못 품 → 비밀번호를 넣기 전에는 아무것도 안 보임)
-   화면 캐시는 하지 않음 */
+   기록 · 사진은 캐시하지 않음 (코드 파일만 · bang sw-code.js) */
 importScripts('vault-core.js?v=4');
+try { importScripts('https://xn--oi3b.love/sw-code.js?v=1'); } catch (e) {}   // 코드 파일 바로 열기 (bang 공통 엔진)
 
 const ICON = 'https://i.ibb.co/tTdNpX19/IMG-2904.jpg';
 self.addEventListener('install', () => self.skipWaiting());

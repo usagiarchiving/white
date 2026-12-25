@@ -588,7 +588,7 @@ body:where(.game-page), :where(body.game-page) :where(*) { font-family: 'Pretend
 @media (min-width: 744px) { .mj-sion { top: 80px; left: 14px; } }
 .mj-game.editing .mj-sion { opacity: .3; pointer-events: none; }
 
-/* 화면 위 알림 띠 (새 메시지 · 대화 · 편지 · 아침 알림) = 유리 알림 sg-toast.js (minjung.js sionBanner) */
+/* 화면 위 알림 띠 (새 메시지 · 대화 · 편지 · 아침 알림) = 유리 알림 glass-toast.js (minjung.js sionBanner) */
 
 /* 창: 배경 줄무늬 없이 */
 .mj-win-sion { --mj-stripe: transparent; background: var(--mj-paper); }

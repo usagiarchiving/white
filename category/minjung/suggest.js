@@ -1,6 +1,6 @@
 /* ==========================================================================
    기록 제안 (하시온과 메시지 · 대화 · 통화 끝난 뒤) — white 전용
-   - 봇(letter.py make_suggest · 무료 키)이 letters.json suggest 에 제안만 넣음 → 여기서 하나당 유리 알림 하나 (bang 유리 알림과 같은 모양 · sg-toast.js)
+   - 봇(letter.py make_suggest · 무료 키)이 letters.json suggest 에 제안만 넣음 → 여기서 하나당 유리 알림 하나 (bang 유리 알림과 같은 모양 · glass-toast.js)
    - 알림 톡 = 상세 옵션 (여러 개면 쌓인 걸 눌러 펼친 뒤 항목 톡 · 펼친 동안은 안 사라짐)
    - '추가' 를 눌러야만 저장 · 바로 '되돌리기' (누르면 그 기록을 빼고 제안이 맨 위로 다시)
    - 띄우기 직전에 지금 기록과 한 번 더 비교 (이미 있으면 안 띄움) · 한 기기에 한 번만 (localStorage)
@@ -10,8 +10,8 @@
    - 완료 처리 (새로 안 만듦): 할 일 완료(말한 날짜로) · 장바구니 완료 · Planned 완료(= 식사 · 약 기록 + Planned 에서 빼기, 한 커밋)
    - 어디로 넣을지는 AI 설정 유저노트 (봇 프롬프트) · 여기선 고른 대로 저장만
    ========================================================================== */
-import { pad, keyOf, hmOf, addDays, parseKey, uid, stamp, todoRows, TODO_CAT } from '../common.js?v=2';
-import { toast } from './sg-toast.js?v=2';
+import { pad, keyOf, hmOf, addDays, parseKey, uid, stamp, todoRows, TODO_CAT } from '../common.js?v=3';
+import { toast } from 'https://xn--oi3b.love/glass-toast.js?v=3';
 
 const SEEN = 'sg_seen', FRESH = 3 * 3600000, MS = 8000;
 const MH = 'myhome/myhome.json', TODOS = 'data/todos.json', CAL = 'diary/calendar.json', DY = 'diary/diary.json', MEMOS = 'diary/memos.json';
@@ -35,9 +35,9 @@ const CSS = `
 .sg-chs{display:flex;gap:6px;flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}.sg-chs::-webkit-scrollbar{display:none}
 .sg-ch{flex:none;height:26px;padding:0 10px;border-radius:13px;border:1px solid rgba(0,0,0,.07);background:rgba(255,255,255,.5);font:inherit;font-size:12px;color:inherit;cursor:pointer}
 .sg-ch.on{background:#2b2229;border-color:#2b2229;color:#fff}
-.sgt.dk .sg-ch{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.14)}.sgt.dk .sg-ch.on{background:#f2f2f5;color:#1d1d1f}
+.gt.dk .sg-ch{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.14)}.gt.dk .sg-ch.on{background:#f2f2f5;color:#1d1d1f}
 .sg-in{height:28px;box-sizing:border-box;padding:0 9px;border-radius:9px;border:1px solid rgba(0,0,0,.08);background:rgba(255,255,255,.6);font:inherit;font-size:12px;color:inherit;min-width:0}
-.sgt.dk .sg-in{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.14)}
+.gt.dk .sg-in{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.14)}
 .sg-n{min-width:28px;text-align:center;font-weight:600}`;
 
 const seen = () => { try { return JSON.parse(localStorage.getItem(SEEN) || '[]'); } catch (e) { return []; } };
@@ -142,10 +142,10 @@ function show(d, have) {
 
 // 상세 옵션 칸 (DOM 으로 · 값은 d 를 바로 고침)
 function detail(d, have, changed) {
-    const box = document.createElement('div'); box.className = 'sg-dt sgt-dt'; box.dataset.sgtFree = '1';
+    const box = document.createElement('div'); box.className = 'sg-dt gt-dt'; box.dataset.gtFree = '1';
     const row = (label, ...kids) => { const r = document.createElement('div'); r.className = 'sg-row'; const l = document.createElement('span'); l.className = 'sg-lb'; l.textContent = label; r.append(l, ...kids); box.appendChild(r); return r; };
     const chips = (opts, get, set) => {
-        const w = document.createElement('div'); w.className = 'sg-chs'; w.dataset.sgtFree = '1';
+        const w = document.createElement('div'); w.className = 'sg-chs'; w.dataset.gtFree = '1';
         const draw = () => { w.innerHTML = ''; opts.forEach(([v, l]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'sg-ch' + (String(get()) === String(v) ? ' on' : ''); b.textContent = l; b.onclick = e => { e.stopPropagation(); set(v); draw(); changed(); }; w.appendChild(b); }); };
         draw(); w.redraw = draw; return w;
     };
@@ -195,7 +195,7 @@ function detail(d, have, changed) {
         row('내용', input('text', () => d.content, v => { d.content = v; }, '', '할 일'));
         row('색', chips(CATS, () => d.cat || 'gray', v => { d.cat = v; }));
         if (d.type === 'task') {   // 날짜 · 기한 없음 (누르면 오고 감)
-            const w = document.createElement('div'); w.style.cssText = 'display:flex;gap:6px;align-items:center;flex:1;min-width:0'; w.dataset.sgtFree = '1';
+            const w = document.createElement('div'); w.style.cssText = 'display:flex;gap:6px;align-items:center;flex:1;min-width:0'; w.dataset.gtFree = '1';
             const drawD = () => {
                 w.innerHTML = ''; if (d.date) w.append(input('date', () => d.date, v => { if (v) d.date = v; }, '', '할 날'));
                 const b = document.createElement('button'); b.type = 'button'; b.className = 'sg-ch' + (d.date ? '' : ' on'); b.textContent = '기한 없음';

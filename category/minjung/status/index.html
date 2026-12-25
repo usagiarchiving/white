@@ -190,7 +190,7 @@ body::after{content:"";position:fixed;left:0;right:0;bottom:0;height:120px;point
 <link rel="stylesheet" href="status.css?v=ai78">
 <link rel="stylesheet" href="sess-bar.css?v=4">
 <link rel="stylesheet" href="../find-fx.css?v=3">
-<link rel="stylesheet" href="../chat-ui.css?v=18">
+<link rel="stylesheet" href="../chat-ui.css?v=19">
 </head>
 <body class="home-mode loading">
 <div class="app">
@@ -3427,8 +3427,8 @@ HROOM.cookroom = function(W){
   // 냉장고 (오른쪽)
   { const f = grp(W, [3.95, 0, -1.4]); put(f, rbox(1.1, 2.9, 1.0, 0.06), '#eef0f1', [0, 1.45, 0]); put(f, new THREE.BoxGeometry(1.08, 0.02, 0.02), '#cfd3d6', [0, 1.95, 0.51]);
     [1.5, 2.4].forEach(y => put(f, new THREE.BoxGeometry(0.04, 0.4, 0.05), '#c9cdd0', [-0.42, y, 0.53])); put(f, new THREE.BoxGeometry(0.2, 0.2, 0.01), '#f6e27a', [0.15, 2.5, 0.51]); }
-  // 식탁 + 의자 두 개 (왼쪽 앞)
-  { const t = grp(W, [-3.6, 0, 0.45]); put(t, new THREE.CylinderGeometry(1.25, 1.25, 0.07, 32), '#f7f5f0', [0, 0.95, 0]);   // 식탁: 크게 · 흰색 put(t, new THREE.CylinderGeometry(0.07, 0.09, 0.92, 10), '#8a6a4a', [0, 0.47, 0]); put(t, new THREE.CylinderGeometry(0.45, 0.45, 0.04, 16), '#8a6a4a', [0, 0.02, 0]);
+  // 식탁(크게 · 흰색) + 의자 두 개 (왼쪽 앞)
+  { const t = grp(W, [-3.6, 0, 0.45]); put(t, new THREE.CylinderGeometry(1.25, 1.25, 0.07, 32), '#f7f5f0', [0, 0.95, 0]); put(t, new THREE.CylinderGeometry(0.07, 0.09, 0.92, 10), '#8a6a4a', [0, 0.47, 0]); put(t, new THREE.CylinderGeometry(0.45, 0.45, 0.04, 16), '#8a6a4a', [0, 0.02, 0]);
     put(t, new THREE.CylinderGeometry(0.08, 0.07, 0.14, 12), '#f6f4ef', [0.3, 1.05, -0.2]); put(t, new THREE.SphereGeometry(0.11, 8, 6), '#f4b8c8', [-0.25, 1.05, 0.1]); }
   const chair = (par, x, z, r) => { const c = grp(par, [x, 0, z], 1, r);
     put(c, rbox(0.75, 0.1, 0.7, 0.04), '#e8dccb', [0, 0.55, 0]); put(c, rbox(0.75, 0.8, 0.1, 0.04), '#e8dccb', [0, 0.95, 0.32]);

@@ -6,7 +6,7 @@
    - 카톡 반응(fav ❤️ · rm · 시온 rs)은 말풍선 아래 알약 · Log 태그는 따로 tg: [이모지] → 말풍선 오른쪽 위
      말풍선 꾹 → 태그 달기/빼기 · 태그 목록은 sion.json log_tags (꾸미기 모드에서 고침)
    ========================================================================== */
-import { esc, noOoc, KDOW } from '../common.js?v=2';
+import { esc, noOoc, KDOW } from '../common.js?v=3';
 
 const WX = { '맑음': '☀︎', '구름 조금': '⛅︎', '흐림': '☁︎', '안개': '≋', '이슬비': '☂︎', '비': '☂︎', '눈': '❄︎', '소나기': '☔︎', '뇌우': 'ϟ' };
 const KIND = { chat: '메시지', talk: '옆에서', call: '통화', letter: '편지', insta: '인스타' };
@@ -367,7 +367,7 @@ function back() {
     const y = st.y; requestAnimationFrame(() => { scroller().scrollTop = y; });
 }
 
-import * as tool from './sltool.js?v=5';
+import * as tool from './sltool.js?v=6';
 
 export async function init() {
     root = document.getElementById('sl'); main = document.getElementById('sl-main');

@@ -8,7 +8,6 @@
     'use strict';
 var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); return isNaN(d) ? '' : new Date(d.getTime() + 324e5).toISOString().slice(0, 23) + '+09:00'; };   // 저장 시각은 한국 시간 (세계 표준시 'Z' 쓰지 않음)
     var PATH = 'data/x.json', IMG = 'data/images/x/', WF = '/actions/workflows/x.yml', LIMIT = 280, CACHE = 'x_cache';
-    var SCOPE = 'tweet.read tweet.write users.read media.write offline.access';
     var app = document.getElementById('x-app');
     if (!app || !window.ghdb) return;
     var repo = window.ghdb.repo();
@@ -340,11 +339,6 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
     }
 
     /* ---------- X 연결 (OAuth 2.0 PKCE) ---------- */
-    function b64url(bytes) { return btoa(String.fromCharCode.apply(null, bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
-    function home() {   // X 앱 설정의 콜백 주소 = 사이트 첫 주소
-        var m = /^([a-z0-9-]+)\.github\.io$/i.test(location.hostname);
-        return location.origin + (m && window.ghdb.repoName !== location.hostname ? '/' + window.ghdb.repoName + '/' : location.pathname.replace(/[^/]*$/, ''));
-    }
     async function connect() {
         if (!window.ghdb.hasToken()) return needToken();
         try {

@@ -1,4 +1,4 @@
-import { pad, keyOf as ymd, todayKey, parseKey, addDays, esc, uid, clone, stamp, TODO_COLORS, TODO_CAT, QUAD_OPT, withSessBar, todoRows } from '../common.js?v=2';
+import { pad, keyOf as ymd, todayKey, parseKey, addDays, esc, uid, clone, stamp, TODO_COLORS, TODO_CAT, QUAD_OPT, withSessBar, todoRows } from '../common.js?v=3';
 var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); return isNaN(d) ? '' : new Date(d.getTime() + 324e5).toISOString().slice(0, 23) + '+09:00'; };   // 저장 시각은 한국 시간 (세계 표준시 'Z' 쓰지 않음)
 /* ==========================================================================
    다이어리 — 바탕화면 + 창(다이어리 / 할 일 / 영수증 / 메모) + 꾸미기
@@ -1456,7 +1456,7 @@ export function init() {
     function rcToTrash(old, k) {   // save() 뒤에 부름 (db 는 이미 바뀐 상태)
         if (!isPhotoPath(old) || usedCount(old) > 0 || myStickerPaths().includes(old)) return;
         // 메시지에 '자동' → 되돌리기 기록에 안 남음 (되돌리기 한 번 = 그림이 돌아옴 · 휴지통 줄은 rcTrashHeal 이 뺌)
-        import('https://xn--oi3b.love/trash.js?v=1').then(T => repo.commit('영수증 그림 휴지통으로 (자동)', {}, T.part([{ kind: '영수증 그림', title: k + ' 영수증 그림 (바꾸기 전)', text: '되살리면 영수증 그림 고르기에 다시 나와요', path: DATA, key: 'receipt.back', item: { id: 'rb' + uid(), img: old, date: k, at: stamp() }, files: [old] }])))
+        import('https://xn--oi3b.love/trash.js?v=2').then(T => repo.commit('영수증 그림 휴지통으로 (자동)', {}, T.part([{ kind: '영수증 그림', title: k + ' 영수증 그림 (바꾸기 전)', text: '되살리면 영수증 그림 고르기에 다시 나와요', path: DATA, key: 'receipt.back', item: { id: 'rb' + uid(), img: old, date: k, at: stamp() }, files: [old] }])))
             .catch(e => console.warn('[receipt trash]', e));
     }
     async function rcTrashHeal() {

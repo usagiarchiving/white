@@ -168,7 +168,7 @@ html.talk-only .hm-talk :is(.st-talk-find, .st-talk-selbar) .st-btn { height: 32
 .mj-embed .mj-toast { padding: 9px 14px; border-radius: 18px;
     font-size: 12px; line-height: 1.45; transition: opacity .2s ease-out, transform .2s var(--ch-ease); }
 
-/* 둘 다 유리 (기록 제안 · 새 메시지 알림 sg-toast.js 와 같은 유리) */
+/* 둘 다 유리 (기록 제안 · 새 메시지 알림 glass-toast.js 와 같은 유리) */
 .st-talk-note, .mj-embed .mj-toast { background: rgba(255, 255, 255, .58); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); border: 1px solid rgba(255, 255, 255, .7); color: #1d1d1f;
     box-shadow: 0 12px 32px -10px rgba(0, 0, 0, .22), 0 2px 6px rgba(0, 0, 0, .06), inset 0 1px 0 rgba(255, 255, 255, .85), inset 0 -1px 0 rgba(255, 255, 255, .25); }
 .theme-dark .st-talk-note, .theme-dark .mj-embed .mj-toast { background: rgba(40, 40, 46, .55); border-color: rgba(255, 255, 255, .14); color: #f2f2f5; box-shadow: 0 12px 32px -10px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 255, 255, .12); }

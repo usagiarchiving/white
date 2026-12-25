@@ -27,7 +27,7 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
             window.__mjCat = 'ai';
             window.__mjEmbedClose = null;
             $b.innerHTML = '<div class="ai-empty">불러오는 중…</div>';
-            $($b).load('category/minjung/index.html?v=199');
+            $($b).load('category/minjung/index.html?v=200');
         }
     }
     page.addEventListener('click', e => { const b = e.target.closest('[data-ai-tab]'); if (b) setTab(b.dataset.aiTab); });

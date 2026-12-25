@@ -1,4 +1,4 @@
-import { pad, keyOf, todayKey, hmOf, parseKey, addDays, esc, uid, clone, noOoc, stamp, KDOW, TODO_COLORS, TODO_CAT, QUAD_OPT, todoRows } from '../common.js?v=2';
+import { pad, keyOf, todayKey, hmOf, parseKey, addDays, esc, uid, clone, noOoc, stamp, KDOW, TODO_COLORS, TODO_CAT, QUAD_OPT, todoRows } from '../common.js?v=3';
 var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); return isNaN(d) ? '' : new Date(d.getTime() + 324e5).toISOString().slice(0, 23) + '+09:00'; };   // 저장 시각은 한국 시간 (세계 표준시 'Z' 쓰지 않음)
 /* ==========================================================================
    simple — 김민정 · Status · 마이홈 · 다이어리 · 하시온을 한 화면에
@@ -563,7 +563,7 @@ function openEmbed(mode) {
     el.hidden = false;
     el.innerHTML = '<div class="ld">불러오는 중…</div>';
     window.__mjOnly = mode === 'talk' ? 'talk' : 'sion';
-    fetch('category/minjung/index.html?v=199', { cache: 'no-cache' }).then(r => r.text()).then(html => {
+    fetch('category/minjung/index.html?v=200', { cache: 'no-cache' }).then(r => r.text()).then(html => {
         if (!root.isConnected) return;
         if (window.jQuery) return window.jQuery(el).html(html);
         el.innerHTML = html;   // jQuery 가 없으면 스크립트를 직접 다시 넣어서 실행

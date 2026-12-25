@@ -97,6 +97,25 @@ def clean_image(raw):
         raise Bad('images: 못 여는 사진이 있어요 (jpg · png · webp)')
 
 
+def view_image(raw):
+    """읽어 보기용 사본: 긴 변 1600px JPEG (답이 저장소 기록에 그대로 남아서 원본째 보내면 한 번에 10MB 넘게 쌓임 · 원본은 안 바뀜)"""
+    from PIL import Image
+    try:
+        im = Image.open(io.BytesIO(raw))
+        big = max(im.size) > 1600
+        if not big and len(raw) < 400 * 1024:
+            return raw
+        im.thumbnail((1600, 1600))
+        if im.mode != 'RGB':
+            a = im.convert('RGBA')
+            im = Image.alpha_composite(Image.new('RGBA', a.size, (255, 255, 255, 255)), a).convert('RGB')
+        out = io.BytesIO()
+        im.save(out, 'JPEG', quality=82, optimize=True, progressive=True)
+        return out.getvalue() if out.tell() < len(raw) else raw
+    except Exception:
+        return raw
+
+
 def images_of(o):
     L = o.get('images') or []
     if not isinstance(L, list) or len(L) > MAX_IMGS:
@@ -231,6 +250,8 @@ def do_read(o, db):
     for path in want:
         if PATHI.fullmatch(path) and path not in pics and vault.exists(p(path)):
             raw = vault.read_bytes(p(path))
+            if not o.get('orig'):
+                raw = view_image(raw)
             size += len(raw)
             if size > MAX_READ:
                 raise Bad('images: 사진이 너무 많아요 (글을 나눠서 읽어 주세요)')
