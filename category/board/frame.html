@@ -39,9 +39,7 @@
             onCats: function (rows, o) { return P && P.siteSettings && P.siteSettings.setCats ? P.siteSettings.setCats(rows, o) : Promise.resolve(); }   // 메뉴(data/site.json)도 같이
         };
         // 케덕 백업 (category/caveduck/ → 이 화면?cave): bang 케덕 엔진이 이 저장소 minjung/caveduck/ 를 그대로 (시온 기억 · 모은 글 상자 켜짐)
-        if (/[?&]cave\b/.test(location.search)) BANG_SITE.cave = { base: 'minjung/caveduck/', grab: 'https://xn--oi3b.love/caveduck/grab.js', site: 'white', vdef: { ds: 'bold' },
-            onGroups: function (l) { try { P.siteSettings.caveGroups(l); } catch (e) {} },   // AU 목록이 바뀌면 메뉴도 (북마클릿에서 추가 · 이름)
-            cats: function () { try { P.loadPageByHash('cats'); } catch (e) {} } };   // 북마클릿 = bang 공통 엔진 하나 (site 만 white)
+        if (/[?&]cave\b/.test(location.search)) BANG_SITE.cave = { base: 'minjung/caveduck/', grab: 'https://xn--oi3b.love/caveduck/grab.js', site: 'white', vdef: { ds: 'bold' } };   // 북마클릿 = bang 공통 엔진 하나 (site 만 white)
         var SITE = { title: 'white', desc: '', avatar: '', perPage: 12, listStyle: { home: 'webzine', tag: 'webzine', search: 'webzine' }, link: {}, me: ['민정', '김민정'], chars: {}, menu: [] };
     </script>
     <style>:root.white-b, :root.white-b[data-theme='light'] { --color-primary: #0A84FF; --color-select-font: #0A84FF; --color-select-bg: #e3f0ff; --color-link: #0A84FF; } :root.white-b[data-theme='dark'] { --color-primary: #4BA3FF; --color-select-font: #6CB4FF; --color-select-bg: #17304a; --color-link: #4BA3FF; }</style>

@@ -23,42 +23,9 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
     // 저장소 안 경로는 이 사이트 주소로, http 주소는 그대로
     function iconUrl(p) { return !p ? '' : /^https?:/.test(p) ? p : new URL(p, baseUrl()).href; }
 
-    /* ---------------- 케덕 AU (메뉴 AU ↳ 이름) ----------------
-       목록은 하나: minjung/caveduck/index.json groups (북마클릿 '백업할 곳' · 케덕 백업 화면 · 카테고리 편집이 같이 씀 · 규칙은 bang caveduck/groups.js)
-       site.json 엔 순서 · 숨김 · 홈 화면 사진만 (au-id 줄) */
-    var CAVE_IDX = 'minjung/caveduck/index.json', AU_LS = 'cave_groups', AUM = null;
-    var AU_BYE = '메뉴와 목록에서만 빠지고 저장한 턴은 그대로 있어요 (AU 화면에서 되살리기)';
-    var aus = null; try { aus = JSON.parse(localStorage.getItem(AU_LS) || 'null'); } catch (e) {}
-    if (!Array.isArray(aus)) aus = [];
-    var isAu = function (h) { return /^au-/.test(h || ''); };
-    function auMod() { return AUM || (AUM = import('https://xn--oi3b.love/caveduck/groups.js?v=4').catch(function (e) { AUM = null; throw e; })); }
-    function auRows(list) {
-        var at = list.findIndex(function (x) { return x.hash === 'au'; }); if (at < 0) return;
-        var seen = cfg ? cfg.categories : [], pos = function (h) { var i = seen.findIndex(function (x) { return x.hash === h; }); return i < 0 ? 1e6 : i; };
-        if (pos('au') === 1e6) { var cv = list.find(function (x) { return x.hash === 'caveduck'; }); if (cv && !cv.active) list[at].active = false; }   // 케덕 백업을 숨겨 뒀으면 같이
-        list[at].kid = 'au-'; list[at].bye = AU_BYE;
-        var kids = aus.filter(function (g) { return g && g.id && !g.del; }).map(function (g) {
-            var h = 'au-' + g.id, x = seen[pos(h)] || {};
-            return { hash: h, name: g.name || g.id, path: 'category/caveduck/?au=' + g.id, active: x.active !== false, parent: 'au', can: true, bye: AU_BYE, icon: x.icon || '', app: x.app || '' };
-        });
-        kids = kids.map(function (k, i) { return [pos(k.hash), i, k]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; }).map(function (a) { return a[2]; });
-        list.splice.apply(list, [at + 1, 0].concat(kids));
-    }
-    function setAus(l) { aus = l; try { localStorage.setItem(AU_LS, JSON.stringify(l)); } catch (e) {} }
-    function caveGroups(l) {   // 새 목록 받음 → 메뉴 다시 (고친 때가 더 새 것으로 맞춤)
-        return auMod().then(function (M) {
-            var next = M.merge(M.merge(M.SEED, aus), l);
-            if (JSON.stringify(next) === JSON.stringify(aus)) return;
-            var h = location.hash.slice(1), had = CATEGORIES.some(function (c) { return c.hash === h; });
-            setAus(next); apply(cfg);
-            if (window.renderMenu) window.renderMenu();
-            if (isAu(h) && !had && CATEGORIES.some(function (c) { return c.hash === h; }) && window.loadPageByHash) window.loadPageByHash(h);   // 이 기기가 처음 보는 AU 주소로 들어옴
-        });
-    }
-    function loadAus() {
-        if (!window.ghdb) return Promise.resolve();
-        return window.ghdb.repo().readJSON(CAVE_IDX, null).catch(function () { return null; }).then(function (x) { return caveGroups((x && x.groups) || []); }).catch(function (e) { console.warn('cave groups', e); });
-    }
+    // 예전 메뉴 AU (케덕 백업 목록에 메인과 같이 나와서 없앰): 예전 주소는 케덕 백업으로 · 저장된 줄은 다음 저장 때 빠짐
+    var oldAu = function (h) { return /^au(-|$)/.test(h || ''); };
+    if (oldAu(location.hash.slice(1))) try { history.replaceState(history.state, '', location.pathname + location.search + '#caveduck'); } catch (e) {}
 
     // 설정을 CATEGORIES(메뉴판)에 반영 — 설정에 없는 새 카테고리는 index.html 에 적힌 자리(바로 앞 카테고리 다음)에
     function apply(c) {
@@ -81,13 +48,12 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
             }
             list.splice(at, 0, Object.assign({}, b));
         });
-        auRows(list);
         list.push({ hash: 'cats', name: '카테고리 편집', path: BOARD + 'cats', active: true, hidden: true });   // 메뉴엔 안 보임 (사이드 도구 톱니 · 머리 톱니)
         list.push({ hash: 'trash', name: '휴지통', path: BOARD + 'trash', active: true, hidden: true });   // 사이드 도구 휴지통 → bang 엔진 #trash (공통 trash.js)
         list.push({ hash: 'view', name: '보기 설정', path: 'category/caveduck/?view', active: true, hidden: true });   // 사이드 도구 '보기 설정': 케덕 백업 · 글 기본 보기 (bang 엔진 #view · minjung/caveduck/index.json view)
         CATEGORIES.length = 0;
         list.forEach(function (x) { CATEGORIES.push(x); });
-        window.SITE_START = (cfg && cfg.start) || 'home';
+        window.SITE_START = (cfg && !oldAu(cfg.start) && cfg.start) || 'home';
     }
     apply(readCache());    // 화면 그리기 전에 이 기기에 기억한 설정부터
 
@@ -353,19 +319,9 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
         var b = document.getElementById('btn-settings');
         if (b) { b.innerHTML = GEAR; b.addEventListener('click', function () { if (window.loadPageByHash) window.loadPageByHash('cats'); else location.hash = 'cats'; }); }   // 톱니 = 카테고리 편집 바로
         identity(current());
-        (window.vault ? window.vault.ready : Promise.resolve()).then(load).then(loadAus);   // 잠금을 푼 뒤에
+        (window.vault ? window.vault.ready : Promise.resolve()).then(load);   // 잠금을 푼 뒤에
     });
 
-    // 카테고리 편집에서 바뀐 AU (추가 · 이름 · 지움) → 묶음 목록에 넣을 줄 · 바뀐 게 없으면 null (줄의 hash 도 정해진 id 로 맞춤)
-    function auEdits(rows, gone) {
-        gone = gone.filter(isAu);
-        var ch = rows.filter(function (r) { return isAu(r.hash) && (r.fresh || r.name !== r.was); });
-        if (!ch.length && !gone.length) return Promise.resolve(null);
-        return Promise.all([auMod(), window.ghdb.repo().readJSON(CAVE_IDX, null)]).then(function (a) {
-            var M = a[0], list = M.merge(M.merge(M.SEED, aus), a[1] && a[1].groups), p = M.plan(list, ch, gone, 'au-');   // 지웠던 이름으로 다시 만들면 그 AU 를 되살림
-            return { list: list, merge: M.merge, edits: p.edits, gone: p.gone };
-        });
-    }
     // 카테고리 편집(#cats · bang 엔진과 같은 화면)에서 저장: 순서 · 이름 · 보임 + 글 · 갤러리 카테고리 + 홈 화면(웹앱) 사진 · 이름
     //   rows[].icon (지금 사진 · '' = 기본) · app (홈 화면 이름) · iconBytes (새로 고른 사진 → 여기서 올림 · 폰이 직접 받아 가서 암호화 안 함)
     function setCats(rows, opt) {
@@ -374,19 +330,18 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
         var START = (!inB && opt && opt.start) || (cfg && cfg.start) || 'home';   // 처음 열 화면 (카테고리 편집 맨 위) · B 에서 고른 건 dual.start
         var repo = window.ghdb.repo(), files = {}, ups = rows.filter(function (r) { return r.iconBytes; });
         return Promise.all(ups.map(function (r) { return repo.putBlob(r.iconBytes, null, true); })).then(function (shas) {
-        return auEdits(rows, (opt && opt.gone) || []).then(function (au) {
         ups.forEach(function (r, k) { var p = ICON_DIR + r.hash + '-' + Date.now().toString(36) + '.jpg'; files[p] = shas[k]; r.icon = p; });
         rows.forEach(function (r) { var o = prev[r.hash] && prev[r.hash].icon; if (o && r.icon != null && o !== r.icon && o.indexOf(ICON_DIR) === 0) files[o] = null; });
         var cats = rows.map(function (r) {
             var o = { hash: r.hash, active: r.hash === 'home' ? true : r.active !== false }, b = BASE.find(function (x) { return x.hash === r.hash; }), p = prev[r.hash];
             if (r.board) { o.board = true; o.name = r.name; if (r.photo) o.photo = true; }
-            else if (!isAu(r.hash) && r.name && (!b || r.name !== b.name)) o.name = r.name;   // AU 이름은 백업 묶음 목록에만
+            else if (r.name && (!b || r.name !== b.name)) o.name = r.name;
             var ic = r.icon != null ? r.icon : p && p.icon, ap = r.app != null ? r.app : p && p.app;
             if (ic) o.icon = ic;
             if (ap) o.app = ap;
             return o;
         });
-        (cfg && cfg.categories || []).forEach(function (c) { if (au && au.gone.indexOf(c.hash) >= 0) return; if ((!c.board || (D && D.other(c.hash))) && !cats.some(function (x) { return x.hash === c.hash; })) cats.push(c); });   // 고정 페이지 · 다른 모드 카테고리는 그대로
+        (cfg && cfg.categories || []).forEach(function (c) { if (oldAu(c.hash)) return; if ((!c.board || (D && D.other(c.hash))) && !cats.some(function (x) { return x.hash === c.hash; })) cats.push(c); });   // 고정 페이지 · 다른 모드 카테고리는 그대로
         var j = {}; j[FILE] = { fallback: {}, mutate: function (cur) {
             var out = Object.assign({}, cur && typeof cur === 'object' ? cur : {}, { version: 1, start: START, categories: cats });
             if (D) {
@@ -397,17 +352,14 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
             }
             out.updated_at = __kstAt(); return out;
         } };
-        if (au) j[CAVE_IDX] = { fallback: { rooms: {} }, mutate: function (cur) { cur = cur || { rooms: {} }; cur.groups = au.merge(cur.groups, au.edits); return cur; } };
         return repo.commit('설정: 카테고리', files, j).then(function (res) {
-            if (au) setAus(au.merge(au.merge(au.list, au.edits), res && res[CAVE_IDX] && res[CAVE_IDX].groups));
             var c = (res && res[FILE]) || Object.assign({}, cfg || {}, { start: START, categories: cats });
             cfg = c; writeCache(c); apply(c);
             if (window.renderMenu) window.renderMenu();
             identity(current());
         });
         });
-        });
     }
 
-    window.siteSettings = { cfg: function () { return cfg || {}; }, use: function (c) { cfg = c; writeCache(c); apply(c); if (window.renderMenu) window.renderMenu(); identity(current()); }, open: open, identity: identity, showGear: showGear, reload: load, setCats: setCats, caveGroups: caveGroups, defIcon: DEFAULT_ICON };
+    window.siteSettings = { cfg: function () { return cfg || {}; }, use: function (c) { cfg = c; writeCache(c); apply(c); if (window.renderMenu) window.renderMenu(); identity(current()); }, open: open, identity: identity, showGear: showGear, reload: load, setCats: setCats, defIcon: DEFAULT_ICON };
 })();
