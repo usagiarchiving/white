@@ -2327,8 +2327,26 @@ def cave_clips(ltm_texts=()):
     return '\n\n'.join(parts)
 
 
+# 떠올릴 단어로 안 치는 말 (bang caveduck.js KW_STOP 과 같게): 거의 모든 대화에 나와서 늘 떠오름
+KW_STOP = set('오늘 어제 내일 그날 이날 아침 점심 저녁 새벽 오전 오후 하루 지금 이제 다시 같이 함께 서로 둘이 혼자 우리 자기 여보 너무 정말 진짜 계속 조금 모두 전부 처음 마지막 다음 그리고 그러나 하지만 때문 사람 시간 생각 마음 이야기 얘기 대화 시작 이후 이전 위해 대해 대한 위로 아래로 모습 상황 사이 순간 하고 보고 가고 오고 먹고 자고 울고 웃고 안고 보러 하러 먹으러 하며 보며'.split())
+
+
+def kw_hits(x, low):
+    """케덕 장면의 떠올릴 단어 중 대화에 나온 개수 (띄어쓰기는 달라도 됨 · 이름과 흔한 말은 안 셈 · 두 글자는 낱말 첫머리만)
+    예전 것(kv 없음 = 제목을 통째로 잘라 넣은 것)은 단어가 넷 이상이면 둘은 나와야 떠올림"""
+    names = ('민정', '김민정', '시온', '하시온', str(x.get('char') or '하시온').lower())
+    kws = {re.sub(r'\s+', ' ', str(k)).strip().lower() for k in (x.get('kw') or [])}
+    kws = {k for k in kws if len(k) >= 2 and k not in KW_STOP and not k.startswith(names)} if x.get('kv') != 2 else {k for k in kws if len(k) >= 2 and k not in names}
+    n = 0
+    for k in kws:
+        pat = r'\s*'.join(re.escape(p) for p in k.split(' '))
+        if re.search((r'(?<![가-힣a-z0-9])' if len(k) == 2 else '') + pat, low):
+            n += 1
+    return n if n >= (2 if x.get('kv') != 2 and len(kws) >= 4 else 1) else 0
+
+
 def cave_recall(turns):
-    """최근 대화에 떠올릴 단어(kw · 제목)나 그 날짜가 나온 케덕 장면 → 원문 (AI 호출 없이 · 많아야 2개)"""
+    """최근 대화(12줄)에 떠올릴 단어(kw)나 그 날짜가 나온 케덕 장면 → 원문 (AI 호출 없이 · 많이 맞는 것부터 많아야 2개)"""
     if not SCAN:
         return ''
     hay = '\n'.join(SCAN[-12:])
@@ -2336,8 +2354,7 @@ def cave_recall(turns):
     said = set(said_days(hay, now()))
     score = []
     for x in turns:
-        kws = {str(k).lower() for k in (x.get('kw') or []) if len(str(k)) >= 2}
-        n = sum(2 for k in kws if k in low)
+        n = kw_hits(x, low) * 2
         d1, d2 = x.get('d') or '', x.get('d2') or x.get('d') or ''
         if d1 and any(d1 <= d <= d2 for d in said):
             n += 10

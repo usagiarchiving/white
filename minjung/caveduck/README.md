@@ -6,7 +6,7 @@
 갠홈 시온 기억: 사이트 저장소 `minjung/letters.json` 의 `cave_mem` → letter.py `memory()`
 - `type: "ltm"` 케덕 대화 메모리 [시간] 줄 · 드래그로 고른 부분 `{ room, char, key: "2026-12-16 23:15" | "#관계" | "sel:..", d, title, text }` — 늘 붙음
 - `type: "turns"` 고른 턴 · 에피소드 `{ room, key: "t:.." | "ep:<id>", d, d2, title, memo, kw: [떠올릴 단어], n, ids }` — 제목 한 줄만 늘 붙고,
-  최근 대화에 `kw`·그 날짜가 나오면 원문을 읽음. 원문은 `minjung/caveduck/mem.json` `{ "items": { "<방UUID>|<key>": { "text", "at" } } }`
+  최근 대화 12줄에 `kw`·그 날짜가 나오면 원문을 읽음 (많이 맞는 것부터 2개 · 이름과 흔한 말은 안 셈 · `kv: 2` 없는 예전 것은 단어 넷 이상이면 둘 나와야). 원문은 `minjung/caveduck/mem.json` `{ "items": { "<방UUID>|<key>": { "text", "at" } } }`
 전부 잠금 대상(암호화). 글(내 말 · 답 · 상태창 값)은 케덕 원본 그대로 — 고친 건 `edit` 에 따로.
 
 `minjung/caveduck/index.json` — 방 목록 · 상태창 모양
