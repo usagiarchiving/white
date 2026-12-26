@@ -7,8 +7,8 @@
    - 카톡 반응(fav ❤️ · rm · 시온 rs)은 말풍선 아래 알약 · Log 태그는 따로 tg: [이모지] → 말풍선 오른쪽 위
      말풍선 꾹 → 태그 달기/빼기 · 태그 목록은 sion.json log_tags (꾸미기 모드에서 고침)
    ========================================================================== */
-import { esc, noOoc, KDOW } from '../common.js?v=3';
-import * as cave from './slcave.js?v=1';
+import { esc, noOoc, KDOW } from '../common.js?v=4';
+import * as cave from './slcave.js?v=2';
 
 const WX = { '맑음': '☀︎', '구름 조금': '⛅︎', '흐림': '☁︎', '안개': '≋', '이슬비': '☂︎', '비': '☂︎', '눈': '❄︎', '소나기': '☔︎', '뇌우': 'ϟ' };
 const KIND = { chat: '메시지', talk: '옆에서', call: '통화', letter: '편지', insta: '인스타' };
@@ -206,14 +206,14 @@ function setRe(x, e) {   // 태그 켜고 끄기 (여러 개 가능)
     if (t.length) x.tg = t; else delete x.tg;
 }
 async function react(row, e) {
-    if (!window.ghdb.hasToken()) { alert('태그를 달려면 GitHub 토큰이 있어야 해요.'); return; }
+    if (!window.ghdb.hasToken()) { bangAsk.say('태그를 달려면 GitHub 토큰이 있어야 해요.'); return; }
     const ref = row.ref;
     setRe(ref.raw, e); render();
     const path = ref.file === 'L' ? 'minjung/letters.json' : `minjung/archive/chat-${ref.file}.json`;
     const pick = cur => ref.list === 'talk' ? (ref.file === 'L' ? ((cur.status || {}).talk || []) : (cur.talk || [])) : (cur.chat || []);
     try {
         await window.ghdb.repo().commit('Log: 태그', {}, { [path]: { fallback: {}, mutate: cur => { const x = pick(cur).find(y => y.id === ref.id); if (x) setRe(x, e); return cur; } } });
-    } catch (er) { alert('저장하지 못했어요.\n' + (er.message || er)); }
+    } catch (er) { bangAsk.say('저장하지 못했어요.\n' + (er.message || er)); }
 }
 // 통화 녹취록: 가운데 팝업 카드 (바깥 · × 누르면 닫힘)
 function callCard(id) {
@@ -251,6 +251,7 @@ function tagPanel(btn) {
     const edit = !!(window.siteEdit && window.siteEdit.isOn());
     pickEl = document.createElement('div'); pickEl.className = 'sl-pick sl-tags' + (edit ? ' edit' : '');
     const draw = () => {
+        if (!pickEl) return;   // 물어보는 사이 닫힘
         pickEl.innerHTML = D.tags.map((e, i) => `<span class="tg"><button type="button" data-e="${esc(e)}" data-i="${i}" aria-pressed="${e === st.tag}">${esc(e)}</button>${edit ? `<button type="button" class="x" data-x="${i}" aria-label="빼기">×</button>` : ''}</span>`).join('')
             + (edit ? '<button type="button" class="add" data-add aria-label="더하기">+</button>' : '');
     };
@@ -260,13 +261,13 @@ function tagPanel(btn) {
     const save = () => {
         if (!window.ghdb.hasToken()) return;
         const tags = D.tags.slice();
-        window.ghdb.repo().commit('Log: 태그', {}, { 'minjung/sion.json': { fallback: {}, mutate: cur => { cur.log_tags = tags; return cur; } } }).catch(er => alert('저장하지 못했어요.\n' + (er.message || er)));
+        window.ghdb.repo().commit('Log: 태그', {}, { 'minjung/sion.json': { fallback: {}, mutate: cur => { cur.log_tags = tags; return cur; } } }).catch(er => bangAsk.say('저장하지 못했어요.\n' + (er.message || er)));
     };
-    pickEl.addEventListener('click', ev => {
+    pickEl.addEventListener('click', async ev => {
         const x = ev.target.closest('[data-x]'), a = ev.target.closest('[data-add]'), t = ev.target.closest('[data-e]');
         if (x) { D.tags.splice(+x.dataset.x, 1); draw(); save(); return; }
         if (a) {
-            const v = (prompt('이모티콘 하나') || '').trim(); if (!v) return;
+            const v = (await bangAsk.get('이모티콘 하나') || '').trim(); if (!v) return;
             let g = v; try { g = [...new Intl.Segmenter('ko', { granularity: 'grapheme' }).segment(v)][0].segment; } catch (er) {}
             if (!D.tags.includes(g)) { D.tags.push(g); draw(); save(); }
             return;
@@ -404,7 +405,7 @@ async function viewNow() {
             const t = ((D.view || {}).days || {})[new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)];
             if (t && t.at !== was) break;
         }
-    } catch (e) { alert('부르지 못했어요\n' + (e.message || e)); }
+    } catch (e) { bangAsk.say('부르지 못했어요\n' + (e.message || e)); }
     vWait = 0; render();
 }
 function setTab(t) {

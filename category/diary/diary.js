@@ -1,4 +1,4 @@
-import { pad, keyOf as ymd, todayKey, parseKey, addDays, esc, uid, clone, stamp, TODO_COLORS, TODO_CAT, QUAD_OPT, withSessBar, todoRows } from '../common.js?v=3';
+import { pad, keyOf as ymd, todayKey, parseKey, addDays, esc, uid, clone, stamp, TODO_COLORS, TODO_CAT, QUAD_OPT, withSessBar, todoRows, glass as toast } from '../common.js?v=4';
 var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); return isNaN(d) ? '' : new Date(d.getTime() + 324e5).toISOString().slice(0, 23) + '+09:00'; };   // 저장 시각은 한국 시간 (세계 표준시 'Z' 쓰지 않음)
 /* ==========================================================================
    다이어리 — 바탕화면 + 창(다이어리 / 할 일 / 영수증 / 메모) + 꾸미기
@@ -246,7 +246,7 @@ export function init() {
     }, true);
 
     /* ---------------- 다이어리 안 팝업 (브라우저 기본 팝업 대신) ---------------- */
-    // ask(글, 버튼) → 예/아니오, askForm(제목, 칸들) → 값 또는 null, toast(글) → 잠깐 뜨는 알림
+    // ask(글, 버튼) → 예/아니오, askForm(제목, 칸들) → 값 또는 null, toast(글) → 잠깐 뜨는 유리 알림 (common.js glass)
     function askBox(inner, onKey) {
         const el = document.createElement('div');
         el.className = 'dy-ask';
@@ -286,14 +286,6 @@ export function init() {
             el.dy = { esc: () => done(false) };
             setTimeout(() => { const i = el.querySelector('[data-k]'); if (i) { i.focus(); if (i.select && i.type === 'text') i.select(); } }, 30);
         });
-    }
-    function toast(msg) {
-        const old = wrap.querySelector('.dy-toast'); if (old) old.remove();
-        const el = document.createElement('div');
-        el.className = 'dy-toast'; el.textContent = msg;
-        wrap.appendChild(el);
-        setTimeout(() => el.classList.add('out'), 2600);
-        setTimeout(() => el.remove(), 3000);
     }
     const askOpen = () => wrap.querySelector('.dy-ask');
 

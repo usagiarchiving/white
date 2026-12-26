@@ -594,8 +594,8 @@
         var dateVal = $('#home-daily-modal-date').val();
         var btn = $('#home-daily-submit-btn');
 
-        if (!bodyVal && !homeSelectedFile) { alert("문장을 적거나 사진을 선택해 주세요."); return; }
-        if (!window.ghdb.hasToken()) { alert('저장하려면 오른쪽 위 자물쇠에 GitHub 토큰을 넣어 주세요.'); return; }
+        if (!bodyVal && !homeSelectedFile) { bangAsk.say("문장을 적거나 사진을 선택해 주세요."); return; }
+        if (!window.ghdb.hasToken()) { bangAsk.say('저장하려면 오른쪽 위 자물쇠에 GitHub 토큰을 넣어 주세요.'); return; }
 
         try {
             btn.prop('disabled', true).css('opacity', '0.3');
@@ -623,7 +623,7 @@
             closeHomeDailyModal();
             await fetchHomeDailyData();
             renderHomeCalendar();
-        } catch (error) { alert('Failed to save.\n' + (error.message || error)); } finally { btn.prop('disabled', false).css('opacity', '0.7'); }
+        } catch (error) { bangAsk.say('Failed to save.\n' + (error.message || error)); } finally { btn.prop('disabled', false).css('opacity', '0.7'); }
     };
 
     var homeSavedSelectionRange = null;

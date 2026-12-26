@@ -842,7 +842,7 @@
             loadGalleryPosts();
 
         } catch (error) {
-            alert('Failed to upload.');
+            bangAsk.say('Failed to upload.');
         } finally {
             archiveUploading = false;
             btn.html('<i class="xi-arrow-right"></i>');
@@ -1206,14 +1206,16 @@
                 .eq('id', id);
             if (res.error) throw res.error;
         }).catch(function() {
-            alert('Failed to save.');
+            bangAsk.say('Failed to save.');
             loadGalleryPosts();
         });
     };
 
     // 🚨 3. 삭제 및 라이트박스 제어 (스토리지 완전 삭제 포함)
-    window.deleteArchivePost = async function(id) {
-        if (!confirm("Are you sure you want to delete this?")) return;
+    window.deleteArchivePost = async function(id, asked) {
+        var yes = await bangAsk.yes("Are you sure you want to delete this?", { ok: 'Delete', no: 'Cancel', danger: true });
+        if (asked) asked();   // 고른 다음 (지우기 · 취소 둘 다)
+        if (!yes) return;
         try {
             // DB에서 지우기 전에 이미지 URL부터 확보
             var { data: postData } = await archiveSupabase.from('posts').select('content').eq('id', id).single();
@@ -1242,12 +1244,11 @@
             }
 
             loadGalleryPosts();
-        } catch (error) { alert('Failed to delete.'); }
+        } catch (error) { bangAsk.say('Failed to delete.'); }
     };
     
     window.deleteArchiveFromLightbox = function() {
-        deleteArchivePost(currentLightboxPostId);
-        closeArchiveLightbox();
+        deleteArchivePost(currentLightboxPostId, function() { closeArchiveLightbox(); });
     };
 
     window.openArchiveLightbox = function(id) {
@@ -1339,7 +1340,7 @@
             cancelArchiveEdit();
             loadGalleryPosts(); 
         } catch (error) {
-            alert('Failed to save.');
+            bangAsk.say('Failed to save.');
         }
     };
 
@@ -1405,7 +1406,7 @@
         $('#select-menu').hide();
         // 월별 앨범 목록에는 사진이 아니라 앨범 카드만 있어서, 앨범을 열어야 선택할 수 있어요
         if (archiveViewMode === 'album' && !archiveAlbumMonth) {
-            alert('월별 앨범을 열어서 선택해 주세요.');
+            bangAsk.say('월별 앨범을 열어서 선택해 주세요.');
             return;
         }
         selectMode = mode;
@@ -1442,15 +1443,15 @@
     function setSelectBusy(b) { selectBusy = b; updateSelectBar(); }
 
     // 선택한 항목에 대해 실제 작업 실행 (삭제 / 묶기 / 수정)
-    function doSelectAction(action) {
+    async function doSelectAction(action) {
         var n = selectedIds.length;
-        if (n === 0) { alert('항목을 선택해 주세요.'); return; }
+        if (n === 0) { bangAsk.say('항목을 선택해 주세요.'); return; }
 
         if (action === 'delete') {
-            if (confirm(n + '개 항목을 삭제하시겠습니까?\n(사진도 완전히 삭제돼요)')) runBulkDelete();
+            if (await bangAsk.yes(n + '개 항목을 삭제하시겠습니까?\n(사진도 완전히 삭제돼요)', { ok: '삭제', danger: true })) runBulkDelete();
         } else if (action === 'group') {
-            if (n < 2) { alert('묶으려면 2개 이상 선택해 주세요.'); return; }
-            if (confirm(n + '개 항목을 하나로 묶으시겠습니까?\n(먼저 선택한 사진이 대표가 돼요)')) runBulkGroup();
+            if (n < 2) { bangAsk.say('묶으려면 2개 이상 선택해 주세요.'); return; }
+            if (await bangAsk.yes(n + '개 항목을 하나로 묶으시겠습니까?\n(먼저 선택한 사진이 대표가 돼요)', { ok: '묶기' })) runBulkGroup();
         } else if (action === 'edit') {
             openBulkEditModal();
         }
@@ -1510,7 +1511,7 @@
             cancelSelectMode();
             loadGalleryPosts();
         } catch (e) {
-            alert('삭제에 실패했어요.');
+            bangAsk.say('삭제에 실패했어요.');
             setSelectBusy(false);
             loadGalleryPosts();
         }
@@ -1566,7 +1567,7 @@
             cancelSelectMode();
             loadGalleryPosts();
         } catch (e) {
-            alert('묶기에 실패했어요.');
+            bangAsk.say('묶기에 실패했어요.');
             setSelectBusy(false);
             loadGalleryPosts();
         }
@@ -1582,17 +1583,17 @@
     };
     window.closeBulkEditModal = function() { $('#bulk-edit-modal').fadeOut(150); };
 
-    window.confirmBulkEdit = function() {
+    window.confirmBulkEdit = async function() {
         var newTitle = $('#bulk-title').val().trim();
         var newTags = $('#bulk-tags').val().trim();
         var mode = $('#bulk-tag-mode').val();
-        if (!newTitle && !newTags) { alert('수정할 제목이나 태그를 입력해 주세요.'); return; }
+        if (!newTitle && !newTags) { bangAsk.say('수정할 제목이나 태그를 입력해 주세요.'); return; }
 
         var n = selectedIds.length;
         var msg = n + '개 항목을 수정하시겠습니까?';
         if (newTitle) msg += '\n제목 → ' + newTitle;
         if (newTags) msg += '\n태그 ' + (mode === 'add' ? '추가' : '덮어쓰기') + ' → ' + newTags;
-        if (!confirm(msg)) return;
+        if (!await bangAsk.yes(msg, { ok: '수정' })) return;
 
         closeBulkEditModal();
         runBulkEdit(newTitle, newTags, mode);
@@ -1625,7 +1626,7 @@
             cancelSelectMode();
             loadGalleryPosts();
         } catch (e) {
-            alert('수정에 실패했어요.');
+            bangAsk.say('수정에 실패했어요.');
             setSelectBusy(false);
             loadGalleryPosts();
         }

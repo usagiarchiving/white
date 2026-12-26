@@ -27,7 +27,7 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
             window.__mjCat = 'ai';
             window.__mjEmbedClose = null;
             $b.innerHTML = '<div class="ai-empty">불러오는 중…</div>';
-            $($b).load('category/minjung/index.html?v=204');
+            $($b).load('category/minjung/index.html?v=205');
         }
     }
     page.addEventListener('click', e => { const b = e.target.closest('[data-ai-tab]'); if (b) setTab(b.dataset.aiTab); });
@@ -381,7 +381,7 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
             if (!msg) ui.editing = true;
             draw();
         } catch (e) {
-            alert('저장하지 못했어요. (자물쇠 아이콘으로 글쓰기를 켰는지 확인)\n' + (e.message || e));
+            bangAsk.say('저장하지 못했어요. (자물쇠 아이콘으로 글쓰기를 켰는지 확인)\n' + (e.message || e));
             if (btn) { btn.disabled = false; btn.textContent = '저장'; }
         }
     }
@@ -414,8 +414,8 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
             if (by.length) out.push('모델: ' + by.join(' · '));
             const text = out.join('\n');
             try { await navigator.clipboard.writeText(text); btn.textContent = '복사했어요'; }
-            catch (e) { window.prompt('복사해서 Claude 에게 붙여 넣어요', text); btn.textContent = was; }
-        } catch (e) { alert('요약을 만들지 못했어요.\n' + (e.message || e)); btn.textContent = was; }
+            catch (e) { bangAsk.get('복사해서 Claude 에게 붙여 넣어요', text, { area: 8 }); setTimeout(() => { const x = document.querySelector('.cv-ask textarea'); if (x) x.select(); }, 90); btn.textContent = was; }
+        } catch (e) { bangAsk.say('요약을 만들지 못했어요.\n' + (e.message || e)); btn.textContent = was; }
         setTimeout(() => { btn.textContent = was; }, 2200);
     }
 
@@ -437,7 +437,7 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
         }
         else if (act === 'reload') { b.textContent = '불러오는 중…'; load(); }
         else if (act === 'price-save') savePrices(readPriceForm(), b);
-        else if (act === 'price-reset') { if (confirm('단가를 처음 값으로 되돌릴까요?')) savePrices(Object.assign(JSON.parse(JSON.stringify(DEF_PRICES)), { credit: prices.credit }), b); }
+        else if (act === 'price-reset') { bangAsk.yes('단가를 처음 값으로 되돌릴까요?', { ok: '되돌리기' }).then(y => { if (y) savePrices(Object.assign(JSON.parse(JSON.stringify(DEF_PRICES)), { credit: prices.credit }), b); }); }
     });
     $u.addEventListener('toggle', e => { if (e.target.matches('.ai-price')) ui.editing = e.target.open; }, true);
 

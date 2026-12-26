@@ -102,10 +102,10 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
             bar.setAttribute('role', 'toolbar');
             bar.innerHTML = '<span class="ed-msg"></span><button class="ed-btn" data-ed="cancel" type="button">취소</button><button class="ed-btn pri" data-ed="save" type="button">저장</button>';
             document.body.appendChild(bar);
-            bar.addEventListener('click', function (e) {
+            bar.addEventListener('click', async function (e) {
                 var b = e.target.closest('[data-ed]'); if (!b) return;
                 if (b.dataset.ed === 'cancel') {
-                    if (count() && !confirm('고친 ' + count() + '곳을 저장하지 않고 끝낼까요?')) return;
+                    if (count() && !await bangAsk.yes('고친 ' + count() + '곳을 저장하지 않고 끝낼까요?', { ok: '끝내기', danger: true })) return;
                     return stop(false);
                 }
                 if (b.dataset.ed === 'save') save();
@@ -170,23 +170,23 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
         var left = Math.min(Math.max(8, x), innerWidth - w - 8), top = Math.min(Math.max(8, y), innerHeight - h - 8);
         pop.style.left = left + 'px'; pop.style.top = top + 'px';
         pop.style.setProperty('--ox', (x - left) + 'px'); pop.style.setProperty('--oy', (y - top) + 'px');
-        pop.addEventListener('click', function (e) {
+        pop.addEventListener('click', async function (e) {
             var b = e.target.closest('[data-p]'); if (!b) return;
             closePop();
             var p = b.dataset.p;
             if (p === 'reset') { setImg(key, items[key] ? null : undefined); return; }
             if (p === 'url') {
-                var u = prompt('사진 주소 (https://…)', (items[key] && /^https?:/.test(items[key].src)) ? items[key].src : '');
-                if (u == null) return;
+                var u = await bangAsk.get('사진 주소', (items[key] && /^https?:/.test(items[key].src)) ? items[key].src : '', { ph: 'https://…', raw: 1 });
+                if (u == null || !draft) return;
                 u = u.trim();
-                if (!/^https?:\/\//.test(u)) return alert('https:// 로 시작하는 주소를 넣어 주세요.');
+                if (!/^https?:\/\//.test(u)) return bangAsk.say('https:// 로 시작하는 주소를 넣어 주세요.');
                 return setImg(key, { src: u });
             }
             var inp = document.createElement('input');
             inp.type = 'file'; inp.accept = 'image/*';
             inp.onchange = function () {
                 var f = inp.files && inp.files[0]; if (!f) return;
-                shrink(f).then(function (out) { setImg(key, { file: out, preview: URL.createObjectURL(new Blob([out.bytes], { type: out.type })) }); }, function () { alert('사진을 읽지 못했어요.'); });
+                shrink(f).then(function (out) { setImg(key, { file: out, preview: URL.createObjectURL(new Blob([out.bytes], { type: out.type })) }); }, function () { bangAsk.say('사진을 읽지 못했어요.'); });
             };
             inp.click();
         });
@@ -226,7 +226,7 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
         if (saving) return;
         if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
         if (!count()) return stop(false);
-        if (!token()) return alert('저장하려면 오른쪽 위 자물쇠에 GitHub 토큰을 넣어 주세요.\n(고친 내용은 편집 모드를 끝내기 전까지 그대로 있어요)');
+        if (!token()) return bangAsk.say('저장하려면 오른쪽 위 자물쇠에 GitHub 토큰을 넣어 주세요.\n(고친 내용은 편집 모드를 끝내기 전까지 그대로 있어요)');
         saving = true;
         var btn = bar.querySelector('[data-ed=save]'); btn.disabled = true;
         updateBar('저장 중…');
@@ -259,7 +259,7 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
         }).catch(function (e) {
             console.error(e);
             saving = false; btn.disabled = false; updateBar();
-            alert('저장하지 못했어요.\n' + (e.message || e));
+            bangAsk.say('저장하지 못했어요.\n' + (e.message || e));
         });
     }
 

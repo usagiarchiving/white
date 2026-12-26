@@ -3,7 +3,7 @@
      '=== 날짜 ===' · '[이름]' · '[상태창]') → 말풍선으로 · 고치면 이 글만 바뀜 (케덕 백업의 턴 원본은 그대로)
    - 케덕 메모리(type ltm): cave_mem 의 text
    - 요약 = 하루 결산 최종본 (days[날짜].final · letter.py cavemerge) → sionlog.js */
-import { esc } from '../common.js?v=3';
+import { esc } from '../common.js?v=4';
 
 export const MEMF = 'minjung/caveduck/mem.json', LETTERS = 'minjung/letters.json';
 const ISO = /^\d{4}-\d{2}-\d{2}$/;

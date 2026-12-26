@@ -234,10 +234,10 @@
               '</div>' +
             '</div>';
         document.body.appendChild(bg);
-        bg.addEventListener('click', function (e) {
+        bg.addEventListener('click', async function (e) {
             var k = e.target.getAttribute && e.target.getAttribute('data-k');
             if (e.target === bg || k === 'close') bg.remove();
-            if (k === 'off' && confirm('이 기기에서 글쓰기를 해제할까요? (저장된 토큰을 지웁니다)')) { G.setToken(''); bg.remove(); }
+            if (k === 'off' && await bangAsk.yes('이 기기에서 글쓰기를 해제할까요?\n저장된 토큰을 지웁니다', { ok: '해제' })) { G.setToken(''); bg.remove(); }
         });
         loadQrLib(function () {
             var url = location.origin + location.pathname + '#gh=' + getToken();
@@ -249,7 +249,7 @@
 
     window.GHDB_SITE.onKey = function () { if (getToken()) keyPanel(); else G.askToken(); };
     document.addEventListener('DOMContentLoaded', function () {
-        if (window.__ghTokenReceived) setTimeout(function () { alert('이 기기에서도 글쓰기가 켜졌어요. 🔓'); }, 300);
+        if (window.__ghTokenReceived) setTimeout(function () { bangAsk.say('이 기기에서도 글쓰기가 켜졌어요. 🔓'); }, 300);
     });
 
     /* ---------------- 실시간 (모든 카테고리가 같이 씀) ----------------

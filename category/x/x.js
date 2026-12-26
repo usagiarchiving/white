@@ -307,7 +307,7 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
         if (!data.account || !data.account.username) return toast('먼저 위에서 X를 연결해 주세요');
         var p = find(id); if (!p) return;
         var n = splitText(p.text).length;
-        if (n > 1 && !confirm(n + '개로 나눠 타래로 올라가요. 올릴까요?')) return;
+        if (n > 1 && !await bangAsk.yes(n + '개로 나눠 타래로 올라가요. 올릴까요?', { ok: '올리기' })) return;
         try {
             await save('X: 올리기', function (d) { d.posts.forEach(function (q) { if (q.id === id) { q.status = 'sending'; delete q.err; } }); });
         } catch (e) { return; }
@@ -329,10 +329,10 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
             if (dispatch) save('X: 올리기 취소', function (d) { d.posts.forEach(function (q) { if (q.id === id && q.status === 'sending') q.status = 'draft'; }); }).catch(function () {});
         } finally { delete waiting[id]; draw(); }
     }
-    function remove(id) {
+    async function remove(id) {
         var p = find(id); if (!p) return;
         var msg = api && p.status === 'posted' ? '사이트에서만 지워요. X에 올라간 글은 그대로 있어요. 지울까요?' : '이 글을 지울까요?';
-        if (!confirm(msg)) return;
+        if (!await bangAsk.yes(msg)) return;
         var files = {};
         (p.imgs || []).forEach(function (x) { files[x] = null; });
         save('X: 글 지움', function (d) { d.posts = d.posts.filter(function (q) { return q.id !== id; }); }, files).catch(function () {});

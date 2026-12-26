@@ -10,7 +10,7 @@
    - 완료 처리 (새로 안 만듦): 할 일 완료(말한 날짜로) · 장바구니 완료 · Planned 완료(= 식사 · 약 기록 + Planned 에서 빼기, 한 커밋)
    - 어디로 넣을지는 AI 설정 유저노트 (봇 프롬프트) · 여기선 고른 대로 저장만
    ========================================================================== */
-import { pad, keyOf, hmOf, addDays, parseKey, uid, stamp, todoRows, TODO_CAT } from '../common.js?v=3';
+import { pad, keyOf, hmOf, addDays, parseKey, uid, stamp, todoRows, TODO_CAT } from '../common.js?v=4';
 import { toast } from 'https://xn--oi3b.love/glass-toast.js?v=3';
 
 const SEEN = 'sg_seen', FRESH = 3 * 3600000, MS = 8000;

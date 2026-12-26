@@ -1,4 +1,4 @@
-import { pad, keyOf, hmOf, todayKey, addDays, esc, uid, clone, DOW, KDOW, stamp, noOoc, withSessBar, todoNorm } from '../common.js?v=3';
+import { pad, keyOf, hmOf, todayKey, addDays, esc, uid, clone, DOW, KDOW, stamp, noOoc, withSessBar, todoNorm } from '../common.js?v=4';
 /* ==========================================================================
    김민정 — 나를 게임 캐릭터처럼 키우기
    - 화면: 방 배경(옆으로 밀어서 바꾸기) + 캐릭터 + 미연시 대사창 + 하트(HP)
@@ -841,7 +841,7 @@ export function init() {
         // 불러오는 동안 까맣게 안 보이게: Status 로딩 화면 색 · 대화로 바로면 대화 테마 색
         let th = null; if (talk === true) try { th = JSON.parse(localStorage.getItem('st-talk-theme') || 'null'); } catch (e) {}
         box.style.background = talk === true ? ((th && th.colors && th.colors.bg) || '#fff') : '';
-        box.innerHTML = '<iframe src="category/minjung/status/index.html?v=re75' + (talk === true ? '#talk' : '') + '" title="Status"></iframe>';   // #talk = 대화창 바로
+        box.innerHTML = '<iframe src="category/minjung/status/index.html?v=re76' + (talk === true ? '#talk' : '') + '" title="Status"></iframe>';   // #talk = 대화창 바로
         document.body.appendChild(box);
         document.documentElement.classList.add('mj-status-open');
         // 대화도 메시지처럼: 키보드가 떠 있으면 Status 칸을 키보드 위 보이는 칸에 딱 맞춤 (입력칸이 키보드 뒤로 안 내려가게)
@@ -1534,7 +1534,8 @@ export function init() {
                 return;
             }
             if (t.matches('[data-rxtest]')) { w.st.rxtest = t.value; const out = el.querySelector('.bg-rxout .tx'); if (out) out.innerHTML = nl(rxRun(rxList(w.st), t.value)); return; }
-            if (t.matches('[data-qm]')) { t.dataset.bf = '#' + t.dataset.qm; t.dataset.mv = modelPicked(t); }   // 모델 고르기 → '#이름' 한 줄 (Save 눌러야 저장)
+            if (t.matches('[data-qm]') && t.value === '__custom') { modelPicked(t).then(() => t.dispatchEvent(new Event('input', { bubbles: true }))); return; }   // 직접 입력 → 이름을 받은 다음 다시
+            if (t.matches('[data-qm]')) { t.dataset.bf = '#' + t.dataset.qm; t.dataset.mv = t.value; }   // 모델 고르기 → '#이름' 한 줄 (Save 눌러야 저장)
             if (t.matches('[data-an]')) {   // 기념일 카드
                 const L = annList(w.st), i = +t.dataset.i; if (L[i]) L[i][t.dataset.an] = t.value;
                 if (t.dataset.an === 'date') { const lb = t.closest('.d'); if (lb) { lb.querySelectorAll('b, small').forEach(x => x.remove()); lb.insertAdjacentHTML('afterbegin', annDay(t.value)); } }
@@ -1758,8 +1759,8 @@ export function init() {
                 case 'kk-tn-mv': { const l = CC.mvList(tonesOf(), v); if (l) tonesSave(l); break; }
                 case 'kk-tn-del': { const l = tonesOf().slice(); l.splice(+v, 1); if (l.length) tonesSave(l); break; }
                 case 'kk-tn-add': { const n = el.querySelector('.kk-tne[data-tn="new"]'); if (n) tonesEdit('new', n.value); break; }
-                case 'kk-tn-reset': if (confirm('톤 목록을 기본으로 돌릴까요?')) tonesSave(TONE_DEF.slice()); break;
-                case 'kk-rx-reset': if (confirm('공감 목록을 기본(❤️ 👍 😆 😮 😢 🥺)으로 돌릴까요?')) reactsSave(REACT_DEF.slice()); break;
+                case 'kk-tn-reset': bangAsk.yes('톤 목록을 기본으로 돌릴까요?', { ok: '기본으로' }).then(y => { if (y) tonesSave(TONE_DEF.slice()); }); break;
+                case 'kk-rx-reset': bangAsk.yes('공감 목록을 기본(❤️ 👍 😆 😮 😢 🥺)으로 돌릴까요?', { ok: '기본으로' }).then(y => { if (y) reactsSave(REACT_DEF.slice()); }); break;
                 case 'sn-with': withMenu(); break;
                 case 'sn-favs': st.favs = !st.favs; st.stick = true; fresh(); break;
                 case 'sn-search': { const had = st.searching && CC.seekCur(st.seekS); st.searching = !st.searching; st.q = ''; st.who = null; st.ffArrive = st.searching; st.lfavs = false; st.seekS = {}; st.stick = !had && (st.searching || st.stick !== false); fresh(); if (st.searching) { const q = el.querySelector('[data-sn=q]'); if (q) q.focus(); } break; }   // 닫으면 찾던 자리 그대로 (카톡처럼)
@@ -2795,12 +2796,16 @@ export function init() {
         const cur = sion.callTone;
         return `<div class="kk-tones" role="group" aria-label="내 목소리 톤">${tonesOf().map(t => `<button type="button" data-tone="${esc(t)}" class="${cur && cur.t === t ? 'on' + (cur.lock ? ' lock' : '') : ''}">${esc(t)}</button>`).join('')}<button type="button" data-tone="+" class="add" aria-label="직접 쓰기">＋</button></div>`;
     }
-    function toneTap(t, lock) {
+    async function toneTap(t, lock) {
         if (t === '+') {   // 직접 쓰기: 듣는 중이면 잠깐 멈춤 (키보드 · 마이크 같이 안 쓰게) → 다 쓰면 다시 들음
-            const held = sion.rec && !sion.rec.__hold; if (held) { sion.rec.__hold = true; sion.rec.__base = sion.rec.__len; }
-            const v = (prompt('내 목소리 톤 (예: 숨 고르며)', '') || '').trim().slice(0, 20);
-            if (held && sion.rec) sion.rec.__hold = false;
+            if (sion.toneAsk) return;
+            const r = sion.rec && !sion.rec.__hold ? sion.rec : null; if (r) { r.__hold = r.__tone = true; }
+            sion.toneAsk = true;
+            const v = (await bangAsk.get('내 목소리 톤', '', { ph: '예: 숨 고르며' }) || '').trim().slice(0, 20);
+            sion.toneAsk = false;
             if (v) sion.callTone = { t: v, lock: false };
+            if (r) r.__untone();
+            if (sion.toneNext) { sion.toneNext = false; callMicResume(); }   // 쓰는 사이 시온 말이 끝났으면 이제 듣기
         } else {
             const cur = sion.callTone;
             sion.callTone = cur && cur.t === t && (lock ? cur.lock : true) ? null : { t, lock: !!lock };
@@ -3019,7 +3024,7 @@ export function init() {
     function suggestKick() {
         const list = (sion.data && sion.data.suggest) || [];
         if (!list.length || !window.ghdb.hasToken() || (((sion.cfg || {}).ai || {}).suggest_on === 'off')) return;
-        (sgMod || (sgMod = import('./suggest.js?v=6'))).then(S => S.check({
+        (sgMod || (sgMod = import('./suggest.js?v=7'))).then(S => S.check({
             list, repo, root, mj: () => db,
             // 김민정 기록 저장 (save 와 같게 · 실패하면 그대로 알려 줌)
             mjSave: (msg, fn, extra) => {   // extra: 같은 커밋으로 다른 파일 (요리 → 마이홈)
@@ -5040,13 +5045,15 @@ export function init() {
         if (v && !o.some(x => x[0] === v)) o.push([v, v + ' (직접)']);
         return `<select data-qm="${name}"${cls ? ` class="${cls}"` : ''}>${optHtml(o.concat([['__custom', '직접 입력…']]), v)}</select>`;
     }
-    // '직접 입력…' 을 고르면 이름을 물어서 넣음 → 고른 값
+    // '직접 입력…' 을 고르면 이름을 물어서 넣음 → 고른 값 (Promise · input · change 가 같이 와도 창 하나)
     function modelPicked(t) {
-        if (t.value !== '__custom') return t.value;
-        const v = (prompt('모델 이름 (API에 보내는 id, 예: gemini-2.5-pro)') || '').trim();
-        if (v && ![...t.options].some(o => o.value === v)) t.add(new Option(v + ' (직접)', v), t.options.length - 1);
-        t.value = v || t.dataset.was || '';
-        return t.value;
+        if (t.value !== '__custom') return Promise.resolve(t.value);
+        return t.__ask = t.__ask || bangAsk.get('모델 이름\nAPI에 보내는 id', '', { ph: '예: gemini-2.5-pro', raw: 1 }).then(r => {
+            const v = (r || '').trim(); t.__ask = null;
+            if (v && ![...t.options].some(o => o.value === v)) t.add(new Option(v + ' (직접)', v), t.options.length - 1);
+            t.value = v || t.dataset.was || '';
+            return t.value;
+        });
     }
     function bangAiView(st) {
         const sel = (k, opts) => `<select data-bf="%${k}">${opts.map(([v, l]) => `<option value="${v}"${aval(st, k) === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
@@ -5196,11 +5203,11 @@ export function init() {
                 ${withThink ? `<label class="qai-row"><span>생각 단계</span><select data-qai="think_${k}">${optHtml((k === 'reply' ? [['', '편지와 같게']] : []).concat(THINK_OPTS), aval(st, 'think_' + k))}</select></label>` : ''}</div>`;
         }).join('');
     }
-    function aiQuickChange(t) {
-        if (sionNeedToken()) return Promise.resolve(false);
-        if (!sion.cfg) { mjAlert('시온 설정을 아직 못 불러왔어요. 잠시 뒤에 다시 해 주세요.'); return Promise.resolve(false); }
-        const pd = t.dataset.qm != null ? { ['#' + t.dataset.qm]: modelPicked(t) } : { ['%' + t.dataset.qai]: t.value };
-        if (t.dataset.qm != null && !pd['#' + t.dataset.qm] && t.dataset.qm !== 'backup') return Promise.resolve(false);
+    async function aiQuickChange(t) {
+        if (sionNeedToken()) return false;
+        if (!sion.cfg) { mjAlert('시온 설정을 아직 못 불러왔어요. 잠시 뒤에 다시 해 주세요.'); return false; }
+        const pd = t.dataset.qm != null ? { ['#' + t.dataset.qm]: await modelPicked(t) } : { ['%' + t.dataset.qai]: t.value };
+        if (t.dataset.qm != null && !pd['#' + t.dataset.qm] && t.dataset.qm !== 'backup') return false;
         t.dataset.was = t.value;
         return bangPromptSave({ pd }).then(() => true);
     }
@@ -6392,6 +6399,14 @@ export function init() {
         };
         r.__flush = flush;
         r.__resume = () => { r.__hold = false; r.__base = r.__len; r.__cut = 0; r.__keep = ''; heard = sion.heard = ''; renderWin('sion'); };
+        // 톤 쓰던 창이 닫힘: 그 전에 들은 말은 그대로 두고 이어 들음 (쓰는 사이 휴대폰이 듣기를 끊었으면 이제 끝 처리)
+        r.__untone = () => {
+            r.__hold = r.__tone = false;
+            if (sion.rec !== r) return;
+            if (r.__ended) return r.onend();
+            r.__base = r.__len; r.__cut = 0; r.__keep = heard.trim() ? heard.trim() + ' ' : '';
+            clearTimeout(quiet); if (heard.trim()) quiet = setTimeout(() => { if (sion.rec === r && !r.__hold) flush(); }, quietMs);
+        };
         // 지우기 (말 잘못했을 때): 한 번 누를 때마다 마지막 낱말 하나씩 (꾹 누르면 계속) · 계속 들음 — 남긴 말(__keep) 뒤에 새로 들은 말이 이어 붙음
         //   아직 받아 적는 중인 줄은 지운 데까지 잘라 냄 (다시 받아 적혀도 지운 말이 안 돌아오게)
         r.__keep = '';
@@ -6420,6 +6435,7 @@ export function init() {
         r.onend = () => {
             clearTimeout(quiet);
             if (sion.rec !== r) return;   // 내가 끈 것
+            if (r.__tone) { r.__ended = true; return; }   // 톤 쓰는 중 → 창이 닫히면 (__untone)
             sion.rec = null;
             if (!r.__hold && heard.trim()) { const t = heard.trim(); heard = sion.heard = ''; callSay(t); return; }   // 듣던 말은 보내고 대기 (대답 끝나면 새로 켬)
             const st = wins.sion && wins.sion.st;
@@ -6436,6 +6452,7 @@ export function init() {
     function callMicResume() {
         const st = wins.sion && wins.sion.st, SR = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!sion.micOn || !st || st.view !== 'call') return;
+        if (sion.toneAsk) { sion.toneNext = true; return; }   // 톤 쓰는 중에는 안 들음
         if (sion.rec && sion.rec.__hold) return sion.rec.__resume();
         if (!sion.rec) { sion.micIdle = true; renderWin('sion'); }   // 마이크가 꺼져 있으면 새로 켜지 않음 (켜면 아이폰 소리) → '눌러서 말하기'
     }

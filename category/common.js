@@ -26,6 +26,16 @@ export const noOoc = t => String(t || '').replace(OOC_RE, ' ').replace(/[ \t]{2,
 export const uid = (p = '') => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 export const clone = o => o == null ? o : JSON.parse(JSON.stringify(o));
 
+// 잠깐 뜨는 알림 = 시온 알림과 같은 유리 알림 (bang glass-toast.js · × 없음 · 저절로 사라짐) · ' · ' 뒤는 설명 줄 · 떠 있으면 글만 바뀜
+let glassMod = null, glassId = 0;
+export async function glass(msg) {
+    try {
+        glassMod = glassMod || await import('https://xn--oi3b.love/glass-toast.js?v=3');
+        const [title, ...rest] = String(msg).split(' · ');
+        glassId = glassMod.update(glassId, title, { description: rest.join(' · '), ms: rest.length ? 5000 : 3200, noX: true, bare: true });
+    } catch (e) { console.warn('[toast]', e); window.bangAsk.say(msg); }
+}
+
 /* ---------------- 투두 (Todo 카테고리 data/todos.json 과 같은 기준) ---------------- */
 export const TODO_COLORS = { gray: '#bdb7b9', red: '#f08a8a', orange: '#f5b17a', yellow: '#f0cf62', green: '#b7dc8a', mint: '#6fbf8e', blue: '#8cc8ec', navy: '#6b7fb8', purple: '#b79be0', pink: '#f4a3b8' };
 export const TODO_CAT = { gray: '기본', red: '공부', orange: '', yellow: '일상', green: '기록', mint: '자기돌봄', blue: '운동', navy: '작업', purple: '학업', pink: '취미' };

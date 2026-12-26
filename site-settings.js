@@ -202,21 +202,21 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
             document.addEventListener('pointerdown', function off(e) { if (!pop.contains(e.target)) { pop.remove(); document.removeEventListener('pointerdown', off, true); } }, true);
         }, 0);
     }
-    function iconAction(v, i) {
+    async function iconAction(v, i) {
         var r = st.rows[i];
         if (v === 'reset') { r.icon = ''; r.file = null; r.preview = ''; return render(); }
         if (v === 'url') {
-            var u = prompt('사진 주소 (https://…)', /^https?:/.test(r.icon) ? r.icon : '');
-            if (u == null) return;
+            var u = await bangAsk.get('사진 주소', /^https?:/.test(r.icon) ? r.icon : '', { ph: 'https://…', raw: 1 });
+            if (u == null || !st) return;
             u = u.trim();
-            if (u && !/^https?:\/\//.test(u)) return alert('https:// 로 시작하는 주소를 넣어 주세요.');
+            if (u && !/^https?:\/\//.test(u)) return bangAsk.say('https:// 로 시작하는 주소를 넣어 주세요.');
             r.icon = u; r.file = null; r.preview = ''; return render();
         }
         var inp = document.createElement('input');
         inp.type = 'file'; inp.accept = 'image/*';
         inp.onchange = function () {
             var f = inp.files && inp.files[0]; if (!f) return;
-            square(f).then(function (out) { r.file = out; r.preview = out.url; render(); }, function () { alert('사진을 읽지 못했어요.'); });
+            square(f).then(function (out) { r.file = out; r.preview = out.url; render(); }, function () { bangAsk.say('사진을 읽지 못했어요.'); });
         };
         inp.click();
     }
@@ -252,11 +252,11 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
         if (dz && !cate) {
             btn.disabled = true; msg.textContent = '저장 중…';
             return window.siteDesign.save().then(function (where) {
-                if (where === 'local') alert('이 기기에만 저장했어요.\n모든 기기에 적용하려면 오른쪽 위 자물쇠에 GitHub 토큰을 넣고 다시 저장해 주세요.');
+                if (where === 'local') return bangAsk.say('이 기기에만 저장했어요.\n모든 기기에 적용하려면 오른쪽 위 자물쇠에 GitHub 토큰을 넣고 다시 저장해 주세요.').then(close);
                 close();
-            }, function (e) { btn.disabled = false; msg.textContent = ''; alert('저장하지 못했어요.\n' + (e.message || e)); });
+            }, function (e) { btn.disabled = false; msg.textContent = ''; bangAsk.say('저장하지 못했어요.\n' + (e.message || e)); });
         }
-        if (!window.ghdb.hasToken()) return alert('저장하려면 오른쪽 위 자물쇠에 GitHub 토큰을 넣어 주세요.');
+        if (!window.ghdb.hasToken()) return bangAsk.say('저장하려면 오른쪽 위 자물쇠에 GitHub 토큰을 넣어 주세요.');
         btn.disabled = true; msg.textContent = '저장 중…';
         var repo = window.ghdb.repo(), files = {}, old = {};
         (cfg && cfg.categories || []).forEach(function (c) { if (c.icon) old[c.hash] = c.icon; });
@@ -293,7 +293,7 @@ var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); retur
         }).catch(function (e) {
             console.error(e);
             btn.disabled = false; msg.textContent = '';
-            alert('저장하지 못했어요.\n' + (e.message || e));
+            bangAsk.say('저장하지 못했어요.\n' + (e.message || e));
         });
     }
 

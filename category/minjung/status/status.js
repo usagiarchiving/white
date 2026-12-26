@@ -1540,11 +1540,11 @@
       return;
     }
     acSet(e.target, false); });
-  $('#stPop').addEventListener('change', e => {
+  $('#stPop').addEventListener('change', async e => {
     if (acSet(e.target, true)) return;
     if (card && card.kind === 'ai' && e.target.matches('[data-qai], [data-qm]') && P && P.aiQuick) {   // 고르면 초안에만 → 저장
-      const t = e.target, v = t.dataset.qm != null ? P.aiQuick.pick(t) : t.value;
-      if (t.dataset.qm != null && !v) return;
+      const t = e.target, v = t.dataset.qm != null ? await P.aiQuick.pick(t) : t.value;
+      if ((t.dataset.qm != null && !v) || !card || card.kind !== 'ai') return;
       card.pd = Object.assign(card.pd || {}, { [(t.dataset.qm != null ? '#' + t.dataset.qm : '%' + t.dataset.qai)]: v });
       drawExtra(); return;
     }

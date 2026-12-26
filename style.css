@@ -32,6 +32,7 @@ body {
    예전 사이트 공통 글꼴 · 크기 그대로 (그 화면들이 이걸 기준으로 만들어짐 — 우선순위도 예전과 똑같이) */
 body:where(.game-page) { background-color: var(--back-color); color: var(--main-color); }
 body:where(.game-page), :where(body.game-page) * { font-family: 'Noto Serif KR', serif; letter-spacing: -0.02em; }
+.gt, .gt *, .cv-ask, .cv-ask * { font-family: var(--font); letter-spacing: normal; }   /* 유리 알림 · 확인 창(공통 엔진)은 어느 화면에서든 사이트 글꼴 */
 body:where(.game-page),
 :where(body.game-page) button, :where(body.game-page) input, :where(body.game-page) textarea, :where(body.game-page) p,
 :where(body.game-page) div, :where(body.game-page) a, :where(body.game-page) span { font-size: 14.5px; line-height: 1.85; }

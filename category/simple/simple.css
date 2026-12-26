@@ -383,6 +383,7 @@ textarea.field { resize: vertical; min-height: 44px; line-height: 1.5; }
     .sp-sheet { border-radius: var(--r-l); border-bottom: var(--border); padding-bottom: 22px; max-height: calc(100dvh - 80px); transition: transform 240ms var(--ease-out), opacity 200ms ease; }
     .sp-sheet-bg.out .sp-sheet { transform: scale(.96); opacity: 0; }
 }
+@media (hover: none) and (max-width: 699px) { .sp-sheet::before { content: ''; display: block; width: 34px; height: 4px; margin: -6px auto 8px; border-radius: 2px; background: var(--line); } }   /* 쓸어내리는 손잡이 */
 .sh-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
 .sh-top .g-btn { width: 34px; height: 34px; }
 .sh-top .g-btn[data-s="ok"] { background: var(--pri); border-color: var(--pri); color: var(--on-pri); }
@@ -402,10 +403,6 @@ textarea.field { resize: vertical; min-height: 44px; line-height: 1.5; }
 .cal-pick select { border: 0; background: none; font-size: 16px; padding: 0; appearance: none; -webkit-appearance: none; }
 .sh-foot { display: flex; gap: 8px; justify-content: space-between; align-items: center; margin-top: 18px; }
 .ro { color: var(--ink-3); font-size: var(--fs-s); margin-top: 12px; }
-
-/* ---------------- 알림 ---------------- */
-.sp-toast { position: fixed; z-index: 60; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 84px); transform: translate(-50%, 12px); opacity: 0; pointer-events: none; background: var(--ink); color: var(--bg); padding: 9px 16px; border-radius: var(--r-s); font-size: var(--fs-s); max-width: calc(100vw - 40px); transition: opacity 200ms ease, transform 260ms var(--ease-out); }
-.sp-toast.on { opacity: 1; transform: translate(-50%, 0); }
 
 @media (prefers-reduced-motion: reduce) {
     .sp *, .sp *::before, .sp *::after { animation-duration: 1ms !important; animation-delay: 0ms !important; transition-duration: 1ms !important; }

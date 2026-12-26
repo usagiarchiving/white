@@ -1,4 +1,4 @@
-import { pad, keyOf, todayKey, hmOf, parseKey, addDays, esc, uid, clone, noOoc, stamp, KDOW, TODO_COLORS, TODO_CAT, QUAD_OPT, todoRows } from '../common.js?v=3';
+import { pad, keyOf, todayKey, hmOf, parseKey, addDays, esc, uid, clone, noOoc, stamp, KDOW, TODO_COLORS, TODO_CAT, QUAD_OPT, todoRows, glass as toast } from '../common.js?v=4';
 var __kstAt = function (t) { var d = new Date(t == null ? Date.now() : t); return isNaN(d) ? '' : new Date(d.getTime() + 324e5).toISOString().slice(0, 23) + '+09:00'; };   // 저장 시각은 한국 시간 (세계 표준시 'Z' 쓰지 않음)
 /* ==========================================================================
    simple — 김민정 · Status · 마이홈 · 다이어리 · 하시온을 한 화면에
@@ -228,12 +228,6 @@ const $ = id => document.getElementById(id);
 
 function needToken() {
     toast('저장하려면 메뉴 → 기기 연결에서 GitHub 토큰을 넣어 주세요');
-}
-let toastT = null;
-function toast(t) {
-    const el = $('sp-toast'); if (!el) return;
-    el.textContent = t; el.classList.add('on');
-    clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2600);
 }
 let raf = 0;
 function rerender() { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; if (root && root.isConnected) render(); }); }
@@ -563,7 +557,7 @@ function openEmbed(mode) {
     el.hidden = false;
     el.innerHTML = '<div class="ld">불러오는 중…</div>';
     window.__mjOnly = mode === 'talk' ? 'talk' : 'sion';
-    fetch('category/minjung/index.html?v=204', { cache: 'no-cache' }).then(r => r.text()).then(html => {
+    fetch('category/minjung/index.html?v=205', { cache: 'no-cache' }).then(r => r.text()).then(html => {
         if (!root.isConnected) return;
         if (window.jQuery) return window.jQuery(el).html(html);
         el.innerHTML = html;   // jQuery 가 없으면 스크립트를 직접 다시 넣어서 실행
@@ -748,8 +742,54 @@ function openSheet(html, bind, opts) {
     bg.onclick = e => { if (e.target === bg) close(); };
     sheetClose = close;
     if (bind) bind(sh, close);
+    swipeClose(sh, bg);
     const f = sh.querySelector('[autofocus]'); if (f) setTimeout(() => f.focus(), 60);
     return close;
+}
+/* 판을 아래로 쓸어내리면 닫힘 (바깥을 누른 것과 같은 길 · 그래서 확인 창이면 '취소')
+   - 맨 위에서 아래로 끌 때만 · 안쪽 스크롤이 내려가 있거나 방금까지 움직였으면 스크롤
+   - 글 쓰는 중(키보드)이면 첫 번째는 키보드만 내려감 · 쓰던 글이 있으면 한 번 물어봄 */
+function swipeClose(sh, bg) {
+    const TEXT = 'textarea, [contenteditable="true"], input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=date]):not([type=time]):not([type=color]):not([type=file])';
+    let g = null, wrote = false, rolled = 0;
+    sh.addEventListener('input', e => { if (e.target.matches(TEXT)) wrote = true; });
+    sh.addEventListener('scroll', () => { rolled = Date.now(); }, { capture: true, passive: true });
+    const inner = el => { for (; el && el !== sh.parentNode; el = el.parentElement) if (el.scrollTop > 0) return true; return false; };
+    sh.addEventListener('touchstart', e => {
+        const t = e.touches[0], a = document.activeElement;
+        if (g && g.on) back();
+        g = null;
+        if (e.touches.length > 1 || Date.now() - rolled < 250 || e.target.closest('input[type=range]') || inner(e.target)) return;
+        const typing = !!a && sh.contains(a) && a.matches(TEXT);
+        if (typing && e.target.closest(TEXT) === a) return;   // 쓰던 칸 안 = 커서 옮기기 · 글자 고르기
+        g = { x: t.clientX, y: t.clientY, dy: 0, at: e.timeStamp, on: false, typing: typing && a };
+    }, { passive: true });
+    sh.addEventListener('touchmove', e => {
+        if (!g) return;
+        const t = e.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y;
+        if (!g.on) {
+            if (!dx && !dy) return;
+            if (e.touches.length > 1 || dy <= Math.abs(dx) || !e.cancelable || String(getSelection())) { g = null; return; }   // 옆 · 위로 = 원래 하던 대로
+            g.on = true;
+            if (!g.typing) sh.style.transition = 'none';
+        }
+        if (e.cancelable) e.preventDefault();
+        g.dy = Math.max(0, dy);
+        if (!g.typing) sh.style.transform = `translateY(${g.dy}px)`;
+    }, { passive: false });
+    const back = () => { sh.style.transition = ''; sh.style.transform = ''; };   // 손을 놓은 자리에서 부드럽게
+    const end = async e => {
+        const q = g; g = null;
+        if (!q || !q.on) return;
+        back();
+        const far = q.dy > Math.min(130, sh.offsetHeight * .3) || (q.dy > 50 && q.dy / Math.max(1, e.timeStamp - q.at) > .6);
+        if (e.type === 'touchcancel') return;
+        if (q.typing) { if (q.dy > 30) q.typing.blur(); return; }
+        if (!far) return;
+        if (wrote && !(await bangAsk.yes('쓰던 글이 있어요\n저장하지 않고 닫을까요?'))) return;
+        if (sh.isConnected && sheetClose && bg.onclick) bg.onclick({ target: bg });
+    };
+    sh.addEventListener('touchend', end); sh.addEventListener('touchcancel', end);
 }
 const sheetTop = (title, okLabel) => `<div class="sh-top"><button class="g-btn" type="button" data-s="x" aria-label="닫기">${I.x}</button><span class="ttl">${esc(title || '')}</span>${okLabel === false ? '<span style="width:36px"></span>' : `<button class="g-btn" type="button" data-s="ok" aria-label="${esc(okLabel || '저장')}">${I.ok}</button>`}</div>`;
 function confirmSheet(msg, ok, danger) {
@@ -795,15 +835,15 @@ function openEvent(ev) {
     openSheet('', (sh, close) => {
         draw(sh);
         sh.addEventListener('input', e => {
-            const f = e.target.dataset.k; if (!f) return;
+            const f = e.target.dataset.k; if (!f || e.target.value === '__new') return;   // 새 캘린더는 이름을 받은 다음에 (취소 = 고르던 캘린더 그대로)
             d[f] = e.target.value;
             if (f === 'date' && (!d.hasEnd || d.endDate < d.date)) d.endDate = d.date;
             if (f === 'start' && !d.allDay) { const s = new Date(d.date + 'T' + d.start), en = new Date(d.endDate + 'T' + d.end); if (!(en > s)) { s.setHours(s.getHours() + 1); d.end = hmOf(s); d.endDate = keyOf(s); } }
             if (['date', 'start', 'end', 'endDate'].includes(f) || f === 'alert') { if (f !== 'alert') draw(sh); }
         });
-        sh.addEventListener('change', e => {
+        sh.addEventListener('change', async e => {
             if (e.target.dataset.k === 'cal' && e.target.value === '__new') {
-                const n = (prompt('새 캘린더 이름') || '').trim(); d.cal = n || d.cal; if (n && !names.includes(n)) names.push(n); draw(sh);
+                const n = (await bangAsk.get('새 캘린더 이름') || '').trim(); d.cal = n || d.cal; if (n && !names.includes(n)) names.push(n); draw(sh);
             } else if (e.target.dataset.k === 'cal') draw(sh);
         });
         sh.addEventListener('click', async e => {
@@ -814,7 +854,7 @@ function openEvent(ev) {
             if (s === 'hasEnd') { d.hasEnd = !d.hasEnd; if (!d.hasEnd) { d.endDate = d.date; if (!d.allDay) { const s2 = new Date(d.date + 'T' + d.start); s2.setHours(s2.getHours() + 1); d.end = hmOf(s2); d.endDate = keyOf(s2); } } return draw(sh); }
             if (s === 'dur') {
                 const mn = +b.dataset.v;
-                if (!mn) { const v = parseInt(prompt('몇 분?', String(durMin() || 60)) || '', 10); if (!(v > 0)) return; return setDur(v); }
+                if (!mn) { const v = parseInt(await bangAsk.get('몇 분?', String(durMin() || 60)) || '', 10); if (!(v > 0)) return; return setDur(v); }
                 return setDur(mn);
             }
             if (s === 'del') {
@@ -1177,6 +1217,7 @@ function toggleMenu(on) {
 /* ==========================================================================
    꾹 누르기 → 고치기 · 지우기 등 (유리판이 누른 자리에서 자라남 · PC는 오른쪽 클릭)
    ========================================================================== */
+const memoArea = t => /\n/.test(t || '') ? { area: 4 } : {};   // 여러 줄 메모는 줄이 안 합쳐지게 여러 줄 칸으로
 function lpItems(kind, id) {
     const out = [];
     if (kind === 'todo') {
@@ -1200,8 +1241,8 @@ function lpItems(kind, id) {
     } else if (kind === 'cond') {
         const x = Hub.get('mj').condition.find(y => y.id === id); if (!x) return null;
         out.title = x.time + ' 기록';
-        out.push(['시각 고치기', () => { const t = prompt('시각 (HH:MM)', x.time || ''); if (t && /^\d\d:\d\d$/.test(t)) Hub.write('mj', '기록 시각', d => { const y = d.condition.find(z => z.id === id); if (y) { y.time = t; y.at = stamp(); } }).catch(() => {}); }],
-            ['메모 고치기', () => { const t = prompt('메모', x.memo || ''); if (t != null) Hub.write('mj', '기록 메모', d => { const y = d.condition.find(z => z.id === id); if (y) { if (t.trim()) y.memo = t.trim(); else delete y.memo; y.at = stamp(); } }).catch(() => {}); }],
+        out.push(['시각 고치기', async () => { const t = await bangAsk.get('시각 (HH:MM)', x.time || ''); if (t && /^\d\d:\d\d$/.test(t)) Hub.write('mj', '기록 시각', d => { const y = d.condition.find(z => z.id === id); if (y) { y.time = t; y.at = stamp(); } }).catch(() => {}); }],
+            ['메모 고치기', async () => { const t = await bangAsk.get('메모', x.memo || '', memoArea(x.memo)); if (t != null) Hub.write('mj', '기록 메모', d => { const y = d.condition.find(z => z.id === id); if (y) { if (t.trim()) y.memo = t.trim(); else delete y.memo; y.at = stamp(); } }).catch(() => {}); }],
             ['-'], ['지우기', async () => { if (await confirmSheet('이 기록을 지울까요?', '지우기', true)) Hub.write('mj', '기록 지우기', d => { d.condition = d.condition.filter(y => y.id !== id); }).catch(() => {}); }, 'danger']);
     } else if (kind === 'plan') {
         const x = (Hub.get('mj').planned || []).find(y => y.id === id); if (!x) return null;
@@ -1216,13 +1257,13 @@ function lpItems(kind, id) {
     } else if (kind === 'shop') {
         const x = Hub.get('mh').shopping.find(y => y.id === id); if (!x) return null;
         out.title = x.name;
-        out.push(['이름 고치기', () => { const t = prompt('이름', x.name); if (t && t.trim()) Hub.write('mh', '장바구니 고침', d => { const y = d.shopping.find(z => z.id === id); if (y) { y.name = t.trim(); y.at = stamp(); } }).catch(() => {}); }],
+        out.push(['이름 고치기', async () => { const t = await bangAsk.get('이름', x.name); if (t && t.trim()) Hub.write('mh', '장바구니 고침', d => { const y = d.shopping.find(z => z.id === id); if (y) { y.name = t.trim(); y.at = stamp(); } }).catch(() => {}); }],
             ['-'], ['지우기', () => Hub.write('mh', '장바구니 지우기', d => { d.shopping = d.shopping.filter(y => y.id !== id); }).catch(() => {}), 'danger']);
     } else if (kind === 'mh') {
         const o = Hub.get('mh').objects[id]; if (!o) return null;
         const r = (Hub.get('mh').log[id] || {})[todayKey()] || {};
         out.title = o.act || o.name;
-        out.push(['오늘 메모', () => { const t = prompt('오늘 메모', r.memo || ''); if (t != null) Hub.write('mh', (o.act || o.name) + ' 메모', d => { const day = ((d.log[id] = d.log[id] || {})[todayKey()] = d.log[id][todayKey()] || {}); if (t.trim()) day.memo = t.trim(); else delete day.memo; day.at = stamp(); }).catch(() => {}); }],
+        out.push(['오늘 메모', async () => { const t = await bangAsk.get('오늘 메모', r.memo || '', memoArea(r.memo)); if (t != null) Hub.write('mh', (o.act || o.name) + ' 메모', d => { const day = ((d.log[id] = d.log[id] || {})[todayKey()] = d.log[id][todayKey()] || {}); if (t.trim()) day.memo = t.trim(); else delete day.memo; day.at = stamp(); }).catch(() => {}); }],
             ['오늘 기록 지우기', () => Hub.write('mh', (o.act || o.name) + ' 지우기', d => { if (d.log[id]) delete d.log[id][todayKey()]; }).catch(() => {}), 'danger']);
     }
     return out.length ? out : null;

@@ -1091,7 +1091,7 @@ export function init() {
         window.ghdb.trash(list.map(x => ({ kind, title: title(x), text: text(x), path: DATA, key, item: JSON.parse(JSON.stringify(x)) })));
     }
     function save(message, fn, extra, tell, ref, untell) {
-        if (!window.ghdb.hasToken()) { fn(db); alert('저장하려면 오른쪽 위 자물쇠에 GitHub 토큰을 넣어 주세요.'); load().then(() => card && drawCard()); return; }
+        if (!window.ghdb.hasToken()) { fn(db); bangAsk.say('저장하려면 오른쪽 위 자물쇠에 GitHub 토큰을 넣어 주세요.'); load().then(() => card && drawCard()); return; }
         if (!hold.length) { holdBase = JSON.stringify(db); holdSig0 = holdSig(db); }
         fn(db);
         const told = {};
@@ -1126,7 +1126,7 @@ export function init() {
             if (!busy() && res && res[DATA] && canvas.isConnected) { db = normalize(JSON.parse(JSON.stringify(res[DATA]))); drawList(); redrawCardSafely(); }
         }, e => {
             setPending(pending - 1);
-            alert('저장하지 못했어요.\n' + (e.message || e));
+            bangAsk.say('저장하지 못했어요.\n' + (e.message || e));
             if (!busy() && canvas.isConnected) load().then(() => card && drawCard());
         });
     }
@@ -1377,9 +1377,12 @@ export function init() {
         if (e.target.closest('.mh-e-cancel')) { card.editing = false; drawCard(); return true; }
         const id = card.id;
         if (e.target.closest('.mh-e-reset')) {
-            if (!confirm('이 카드를 처음 이름과 도장으로 되돌릴까요?')) return true;
-            save('myhome: 카드 되돌리기 ' + DEFAULT_OBJECTS[id].name, d => { d.custom = d.custom || {}; delete d.custom[id]; });
-            applyCustom(db.custom); card.editing = false; drawCard(); drawList(); return true;
+            bangAsk.yes('이 카드를 처음 이름과 도장으로 되돌릴까요?', { ok: '되돌리기' }).then(y => {
+                if (!y) return;
+                save('myhome: 카드 되돌리기 ' + DEFAULT_OBJECTS[id].name, d => { d.custom = d.custom || {}; delete d.custom[id]; });
+                applyCustom(db.custom); if (card && card.id === id) { card.editing = false; drawCard(); } drawList();
+            });
+            return true;
         }
         if (e.target.closest('.mh-e-save')) {
             const v = c => (cardEl.querySelector(c) || {}).value;
@@ -1498,7 +1501,7 @@ export function init() {
                 '</div>').join('') : '') +
             '<div class="mh-foot"><button class="mh-stamp mh-note-add">+ 메모 붙이기</button></div>';
     }
-    function notesClick(e) {
+    async function notesClick(e) {
         if (e.target.closest('.mh-note-add')) { card.edit = 'new'; drawNotes(); return; }
         const item = e.target.closest('[data-note]');
         if (item) { card.edit = item.dataset.note; drawNotes(); return; }
@@ -1506,7 +1509,7 @@ export function init() {
         if (e.target.closest('.mh-note-save')) {
             const title = cardEl.querySelector('.mh-note-title').value.trim(), date = cardEl.querySelector('.mh-note-date').value || todayKey();
             const body = cardEl.querySelector('.mh-note-body').value.trim();
-            if (!title && !body) { alert('제목이나 본문을 적어 주세요.'); return; }
+            if (!title && !body) { bangAsk.say('제목이나 본문을 적어 주세요.'); return; }
             const id = card.edit === 'new' ? 'n' + Date.now().toString(36) : card.edit;
             save('myhome: 현관 메모 ' + (card.edit === 'new' ? '붙이기' : '고치기') + ' ' + (title || date), d => {
                 d.notes = d.notes || [];
@@ -1517,11 +1520,12 @@ export function init() {
             card.edit = null; drawNotes(); drawList(); return;
         }
         if (e.target.closest('.mh-note-del')) {
-            if (!confirm('이 메모를 뗄까요?')) return;
-            const id = card.edit, gone = (db.notes || []).find(x => x.id === id);
+            const id = card.edit;
+            if (!await bangAsk.yes('이 메모를 뗄까요?', { ok: '떼기', danger: true })) return;
+            const gone = (db.notes || []).find(x => x.id === id);
             if (gone) mhTrash('메모', 'notes', [gone], x => x.title || x.date || '메모', x => x.body);
             save('myhome: 현관 메모 지우기', d => { d.notes = (d.notes || []).filter(x => x.id !== id); });
-            card.edit = null; drawNotes(); drawList(); return;
+            if (card && card.edit === id) { card.edit = null; drawNotes(); } drawList(); return;
         }
         if (e.target.closest('.mh-close')) closeCard();
     }
@@ -1613,33 +1617,34 @@ export function init() {
         save('myhome: 장바구니 태그 바꾸기 → ' + t, d => { const x = (d.shopping || []).find(y => y.id === id); if (x) x.tag = t; });
         drawShop();
     });
-    function shopClick(e) {
+    const shopOn = () => card && card.id === 'shop';   // 물어보는 사이 카드가 닫혔으면 다시 안 그림
+    async function shopClick(e) {
         if (e.target.closest('.mh-shop-plus')) { addShop(cardEl.querySelector('.mh-shop-input').value); return; }
         if (e.target.closest('.mh-shop-tag')) return;                     // 태그 바꾸기는 change에서
         const chip = e.target.closest('[data-tag]');
         if (chip) { card.tag = chip.dataset.tag; setLsTag(card.tag); drawShop(); return; }
         if (e.target.closest('[data-act=newtag]')) {
-            const t = (prompt('새 태그 이름') || '').trim().replace(/\s+/g, ' ').slice(0, 12);
-            if (!t) return;
+            const t = (await bangAsk.get('새 태그 이름') || '').trim().replace(/\s+/g, ' ').slice(0, 12);
+            if (!t || !shopOn()) return;
             if (shopTags().includes(t)) { card.tag = t; drawShop(); return; }
             save('myhome: 장바구니 태그 추가 ' + t, d => { d.shop_tags = (d.shop_tags && d.shop_tags.length ? d.shop_tags : SHOP_TAGS.slice()); if (!d.shop_tags.includes(t)) d.shop_tags.push(t); });
             card.tag = t; setLsTag(t); drawShop(); return;
         }
         if (e.target.closest('.mh-shop-deltag')) {
             const t = card.tag;
-            if (!confirm("'" + t + "' 태그를 지울까요? 이 태그의 항목은 'etc.'로 옮겨져요.")) return;
+            if (!await bangAsk.yes("'" + t + "' 태그를 지울까요?\n이 태그의 항목은 'etc.'로 옮겨져요.")) return;
             save('myhome: 장바구니 태그 지우기 ' + t, d => {
                 d.shop_tags = (d.shop_tags || SHOP_TAGS.slice()).filter(x => x !== t);
                 (d.shopping || []).forEach(x => { if (x.tag === t) x.tag = 'etc.'; });
             });
-            card.tag = ''; setLsTag(''); drawShop(); return;
+            setLsTag(''); if (shopOn()) { card.tag = ''; drawShop(); } return;
         }
         if (e.target.closest('[data-act=fold]')) { card.showDone = !card.showDone; drawShop(); return; }
         if (e.target.closest('.mh-shop-clear')) {
-            if (!confirm('산 것을 목록에서 모두 지울까요?')) return;
+            if (!await bangAsk.yes('산 것을 목록에서 모두 지울까요?')) return;
             mhTrash('장보기', 'shopping', (db.shopping || []).filter(x => x.done), x => x.name, x => [x.tag, '산 것'].filter(Boolean).join(' · '));
             save('myhome: 장바구니 산 것 비우기', d => { d.shopping = (d.shopping || []).filter(x => !x.done); });
-            drawShop(); drawList(); return;
+            if (shopOn()) drawShop(); drawList(); return;
         }
         const row = e.target.closest('[data-item]'), act = e.target.closest('[data-act]');
         if (row && act) {
