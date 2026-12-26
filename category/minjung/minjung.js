@@ -2771,7 +2771,7 @@ export function init() {
         return `<div class="bg-pause${off ? ' off' : wait ? ' wait' : ''}">
             <div class="pz-st"><i></i><b>AI ${st0}</b></div>
             ${P.length ? `<div class="pz-list">${P.map(row).join('')}</div>` : ''}
-            ${edit ? '' : `<div class="pz-form pz-new">${when(null)}<em class="pz-note">부터를 비우면 지금부터 · 까지를 비우면 시작 누를 때까지</em>
+            ${edit ? '' : `<div class="pz-form pz-new">${when(null)}<em class="pz-note">부터를 비우면 지금부터 · 까지를 비우면 시작 누를 때까지<br>시온이 저절로 하는 것만 멈춰요 · 버튼으로 시킨 건(분류 · 요약 · 편지 받기 …) 그대로 돼요</em>
             <div class="pz-b">${off ? '<button type="button" class="ghost" data-act="pz-go">시작하기</button>' : ''}<button type="button" data-act="pz-add">${off || wait ? '기간 추가' : '멈추기'}</button></div></div>`}
         </div>`;
     }
@@ -6940,10 +6940,12 @@ export function init() {
                 mjAlert('답장을 보내지 못했어요.\n' + (e.message || e));
             });
     }
+    // AI 멈춤 = 시온이 저절로 하는 것(답장 · 대화 · 통화 · 먼저 보내기 …)만 · 버튼으로 시킨 것은 멈춤이어도 함 (letter.py ASKED 와 같게)
+    const ASKED = ['digest', 'letter', 'view', 'msgimg', 'emotag', 'vertexcheck', 'xlockdev'];
     // GitHub Actions 실행 → 끝날 때까지 기다렸다가 새로 불러옴 (토큰에 Actions 읽기·쓰기 권한 필요)
     async function sionRun(mode, date, slot, id, force) {
         if (sionNeedToken()) return;
-        if (aiPaused() && !['vertexcheck', 'emotag', 'xlockdev'].includes(mode)) { toast('AI가 멈춰 있어요 · AI 설정 맨 아래에서 시작'); return; }
+        if (aiPaused() && !ASKED.includes(mode)) { toast('시온이가 멈춰 있어요 · AI 설정 맨 아래에서 시작'); return; }
         sion.wait[mode] = true; sionRefresh();
         const done = msg => { sion.wait[mode] = false; sionRefresh(); if (msg) toast(msg); };
         try {

@@ -831,6 +831,9 @@ def apply(feed, patch):
     return feed
 
 
+ASKED = ('ask', 'reroll', 'tr')   # 버튼으로 시킨 것 (게시물 올려 달라고 하기 · 사진 다시 만들기 · 번역) → AI 멈춤이어도 함 (letter.py ASKED 와 같은 뜻)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('mode', choices=['post', 'comment', 'ask', 'tick', 'apply', 'reroll', 'fcomment', 'due', 'sbpush', 'tr'])
@@ -859,7 +862,7 @@ def main():
     cfg = L.load(L.CONFIG, None)
     if not cfg:
         sys.exit(f'{L.CONFIG}을 읽지 못했어요.')
-    if L.ai_paused(cfg):   # AI 설정 맨 아래 '멈추기'
+    if a.mode not in ASKED and L.ai_paused(cfg):   # AI 설정 맨 아래 '멈추기'
         print('AI 멈춤 중 → 아무것도 안 함')
         sys.exit(1 if a.mode == 'due' else 0)
     if a.mode == 'due':   # letter.yml tick: 지금 인스타 확인을 깨울까 (0 = 깨움)

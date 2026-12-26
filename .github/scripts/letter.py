@@ -3569,6 +3569,12 @@ def tone_of(r):
     return f'({t[:20]}) ' if t else ''
 
 
+# 'AI 멈춤' 은 시온이 저절로 하는 것(먼저 보내기 · 답장 · 대화 · 통화 · 자동 결산 · 자동 편지 · 인스타 확인 …)만 멈춤
+#   → 민정이 버튼으로 시킨 것은 멈춤이어도 함 (minjung.js ASKED ↔ 같게 · insta.py ASKED) · 새 버튼 기능을 만들면 여기에도
+ASKED = ('digest', 'letter', 'view', 'msgimg', 'emotag', 'caveep', 'caveclip', 'cavemerge')
+NO_AI = ('vertexcheck', 'notify', 'callend', 'xlockdev')   # AI 안 쓰거나 안에서 따로 봄
+
+
 def ai_paused(cfg, t=None):
     """AI 카테고리 → AI 탭 맨 아래 'AI 멈춤': sion.json ai_pause {plans: [{id, from, until}]} (ISO · from 비면 처음부터 · until 비면 끝 없음)
     기간 여러 개 중 하나라도 지금이면 멈춤 · 예전 모양 {on, from, until} 도 기간 하나로 읽음 (minjung.js aiPaused 와 같은 규칙)"""
@@ -6091,7 +6097,7 @@ def main():
         if patch:
             write(a.out, patch)
         return
-    if a.mode not in ('vertexcheck', 'notify', 'callend', 'cavemerge') and ai_paused(cfg):   # cavemerge = 민정이 방금 직접 넣은 턴 정리 (시온이 말하는 게 아님 · caveep 처럼 멈춤이어도 함)
+    if a.mode not in ASKED + NO_AI and ai_paused(cfg):
         print('AI 멈춤 중 (AI 설정 맨 아래) → 아무것도 안 함')
         return
     if a.mode == 'check':   # reply.yml: 앱을 닫아도 답장 오게 — 답 안 온 말이 있으면 어느 쪽인지 출력
