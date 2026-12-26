@@ -28,7 +28,7 @@ async function kit() {
     if (K) return K;
     const day = Math.floor(Date.now() / 864e5);   // 하루 한 번 새로 (bang 고친 게 넘어오게)
     ['base.css', 'caveduck.css'].forEach(f => { if (!document.querySelector(`link[data-cvk="${f}"]`)) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = ENG + f + '?v=41&d=' + day; l.dataset.cvk = f; document.head.appendChild(l); } });
-    K = await import(ENG + 'kit.js?v=12&d=' + day);
+    K = await import(ENG + 'kit.js?v=13&d=' + day);
     HIST = K.makeHist({ note: t => { if (/없어요/.test(t)) toast(t); }, toast: l => { K.undoBar(kitEl, HIST, l); sync(); } });
     return K;
 }

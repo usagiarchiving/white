@@ -75,8 +75,8 @@ button.done{background:var(--mint)!important;color:var(--mint-ink)!important}
 
 <script>
 const $=id=>document.getElementById(id);
-// 엑스트라용 파스텔 톤 팔레트 (하비에르, 이네스 전용 색상 제외, 핑크 및 초록 계열 추가)
-const PAL=['#b8e6c9','#d7b8f5','#ffc6d9','#f6dd8f','#ffb3c6','#a8e6cf'];
+// 엑스트라용 파스텔 톤 팔레트 (하비에르 주황 · 이네스 파랑 · 마테오 초록 전용 색상 제외)
+const PAL=['#d7b8f5','#ffc6d9','#f6dd8f','#a9dfe8','#ffb3c6','#d9cbb8'];
 let blocks=[],chars=new Map(),raw='';
 const esc=s=>(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 
@@ -410,17 +410,18 @@ $('go').addEventListener('click',()=>{
   const next=new Map();let i=0;
   
   // 주인공 고유 색상 및 모브 전용 색상 배정 로직
-  // 이름에 Javier/하비에르 → 주황, Ines/이네스 → 파랑 (성이 붙어도 인식). 그 외 모브만 팔레트 순환
+  // 이름에 Javier/하비에르 → 주황, Ines/이네스 → 파랑, Mateo/마테오 → 초록 (성이 붙어도 인식). 그 외 모브만 팔레트 순환
   blocks.forEach(b=>{
     if(b.t==='d'&&!next.has(b.n)){
-      const isJ=/\bjavier\b|하비에르/i.test(b.n), isI=/\bines\b|이네스/i.test(b.n);
+      const isJ=/\bjavier\b|하비에르/i.test(b.n), isI=/\bines\b|이네스/i.test(b.n), isM=/\bmateo\b|마테오/i.test(b.n);
       let cColor;
       if(isJ) cColor='#ffb07c';
       else if(isI) cColor='#9ec5fe';
+      else if(isM) cColor='#8edba5';
       else { cColor=PAL[i%PAL.length]; i++; }
       const old=chars.get(b.n);
       // 예전에 자동 배정된 팔레트 색이면 새 고정색으로 갱신 (직접 바꾼 색은 유지)
-      if(old&&(isJ||isI)&&PAL.includes(old.color)) old.color=cColor;
+      if(old&&(isJ||isI||isM)&&PAL.includes(old.color)) old.color=cColor;
       next.set(b.n,old||{label:b.n,color:cColor,size:12});
     }
     
