@@ -43,7 +43,7 @@ const CSS = `
 #lp-host .lp-sp { flex: 1; }
 #lp-host .slt { z-index: 5; }
 @media (max-width: 540px) { #lp-host .lp-main { padding-right: 52px; } #lp-host .lp-foot { padding-right: 60px; } }   /* 오른쪽 아래 떠 있는 툴바 자리 */
-#lp-host.slt-popon .lp { margin-bottom: 52px; }
+#lp-host.slt-popon:not(:has(.cv-near)) .lp { margin-bottom: 52px; }
 .theme-dark #lp-host .lp { background: #2b2528; color: #f3e7ec; }
 .theme-dark #lp-host .lp-rep { background: #383034; } .theme-dark #lp-host .lp-rep.me { background: #4a3540; }
 .theme-dark #lp-host .lp-foot, .theme-dark #lp-host .lp-reps { border-color: #42383c; }
@@ -125,7 +125,7 @@ function go(k) { card = null; cur = k; draw(); if (main) main.scrollTop = 0; }
 async function mountTool() {
     if (mounted) return; mounted = true;
     try {
-        tool = await import('../sionlog/sltool.js?v=11&at=letter');
+        tool = await import('../sionlog/sltool.js?v=12&at=letter');
         tool.mount({ root: host, main, day: toolDay, rerender: draw, open: k => go(k),
             top: () => main.scrollTo({ top: 0, behavior: 'smooth' }) });
     } catch (e) { console.warn('letter toolbar', e); tool = null; mounted = false; }
