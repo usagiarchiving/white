@@ -2187,7 +2187,8 @@ def memory(store):
     + 대화에 나온 날짜·키워드에 맞는 옛날 하루 결산(떠올림) + 최근 사흘 하루 결산(자세히)"""
     base = (store['memory'].get('summary') or '').strip()
     days = store.get('days') or {}
-    recent = sorted(days)[-3:]
+    today = now().strftime('%Y-%m-%d')
+    recent = [d for d in sorted(days) if d <= today][-3:]   # 케덕 상태창 날짜가 앞날인 장면은 '요즘'에 안 넣음
     tl = [x for x in store.get('timeline') or [] if isinstance(x, dict) and x.get('t')]
     big = [x for x in tl if x.get('big') or x.get('pin')]
     small = [x for x in tl if not (x.get('big') or x.get('pin')) and x.get('d') not in recent]
@@ -2356,7 +2357,7 @@ def cave_recall(turns):
     for x in turns:
         n = kw_hits(x, low) * 2
         d1, d2 = x.get('d') or '', x.get('d2') or x.get('d') or ''
-        if d1 and any(d1 <= d <= d2 for d in said):
+        if said & set(cave_dates(x)) if x.get('days') else d1 and any(d1 <= d <= d2 for d in said):
             n += 10
         if n:
             score.append((n, x))
@@ -2647,6 +2648,9 @@ def day_part(raw, day):
 
 
 def cave_dates(x):
+    """이 턴 기억이 든 날들 (days = 상태창 날짜 목록 · 예전 것은 d ~ d2 = 채팅한 날)"""
+    if isinstance(x.get('days'), list):
+        return [str(d) for d in x['days'] if re.fullmatch(r'\d{4}-\d{2}-\d{2}', str(d))]
     d1, d2 = str(x.get('d') or ''), str(x.get('d2') or x.get('d') or '')
     try:
         a, b = datetime.strptime(d1, '%Y-%m-%d'), datetime.strptime(d2, '%Y-%m-%d')
@@ -2725,7 +2729,9 @@ def mix_pass(store, cfg, limit=1, recent=False):
     out = {}
     for d in sorted(want, reverse=True):
         v = days.get(d)
-        if v is None and d >= cut and not (recent and d <= now().strftime('%Y-%m-%d')):
+        if v is None and d >= cut and not recent:   # 앞날(상태창 날짜가 아직 안 온 날)도 넣자마자 부를 때 만듦
+            continue
+        if v is None and len(days) >= 400 and d < min(days):   # 400일치만 남겨서(apply) 만들어도 바로 빠지는 옛날 → 되풀이해서 만들지 않음
             continue
         scenes = cave_day_scenes(store, d)
         if not scenes:
