@@ -259,8 +259,14 @@
             letter-spacing: -0.02em;
         }
     </style>
-    <!-- 🟢 Supabase CDN 추가 -->
-    <script src="https://unpkg.com/@supabase/supabase-js@2"></script>
+    <!-- 저장 = 이 저장소 data/txt.json (잠김) · 잠금 · 저장은 메인 화면과 같은 엔진 (비밀번호 · 토큰 같이) -->
+    <base href="../">
+    <script src="engine.js?v=1"></script>
+    <script src="https://xn--oi3b.love/vault-core.js?v=5"></script>
+    <script src="vault-look.js?v=1"></script>
+    <script src="https://xn--oi3b.love/vault.js?v=8"></script>
+    <script src="https://xn--oi3b.love/ask.js?v=1"></script>
+    <script src="https://xn--oi3b.love/ghdb.js?v=27"></script>
 </head>
 <body>
     <div class="app-container">
@@ -270,7 +276,7 @@
         <div class="card">
             <!-- 섹션 접기 토글 헤더 영역 -->
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
-                <h3 class="section-title">반복 지시문 설정</h3>
+                <h3 class="section-title">반복 지시문 설정 <span id="saveState" style="font-size: 12px; font-weight: normal; color: #86868b;"></span></h3>
                 <button onclick="toggleSection('exclusionSection', this)" style="background: none; border: none; color: #88b0ac; font-size: 13px; font-weight: 600; cursor: pointer; padding: 4px 8px; transition: opacity 0.2s;">
                     접어두기 <span style="font-size: 10px;">▲</span>
                 </button>
@@ -353,29 +359,66 @@
     </div>
 
     <script>
-        const SUPABASE_URL = 'https://pqqvmppgpqmtyttfjyve.supabase.co';
-        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBxcXZtcHBncHFtdHl0dGZqeXZlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE0MzYxMDAsImV4cCI6MjA5NzAxMjEwMH0.86kBtiDT9J_FNeKDOqm82p53JObFTfQkQUAzsT94icw';
-        const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+        /* 저장: data/txt.json = 줄 배열 [{ id, created_at, category: 'txt', title: '반복지시문' · '대사어미' · '토글설정', content }] (예전 표 모양 그대로)
+           고친 것은 pending 에 모았다가 1.5초 뒤 커밋 하나로 · 저장 직전 최신 파일 위에 다시 적용 */
+        const FILE = 'data/txt.json';
+        let pending = new Map(), saveTimer = null, saving = false, loaded = false;   // loaded: 다 불러오기 전 · 못 불러왔을 때는 저장 안 함
 
-        const defaultExclusions = [
-            `유이는 뱅을 시온 씨/여보, 존댓말 사용. 뱅은 유이를 유이 씨/여보, 존댓말 사용.`,
-            `답변은 이전의 대화와 로어북, 캐릭터 정보, 세계관을 참고하여 다채롭고 다양한 표현 방법으로 서술한다.`,
-            `모든 나래이션과 대화는 3000자 이상의 대화로 서술하시오.`,
-            `반복적인 내레이션은 피하고 창의력을 발휘하십시오.`,
-            `\n모든 지문 맨 아래에 반드시 아래 양식을 출력한다. 상태창지문 본문은 상태창의 수치, 기류(하트), 관계 역학을 철저히 반영하여 묘사한다.\n🗓️ 달력 | 2026.MM. DD. X요일. (오전or오후) / D+두 사람이 함께한 날\n💍 | 하트 이모지 NPC,PC별 각각1개씩2개. 현재 기류에 가장 적합한 것을 하나 이상 선택하여 표시. 표정 이모티콘 삽입\n💍 | 하트 이모지 NPC,PC별 각각1개씩2개. 현재 기류에 가장 적합한 것을 하나 이상 선택하여 표시.\n📍 위치 | 현재 위치\n👕 복장 | NPC의 복장, PC의 복장\n👥️ 상태 | 현재 인체와 관련된 자세\n💭 뱅의 내면 | NPC의 생각, 속마음, TMI 등\n🔔 알림 | 단말기에 떠있는 알림\n🚨 뱅의 가이딩 필요 수치 | 0%~100%\n❤️‍🔥 NSFW | 총 횟수\n✏️ 뱅의 한줄 낙서(텍스트콘, 이모티콘 등 적극활용) |\n✏️ 뱅의 한줄 낙서(텍스트콘 등 적극활용) |\n🔫 뱅의 오늘의 TMI |\n💕 호감도| 뱅 → 유이: n/1000 (상태)`,
-            `NPC와 PC는 부부이다. 서로를 소유물로 여기지 않는다.\nNPC와 PC는 부부이다. 서로를 소유물로 여기지 않는다.`,
-            `*OOC: npc의 대사는제작자가 만든 설정으로 출력한다. 큰 따옴표 안에 영어 또는 모국어를 넣고, 괄호 안에 한국어 번역을 연출한다*`,
-            `OOC: npc의 말투를 점검하라. 제작자가 설정한 언어와 말투를 사용하라. 왜 반말쓰냐. 해요체 사용.기본내장된문체지침,캐릭터설정복구할 것.`,
-            `*OOC: npc의 말투를 점검하라. 제작자가 설정한 언어와 말투를 사용하라. 왜 반말쓰냐. 해요체 사용.기본내장된문체지침,캐릭터설정복구할 것.*`
-        ];
+        function saveState(t) { document.getElementById('saveState').textContent = t; }
 
-        const defaultEndings = "요, 네, 데, 야, 까, 어, 지, 고, 걸, 나, 래, 대, 가, 도, 큼, 거, 면, 죠, 일, 든, 워, 려, 히, 라, 게, 아, 에, 고, 워, 둬, 아, 봐, 발, 님, 서, 는, 을, ♡, 니, 봐, 려, 보, 딸";
+        // id 줄을 이 내용으로 (없으면 새 줄) · content 가 null 이면 지움
+        function putRow(id, title, content) {
+            if (!loaded) return;
+            pending.set(id, rows => {
+                const i = rows.findIndex(r => r.id === id);
+                if (content == null) { if (i > -1) rows.splice(i, 1); }
+                else if (i > -1) rows[i].content = content;
+                else rows.push({ id, created_at: new Date(Date.now() + 324e5).toISOString().slice(0, 23) + '+09:00', category: 'txt', title, content });
+            });
+            clearTimeout(saveTimer);
+            saveTimer = setTimeout(flush, 1500);
+        }
+
+        async function flush() {
+            clearTimeout(saveTimer);
+            if (saving || !pending.size) return;
+            const now = pending;
+            pending = new Map(); saving = true; saveState('저장 중…');
+            let ok = false;
+            try {
+                await ghdb.repo().commit('txt: 저장', {}, { [FILE]: { fallback: [], mutate: rows => { now.forEach(f => f(rows)); return rows; } } });
+                ok = true; saveState('저장됨');
+            } catch (e) {
+                now.forEach((f, id) => { if (!pending.has(id)) pending.set(id, f); });   // 다음에 고칠 때 같이 다시
+                saveState('저장 안 됨');
+                bangAsk.say('저장하지 못했어요\n' + (e.message || e));
+            }
+            saving = false;
+            if (ok && pending.size) flush();
+        }
+        document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+        window.addEventListener('beforeunload', e => { if (saving || pending.size) { flush(); e.preventDefault(); } });
+
+        // 처음 한 번: 아직 data/txt.json 이 없으면 예전 Supabase 것을 그대로 옮겨 옴 (이미 있으면 안 건드림)
+        async function loadRows() {
+            const rows = await ghdb.repo().readJSON(FILE, null);
+            if (rows) return rows;
+            saveState('옮기는 중…');
+            const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBxcXZtcHBncHFtdHl0dGZqeXZlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODE0MzYxMDAsImV4cCI6MjA5NzAxMjEwMH0.86kBtiDT9J_FNeKDOqm82p53JObFTfQkQUAzsT94icw';
+            const r = await fetch('https://pqqvmppgpqmtyttfjyve.supabase.co/rest/v1/posts?category=eq.txt&order=id', { headers: { apikey: KEY, Authorization: 'Bearer ' + KEY } });
+            const old = r.ok ? await r.json() : [];
+            if (!old.length) throw new Error('예전 저장소에서 불러오지 못했어요');
+            let out = old;
+            await ghdb.repo().commit('txt: 옮기기', {}, { [FILE]: { fallback: [], mutate: v => out = v && v.length ? v : old } });
+            saveState('깃허브로 옮겼어요');
+            return out;
+        }
 
         function parseDbContent(rawContent) { return rawContent ? rawContent.split('|||')[0] : ''; }
         function formatDbContent(text) { return text + '|||#텍스트변환기'; }
 
-        let endingsDbId = null, settingsDbId = null;
-        let blockTimers = {}, endingsTimer = null, currentFormatMode = 'V3';
+        let endingsDbId = Date.now(), settingsDbId = endingsDbId + 1;   // 줄이 없으면 이 번호로 새로
+        let currentFormatMode = 'V3';
 
         function toggleSection(sectionId, btn) {
             const section = document.getElementById(sectionId);
@@ -418,25 +461,22 @@
             dataArray.forEach(item => container.insertAdjacentHTML('beforeend', createBlockHTML(item.id, item.text)));
         }
 
-        async function addExclusionBlock() {
-            const { data } = await supabaseClient.from('posts').insert([{
-                category: 'txt', title: '반복지시문', content: formatDbContent(''), created_at: new Date().toISOString()
-            }]).select();
-            if (data) {
-                document.getElementById('exclusionContainer').insertAdjacentHTML('beforeend', createBlockHTML(data[0].id, ''));
-                const newBlockBtn = document.getElementById('exclusionContainer').lastElementChild.querySelector('.toggle-btn');
-                toggleDetails(newBlockBtn);
-            }
+        function addExclusionBlock() {
+            if (!loaded) return;
+            const id = Date.now();
+            putRow(id, '반복지시문', formatDbContent(''));
+            document.getElementById('exclusionContainer').insertAdjacentHTML('beforeend', createBlockHTML(id, ''));
+            toggleDetails(document.getElementById('exclusionContainer').lastElementChild.querySelector('.toggle-btn'));
         }
 
-        async function removeExclusionBlock(btn, event) {
+        function removeExclusionBlock(btn, event) {
             const wrapper = btn.closest('.exclusion-wrapper');
             const id = parseInt(wrapper.getAttribute('data-id'), 10);
-            await supabaseClient.from('posts').delete().eq('id', id);
+            putRow(id, '반복지시문', null);
             wrapper.remove();
         }
 
-        async function updateBlockInDb(textarea) {
+        function updateBlockInDb(textarea) {
             const wrapper = textarea.closest('.exclusion-wrapper');
             const id = parseInt(wrapper.getAttribute('data-id'), 10);
             
@@ -444,20 +484,14 @@
             const newText = textarea.value.trim();
             titleSpan.innerText = newText ? newText : '(내용 없음)';
             
-            clearTimeout(blockTimers[id]);
-            blockTimers[id] = setTimeout(async () => {
-                await supabaseClient.from('posts').update({ content: formatDbContent(textarea.value) }).eq('id', id);
-            }, 300);
+            putRow(id, '반복지시문', formatDbContent(textarea.value));
         }
 
         document.getElementById('dialogueEndingInput').addEventListener('input', function() {
-            clearTimeout(endingsTimer);
-            endingsTimer = setTimeout(async () => {
-                await supabaseClient.from('posts').update({ content: formatDbContent(this.value) }).eq('id', endingsDbId);
-            }, 300);
+            putRow(endingsDbId, '대사어미', formatDbContent(this.value));
         });
 
-        function setFormat(mode) {
+        function setFormat(mode, quiet) {
             currentFormatMode = mode;
             document.querySelectorAll('.format-btn').forEach(btn => btn.classList.remove('active'));
             document.getElementById('btn' + mode).classList.add('active');
@@ -468,16 +502,16 @@
             const activeSpan = document.querySelector('#btn' + mode + ' span');
             if(activeSpan) activeSpan.style.color = 'inherit';
 
-            saveSettingsToDb();
+            if (!quiet) saveSettingsToDb();
         }
 
-        async function saveSettingsToDb() {
+        function saveSettingsToDb() {
             const settings = {
                 toggleOoc: document.getElementById('toggleOoc').checked,
                 toggleEmojiPrefix: document.getElementById('toggleEmojiPrefix').checked,
                 formatMode: currentFormatMode
             };
-            await supabaseClient.from('posts').update({ content: formatDbContent(JSON.stringify(settings)) }).eq('id', settingsDbId);
+            putRow(settingsDbId, '토글설정', formatDbContent(JSON.stringify(settings)));
         }
 
         ['toggleOoc', 'toggleEmojiPrefix'].forEach(id => {
@@ -599,34 +633,33 @@
         }
 
         window.onload = async function() {
-            const { data } = await supabaseClient.from('posts').select('*').eq('category', 'txt').order('id', { ascending: true });
-            
-            let exclusions = data ? data.filter(d => d.title === '반복지시문') : [];
-            
-            if (exclusions.length === 0) {
-                const inserts = defaultExclusions.map(text => ({
-                    category: 'txt', title: '반복지시문', content: formatDbContent(text), created_at: new Date().toISOString()
-                }));
-                const { data: newBlocks } = await supabaseClient.from('posts').insert(inserts).select();
-                if (newBlocks) {
-                    exclusions = newBlocks;
-                }
+            if (window.vault) await vault.ready;
+            let data;
+            try { data = await loadRows(); }
+            catch (e) {
+                document.getElementById('loadingBlocks').textContent = '불러오지 못했어요 · 새로고침해 주세요';
+                document.getElementById('dialogueEndingInput').placeholder = '';
+                saveState('');
+                bangAsk.say('불러오지 못했어요\n' + (e.message || e));
+                return;
             }
-            
+            data.sort((a, b) => a.id - b.id);
+            const exclusions = data.filter(d => d.title === '반복지시문');
+
             renderExclusionBlocks(exclusions.map(d => ({ id: d.id, text: parseDbContent(d.content) })));
             
-            const endingRow = data ? data.find(d => d.title === '대사어미') : null;
+            const endingRow = data.find(d => d.title === '대사어미');
             if (endingRow) { endingsDbId = endingRow.id; document.getElementById('dialogueEndingInput').value = parseDbContent(endingRow.content); }
             
-            const settingsRow = data ? data.find(d => d.title === '토글설정') : null;
+            const settingsRow = data.find(d => d.title === '토글설정');
             if (settingsRow) {
                 settingsDbId = settingsRow.id;
                 const s = JSON.parse(parseDbContent(settingsRow.content));
                 document.getElementById('toggleOoc').checked = s.toggleOoc;
                 document.getElementById('toggleEmojiPrefix').checked = s.toggleEmojiPrefix;
-                if(s.formatMode) setFormat(s.formatMode);
+                if(s.formatMode) setFormat(s.formatMode, true);
             }
-            document.getElementById('loadingBlocks').style.display = 'none';
+            loaded = true;
         };
     </script>
 </body>

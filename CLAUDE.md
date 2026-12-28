@@ -6,7 +6,7 @@ GitHub Pages 정적 사이트. 빌드 없음 · 테스트는 다리 봇 것만 (
 - `index.html` + 루트 `script.js` `style.css` `theme.css` `engine.js` `ghdb.js` `vault-look.js` `site-*.js` — 메인 화면
 - `category/<메뉴>/` — 메뉴별 페이지 (`index.html` + 같은 이름 `.js` `.css`)
   - `category/minjung/minjung.js` (약 600KB) · `category/minjung/status/` (index.html 320KB · status.js 220KB) · `category/diary/diary.js` (약 240KB) — **매우 큼**
-- `editor/` 에디터·스킨 · `apt-sim/` 별도 앱 · `.github/workflows/` 봇(insta·letter·ohaasa·calendar·vault·x)
+- `editor/` 에디터·스킨 (`txt.html` 텍스트 변환기 = 조건은 `data/txt.json` 잠김 · 메인과 같은 비밀번호 · 토큰 · `github/img/` = 기본 프로필 사진 · 밖에 붙여 쓰는 공개 사진이라 평문 · 메타데이터 지움 · 이름 바꾸거나 지우지 말 것) · `apt-sim/` 별도 앱 · `.github/workflows/` 봇(insta·letter·ohaasa·calendar·vault·x)
 - **규칙: white · bang 두 곳에 같은 기능을 넣거나 고칠 땐 묻지 말고 공통 엔진(bang 저장소 파일 하나)으로 만들고 양쪽에서 불러 씀** (복사본 금지 · 예: 휴지통 `trash.js` · 케덕 `caveduck/kit.js`)
 - **저장 · 잠금 = bang 공통 엔진** `vault-core.js` · `vault.js` · `ghdb.js` · `sw-open.js` (뱅.love 에서 불러옴 · 고칠 땐 bang 에서만): 여기 있는 것 = `engine.js`(이 사이트 설정 · 화면과 sw.js 가 맨 먼저 부름 · 이름들 바꾸지 말 것) · `vault-look.js`(토끼 잠금 화면 모양) · `ghdb.js`(white 에만 있는 것: 예전 표 문법 createClient · live 실시간 · 토큰 QR · trash · sionRecord) · `vault.js` = 예전 화면이 남은 기기를 새로 여는 다리 (지우지 말 것) · bang 을 먼저 올리고 배포된 걸 확인한 뒤 white 를 올릴 것
 - **코드 빨리 열기 · 저장 아끼기** = bang CLAUDE.md 의 `sw-code.js` · ghdb.js 줄과 같음 (sw.js 가 부름 · 같은 파일 같이 읽으면 한 번만 · 그대로면 커밋 없음)

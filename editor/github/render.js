@@ -251,14 +251,14 @@ const CHARACTER_PRESETS = {
             bubbleTextColor: '#1d6f60',
             bubbleBgColor: '#eef8f3',
             name: '하시온',
-            profileUrl: 'https://i.ibb.co/VYrHdHd8/IMG-6825.jpg'
+            profileUrl: 'https://hasion.love/editor/github/img/844aa89e653c4f880171.jpg'
         },
         pink: {
             novelColor: '#f5bdcc',
             bubbleTextColor: '#9b3e61',
             bubbleBgColor: '#fdf2f6',
             name: '김민정',
-            profileUrl: 'https://i.ibb.co/Rkb6NzhF/IMG-0550.jpg'
+            profileUrl: 'https://hasion.love/editor/github/img/8933c63534f4f88afd8e.jpg'
         }
     },
     default2: {
@@ -267,14 +267,14 @@ const CHARACTER_PRESETS = {
             bubbleTextColor: '#1d6f60',
             bubbleBgColor: '#eef8f3',
             name: '하시온',
-            profileUrl: 'https://i.ibb.co/VYrHdHd8/IMG-6825.jpg'
+            profileUrl: 'https://hasion.love/editor/github/img/844aa89e653c4f880171.jpg'
         },
         pink: {
             novelColor: '#f5bdcc',
             bubbleTextColor: '#9b3e61',
             bubbleBgColor: '#fdf2f6',
             name: '김민정',
-            profileUrl: 'https://i.ibb.co/Rkb6NzhF/IMG-0550.jpg'
+            profileUrl: 'https://hasion.love/editor/github/img/8933c63534f4f88afd8e.jpg'
         }
     },
     daily: {
@@ -283,14 +283,14 @@ const CHARACTER_PRESETS = {
             bubbleTextColor: '#1d6f60',
             bubbleBgColor: '#eef8f3',
             name: '하시온',
-            profileUrl: 'https://i.ibb.co/VYrHdHd8/IMG-6825.jpg'
+            profileUrl: 'https://hasion.love/editor/github/img/844aa89e653c4f880171.jpg'
         },
         pink: {
             novelColor: '#f5bdcc',
             bubbleTextColor: '#9b3e61',
             bubbleBgColor: '#fdf2f6',
             name: '김민정',
-            profileUrl: 'https://i.ibb.co/Rkb6NzhF/IMG-0550.jpg'
+            profileUrl: 'https://hasion.love/editor/github/img/8933c63534f4f88afd8e.jpg'
         }
     },
     preset4basic: {
@@ -299,14 +299,14 @@ const CHARACTER_PRESETS = {
             bubbleTextColor: '#1D6F7D',
             bubbleBgColor: '#E8F8F3',
             name: 'dieter',
-            profileUrl: 'https://i.ibb.co/j9dVQJMP/IMG-5754.jpg'
+            profileUrl: 'https://hasion.love/editor/github/img/7386c0c44b2dfa7b54bb.jpg'
         },
         pink: {
             novelColor: '#9B3E61',
             bubbleTextColor: '#9B3E61',
             bubbleBgColor: '#FDF2F6',
             name: 'chloe',
-            profileUrl: 'https://i.ibb.co/twf0JszX/IMG-2292.png'
+            profileUrl: 'https://hasion.love/editor/github/img/eee4f68942b6c53aa4ee.jpg'
         }
     },
     preset4daily: {
@@ -315,14 +315,14 @@ const CHARACTER_PRESETS = {
             bubbleTextColor: '#1D6F7D',
             bubbleBgColor: '#E8F8F3',
             name: 'dieter',
-            profileUrl: 'https://i.ibb.co/j9dVQJMP/IMG-5754.jpg'
+            profileUrl: 'https://hasion.love/editor/github/img/7386c0c44b2dfa7b54bb.jpg'
         },
         pink: {
             novelColor: '#9B3E61',
             bubbleTextColor: '#9B3E61',
             bubbleBgColor: '#FDF2F6',
             name: 'chloe',
-            profileUrl: 'https://i.ibb.co/twf0JszX/IMG-2292.png'
+            profileUrl: 'https://hasion.love/editor/github/img/eee4f68942b6c53aa4ee.jpg'
         }
     }
 };
@@ -898,19 +898,19 @@ function updateOutput(skipPreviewUpdate = false) {
                 if (curr === 'mint') {
                     bgColor = mintBgColor;
                     textColor = mintBubbleTextColor;
-                    imageUrl = extractProfileUrl(mintUrlEl ? mintUrlEl.value : '') || 'https://i.ibb.co/VYrHdHd8/IMG-6825.jpg';
+                    imageUrl = extractProfileUrl(mintUrlEl ? mintUrlEl.value : '') || 'https://hasion.love/editor/github/img/844aa89e653c4f880171.jpg';
                     let nameEl = document.getElementById('mintName');
                     charName = nameEl ? nameEl.value : '하시온';
                 } else if (curr === 'pink') {
                     bgColor = pinkBgColor;
                     textColor = pinkBubbleTextColor;
-                    imageUrl = extractProfileUrl(pinkUrlEl ? pinkUrlEl.value : '') || 'https://i.ibb.co/Rkb6NzhF/IMG-0550.jpg';
+                    imageUrl = extractProfileUrl(pinkUrlEl ? pinkUrlEl.value : '') || 'https://hasion.love/editor/github/img/8933c63534f4f88afd8e.jpg';
                     let nameEl = document.getElementById('pinkName');
                     charName = nameEl ? nameEl.value : '김민정';
                 } else if (curr === 'mob') {
                     bgColor = mobBgColor;
                     textColor = mobBubbleTextColor;
-                    imageUrl = extractProfileUrl(mobUrlEl ? mobUrlEl.value : '') || 'https://i.ibb.co/jP5RR5gx/IMG-6832.jpg';
+                    imageUrl = extractProfileUrl(mobUrlEl ? mobUrlEl.value : '') || 'https://hasion.love/editor/github/img/586185cd8461a1bd3f9e.jpg';
                     let nameEl = document.getElementById('mobName');
                     charName = nameEl ? nameEl.value : 'Mob';
                 } else {
