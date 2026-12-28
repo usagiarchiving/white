@@ -916,7 +916,7 @@ function updateOutput(skipPreviewUpdate = false) {
                 } else {
                     bgColor = block.customBgColor || '#E2E8F0';
                     textColor = block.customTextColor || '#333333';
-                    imageUrl = extractProfileUrl(block.customProfileUrl) || `ml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Crect width='100' height='100' fill='${escapeHtml(bgColor).replace('#', '%23')}'/%3E%3C/svg%3E`;
+                    imageUrl = extractProfileUrl(block.customProfileUrl) || `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100'%3E%3Crect width='100' height='100' fill='${escapeHtml(bgColor).replace('#', '%23')}'/%3E%3C/svg%3E`;
                     charName = block.customName || '제3자';
                 }
                 
@@ -1124,7 +1124,7 @@ function updateOutput(skipPreviewUpdate = false) {
                 let rotStr = isEvenPol ? 'rotate(-1.8deg)' : 'rotate(1.5deg)';
                 let tapeRot = isEvenPol ? 'rotate(2deg)' : 'rotate(-2deg)';
                 let tapePos = isEvenPol ? 'left: 48%;' : 'left: 50%;';
-                let imgSrc = block.content || 'https://via.placeholder.com/380x380?text=Polaroid+Image';
+                let imgSrc = block.content || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='380' height='380'%3E%3Crect width='380' height='380' fill='%23cccccc'/%3E%3Ctext x='190' y='198' text-anchor='middle' font-family='sans-serif' font-size='24' fill='%23969696'%3EPolaroid Image%3C/text%3E%3C/svg%3E";
                 let pDate = applyTextStyles(block.polaroidDate || '');
                 let pCap = applyTextStyles(block.polaroidCaption || '');
                 let captionHtml = '';
