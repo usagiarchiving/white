@@ -287,7 +287,7 @@ def cmd_post(a):
             print(f'{p["id"]}: {len(ids)}개 올림')
         except Exception as e:   # 무슨 일이 있어도 새 토큰 · 올린 데까지는 저장
             out.update({'status': 'error', 'err': str(e)})
-            print(f'{p["id"]}: {e}')
+            print(f'{p["id"]}: 못 올림 ({type(e).__name__})')
         used = {k: USE[k] - before[k] for k in USE if USE[k] - before[k]}
         if used:   # 이 글 하나 올리는 데 든 요청 (다시 올리면 더해짐)
             out['use'] = {k: (p.get('use') or {}).get(k, 0) + used.get(k, 0) for k in set(used) | set(p.get('use') or {})}

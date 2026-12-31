@@ -186,7 +186,7 @@ def main():
         try:
             cal = icalendar.Calendar.from_ical(fetch(url))
         except Exception as e:                 # 한 캘린더가 안 돼도 나머지는 계속
-            print('실패:', name, e)
+            print('실패:', type(e).__name__)
             failed.append(name)
             continue
         cals.append(name)
@@ -240,7 +240,7 @@ def main():
         raw = json.dumps(out, ensure_ascii=False).encode('utf-8')
         with open(os.environ['FRESH_OUT'], 'wb') as f:
             f.write(vault.seal_text(raw) if vault._key() else raw)
-    print('일정', len(events), '개 ·', ', '.join(cals))
+    print('일정', len(events), '개 · 캘린더', len(cals), '개')
     if os.environ.get('REC_OUT') and old:
         with open(os.environ['REC_OUT'], 'w', encoding='utf-8') as f:
             json.dump(rec_news(old, events), f, ensure_ascii=False)

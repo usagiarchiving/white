@@ -195,7 +195,7 @@ def ask(cfg, prompt, images=None):
     L.SCAN.append(prompt)
     text, model = L.gemini(cfg['models']['light'], L.system_prompt(cfg), prompt, max_tokens=4096, images=images, cat='insta', cfg=cfg)
     v = L.parse_json(text, dict)
-    print(f'[{model}] {text[:200]!r}')
+    print(f'[{model}] 답 {len(text)}자')   # 공개 저장소라 로그에 글 내용은 안 남김
     return v or {}
 
 
@@ -368,7 +368,7 @@ def make_photo(cfg, desc, selfie, outfit='', ratio='4:5', style=None, what='인�
                             print(f'[사진] {model} · {name}')
                             usage.log(model, name, 'insta_img', data, img=1, t0=t0, text=desc)
                             return base64.b64decode(d['data']), d.get('mimeType') or d.get('mime_type') or 'image/png'
-                    print(f'[사진 없음] {model} · {name}: {str(data)[:200]}')
+                    print(f"[사진 없음] {model} · {name}: {(data.get('candidates') or [{}])[0].get('finishReason') or '이유 없음'}")
                     usage.log(model, name, 'insta_img', data, err='사진 없이 답함', t0=t0, ask='인스타 사진: ' + str(desc or '')[:140])
                     break
                 except urllib.error.HTTPError as e:
@@ -661,7 +661,7 @@ def sb_push(patch):
     try:
         r = sb_call('bot_act', {'k': k, 'acts': acts}) or []
         bad = [x for x in r if isinstance(x, dict) and x.get('error')]
-        print(f'[피드 서버] {len(acts) - len(bad)}개 올림' + (f' · 못 올림 {len(bad)}: {bad[:3]}' if bad else ''))
+        print(f'[피드 서버] {len(acts) - len(bad)}개 올림' + (f' · 못 올림 {len(bad)}' if bad else ''))
     except Exception as e:
         print(f'[피드 서버에 못 올림] {type(e).__name__}')
 
@@ -766,7 +766,7 @@ def make_tick(feed, store, cfg):
     try:
         ops += sb_social(feed, store, cfg)
     except Exception as e:
-        print(f'[혼자 반응 못 함] {type(e).__name__}: {e}')
+        print(f'[혼자 반응 못 함] {type(e).__name__}')
     # 번역은 여기서 안 함: 인스타 화면을 열었을 때만 사이트가 task=tr 로 부름 (안 볼 때 돌 필요 없음)
     t = L.now()
     if not (t.hour in TICK_H and t.minute < 30) and not must_post(feed, cfg):   # 서버 일로만 깨운 거면 게시물은 정해 둔 시각에만
@@ -844,6 +844,10 @@ def main():
     ap.add_argument('--who', default='')
     ap.add_argument('--out')
     a = ap.parse_args()
+    if a.mode in ('fcomment', 'tr') and os.environ.get('GITHUB_EVENT_PATH'):   # 친구 댓글 · 번역할 글은 환경 변수로 받으면 공개 로그에 찍혀서 파일에서 바로 읽음
+        with open(os.environ['GITHUB_EVENT_PATH'], encoding='utf-8') as f:
+            ev = json.load(f).get('inputs') or {}
+        a.text, a.who = a.text or ev.get('text') or '', a.who or ev.get('who') or ''
 
     if a.mode == 'sbpush':
         patch = L.load(a.patch, None)

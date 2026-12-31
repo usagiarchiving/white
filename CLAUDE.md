@@ -63,5 +63,6 @@ GitHub Pages 정적 사이트. 빌드 없음 · 테스트는 다리 봇 것만 (
 9. git: **수정이 끝나면 묻지 말고 바로 main 에도 올림** (사용자 지시: "앞으로 메인 바로 올려 묻지 말고"). 작업 브랜치 커밋·push → `git fetch origin main && git merge --no-edit FETCH_HEAD` (사이트가 쌓은 데이터 커밋 합치기) → 브랜치 push → `git push origin <브랜치>:main`. 강제 push 금지. `git log`/`git diff`는 `--stat`이나 `-n 5`로 짧게.
 
 ## 기능 규칙
+- **봇 로그(Actions)는 공개** → `print` 에 글 · AI 답 · 제목 · 키워드 · 이름 · 주소를 찍지 말 것 (개수 · 글자 수 · 오류 종류만) · 워크플로 `env` 에 글이 든 `inputs` 도 넣지 말 것 (로그에 그대로 찍힘 · insta.py 처럼 `GITHUB_EVENT_PATH` 에서 읽기)
 - 새로 AI를 쓰는 기능을 만들면 **AI 설정 카테고리에 알아서 추가**: `minjung.js` `AI_CATS`(+ 필요하면 `AI_DEF`) ↔ `letter.py` `AI_CATS`·`THINK_DEFAULT`, 호출은 `gemini(..., cat='새이름', cfg=cfg)`.
 - 채팅 관련 수정은 **공통 함수 `category/minjung/chat-core.js` (window.ChatCore) · 모양 `chat-ui.css` (ch-*)** 에서 → 메시지(`minjung.js` sn-*)와 대화(`status.js` st-talk-*)가 같이 바뀜. 메뉴 · 입력창 · 채팅방 설정 · 검색 · 공감 · /수정 · 시간 표시가 여기. 한쪽에만 있는 건 각 파일에서 이 함수에 값만 넘김.

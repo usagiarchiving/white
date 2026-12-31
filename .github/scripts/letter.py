@@ -892,7 +892,7 @@ def link_meta(u):
             if m:
                 out['ti'] = html.unescape(m.group(1)).strip()[:120]
     except Exception as e:
-        print(f'[링크 미리보기] {e}')
+        print(f'[링크 미리보기] {type(e).__name__}')
     return out
 
 
@@ -916,14 +916,14 @@ def song_pick(title, artist=''):
                     if any(nz(n) == nz(artist) for n in ns if n):
                         names |= {nz(n) for n in ns if n}
         except Exception as e:
-            print(f'[가수 별명 못 찾음] {e}')
+            print(f'[가수 별명 못 찾음] {type(e).__name__}')
     hits = []
     for term in dict.fromkeys([f'{title} {artist}'.strip(), title]):
         try:
             with urllib.request.urlopen(f'https://itunes.apple.com/search?term={urllib.parse.quote(term)}&media=music&entity=song&limit=15&country=KR', timeout=15) as r:
                 hits += json.loads(r.read().decode('utf-8')).get('results') or []
         except Exception as e:
-            print(f'[노래 찾기] {e}')
+            print(f'[노래 찾기] {type(e).__name__}')
     def sc(h):
         t, a = nz(h.get('trackName')), nz(h.get('artistName'))
         v = (60 if t == nz(title) else 15 if nz(title) in t else 0)
@@ -983,7 +983,7 @@ def card_of(t):
                 c.update({'t': hit.get('trackName') or c['t'], 'a': hit.get('artistName') or c.get('a', ''),
                           'art': (hit.get('artworkUrl100') or '').replace('100x100', '300x300'), 'pv': hit.get('previewUrl') or ''})
         except Exception as e:
-            print(f'[노래 찾기] {e}')
+            print(f'[노래 찾기] {type(e).__name__}')
     return c
 
 
@@ -1217,7 +1217,7 @@ def make_emotag(cfg, img=''):
         if e.get('kw') and (grouping or not img):   # 묶기만: 키워드 · 모양은 그대로
             kw, v['look'] = e['kw'], e.get('look') or v.get('look')
         if not kw:
-            print(f'[키워드 못 정함] {e["name"]}: {text[:200]}')
+            print(f'[키워드 못 정함] 답 {len(text)}자')
             continue
         out.append({'img': e['img'], 'kw': kw, 'look': clip(str(v.get('look') or '').strip(), 30)})
         g = clip(str(v.get('grp') or '').strip(), 16)
@@ -1229,7 +1229,7 @@ def make_emotag(cfg, img=''):
                 groups.append(g)
         if auto and str(v.get('name') or '').strip():
             out[-1]['name'] = clip(str(v['name']).strip(), 10)
-        print(f"[이모티콘] {e['name']}: {', '.join(kw)} / {out[-1]['look']} ({model})")
+        print(f'[이모티콘] 키워드 {len(kw)}개 ({model})')
     return {'emo_tag': out} if out else None
 
 
@@ -1607,7 +1607,7 @@ def regex_rules():
             try:
                 _RX.append((re.compile(str(r['find']), (re.I if 'i' in fl else 0) | (re.M if 'm' in fl else 0) | (re.S if 's' in fl else 0)), str(r.get('replace') or '')))
             except re.error as e:
-                print(f"[정규식 건너뜀] {r.get('name') or r['find']}: {e}")
+                print(f'[정규식 건너뜀] {type(e).__name__}')
     return _RX
 
 
@@ -1670,7 +1670,7 @@ def lore_text(cfg):
         out.append(t)
         left -= len(t)
     if out:
-        print('[로어북] ' + ', '.join(str(r.get('name') or '?') for r in on[:len(out)]))
+        print(f'[로어북] {len(out)}개')
     return '\n\n'.join(out)
 
 
@@ -2124,7 +2124,7 @@ def make_callsum(store, cfg, call_id):
         return None
     m = re.search(r'^\s*키워드\s*[:：]\s*(.+)$', text, re.M)
     kw = [k.strip() for k in re.split(r'[,，·、/]', m.group(1)) if k.strip()][:8] if m else []
-    print(f'[통화 요약] {len(text)}자 · 키워드 {", ".join(kw)}')
+    print(f'[통화 요약] {len(text)}자 · 키워드 {len(kw)}개')
     return {'call_sum': {'id': call_id, 'sum': text, 'kw': kw, 'at': stamp(), 'model': model}}
 
 
@@ -2372,7 +2372,7 @@ def cave_recall(turns):
             out.append(f"[{cave_au(x) + ' · ' if cave_au(x) else ''}{x['title']}]\n{t}")
             left -= len(t) + 20
     if out:
-        print('[케덕 떠올림] ' + ', '.join(str(x['title']) for x in top))
+        print(f'[케덕 떠올림] {len(top)}개')
     return '\n\n'.join(out)
 
 
@@ -2404,7 +2404,7 @@ def recall(store, skip=()):
             out.append(t)
             left -= len(t)
     if out:
-        print('[떠올림] ' + ', '.join(sorted(pick)))
+        print(f'[떠올림] {len(pick)}개')
     return '\n\n'.join(out)
 
 
@@ -2502,7 +2502,7 @@ def day_span(store, cfg, day):
             end = base.replace(hour=hh % 24, minute=mm) + timedelta(minutes=1)
             if start < end <= late + timedelta(minutes=1):
                 slept = f'{hh:02d}:{mm:02d}'
-                print(f'[하루 결산] {day} 잠든 때 {slept}')
+                print(f'[하루 결산] {day} 잠든 때 찾음')
                 return start, end, slept
     except SystemExit as e:
         print(f'[잠든 때 판단 실패] {e}')
@@ -2824,7 +2824,7 @@ def make_timeline(cfg, day, text):
     v = parse_json(out, dict) or {}
     ev = [{'t': clip(str(x.get('t') or '').strip(), 60), 'big': bool(x.get('big'))} for x in (v.get('events') or []) if isinstance(x, dict) and str(x.get('t') or '').strip()][:3]
     kw = [clip(str(k).strip(), 12) for k in (v.get('kw') or []) if str(k).strip()][:8]
-    print(f"[연표] {day}: {' / '.join(x['t'] + (' ★' if x['big'] else '') for x in ev) or '(없음)'} · {', '.join(kw)}")
+    print(f'[연표] {day}: 사건 {len(ev)}개 · 키워드 {len(kw)}개')
     return {'date': day, 'events': ev, 'kw': kw}
 
 
@@ -2846,7 +2846,7 @@ def make_fold(store, cfg):
         print(f'[연표 접기 건너뜀] {e}', file=sys.stderr)
         return None
     text = ' '.join(l.strip().lstrip('-').strip() for l in out.strip().split('\n') if l.strip().lstrip('-').strip())
-    print(f'[연표 접기] {m}: {text}')
+    print(f'[연표 접기] {m}: {len(text)}자')
     return {'fold': {'month': m, 'text': clip(text, 300)}}
 
 
@@ -3204,7 +3204,7 @@ def make_remind(store, cfg):
                 f"{P(cfg, 'midnight', '자정 땡 하자마자 보내는 진심. 생일이면 제일 먼저 축하하고 싶었던 마음, 기념일이면 둘이 지나온 날. 기억에 있는 둘만의 일을 하나 꺼내도 좋아. 말풍선 2~4개.')}\n")
         rule, nb, slot = photo_rule(cfg, True), 4, 'midnight'
     elif kind == 'end' and end_known(store, group, day):   # 이미 끝난 걸 아는데 또 '끝났어요?' 묻지 않게
-        print(f"일정 끝 메시지 생략: {end_known(store, group, day)}")
+        print('일정 끝 메시지 생략')
         return {'reminded': [k for _, k, _, _ in group]}
     elif kind == 'end':
         lines = '\n'.join(f"- {e.get('start', '')[:5]}~{e.get('end', '')[:5]} {e.get('title')}{note(e)}" for _, _, _, e in group)
@@ -3274,7 +3274,7 @@ def take_promise(text, t, where='chat'):
     out = {}
     if add:
         out['promise'] = add[-1:]
-        print(f"[약속] {add[-1]['at']} {add[-1]['what']}")
+        print('[약속] 넣음')
     elif cancel:
         out['promise_cancel'] = 1
         print('[약속] 취소')
@@ -3429,7 +3429,7 @@ def alarm_rows(patch, store, t):
                 continue
             have.add(k)
             keep.append(dict(r, text=alarm_text(c), card=c))
-            print(f"[알람] {c['at'][:16]}{' 전화' if c.get('call') else ''}")
+            print('[알람] 넣음')
         patch[key] = keep
     return patch
 
@@ -3810,7 +3810,7 @@ def make_tick(store, cfg):
                             patch.setdefault(k, []).extend(v)
                         else:
                             patch[k] = v
-                    print(f'[상황 선톡] {nd[0]}')
+                    print('[상황 선톡] 보냄')
         except SystemExit as e:
             print(f'[상황 선톡 실패] {e}')
     if not patch.get('chat') and not patch.get('status_talk'):   # 이번에 다른 선톡이 없을 때만
@@ -4059,7 +4059,7 @@ def _img_b64(url):
         if ct.startswith('image/') and ct in ('image/jpeg', 'image/png', 'image/webp') and len(b) < 4000000:
             return (ct, base64.b64encode(b).decode())
     except Exception as e:
-        print(f'[링크 그림 못 받음] {e}')
+        print(f'[링크 그림 못 받음] {type(e).__name__}')
     return None
 
 
@@ -4105,7 +4105,7 @@ def page_info(url):
     try:
         b, ct, cs, final = _fetch(url, accept='text/html,*/*')
     except Exception as e:
-        print(f'[링크 못 열림] {url}: {e}')
+        print(f'[링크 못 열림] {type(e).__name__}')
         return None
     if ct.startswith('image/'):
         return f'(그림 링크) {url}', [url]
@@ -4164,7 +4164,7 @@ def new_links(rows, n=2):
             b = _img_b64(im)
             if b:
                 pics.append(b)
-        print(f'[링크] {txt[:80]}')
+        print(f'[링크] {len(txt)}자')
     return '\n'.join(out), pics[:2]
 
 
@@ -4358,10 +4358,10 @@ def xlock_reveal(store, want=None, skip=()):
     xl = store['xlock']
     acc = xlock_pick(store, want)
     if not acc:
-        print(f'[X 비번] 어느 계정인지 몰라서 안 줌 ({want})')
+        print('[X 비번] 어느 계정인지 몰라서 안 줌')
         return None
     if acc.get('id') in skip or any(r.get('acc') == acc.get('id') for r in xlock_pend(store)):
-        print(f"[X 비번] {acc.get('handle') or ''} 안 열어 본 쪽지가 있어서 새로 안 줌")
+        print('[X 비번] 안 열어 본 쪽지가 있어서 새로 안 줌')
         return None
     pem = (os.environ.get('XLOCK_KEY') or '').strip()
     devs = xl.get('devs') or {}
@@ -4383,7 +4383,7 @@ def xlock_reveal(store, want=None, skip=()):
             print(f'[X 비번] 기기 {d} 건너뜀: {type(e).__name__}')
     if not ct:
         return None
-    print(f"[X 비번] 쪽지 {acc.get('handle') or ''} (기기 {len(ct)}개)")
+    print(f'[X 비번] 쪽지 (기기 {len(ct)}개)')
     return {'id': new_id('x'), 'acc': acc.get('id'), 'at': stamp(), 'ct': ct}
 
 
@@ -4579,7 +4579,7 @@ def make_chat(store, cfg):
     patch['chat'] = patch['chat'][:4] + [r for r in patch['chat'][4:] if ALARM_TAG.fullmatch(r.get('text') or '')]
     if pc and tk:   # 송금 · 선물 받기 · 거절
         patch['card_set'] = [{'in': 'chat', 'id': pc['id'], 'set': {'st': 'ok' if tk.group(1) == '받기' else 'no', 'stAt': at}}]
-        print(f'[카드] {tk.group(1)}')
+        print('[카드] 받기 · 거절')
     rvs = xlock_reveal_many(store, ' '.join(m.group(1) or '' for m in XL_RE.finditer(raw_xl)).strip()) if xl else []
     if rvs:   # 시온이 X 비번 쪽지를 줌 (계정마다 한 장 · 한 번만 볼 수 있음)
         patch['xlock_rv'] = rvs
@@ -4588,7 +4588,7 @@ def make_chat(store, cfg):
     mine = next((r for r in reversed(chat) if r['from'] == 'me' and r.get('kind') != 'call'), None)
     if react and mine:   # 방금 온 민정 말풍선(마지막 것)에 시온 공감
         patch['react'] = [{'in': 'chat', 'id': mine['id'], 'e': react}]
-        print(f'[공감] {react}')
+        print('[공감]')
     if ring:
         patch['call_new'] = {'id': new_id('k'), 'dir': 'in', 'status': 'ringing', 'at': stamp(), 'lines': []}
     patch['reply_mode'] = {'chat': {'m': rmode, 'at': at}}
@@ -4658,7 +4658,7 @@ def finish_chat(patch, cfg, store=None):
         m = BIO_RE.search(t)
         if m:
             patch['profile_msg'] = {'text': m.group(1).strip(), 'at': r.get('at') or stamp()}
-            print(f"[한줄소개] {patch['profile_msg']['text']}")
+            print('[한줄소개] 바꿈')
             t = BIO_RE.sub('', t).strip()
             if not t:
                 continue
@@ -5172,7 +5172,7 @@ def make_status(store, cfg):
             chat.append(dict(er, id=new_id('s'), slot='status'))
         else:
             rows.append(dict(er, id=new_id('t'), **({'re': said.get('id')} if said else {})))
-        print(f'[이모티콘] {en}')
+        print('[이모티콘] 보냄')
     cd = card_of(str(j.get('card') or ''))
     if cd and (parts or chat):   # 시온이 보낸 + 카드 (선물 · 노래 …)
         cr = {'from': 'ai', 'text': clean(str(j.get('card'))).strip(), 'card': cd, 'at': out['at'], 'model': model}
@@ -5180,7 +5180,7 @@ def make_status(store, cfg):
             chat.append(dict(cr, id=new_id('s'), slot='status'))
         else:
             rows.append(dict(cr, id=new_id('t'), **({'re': said.get('id')} if said else {})))
-        print(f"[카드] {cr['text']}")
+        print('[카드] 보냄')
     xw = j.get('xlock')
     xws = ' '.join(map(str, xw)) if isinstance(xw, list) else str(xw or '').strip()
     rvs = xlock_reveal_many(store, xw if isinstance(xw, list) else xws) if (parts or chat) and xws and xws.lower() not in ('false', 'none', '0', 'no') else []
@@ -5203,7 +5203,7 @@ def make_status(store, cfg):
     react = react_of(j.get('react')) if can_react or rmode == 'react' else ''
     if react and said and said.get('id'):   # 민정이 방금 한 말에 시온 공감
         res['react'] = [{'in': 'talk', 'id': said['id'], 'e': react}]
-        print(f'[공감] {react}')
+        print('[공감]')
     pv = str(j.get('promise') or '').strip() if typed else ''
     if pv and pv.lower() not in ('none', 'false', 'null'):   # 대화에서 생긴 약속 → 메시지로 그 시각에
         res.update(take_promise('/예약 ' + pv, t, 'talk')[1])

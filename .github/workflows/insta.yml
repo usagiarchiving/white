@@ -87,12 +87,10 @@ jobs:
           TASK: ${{ inputs.task }}
           PID: ${{ inputs.id }}
           CID: ${{ inputs.cid }}
-          FTEXT: ${{ inputs.text }}
-          FWHO: ${{ inputs.who }}
         run: |
           [ ! -f minjung/insta.json ] && [ -z "$SCHEDULE" ] && [ "$TASK" != "ask" ] && { echo '아직 인스타 기록이 없어요'; exit 0; }
           [ ! -f minjung/insta.json ] && [ -n "$SCHEDULE" ] && { echo '아직 인스타를 안 열었어요'; exit 0; }
-          if [ -n "$SCHEDULE" ]; then args=(tick); else args=("$TASK" --id "$PID" --cid "$CID" --text "$FTEXT" --who "$FWHO"); fi
+          if [ -n "$SCHEDULE" ]; then args=(tick); else args=("$TASK" --id "$PID" --cid "$CID"); fi   # 글(text · who)은 insta.py 가 이벤트 파일에서 읽음 (공개 로그에 안 찍히게)
           python .github/scripts/insta.py "${args[@]}" --out "$RUNNER_TEMP/patch.json"
       - name: 저장
         run: |
