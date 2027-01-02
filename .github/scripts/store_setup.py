@@ -22,7 +22,7 @@ ADMIN = (os.environ.get('STORE_ADMIN') or '').strip()
 DATA = (os.environ.get('DATA_TOKEN') or '').strip()
 GH = (os.environ.get('GH_TOKEN') or '').strip()
 ARCHIVE = 'white-archive'
-DATA_REPOS = ['white-minjung-1', 'white-hasion-1', 'white-caveduck-1', 'white-img-1']
+DATA_REPOS = ['white-minjung-1', 'white-hasion-1', 'white-caveduck-1', 'white-img-1', 'white-nai-1']
 OUT = []
 REQ = ['']
 
@@ -311,6 +311,29 @@ def rules_sync(keys):
             say('규칙 맞춤: ' + ', '.join(done))
             return
     say('규칙 맞추기 실패')
+
+
+def nai_on():
+    """NovelAI 그림 (hasion.love/nai) 길: 옮길 옛 파일이 없는 새 기록이라 목록에만 적음 → white-nai-1 (토끼가 2027-01-02 새 그림 저장소 고름)
+    그림 = img/<달>/ (달이 있어서 다음 번호로 넘어갈 때 안 베낌) · 기록 = nai.json + 묶음(chunks)"""
+    vault = _setup_vault()
+    c, r = api(ADMIN, f'/repos/{OWNER}/white-nai-1')
+    if c != 200:
+        raise RuntimeError('white-nai-1 이 없어서 길 안 켬')
+    want = [{'from': 'data/nai.json', 'kind': 'nai', 'to': 'nai.json', 'split': {'items': 'chunks'}},
+            {'from': 'data/images/nai/', 'kind': 'nai', 'to': 'img/'}]
+    sh('git', 'fetch', '-q', 'origin', 'main')
+    sh('git', 'reset', '-q', '--hard', 'FETCH_HEAD')
+    p, S = _stores(vault)
+    S['kinds'].setdefault('nai', {'prefix': 'white-nai-', 'cur': 1, 'repos': [{'n': 1, 'from': '0000-00'}]})
+    have = {x['from'] for x in (S.get('paths') or []) + (S.get('paths2') or [])}
+    add = [x for x in want if x['from'] not in have]
+    if not add:
+        say('이미 켜져 있음')
+        return
+    S.setdefault('paths2', []).extend(add)
+    vault.write_json(p, S)
+    say('길 켬: ' + ' · '.join(f"{x['from']} → {x['to']}" for x in add) if _white_push('데이터 저장소: 그림 길', ['data/stores.json']) else '길 켜기 실패')
 
 
 def split_on(keys):
@@ -814,6 +837,13 @@ def main():
                 fn(req.split(mode, 1)[1].split()[0].split(','))
             except Exception as e:
                 say('멈춤: ' + hide(str(e)))
+
+    if 'nai-on' in req:
+        say('== 그림 저장소 길 (white-nai-1)')
+        try:
+            nai_on()
+        except Exception as e:
+            say('멈춤: ' + hide(str(e)))
 
     if 'routes-off:' in req:
         say('== 길 끄기 (되돌리기)')
