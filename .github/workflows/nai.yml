@@ -7,6 +7,8 @@ name: nai
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '23 19 * * *'   # 하루 한 번 · 지난 시범컷을 기록에서 뺌
   push:
     branches: [main]
     paths: ['.nai/in/**']
@@ -35,6 +37,7 @@ jobs:
         env:
           NOVELAI_TOKEN: ${{ secrets.NOVELAI_TOKEN }}
           MUSE_BRIDGE_KEY: ${{ secrets.MUSE_BRIDGE_KEY }}
+          GH_TOKEN: ${{ github.token }}   # 시범컷 blob (커밋 없음)
         run: |
           git config user.name 'nai'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'

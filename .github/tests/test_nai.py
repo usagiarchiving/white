@@ -1,5 +1,6 @@
 """그림 봇 · 다리 시험 (가짜 저장소 · 가짜 NovelAI · 시험 키만)   python .github/tests/test_nai.py [bang/store.py]"""
 import base64
+import hashlib
 import http.server
 import importlib.util
 import io
@@ -36,15 +37,27 @@ def sh(*a, cwd=None):
 
 
 # 가짜 NovelAI
-GOT, PLAN = [], []
+GOT, PLAN, BLOBS = [], [], {}
 
 
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def do_GET(self):   # 가짜 GitHub blob
+        b = BLOBS.get(self.path.rsplit('/', 1)[1])
+        self.send_response(200 if b else 404)
+        self.end_headers()
+        self.wfile.write(json.dumps({'content': b}).encode())
+
     def do_POST(self):
         b = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+        if self.path.startswith('/gh'):
+            sha = hashlib.sha1(b['content'].encode()).hexdigest()
+            BLOBS[sha] = b['content']
+            self.send_response(201)
+            self.end_headers()
+            return self.wfile.write(json.dumps({'sha': sha}).encode())
         GOT.append((dict(self.headers), b))
         code = PLAN.pop(0) if PLAN else 200
         self.send_response(code)
@@ -77,7 +90,7 @@ shutil.copy(eng, R + '/.github/_engine/store.py')
 bot = MC.X25519PrivateKey.generate()
 open(R + '/.muse/bot.pub.pem', 'w').write(MC.public_pem(bot))
 open(R + '/vault.json', 'w').write('{}')
-os.environ.update(VAULT_KEY=base64.urlsafe_b64encode(os.urandom(32)).decode(), MUSE_BRIDGE_KEY=MC.private_pem(bot), NOVELAI_TOKEN='tok-SECRET', NAI_API='http://127.0.0.1:%d/' % srv.server_port,
+os.environ.update(VAULT_KEY=base64.urlsafe_b64encode(os.urandom(32)).decode(), MUSE_BRIDGE_KEY=MC.private_pem(bot), NOVELAI_TOKEN='tok-SECRET', NAI_API='http://127.0.0.1:%d/' % srv.server_port, NAI_GH='http://127.0.0.1:%d/gh' % srv.server_port, GH_TOKEN='g',
                   NAI_TMP=T + '/tmp', NAI_WAITS='0,0', NAI_GIT='file://' + T, NAI_KEYS=T + '/keys', DATA_TOKEN='x', GIT_CONFIG_GLOBAL=T + '/gitconfig', no_proxy='127.0.0.1', NO_PROXY='127.0.0.1')
 open(T + '/gitconfig', 'w').write('[user]\nname=t\nemail=t@t\n[init]\ndefaultBranch=main\n[uploadpack]\nallowFilter=true\nallowAnySHA1InWant=true\n')
 sh('git', 'init', '-q', '--bare', T + '/white-nai-1.git')
@@ -153,7 +166,7 @@ ok(step() == 1 and step.code == 10, '한 장씩 · 하나 남음')
 d = db()
 x = d['items'][0]
 ok(x['st'] == 'done' and d['items'][1]['st'] == 'wait' and d['combos'][0]['id'] == 'c1', '첫 장만 끝남 · 조합 그대로')
-raw = open(remote() + '/' + x['img'].replace('data/images/nai/', 'img/'), 'rb').read()
+raw = base64.b64decode(BLOBS[x['tmp']['b']])
 im = V.open_bytes(raw)
 ok(V.is_sealed(raw[:8]) and Image.open(io.BytesIO(im)).size == (832, 1216) and b'SECRETPROMPT' not in im, '그림 잠김 · 메타데이터 없음')
 ok(not os.path.exists(R + '/data/nai.json') and not os.path.exists(R + '/data/images'), 'white 에는 아무것도 안 생김')
@@ -163,17 +176,17 @@ ok(h['User-Agent'].startswith('nai-page/') and h['Authorization'] == 'Bearer tok
 ok(b['model'] == 'nai-diffusion-4-5-full' and b['input'] == 'artist:aaa, 1girl, SECRETPROMPT' == q['v4_prompt']['caption']['base_caption'] and q['seed'] == x['seed'] and q['params_version'] == 3, '본문')
 ok(q['negative_prompt'] == 'nsfw, nude, lowres' == q['v4_negative_prompt']['caption']['base_caption'] and q['v4_negative_prompt']['caption']['char_captions'][0]['char_caption'] == 'nsfw, nude, hat', '네거티브에 nsfw · nude')
 ok(step() == 0 and db()['items'][1]['seed'] == 7 and GOT[1][1]['parameters']['cfg_rescale'] == 0.5, '시드 · 커버 설정')
-have = os.listdir(R + '/_data/white-nai-1/img/' + os.listdir(R + '/_data/white-nai-1/img')[0])
-ok(len(have) == 4 and step() == 0 and step.code == 0, '할 일 없으면 커밋 없음')
+ok('img' not in x and not os.path.exists(remote() + '/img') and len(BLOBS) == 4, '시범컷은 저장소에 안 들어감')
+ok(step() == 0 and step.code == 0, '할 일 없으면 커밋 없음')
 
 # ---- 밀림: 뽑는 사이 다른 기기가 저장 → 다시 돌아도 NovelAI 는 한 번
 d = db(); d['items'].append(W('a3333')); put(d)
-n = len(GOT)
+n, nb = len(GOT), len(BLOBS)
 step(False)
 d = db(); d['items'].append(W('a4444')); put(d)
 V2 = subprocess.run([sys.executable, R + '/.github/scripts/vault.py', 'data-push', 'nai'], capture_output=True, cwd=R)
 ok(V2.returncode == 1, '밀림 알아챔')
-ok(step() == 1 and len(GOT) == n + 1 and [y['st'] for y in db()['items']] == ['done'] * 3 + ['wait'], '다시 돌 때 또 안 부름 · 새 부탁도 그대로')
+ok(step() == 1 and len(GOT) == n + 1 and len(BLOBS) == nb + 2 and [y['st'] for y in db()['items']] == ['done'] * 3 + ['wait'], '다시 돌 때 또 안 부름 · 새 부탁도 그대로')
 
 # ---- 오류
 PLAN[:] = [429, 200]
@@ -219,6 +232,20 @@ ok(len(o['items']) == 3 and o['combos'][0]['id'] == 'c1', '목록')
 ok(len(ask({'op': 'read', 'ids': ['a1111']})['files']) == 1, '저장된 그림 읽기')
 ok('없어요' in ask({'op': 'read', 'ids': ['nope1']})['error'], '없는 그림')
 ok(not ask({'op': 'draw', 'prompt': ''})['ok'] and not ask({'op': 'draw', 'prompt': 'a', 'n': 9})['ok'], '빈 프롬프트 · 너무 많이 거부')
+# ---- 남기기 · 시범컷 지우기 · 하루 뒤
+ok(ask({'op': 'keep', 'ids': ['a1111']})['ok'], '남기기')
+y = db()['items'][0]
+raw = open(remote() + '/' + y['img'].replace('data/images/nai/', 'img/'), 'rb').read()
+ok('tmp' not in y and V.is_sealed(raw[:8]) and V.open_bytes(raw) == im and os.path.exists(remote() + '/' + y['th'].replace('data/images/nai/', 'img/')), '남긴 것만 저장소에 · 같은 그림 · 잠김')
+ok(len(ask({'op': 'read', 'ids': ['a1111']})['files']) == 1, '남긴 그림 읽기')
+m = len(db()['items'])
+ok(ask({'op': 'drop', 'ids': ['a1111', 'a2222']})['n'] == 1 and len(db()['items']) == m - 1, '하나 지우기 · 남긴 것은 안 지움')
+d = db(); d['items'][1]['done'] = '2026-12-31T10:00:00+09:00'; gid = d['items'][1]['id']; d['items'].append(dict(W('old11'), st='error', at='2026-12-30T10:00:00+09:00')); d['items'][0]['done'] = '2026-01-01T10:00:00+09:00'; put(d)
+step()
+ids = [x['id'] for x in db()['items']]
+ok('a1111' in ids and gid not in ids and 'old11' not in ids and len(ids) > 2, '하루 지난 시범컷만 저절로 빠짐')
+ok(ask({'op': 'drop', 'all': True})['n'] == len(ids) - 1 and [x['id'] for x in db()['items']] == ['a1111'], '모두 지우기 · 남긴 것은 그대로')
+ok(not ask({'op': 'drop'})['ok'], '대상 없이 지우기 거부')
 open(R + '/.nai/in/badbadbad.json', 'w').write('{"v":1}')
 step()
 ok(json.load(open(R + '/.nai/out/badbadbad.json'))['ok'] is False and not os.listdir(R + '/.nai/in'), '이상한 봉투')

@@ -2,7 +2,9 @@
 
   python nai.py step    # 그림 하나(다리는 봉투 하나)만 뽑아 저장 → 남은 수를 $NAI_TMP/left 에 적음 (nai.yml 이 0 될 때까지 되풀이)
 
-- 부탁 = data/nai.json items 중 st 'wait' (사이트가 잠가서 저장) · 그림 = data/images/nai/<달>/<id>.webp (+ 작은 것 <id>-s.webp) · 전부 vault.py 로 잠금 (형식은 category/nai/nai.js 머리)
+- 부탁 = data/nai.json items 중 st 'wait' (사이트가 잠가서 저장) · 전부 vault.py 로 잠금 (형식은 category/nai/nai.js 머리)
+- 뽑은 것 = 시범컷: 커밋하지 않고 잠근 blob 만 만들어 둠 (x.tmp { b, s } = white 의 blob sha · 어느 커밋에도 안 걸려서 저장소 기록 · 받는 크기가 안 늘고 GitHub 이 알아서 치움) → 하루 지나면 기록에서 뺌 (expired)
+  '남기기'(사이트 · 다리 keep) 를 눌러야 그림 = data/images/nai/<달>/<id>.webp (+ 작은 것 <id>-s.webp) 로 커밋
 - 위 두 경로는 그림 저장소 white-nai-<번호> 로 감 (data/stores.json 길 · 차면 store.yml 이 다음 번호로) → white 는 안 커짐
   그림 저장소는 통째로 받지 않음 (need · 기록만 받고 그림은 쓸 것만)
 - 뽑은 그림은 $NAI_TMP 에 들고 있음 → push 가 밀려서 다시 돌아도 NovelAI 를 또 부르지 않음 (Anlas 두 번 안 씀)
@@ -20,6 +22,7 @@ import time
 import urllib.error
 import urllib.request
 import zipfile
+from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import muse_crypto as MC  # noqa: E402
@@ -36,7 +39,7 @@ NOISES = ('karras', 'exponential', 'polyexponential')
 BASE = {'w': 832, 'h': 1216, 'steps': 28, 'scale': 5, 'rescale': 0, 'sampler': 'k_euler_ancestral', 'noise': 'karras'}
 NAME = re.compile(r'^[A-Za-z0-9_-]{8,64}\.json$')
 IDS = re.compile(r'^[A-Za-z0-9_-]{4,80}$')
-KEEP, MAX_TTL, MAX_N = 72 * 3600, 24 * 3600, 4
+DRAFT, KEEP, MAX_TTL, MAX_N = 24 * 3600, 72 * 3600, 24 * 3600, 4
 
 
 class Bad(Exception):
@@ -177,6 +180,48 @@ def draw(iid, o):
     return r
 
 
+# ---------------------------------------------------------------- 커밋 없는 blob (white)
+def gh(path, body=None):
+    base = os.environ.get('NAI_GH') or 'https://api.github.com/repos/' + (os.environ.get('GITHUB_REPOSITORY') or 'usagiarchiving/white')   # NAI_GH = 시험용
+    rq = urllib.request.Request(base + path, data=json.dumps(body).encode() if body else None, headers={
+        'Authorization': 'Bearer ' + (os.environ.get('GH_TOKEN') or ''), 'Accept': 'application/vnd.github+json', 'Content-Type': 'application/json', 'User-Agent': UA})
+    for i in range(3):
+        try:
+            with urllib.request.urlopen(rq, timeout=90) as r:
+                return json.load(r)
+        except urllib.error.HTTPError as e:
+            if e.code < 500 or i == 2:
+                raise
+        except OSError:
+            if i == 2:
+                raise
+        time.sleep(2 + 3 * i)
+
+
+def blob_put(sealed):
+    return gh('/git/blobs', {'content': base64.b64encode(sealed).decode(), 'encoding': 'base64'})['sha']
+
+
+def blob_get(sha):
+    try:
+        return vault.open_bytes(base64.b64decode(gh('/git/blobs/' + sha)['content']))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            raise Bad('시범컷이 벌써 지워졌어요') from None
+        raise
+
+
+def expired(x):
+    """안 남긴 시범컷 · 못 뽑은 부탁은 하루 뒤 뺌"""
+    if not (x.get('tmp') or x.get('st') == 'error'):
+        return False
+    try:
+        t = datetime.fromisoformat(str(x.get('done') or x.get('at')).replace('Z', '+00:00'))
+        return time.time() - (t if t.tzinfo else t.replace(tzinfo=timezone.utc)).timestamp() > DRAFT
+    except ValueError:
+        return False
+
+
 # ---------------------------------------------------------------- 그림 저장소 (white-nai-<번호>) 가볍게 받기
 def git(d, *a, ok=False):
     r = subprocess.run(['git', *a], cwd=d, capture_output=True, text=True)
@@ -226,20 +271,38 @@ def load():
     for k in ('items', 'combos'):
         if not isinstance(d.get(k), list):
             d[k] = []
+    n = len(d['items'])
+    d['items'] = [x for x in d['items'] if not (isinstance(x, dict) and expired(x))]
+    load.cut = len(d['items']) < n
     return d
 
 
 def store(x, r):
-    """뽑은 결과를 기록 한 줄 x 에 + 그림 파일"""
+    """뽑은 결과를 기록 한 줄 x 에 (그림은 커밋 없이 blob 으로)"""
     x.pop('err', None)
     if r.get('err'):
-        x.update(st='error', err=r['err'])
+        x.update(st='error', err=r['err'], done=now())
         return
-    big, small = ('%s/%s/%s%s.webp' % (PICS, r['m'], x['id'], s) for s in ('', '-s'))
-    for path, k in ((big, 'big'), (small, 'small')):
+    if not r.get('tmp'):   # push 가 밀려 다시 돌 때 또 안 올림
+        r['tmp'] = {a: blob_put(vault.seal_bin(base64.b64decode(r[k]))) for a, k in (('b', 'big'), ('s', 'small'))}
+        with open(os.path.join(TMP, x['id'] + '.json'), 'w', encoding='utf-8') as fh:
+            json.dump(r, fh)
+    x.update(r['o'], st='done', seed=r['seed'], tmp=r['tmp'], done=now())
+
+
+def keep(x):
+    """시범컷 → 그림 저장소에 남김"""
+    if not x.get('tmp'):
+        if x.get('img'):
+            return
+        raise Bad('아직 그림이 없어요')
+    paths = ['%s/%s/%s%s.webp' % (PICS, now()[:7], x['id'], s) for s in ('', '-s')]
+    for path, k in zip(paths, 'bs'):
+        raw = blob_get(x['tmp'][k])
         need(path)
-        vault.write_bytes(p(path), base64.b64decode(r[k]))
-    x.update(r['o'], st='done', seed=r['seed'], img=big, th=small, done=now())
+        vault.write_bytes(p(path), raw)
+    x.update(img=paths[0], th=paths[1])
+    del x['tmp']
 
 
 def save(d):
@@ -263,14 +326,18 @@ META = ('id', 'at', 'st', 'err', 'art', 'prompt', 'chars', 'neg', 'set', 'seed',
 
 
 def meta(x):
-    return {k: x[k] for k in META if k in x}
+    return dict({k: x[k] for k in META if k in x}, **({'draft': True} if x.get('tmp') else {}))
 
 
 def view(x):
     """보낼 사본: 긴 변 1280 JPEG (답이 저장소 기록에 남아서 작게 · 사이트 원본은 그대로)"""
     from PIL import Image
-    need(x['img'])
-    im = Image.open(io.BytesIO(vault.read_bytes(p(x['img'])))).convert('RGB')
+    if x.get('tmp'):
+        raw = blob_get(x['tmp']['b'])
+    else:
+        need(x['img'])
+        raw = vault.read_bytes(p(x['img']))
+    im = Image.open(io.BytesIO(raw)).convert('RGB')
     im.thumbnail((1280, 1280))
     b = io.BytesIO()
     im.save(b, 'JPEG', quality=88, optimize=True)
@@ -297,9 +364,26 @@ def bridge(o, d, name):
         if not isinstance(ids, list) or not 0 < len(ids) <= 8:
             raise Bad('ids: 그림 id 목록 (8개까지)')
         xs = [find(d, i) for i in ids]
-        return {'ok': True, 'act': op}, {'items': [meta(x) for x in xs], 'images': {x['id'] + '.jpg': view(x) for x in xs if x.get('img')}}
+        return {'ok': True, 'act': op}, {'items': [meta(x) for x in xs], 'images': {x['id'] + '.jpg': view(x) for x in xs if x.get('img') or x.get('tmp')}}
+    if op == 'keep':
+        ids = o.get('ids')
+        if not isinstance(ids, list) or not 0 < len(ids) <= 20:
+            raise Bad('ids: 남길 그림 id 목록 (20개까지)')
+        for x in [find(d, i) for i in ids]:
+            keep(x)
+        save(d)
+        return {'ok': True, 'act': op, 'ids': ids}, None
+    if op == 'drop':   # 안 남긴 시범컷만 · 남긴 그림 · 뽑는 중인 것은 그대로
+        ids = o.get('ids')
+        if o.get('all') is not True and not (isinstance(ids, list) and ids):
+            raise Bad('drop: "ids": [시범컷 id] 또는 "all": true')
+        gone = [x for x in d['items'] if (x.get('tmp') or x.get('st') == 'error') and (o.get('all') is True or x.get('id') in ids)]
+        d['items'] = [x for x in d['items'] if x not in gone]
+        if gone:
+            save(d)
+        return {'ok': True, 'act': op, 'n': len(gone)}, None
     if op not in ('draw', 'again'):
-        raise Bad('op: draw · again · list · read · ping')
+        raise Bad('op: draw · again · keep · drop · list · read · ping')
     w = {k: o[k] for k in ('art', 'prompt', 'chars', 'neg', 'set', 'seed') if k in o}
     if op == 'again':   # 그 그림 것에 보낸 칸만 바꿔서 · seed 안 보내면 새 시드
         old = find(d, o.get('id'))
@@ -333,19 +417,9 @@ def bridge(o, d, name):
     return out, {'items': [meta(x) for x in done], 'images': {x['id'] + '.jpg': view(x) for x in done}}
 
 
-def reply(r, env, f):
-    """답장(그림이 들어 커짐)은 그림 저장소 out/<날짜>/ 에 · white 에는 주소만"""
-    w = need(DB)
-    if not w:
-        r['env'] = env
-        return
-    name, d = w
-    at = 'out/%s/%s' % (now()[:10], f)
-    git(d, 'sparse-checkout', 'add', '/' + at)
-    os.makedirs(os.path.dirname(os.path.join(d, at)), exist_ok=True)
-    with open(os.path.join(d, at), 'w', encoding='utf-8') as fh:
-        json.dump(env, fh)
-    r.update(repo=name, file=at)
+def reply(r, env):
+    """답장(그림이 들어 커짐)도 커밋 없는 blob 으로 · 결과 파일에는 번호만"""
+    r['blob'] = blob_put(json.dumps(env).encode())
 
 
 def one_envelope(f):
@@ -361,7 +435,7 @@ def one_envelope(f):
             o, spk = open_env(env, bot)
             r, sec = bridge(o, load(), f)
             if sec is not None:
-                reply(r, MC.seal_json(sec, 'naires', bot, spk), f)
+                reply(r, MC.seal_json(sec, 'naires', bot, spk))
         except Bad as e:
             r = {'ok': False, 'error': str(e)}
         r['at'] = int(time.time())
@@ -402,6 +476,8 @@ def cmd_step():
         save(d)
     elif files:
         one_envelope(files[0])
+    elif load.cut:
+        save(d)
     sweep()
     left = max(0, left - 1)
     os.makedirs(TMP, mode=0o700, exist_ok=True)

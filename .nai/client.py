@@ -3,8 +3,10 @@
   python .nai/client.py 부탁.json                    → 그림 부탁 (draw · again · list · read · 부탁.json 은 저장소 밖에)
   python .nai/client.py --list [개수]                → 저장된 그림 목록 + 작태 조합
   python .nai/client.py --read <id> [<id> …]         → 그 그림들 + 프롬프트 · 설정 · 시드
+  python .nai/client.py --keep <id> [<id> …]         → 시범컷을 저장소에 남기기 (안 남기면 하루 뒤 지워짐)
+  python .nai/client.py --drop [<id> …]              → 시범컷 지우기 (id 안 적으면 안 남긴 것 전부)
   python .nai/client.py --ping                       → 다리 · 토큰이 준비됐는지
-     위 넷은 .nai/in/<무작위>.json 을 만들고 그 이름을 찍음 → 커밋해서 main 에 push
+     위 것들은 .nai/in/<무작위>.json 을 만들고 그 이름을 찍음 → 커밋해서 main 에 push
   python .nai/client.py --open <이름> /저장소밖/폴더  → 답 풀기 (read.json · 그림 <id>.jpg)
 """
 import base64
@@ -14,7 +16,6 @@ import re
 import secrets
 import subprocess
 import sys
-import tempfile
 import time
 import urllib.request
 
@@ -27,7 +28,7 @@ KEYS = os.environ.get('NAI_KEYS') or os.path.expanduser('~/.nai-keys')   # 일�
 
 
 OWNER = 'usagiarchiving'
-GIT = os.environ.get('NAI_GIT') or 'https://github.com/' + OWNER
+API = os.environ.get('NAI_GH') or 'https://api.github.com/repos/' + OWNER + '/white'
 
 
 def bot_key(pem=None):
@@ -60,19 +61,19 @@ def send(o, bot_pem=None):
 
 
 def fetch(r):
-    """그림이 든 답장은 그림 저장소에 있음 → 그 파일 하나만 받음 (원본 주소 → 안 되면 git)"""
-    repo, path = r.pop('repo', None), r.pop('file', None)
-    if not repo:
+    """그림이 든 답장은 커밋 없는 blob 에 있음 → 그것만 받음 (토큰 없이 → 안 되면 gh)"""
+    sha = r.pop('blob', None)
+    if not sha:
         return None
-    if not (re.fullmatch(r'white-nai-\d+', repo) and re.fullmatch(r'out/[\d-]+/[\w-]+\.json', path or '')):
+    if not re.fullmatch(r'[0-9a-f]{40}', sha):
         sys.exit('답장 주소가 이상해요')
     try:
-        with urllib.request.urlopen('https://raw.githubusercontent.com/%s/%s/main/%s' % (OWNER, repo, path), timeout=60) as x:
-            return json.loads(x.read())
+        rq = urllib.request.Request(API + '/git/blobs/' + sha, headers={'Accept': 'application/vnd.github+json', 'User-Agent': 'nai-client/1.0'})
+        with urllib.request.urlopen(rq, timeout=90) as x:
+            b = json.load(x)
     except OSError:
-        with tempfile.TemporaryDirectory() as t:
-            subprocess.run(['git', 'clone', '-q', '--depth', '1', '--filter=blob:none', '--no-checkout', '%s/%s.git' % (GIT, repo), t + '/r'], check=True)
-            return json.loads(subprocess.run(['git', 'show', 'HEAD:' + path], cwd=t + '/r', check=True, capture_output=True).stdout)
+        b = json.loads(subprocess.run(['gh', 'api', 'repos/%s/white/git/blobs/%s' % (OWNER, sha)], check=True, capture_output=True).stdout)
+    return json.loads(base64.b64decode(b['content']))
 
 
 def open_reply(name, d, bot_pem=None):
@@ -108,6 +109,10 @@ if __name__ == '__main__':
         print(send({'op': 'ping'}))
     elif a[0] == '--list':
         print(send({'op': 'list', 'limit': int(a[1]) if len(a) > 1 else 30}))
+    elif a[0] == '--keep':
+        print(send({'op': 'keep', 'ids': a[1:]}))
+    elif a[0] == '--drop':
+        print(send({'op': 'drop', 'ids': a[1:]} if a[1:] else {'op': 'drop', 'all': True}))
     elif a[0] == '--read':
         print(send({'op': 'read', 'ids': a[1:]}))
     else:
