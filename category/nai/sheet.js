@@ -1,7 +1,7 @@
 /* NovelAI 그림 ↔ 구글 시트 (window.NaiSheet · nai.js 가 씀 · 화면 없음)
  *   시트 = 드라이브에서 이름으로 찾음 (주소를 공개 저장소에 안 적음) · 로그인 = category/english/gdrive.js (내 구글 계정 · 시트는 비공개 그대로)
  *   열은 자리가 아니라 첫 줄 이름으로 찾음 (탭 · 줄 · 새 열이 늘어도 됨): 사진 · 설정값 · 작태 · 베이스프롬 · 네거프롬 · 캐릭터 프롬 · 그외 (+ 있으면 ID)
- *   줄 이름표(tag) = '그외' 칸의 첫 #태그, 없으면 'ID' 열 (#PK-… #NM-… · 사이트에서 올린 것 #UP-…)
+ *   줄 이름표(tag) = '그외' 칸의 첫 #태그, 없으면 'ID' 열 (# 은 있어도 없어도 같음) · '사진파일' 열(드라이브 주소 · id)이 있으면 그 원본을 씀 (#PK-… #NM-… · 사이트에서 올린 것 #UP-…)
  *   캐릭터 프롬 = 프롬프트 + '(캐릭터 네거) …' · 여러 명이면 사이에 --- 한 줄
  *   시트에 얹은 사진은 Sheets API 로 안 나와서 xlsx 로 받아 그 줄 사진을 꺼냄 (10MB 까지)
  *   메타데이터: NovelAI PNG 글자 칸 → 없으면 투명도에 숨긴 것(stealth) → JPG · WEBP 안의 JSON
@@ -138,7 +138,7 @@
             chars: (x.chars || []).map(function (c) { return trim(c.p) + (trim(c.n) ? '\n\n(캐릭터 네거) ' + trim(c.n) : ''); }).join('\n\n---\n\n'), memo: trim((x.tag || '') + '\n' + (x.memo || '')) };
     }
     function parse(c, id) {
-        var g = {}, memo = trim(c.memo), tag = (TAG.exec(memo) || [''])[0] || trim(id), num = function (k) { var v = parseFloat(g[k]); return isFinite(v) ? v : undefined; }, sz;
+        var g = {}, memo = trim(c.memo), tag = (TAG.exec(memo) || [''])[0] || (trim(id) ? '#' + trim(id).replace(/^#/, '') : ''), num = function (k) { var v = parseFloat(g[k]); return isFinite(v) ? v : undefined; }, sz;
         trim(c.set).split('\n').forEach(function (l) { var i = l.indexOf(':'); if (i > 0) g[flat(l.slice(0, i)).toLowerCase()] = l.slice(i + 1).trim(); });
         sz = /(\d+)\s*[x×]\s*(\d+)/i.exec(g['크기'] || '') || [];
         return { tag: tag, memo: trim(memo.indexOf(tag) === 0 ? memo.slice(tag.length) : memo), model: g['모델'] || '', art: trim(c.art), prompt: trim(c.prompt), neg: trim(c.neg),
@@ -171,7 +171,7 @@
                 t.rows.forEach(function (r, i) {
                     var c = {}; Object.keys(COLS).forEach(function (k) { c[k] = r[at(COLS[k])]; });
                     if (!Object.keys(c).some(function (k) { return trim(c[k]); })) return;
-                    var x = parse(c, id >= 0 ? r[id] : ''); x.at = t.title + '!' + (i + 2); if (x.tag) out.rows.push(x); else out.bare++;
+                    var x = parse(c, id >= 0 ? r[id] : ''); x.at = t.title + '!' + (i + 2); x.file = (/[-\w]{20,}/.exec(at('사진파일') >= 0 ? r[at('사진파일')] || '' : '') || [''])[0]; if (x.tag) out.rows.push(x); else out.bare++;
                 });
             } else if (at('프롬프트') >= 0 && at('이름') >= 0) t.rows.forEach(function (r) { var g = function (n) { return trim(r[at(n)]); }; if (g('프롬프트') && g('이름')) out.poses.push({ k: [g('분류'), g('종류')].filter(Boolean).join(' · '), name: g('이름'), p: g('프롬프트'), memo: g('메모') }); });
         });
@@ -211,7 +211,7 @@
     }
     // 새 줄 하나 (맨 아래 · 글은 그대로 RAW · 사진 칸은 드라이브 원본 링크)
     async function append(sheet, x, link) {
-        var t = sheet.tab, c = cells(x), row = t.head.map(function (h, i) { var k = Object.keys(COLS).find(function (y) { return COLS[y] === h; }); return i === t.id ? x.tag : k ? c[k] : ''; });
+        var t = sheet.tab, c = cells(x), row = t.head.map(function (h, i) { var k = Object.keys(COLS).find(function (y) { return COLS[y] === h; }); return i === t.id ? x.tag.replace(/^#/, '') : h === '사진파일' ? link || '' : k ? c[k] : ''; });
         var r = await window.GDrive.api(S() + sheet.id + '/values/' + encodeURIComponent(q1(t.title) + '!A1:' + col(t.head.length - 1) + '1') + ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS', { method: 'POST', body: { values: [row] } });
         var at = /!\$?([A-Z]+)\$?(\d+)/.exec(r.updates && r.updates.updatedRange || ''), p = t.head.indexOf('사진');
         if (!at || at[1] !== 'A') throw new Error('시트에 엉뚱한 칸으로 들어갔어요 · 맨 아래 줄을 봐 주세요');

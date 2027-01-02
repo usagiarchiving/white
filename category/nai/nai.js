@@ -248,11 +248,12 @@
         try {
             sheet = await N().read(); drawSheet();
             if (sheet.poses.length) { poses = sheet.poses; try { localStorage.setItem('nai_pose', JSON.stringify(poses)); } catch (e) {} drawPoses(!!$('.nai-poses details[open]')); }
+            var better = function (x, r) { return x.src === 'sheet' && r.file && r.file !== x.file; };   // 드라이브 원본이 새로 생김 → 작은 사진을 바꿈
             var gone = new Set(data.gone || []), mine = {}, seen = {}, fresh = [], edit = [], got = 0, put = 0, pic = {}, KEYS = ['memo', 'model', 'art', 'prompt', 'neg', 'chars', 'seed', 'set'];
             data.items.forEach(function (x) { if (x.tag) mine[x.tag] = x; });
-            sheet.rows.forEach(function (r) { if (seen[r.tag]) return; seen[r.tag] = r; var x = mine[r.tag]; if (!x) { if (!gone.has(r.tag)) fresh.push(r); } else if (!N().same(x, r) || !x.img || !x.sh && x.src !== 'sheet') edit.push(r); });
-            if (fresh.length || edit.some(function (r) { return !mine[r.tag].img; })) { say('시트 사진 받는 중'); try { pic = await N().pictures(sheet.id); } catch (e) { console.warn('[nai] 시트 사진', e); } }
-            edit = edit.filter(function (r) { var x = mine[r.tag]; return !N().same(x, r) || !x.img && pic[r.at] || !x.sh && x.src !== 'sheet'; });
+            sheet.rows.forEach(function (r) { if (seen[r.tag]) return; seen[r.tag] = r; var x = mine[r.tag]; if (!x) { if (!gone.has(r.tag)) fresh.push(r); } else if (!N().same(x, r) || !x.img || better(x, r) || !x.sh && x.src !== 'sheet') edit.push(r); });
+            if (fresh.some(function (r) { return !r.file; }) || edit.some(function (r) { return !mine[r.tag].img; })) { say('시트 사진 받는 중'); try { pic = await N().pictures(sheet.id); } catch (e) { console.warn('[nai] 시트 사진', e); } }
+            edit = edit.filter(function (r) { var x = mine[r.tag]; return !N().same(x, r) || !x.img && pic[r.at] || better(x, r) || !x.sh && x.src !== 'sheet'; });
             var all = fresh.concat(edit);
             for (var i = 0; i < all.length; i += 20) {
                 var part = [], files = {};
@@ -260,11 +261,16 @@
                     say('시트에서 가져오는 중 ' + (i + part.length + 1) + ' / ' + all.length);
                     var old = mine[r.tag], id = old ? old.id : C.uid('s'), o = {}, p = null;
                     KEYS.forEach(function (k) { o[k] = r[k]; });
-                    if (!(old && old.img) && pic[r.at]) try { p = await pack(await pic[r.at](), id, files); } catch (e) { if (e.status) throw e; console.warn('[nai] 시트 사진', e); }
+                    if (r.file && (!old || better(old, r))) try {
+                        p = await pack(await (await fetch(await G().blobUrl(r.file))).blob(), id + (old ? C.uid('-') : ''), files); o.file = r.file;
+                        if (old) [old.img, old.th].forEach(function (f) { if (f) files[f] = null; });
+                    } catch (e) { console.warn('[nai] 드라이브 사진', e); if (old && old.img && N().same(old, r)) continue; }
+                    if (!p && !(old && old.img) && pic[r.at]) try { p = await pack(await pic[r.at](), id, files); } catch (e) { if (e.status) throw e; console.warn('[nai] 시트 사진', e); }
                     if (p) { o.img = p.img; o.th = p.th; o.set = Object.assign({ w: p.w, h: p.h }, JSON.parse(JSON.stringify(o.set))); }
+                    else if (old && old.set) o.set = Object.assign({ w: old.set.w, h: old.set.h }, JSON.parse(JSON.stringify(o.set)));
                     part.push({ id: id, tag: r.tag, o: tidy(o) });
                 }
-                await save('NAI 시트 맞추기', function (d) {
+                if (part.length) await save('NAI 시트 맞추기', function (d) {
                     part.forEach(function (w) {
                         var x = d.items.find(function (y) { return y.tag === w.tag; });
                         if (!x) d.items.push(x = { id: w.id, at: C.stamp(), st: 'done', src: 'sheet', tag: w.tag });
