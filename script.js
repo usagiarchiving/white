@@ -96,6 +96,7 @@ const CAT_ICON = (function () {
         javier: sv('<path d="M19 5c-6 0-11 4-12 12l-2 2"/><path d="M7 17c5 0 9-3 10-8"/>'),
         ai: sv('<path d="M12 3.5l1.9 4.6 4.6 1.9-4.6 1.9L12 16.5l-1.9-4.6L5.5 10l4.6-1.9z"/><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/>'),
         x: sv('<path d="M5 5l14 14M19 5 5 19"/>'),
+        nai: sv('<path d="M4 20c0-3 1.5-5 4-5s3.5 1.5 3.5 3-1.3 2.5-3 2.5H4z"/><path d="M10.5 15 19 5.5c.8-.8 2-.1 1.6 1L14 17"/>'),
         memo: sv('<path d="M6 4h9l3 3v13H6z"/><path d="M15 4v3h3M9 11h6M9 15h4"/>'),
         hasion: sv('<path d="M6 4h9l3 3v13H6z"/><path d="M15 4v3h3M9 11h6M9 15h4"/>'),
         dot: sv('<circle cx="12" cy="12" r="3"/>'),
