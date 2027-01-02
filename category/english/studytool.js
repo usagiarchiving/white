@@ -28,7 +28,7 @@
     }
     need('link', 'href', 'studytool.css?v=6');
     need('link', 'href', '../sionlog/sltool.css?v=5');   // 모음 창 틀 · 알림 (Log 툴바와 같은 모양)
-    if (!window.GDrive) need('script', 'src', 'gdrive.js?v=4');
+    if (!window.GDrive) need('script', 'src', 'gdrive.js?v=5');
     function inB() { return document.documentElement.getAttribute('data-mode') === 'b'; }   // B 모드에서만
     function auto() {
         setTimeout(function () {

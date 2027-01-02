@@ -259,7 +259,7 @@ def open_env(env, bot):
     return o, spk
 
 
-META = ('id', 'at', 'st', 'err', 'art', 'prompt', 'chars', 'neg', 'set', 'seed', 'from', 'src')
+META = ('id', 'at', 'st', 'err', 'art', 'prompt', 'chars', 'neg', 'set', 'seed', 'from', 'src', 'tag', 'memo', 'model')
 
 
 def meta(x):

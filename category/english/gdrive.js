@@ -110,6 +110,18 @@
         var b = '-------en' + Date.now(), body = '--' + b + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(meta) + '\r\n--' + b + '\r\nContent-Type: application/json\r\n\r\n' + JSON.stringify(data) + '\r\n--' + b + '--';
         return call(UP + 'files' + (id ? '/' + encodeURIComponent(id) : '') + '?uploadType=multipart&fields=id,name,modifiedTime', { method: id ? 'PATCH' : 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + b }, body: body }).then(function (r) { return r.json(); });
     }
+    function exportBlob(id, mime) { return call(API + 'files/' + encodeURIComponent(id) + '/export?mimeType=' + encodeURIComponent(mime)).then(function (r) { return r.blob(); }); }   // 시트 → xlsx (10MB 까지 · category/nai/sheet.js)
+    // 파일 그대로 올리기 (사이트가 만든 폴더 folderName 안에 · 없으면 만듦) → { id, webViewLink }
+    function putFile(folderName, name, blob) {
+        var q = encodeURIComponent("mimeType = 'application/vnd.google-apps.folder' and name = '" + folderName.replace(/['\\]/g, '\\$&') + "' and trashed = false and 'me' in owners");
+        return api(API + 'files?q=' + q + '&fields=files(id)&pageSize=1').then(function (j) {
+            return j.files && j.files[0] || api(API + 'files?fields=id', { method: 'POST', body: { name: folderName, mimeType: 'application/vnd.google-apps.folder' } });
+        }).then(function (f) {
+            var b = '-------nai' + Date.now() + Math.random().toString(36).slice(2);
+            var body = new Blob(['--' + b + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify({ name: name, parents: [f.id] }) + '\r\n--' + b + '\r\nContent-Type: ' + (blob.type || 'application/octet-stream') + '\r\n\r\n', blob, '\r\n--' + b + '--']);
+            return call(UP + 'files?uploadType=multipart&fields=id,webViewLink', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + b }, body: body }).then(function (r) { return r.json(); });
+        });
+    }
     // 문서 · 시트 · Tasks · 캘린더 = 같은 로그인으로 아무 구글 API 주소나 (JSON) · 예) GDrive.api(GDrive.URL.tasks + 'users/@me/lists')
     var URL_ = { docs: 'https://docs.googleapis.com/v1/', sheets: 'https://sheets.googleapis.com/v4/', tasks: 'https://tasks.googleapis.com/tasks/v1/', calendar: 'https://www.googleapis.com/calendar/v3/', gmail: 'https://gmail.googleapis.com/gmail/v1/', drive: API };
     function api(url, opt) {
@@ -117,5 +129,5 @@
         if (opt.body && typeof opt.body !== 'string') { opt.body = JSON.stringify(opt.body); opt.headers = Object.assign({ 'Content-Type': 'application/json' }, opt.headers || {}); }
         return call(url, opt).then(function (r) { return r.status === 204 ? null : r.json(); });
     }
-    window.GDrive = { api: api, URL: URL_, folder: folder, cfg: cfg, save: save, folderId: folderId, connect: connect, connected: function () { return !!token(); }, forget: forget, list: list, text: text, json: json, exportAs: exportAs, blobUrl: blobUrl, putJSON: putJSON };
+    window.GDrive = { warm: gsi, exportBlob: exportBlob, putFile: putFile, api: api, URL: URL_, folder: folder, cfg: cfg, save: save, folderId: folderId, connect: connect, connected: function () { return !!token(); }, forget: forget, list: list, text: text, json: json, exportAs: exportAs, blobUrl: blobUrl, putJSON: putJSON };
 })();
