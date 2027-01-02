@@ -7,56 +7,14 @@ white-minjung-1: 이미 있음 (public)
 white-hasion-1: 이미 있음 (public)
 white-caveduck-1: 이미 있음 (public)
 white-img-1: 이미 있음 (public)
+white-nai-1: 만듦
 == 백업 (white → white-archive)
 이미 있음: 릴리스 white-full-2026-12-20 · white.bundle 1572MB
-== 미리 조각으로 caveduck
-  ee808c04-9397-4086-9136-a9594fcabdf7.json 32KB + 조각 16개 119.4MB · ltmAcc 1858 같음
-  ee808c04-9397-4086-9136-a9594fcabdf7/2026-12.json 0KB + 조각 15개 5.9MB · turns 392 같음
-white-caveduck-1: 올림
-== 길 상태
-길: data/ai/usage.json → hasion/usage.json (켜짐)
-길: data/ai/usage/ → hasion/usage/ (켜짐)
-길: minjung/minjung.json → minjung/minjung/minjung.json (켜짐)
-길: minjung/insta.json → minjung/minjung/insta.json (켜짐)
-길: minjung/sion.json → minjung/minjung/sion.json (켜짐)
-길: minjung/push.json → minjung/minjung/push.json (켜짐)
-길: diary/calendar.json → minjung/diary/calendar.json (켜짐)
-길: diary/memos.json → minjung/diary/memos.json (켜짐)
-길: diary/diary.json → minjung/diary/diary.json (켜짐)
-길: diary/receipt.json → minjung/diary/receipt.json (켜짐)
-길: myhome/myhome.json → minjung/myhome/myhome.json (켜짐)
-길: data/todos.json → minjung/data/todos.json (켜짐)
-길: minjung/images/ → img/minjung/images/ (켜짐)
-길: minjung/letters.json → hasion/letters.json (켜짐 · 나눠 저장)
-길: minjung/caveduck/ → caveduck/ (켜짐)
-white-caveduck-1: 커밋 3개 · 크기 90.6MB (GitHub 집계)
-  README.md: 0.01MB · 안 잠김
-  clips.json: 0.00MB · 잠김 · items 1
-  ee808c04-9397-4086-9136-a9594fcabdf7.json: 0.03MB · 잠김 · months 12, widget 2, ltmHide 1, eps 1, _split 1
-  index.json: 0.09MB · 잠김 · rooms 1, skins 3, viewSets 1, view 5, hl 4
-white-hasion-1: 커밋 10개 · 크기 3.8MB (GitHub 집계)
-  README.md: 0.00MB · 안 잠김
-  letters.json: 0.05MB · 잠김 · memory 5, reminded 17, status 4, timeline 24, xlock 5, reply_mode 2, view 4, cave_mem 0, _split 7
-  usage.json: 0.00MB · 잠김 · months 2, days 20, packs 1
-white-img-1: 커밋 2개 · 크기 52.1MB (GitHub 집계)
-  README.md: 0.00MB · 안 잠김
-white-minjung-1: 커밋 3개 · 크기 0.3MB (GitHub 집계)
-  README.md: 0.00MB · 안 잠김
-white data/ai/usage.json: 막이 (283바이트)
-white minjung/minjung.json: 막이 (299바이트)
-white minjung/insta.json: 막이 (295바이트)
-white minjung/sion.json: 막이 (295바이트)
-white minjung/push.json: 막이 (295바이트)
-white diary/calendar.json: 막이 (299바이트)
-white diary/memos.json: 막이 (295바이트)
-white diary/diary.json: 막이 (295바이트)
-white diary/receipt.json: 막이 (295바이트)
-white myhome/myhome.json: 막이 (295바이트)
-white data/todos.json: 막이 (291바이트)
-white minjung/letters.json: 막이 (287바이트)
-white minjung/caveduck/: 파일 16개 (설명 .md 빼고 막이)
+== 그림 저장소 길 (white-nai-1)
+길 켬: data/nai.json → nai.json · data/images/nai/ → img/
 == DATA_TOKEN 쓰기 권한
 white-minjung-1: 쓰기 됨
 white-hasion-1: 쓰기 됨
 white-caveduck-1: 쓰기 됨
 white-img-1: 쓰기 됨
+white-nai-1: 쓰기 됨

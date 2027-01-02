@@ -118,6 +118,7 @@
             { hash: 'talk',     name: 'talk',     path: 'category/talk/',     active: true },   // 시온이랑 대화만 (독립 · 웹앱으로도)
             { hash: 'insta',    name: 'insta',    path: 'category/insta/',    active: true },   // 민정 ↔ 하시온 인스타 (독립 · 웹앱으로도)
             { hash: 'x',        name: 'X',        path: 'category/x/',        active: true },   // X에 올릴 글 써 두고 복사해서 붙여 넣기 (타임라인 안 봄 · API 안 씀)
+            { hash: 'nai',      name: 'NovelAI',  path: 'category/nai/',      active: true },   // NovelAI 그림 뽑기 · 저장소 (hasion.love/nai · 봇 nai.yml)
             { hash: 'simple',   name: 'simple',          path: 'category/simple/',       active: true },   // 김민정·Status·마이홈·다이어리·하시온 한 화면 (같은 저장소)
             { hash: 'sionlog',  name: 'Log',             path: 'category/sionlog/',      active: true },   // 시온이랑 주고받은 것 날짜별로 다시 보기 · 찾기
             { hash: 'ai',       name: 'AI',              path: 'category/ai/',           active: true },   // AI 사용량 · 비용 + BANG (캐릭터 · 모델 설정)
@@ -156,7 +157,7 @@
     <script>window.BGM_SITE = { path: 'minjung/minjung.json', slot: ['#side .sb-tools', '#side .sb-profile'], cls: 'sb-el', diary: 1 };   // 브금 노래 목록 = 다이어리 YouTube 와 같이</script>
     <script src="https://xn--oi3b.love/bgm.js?v=7" defer></script>   <!-- 브금 (bang 공통 엔진 bgm.js · 모양 bgm.css) -->
     <script src="https://xn--oi3b.love/scroll-hide.js?v=2" defer></script>   <!-- 아래로 내리면 네 모서리 메뉴가 스르륵 (bang 공통 엔진) -->
-    <script src="script.js?v=51"></script>
+    <script src="script.js?v=52"></script>
     <!-- 되돌리기 · 다시 (bang 공통 엔진 undo.js): 이 사이트에서 한 저장만 · 사이드바 꾸미기 도구 ↔ CATEGORY 사이 작은 버튼 · 위 유리 알림 -->
     <script>setTimeout(function () { if (window.ghdb && ghdb.storeNotice) ghdb.storeNotice(); }, 3000);   // 데이터 저장소 새 번호 공지 (있을 때만)</script>
     <script>

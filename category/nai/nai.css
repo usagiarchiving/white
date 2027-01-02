@@ -1,0 +1,103 @@
+/* NovelAI 그림 — 사이트 테마 변수(theme.css) · 글자 13px · 그림 말고는 조용하게 */
+.nai { max-width: 860px; margin: 0 auto; padding: 4px 16px 110px; color: var(--color-font); font-family: var(--font); font-size: 13px; line-height: 1.55; letter-spacing: var(--letter); }
+.nai *, .nai *::before { box-sizing: border-box; }
+.nai [hidden] { display: none !important; }
+.nai button, .nai input, .nai select, .nai textarea { font: inherit; letter-spacing: inherit; color: inherit; }
+.nai button { padding: 0; border: 0; background: none; cursor: pointer; }
+.nai :is(button, summary, input, select, textarea):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.nai i, .nai em, .nai u { font-style: normal; text-decoration: none; }
+.nai-h { margin: 0; padding: 18px 0 14px; font-size: var(--fs-l); font-weight: var(--w-bold); }
+
+.nai-form { display: grid; gap: 12px; max-width: 620px; }
+.nai-form > .nai-b { justify-self: start; }
+.nai-f { display: block; }
+.nai-f > span { display: block; margin-bottom: 4px; font-size: 12px; color: var(--color-font-sub); }
+.nai-f > span i { margin-left: 6px; }
+.nai textarea, .nai input, .nai select { width: 100%; padding: 8px 10px; border: var(--border); border-radius: var(--round); background: var(--color-bg); }
+.nai textarea { display: block; min-height: 38px; max-height: 320px; resize: none; line-height: 1.55; }
+.nai ::placeholder { color: var(--color-font-sub); opacity: .7; }
+.nai-char { display: grid; gap: 8px; padding: 10px 12px 12px; border-radius: var(--round-l); background: var(--color-content-sub); }
+.nai-ch { display: flex; align-items: center; justify-content: space-between; }
+.nai-ch b { font-weight: var(--w-bold); }
+.nai .nai-ic { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; flex: none; border-radius: 50%; color: var(--color-font-sub); }
+.nai .nai-b { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 0 13px; border: var(--border); border-radius: var(--round-pill); background: var(--color-bg); white-space: nowrap; }
+.nai .nai-main { min-height: 36px; padding: 0 22px; border-radius: var(--round-pill); background: var(--color-font); color: var(--color-bg); font-weight: var(--w-bold); white-space: nowrap; }
+.nai button:active { opacity: .6; }
+.nai-combos { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -4px; }
+.nai-combos:empty { display: none; }
+.nai-chip { display: inline-flex; align-items: center; max-width: 100%; min-height: 32px; border-radius: var(--round-pill); background: var(--color-content-sub); }
+.nai-chip > button:first-child { min-height: 32px; padding: 0 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nai-chip.on { background: var(--color-select-bg); color: var(--color-select-font); }
+.nai-chip.on > button:first-child { padding-right: 4px; }
+.nai .nai-cx { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 32px; flex: none; }
+.nai-cx svg { width: 12px; height: 12px; }
+.nai-seg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.nai-seg button { padding: 7px 2px; border: var(--border); border-radius: var(--round); line-height: 1.35; }
+.nai-seg i { display: block; font-size: 11px; color: var(--color-font-sub); font-variant-numeric: tabular-nums; }
+.nai button[aria-pressed=true] { border-color: var(--color-font); font-weight: var(--w-bold); }
+.nai-seg i { font-weight: var(--w-regular); }
+.nai-more summary { display: inline-block; padding: 4px 0; cursor: pointer; color: var(--color-font-sub); }
+.nai-set { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; padding-top: 6px; }
+.nai-set label { font-size: 12px; color: var(--color-font-sub); min-width: 0; }
+.nai-set :is(input, select) { margin-top: 4px; font-size: 13px; color: var(--color-font); }
+.nai-go { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.nai-n { display: flex; align-items: center; gap: 4px; color: var(--color-font-sub); }
+.nai-n button { width: 34px; height: 34px; border: 1px solid transparent; border-radius: 50%; }
+.nai-n button[aria-pressed=true] { color: var(--color-font); }
+.nai-from { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 10px; border-radius: var(--round-l); background: var(--color-select-bg); }
+.nai-from img { width: 40px; height: 52px; object-fit: cover; border-radius: var(--round-s); }
+.nai-from p { flex: 1; margin: 0; }
+.nai-from p button { padding: 2px 0; text-align: left; color: var(--color-font-sub); text-decoration: underline; text-underline-offset: 3px; }
+
+.nai-store { padding-top: 40px; scroll-margin-top: 50px; }
+.nai-sh { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 12px; }
+.nai-sh h2 { margin: 0; font-size: var(--fs); font-weight: var(--w-bold); }
+.nai-hint { color: var(--color-font-sub); }
+.nai-sh input { width: 210px; margin-left: auto; }
+.nai-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; align-items: start; }
+.nai .nai-card { position: relative; display: flex; align-items: center; justify-content: center; width: 100%; overflow: hidden; border-radius: var(--round); background: var(--color-content-sub); }
+.nai-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.nai-card img:not([src]), .nai-big img:not([src]) { visibility: hidden; }
+.nai-card em { padding: 10px; font-size: 12px; color: var(--color-font-sub); overflow-wrap: anywhere; }
+.nai-card.error em { color: var(--color-like); }
+.nai-card.wait em { animation: naiw 1.6s ease-in-out infinite alternate; }
+.nai-card u { position: absolute; left: 6px; bottom: 6px; padding: 1px 7px; border-radius: var(--round-pill); background: rgba(0, 0, 0, .55); color: #fff; font-size: 11px; }
+.nai-empty { margin: 0; padding: 36px 0; text-align: center; color: var(--color-font-sub); line-height: 2.4; }
+.nai .nai-next { display: flex; margin: 16px auto 0; }
+@keyframes naiw { to { opacity: .35; } }
+
+html.nai-lock { overflow: hidden; }
+.nai-view { position: fixed; inset: 0; z-index: 9000; overflow-y: auto; overscroll-behavior: contain; background: var(--color-bg); }
+.nai-vi { position: relative; max-width: 620px; margin: 0 auto; padding: calc(env(safe-area-inset-top, 0px) + 52px) 16px calc(env(safe-area-inset-bottom, 0px) + 60px); }
+.nai .nai-close { position: fixed; z-index: 1; top: calc(env(safe-area-inset-top, 0px) + 8px); right: max(12px, calc(50% - 306px)); width: 36px; height: 36px; background: var(--color-content-sub); color: var(--color-font); }
+.nai-big { display: flex; align-items: center; justify-content: center; width: min(100%, calc(72vh * var(--r))); margin: 0 auto; border-radius: var(--round-l); overflow: hidden; background: var(--color-content-sub); color: var(--color-font-sub); }
+.nai-big img { display: block; width: 100%; height: 100%; }
+.nai-big em { padding: 20px; text-align: center; }
+.nai-acts { display: flex; flex-wrap: wrap; gap: 6px; padding: 14px 0 8px; }
+.nai-acts .nai-b { min-height: 36px; }
+.nai .nai-del { color: var(--color-like); }
+.nai-r { padding: 10px 0; border-top: var(--border); }
+.nai-r div { display: flex; justify-content: space-between; align-items: center; }
+.nai-r b { font-weight: var(--w-bold); }
+.nai-r div button { padding: 6px 0 6px 14px; color: var(--color-font-sub); }
+.nai-r p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.nai-meta { margin: 0; padding-top: 10px; border-top: var(--border); font-size: 12px; color: var(--color-font-sub); }
+@media (max-width: 600px) { .nai-grid { grid-template-columns: 1fr 1fr; } .nai-sh input { width: 100%; margin: 2px 0 0; } }
+@media (prefers-reduced-motion: reduce) { .nai-card.wait em { animation: none; } }
+
+/* 올리기 · 구글 시트 · 자세 · 의상 */
+.nai-gs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 18px; }
+.nai-gs a { color: inherit; text-decoration: none; }
+.nai-up { position: relative; cursor: pointer; }
+.nai-up input { position: absolute; inset: 0; opacity: 0; padding: 0; font-size: 0; cursor: pointer; }
+.nai-up:focus-within { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.nai-up.off, .nai-gs button:disabled { opacity: .45; pointer-events: none; }
+.nai-poses:empty { display: none; }
+.nai-poses details > div { max-height: 300px; overflow-y: auto; overscroll-behavior: contain; }
+.nai-poses b { display: block; padding: 10px 0 6px; font-size: 12px; font-weight: var(--w-regular); color: var(--color-font-sub); }
+.nai-pl { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* 시범컷 */
+.nai-draft:not(:empty) { margin-bottom: 36px; }
+.nai-clear { margin-left: auto; }
+.nai .nai-keep { width: 100%; margin-top: 6px; }

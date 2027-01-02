@@ -1,0 +1,62 @@
+# NovelAI 그림 (hasion.love/nai · 그림 다리 .nai/README.md) · 코드 .github/scripts/nai.py
+#   사이트: data/nai.json 에 부탁을 잠가서 저장하고 이 워크플로를 부름 (입력값 없음 → 프롬프트가 로그에 안 남음)
+#   다리: .nai/in/<이름>.json (봇 공개키로 잠근 봉투) push → 결과 .nai/out/<이름>.json
+#   한 장 뽑을 때마다 저장 · 한 번에 하나씩만 돎 (NovelAI 는 동시에 부르면 429) · 로그에는 개수만
+# 열쇠: 저장소 Secrets NOVELAI_TOKEN · VAULT_KEY · MUSE_BRIDGE_KEY
+name: nai
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 19 * * *'   # 하루 한 번 · 지난 시범컷을 기록에서 뺌
+  push:
+    branches: [main]
+    paths: ['.nai/in/**']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nai
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      VAULT_KEY: ${{ secrets.VAULT_KEY }}
+      DATA_TOKEN: ${{ secrets.DATA_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet cryptography pillow
+      - name: 그림 뽑기
+        env:
+          NOVELAI_TOKEN: ${{ secrets.NOVELAI_TOKEN }}
+          MUSE_BRIDGE_KEY: ${{ secrets.MUSE_BRIDGE_KEY }}
+          GH_TOKEN: ${{ github.token }}   # 시범컷 blob (커밋 없음)
+        run: |
+          git config user.name 'nai'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          printf '\n_data/\n.github/_engine/\n' >> .git/info/exclude
+          export NAI_TMP="$RUNNER_TEMP/nai"
+          miss=0
+          # 하나 뽑고 → 올리고 → 다음 (밀리면 최신으로 받아 다시 · 뽑아 둔 그림은 NAI_TMP 에 있어서 또 안 부름)
+          for i in $(seq 200); do
+            [ $miss -ge 8 ] && exit 1
+            git fetch -q origin main && git reset -q --hard FETCH_HEAD && git clean -fdq .nai data
+            python .github/scripts/nai.py step
+            dp=0; python .github/scripts/vault.py data-push 'nai' || dp=$?
+            [ $dp = 1 ] && { miss=$((miss + 1)); sleep $((miss * 3)); continue; }
+            git add -A -- .nai data
+            git diff --cached --name-only --diff-filter=AM -z -- data | xargs -0 -r python .github/scripts/vault.py assert-sealed
+            if ! git diff --cached --quiet; then
+              git commit -q -m 'nai'
+              git push -q origin HEAD:main || { miss=$((miss + 1)); sleep $((miss * 2)); continue; }
+            fi
+            miss=0
+            [ "$(cat "$NAI_TMP/left")" = 0 ] && exit 0
+          done

@@ -1,12 +1,12 @@
 # white — 작업 규칙 (토큰 절약)
 
-GitHub Pages 정적 사이트. 빌드 없음 · 테스트는 다리 봇 것만 (`.github/tests/`). 데이터는 화면에서 GitHub API로 직접 커밋됨 (`ghdb.js`).
+GitHub Pages 정적 사이트. 빌드 없음 · 테스트는 다리 · 그림 봇 것만 (`.github/tests/`). 데이터는 화면에서 GitHub API로 직접 커밋됨 (`ghdb.js`).
 
 ## 지도
 - `index.html` + 루트 `script.js` `style.css` `theme.css` `engine.js` `ghdb.js` `vault-look.js` `site-*.js` — 메인 화면
 - `category/<메뉴>/` — 메뉴별 페이지 (`index.html` + 같은 이름 `.js` `.css`)
   - `category/minjung/minjung.js` (약 600KB) · `category/minjung/status/` (index.html 320KB · status.js 220KB) · `category/diary/diary.js` (약 240KB) — **매우 큼**
-- `editor/` 에디터·스킨 (`txt.html` 텍스트 변환기 = 조건은 `data/txt.json` 잠김 · 메인과 같은 비밀번호 · 토큰 · `github/img/` = 기본 프로필 사진 · 밖에 붙여 쓰는 공개 사진이라 평문 · 메타데이터 지움 · 이름 바꾸거나 지우지 말 것) · `apt-sim/` 별도 앱 · `.github/workflows/` 봇(insta·letter·ohaasa·calendar·vault·x)
+- `editor/` 에디터·스킨 (`txt.html` 텍스트 변환기 = 조건은 `data/txt.json` 잠김 · 메인과 같은 비밀번호 · 토큰 · `github/img/` = 기본 프로필 사진 · 밖에 붙여 쓰는 공개 사진이라 평문 · 메타데이터 지움 · 이름 바꾸거나 지우지 말 것) · `apt-sim/` 별도 앱 · `.github/workflows/` 봇(insta·letter·ohaasa·calendar·vault·x·nai)
 - **규칙: white · bang 두 곳에 같은 기능을 넣거나 고칠 땐 묻지 말고 공통 엔진(bang 저장소 파일 하나)으로 만들고 양쪽에서 불러 씀** (복사본 금지 · 예: 휴지통 `trash.js` · 케덕 `caveduck/kit.js`)
 - **저장 · 잠금 = bang 공통 엔진** `vault-core.js` · `vault.js` · `ghdb.js` · `sw-open.js` (뱅.love 에서 불러옴 · 고칠 땐 bang 에서만): 여기 있는 것 = `engine.js`(이 사이트 설정 · 화면과 sw.js 가 맨 먼저 부름 · 이름들 바꾸지 말 것) · `vault-look.js`(토끼 잠금 화면 모양) · `ghdb.js`(white 에만 있는 것: 예전 표 문법 createClient · live 실시간 · 토큰 QR · trash · sionRecord) · `vault.js` = 예전 화면이 남은 기기를 새로 여는 다리 (지우지 말 것) · bang 을 먼저 올리고 배포된 걸 확인한 뒤 white 를 올릴 것
 - **코드 빨리 열기 · 저장 아끼기** = bang CLAUDE.md 의 `sw-code.js` · ghdb.js 줄과 같음 (sw.js 가 부름 · 같은 파일 같이 읽으면 한 번만 · 그대로면 커밋 없음)
@@ -44,6 +44,7 @@ GitHub Pages 정적 사이트. 빌드 없음 · 테스트는 다리 봇 것만 (
 - **포괄실행목록** = 기한 없는 할 일 (todos.json `date` 없음): 다이어리 창 `later` (`diary.js` `RENDER.later` · `l-add` `l-chk`) · 심플 화면 `later` (`simple.js` `viewLater`) · 위클리 할 일(`todosFor`) · 사분면 · 남은 할 일 수에는 안 셈 · 상세 카드 '기한 없음' 버튼으로 오고 감 · 기록 제안 task `nodate`
 - **알림 → 화면 바로** = 웹 푸시에 시온 말풍선을 실어 보냄 (`letter.py push_row` · row · to chat/talk · 3KB 넘으면 뺌) → `sw.js` postMessage → `script.js` → `minjung.js __sionPush` · `sionPushRow` (저장소 받기 전에 그림 · 옛 파일 와도 `pushMerge` 5분) · 대화는 `status.js` `P.onShow` · 시간차로 숨긴 말은 그 알림 때 보임 · `ghdb.js live` 돌아오면 데이터 저장소도 바로 확인
 - **Muse 봇 다리** = `.muse/README.md` (형식 · 명령 목록) · `.github/workflows/muse-bridge.yml` + `.github/scripts/muse_bridge.py` · 암호 `muse_crypto.py` · 시험 `.github/tests/test_muse_bridge.py` · 기록은 vault.py 로만 읽고 씀 (데이터 저장소 길 그대로) · 지우기는 휴지통
+- **NovelAI 그림** = `#nai` (hasion.love/nai → `nai/index.html` 이 넘김) `category/nai/` (데이터 모양 = nai.js 머리) · 사이트는 부탁(st 'wait')만 저장하고 `nai.yml` 을 부름 → 봇 `nai.py` 가 한 장씩 뽑음 → **시범컷** = 커밋 안 하고 잠근 blob 만 (`tmp` · 하루 뒤 기록에서 빠짐 · 사용자 뜻: 저장소에 안 쌓이게) → '남기기' 누른 것만 그림 저장소에 커밋 (토큰 = Secrets, 이름은 nai.yml · 프롬프트는 실행 입력값 · 로그에 넣지 말 것) · 기록 `data/nai.json` · 그림 `data/images/nai/<달>/` 은 길(stores.json paths2)로 **그림 저장소 white-nai-N** 에만 쌓임 (white 에 넣지 말 것 · 그림 경로엔 꼭 달) · 봇은 저장소를 통째로 안 받음 (`need`) · **구글 시트 ↔ 그림** = `sheet.js`(window.NaiSheet · 메타데이터 뜯기 · 작태/베이스프롬 나누기 · 시트 읽기 · 넣기) + nai.js `upload` `sync` (로그인 = english/gdrive.js · 시트는 비공개 그대로 · 이름 'AI 생성 이미지 모음' 으로 찾고 열은 첫 줄 이름으로 · 줄 이름표 = '그외' 첫 #태그 · 시트 글이 먼저 · 사이트는 시트 줄을 지우거나 고치지 않고 새 줄만 넣음 · 원본은 내 드라이브 'NAI 원본') · 다리 (Claude Duet 'novelai-작태') = `.nai/README.md` · 시험 `.github/tests/test_nai.py`
 - **클린룸 노트 다리** = `.lab/README.md` (다른 채팅의 Claude 가 정리한 노트 → `lab` 글) · `lab-bridge.yml` + `lab_bridge.py` (암호 `muse_crypto.py` 종류 `lab` · 봇 키 `MUSE_BRIDGE_KEY` 같이 씀) · lab 카테고리만 읽기 · 넣기 · 고치기 · 지우기(휴지통) + 웨이퍼 · 장비 줄 (data/lab.json) · 읽은 답은 보낸 쪽 일회용 키로 잠김(`labres`) · 고치기 · 지우기는 읽은 `rev` 가 같을 때만 · posts.json `br` {k 보낸 key, h 본문 지문, m 제목 등 지문, i 사진} 로 key 로 다시 보낼 때 사이트에서 직접 고친 글은 안 덮음 · 시험 `.github/tests/test_lab_bridge.py`
 - 하시온(캡처 갤러리)은 bang 으로 옮김 → 뱅.love/bunny 의 사진 갤러리 (dailycapture). white 에는 없음.
 - 데이터(코드 아님): `data/` `minjung/*.json` `myhome/*.json` `diary/*.json` — 형식은 `minjung/` · `myhome/` · `diary/` 의 README.md (`data/todos.json` 은 `diary/README.md`) · 글 · 갤러리 등 bang 엔진 데이터는 bang `data/README.md`
